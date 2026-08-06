@@ -6,8 +6,9 @@
 
 - 项目根目录：`/Users/r/Documents/ChatGPT/香港黑马`
 - 外部备份根目录：`/Users/r/Backups/Continuum`
-- 当前已验证基线：`CONTINUUM-BASELINE-20260806-061201-3a50bd5f`（首次真实 Minds 闭环后，含 live SQLite 数据库）
-- 已验证基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260806-061201__CONTINUUM-LIVE-CONNECT-20260806__3a50bd5f`
+- 当前已验证基线：`CONTINUUM-BASELINE-20260806-080605-585947d7`（主体系统落地后，含 git 历史与 live 数据库）
+- 已验证基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260806-080605__CONTINUUM-PRINCIPAL-SYSTEM-20260806__585947d7`
+- 上一已验证基线：`CONTINUUM-BASELINE-20260806-061201-3a50bd5f`（首次真实 Minds 闭环后）
 - 上一已验证基线：`CONTINUUM-BASELINE-20260806-033029-f6480969`（Step 9 完成后里程碑）
 - 历史已验证基线：`CONTINUUM-BASELINE-20260805-173138-5674b730`（Step 9 修改前）、`CONTINUUM-BASELINE-20260805-163818-f64be252`（Step 7.5/8 前）、`CONTINUUM-BASELINE-20260805-220156-8f2cdfa3`（Step 1—7 前，均保留）
 - 当前恢复来源：已验证外部基线、尚未提交的 Git 工作树与本轮补丁记录。Git 不能替代外部基线。
