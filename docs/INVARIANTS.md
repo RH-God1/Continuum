@@ -24,3 +24,6 @@
 20. **回答与请求互相绑定**：Grounded Context 携带 requestId 派生的 `contextNonce`，Mind 输出必须逐字回显；Adapter 与 Controller 独立校验。没有 Nonce 回显的回复不得作为本次请求的回答提交——共享线程上的启发式归属不构成证据。
 21. **有依据回答同生同灭且回执自绑定**：conversation 任务的 COMPLETED 审计与 `grounded_receipts` 回执在同一事务提交，打开时按 `interactionId` 双向校验；回执的全部索引列必须能从规范 JSON 重算，`local_abstention` 回答必须与 requestId 重算结果逐字节一致。零引用回答只能作为弃答（`mind_abstention`/`local_abstention`）持久化，不得佩戴有依据回答的包装。
 22. **Recall 请求身份幂等失败关闭**：`requestId` 的重放必须与首次提交的 (workspace, questionSha256, scopePath) 完全一致才返回持久化答案；任何一项漂移都以命名字段的错误失败关闭。`askedAt` 明确不参与身份，崩溃重试才能恢复。重放结果必须以 `replayed` 处置标注并附带过期记忆注记，不得冒充新鲜回答。
+23. **合同对称、策略不对称**：所有主体（human/mind/worker/service）提交同一种 Proposal 信封，走同一 gate、留下同一种回执词汇；差别只存在于策略画像。Mind 在模拟空间之外什么都不能自批；Worker 只能发出其注册规则声明的注意力条目；不存在任何 AI 专用信封或旁路。
+24. **污点失败关闭**：来源按 sourceType 确定性推导 provenance（可能携带他人话语的类型一律 external_untrusted）；污点按最大严重度传播进提案；污点敏感能力在证据含 external_untrusted 时按能力清单的 taintCap 封顶，且封顶事实必须出现在决策理由里。注入（合法权限被敌意内容驱动）而非越权，是这条防线针对的真实威胁。
+25. **提案 CAS 与决策过期**：提案携带 basedOnProjectionCursor 与其推理切片的 sliceSha256；切片前进则裁决 void_stale，绝不静默按已变化的世界执行。决策带 TTL 过期（void_expired），gate 以确定性重推导验证决策真伪，不信任调用方递交的 verdict。CONFIRM 义务可要求渲染上下文哈希："批准时屏幕上是什么"必须可回答。

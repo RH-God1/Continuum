@@ -13,13 +13,20 @@ import {
   SimulationProposalSchema,
   SourceEventSchema,
 } from '../src/index.js';
+import {
+  PolicyDecisionSchema,
+  PrincipalBindingSchema,
+  ProposalEnvelopeSchema,
+} from '../src/index.js';
 
 const IDS = Object.freeze({
   workspace: 'wsp_11111111-1111-4111-8111-111111111111',
+  workspace2: 'wsp_11111111-1111-4111-8111-111111111112',
   source: 'src_22222222-2222-4222-8222-222222222222',
   memory: 'mem_33333333-3333-4333-8333-333333333333',
   memory2: 'mem_44444444-4444-4444-8444-444444444444',
   user: 'usr_55555555-5555-4555-8555-555555555555',
+  controller: 'svc_99999999-9999-4999-8999-999999999999',
   interaction: 'min_66666666-6666-4666-8666-666666666666',
   receipt: 'gcr_77777777-7777-4777-8777-777777777777',
   request: 'req_88888888-8888-4888-8888-888888888888',
@@ -476,5 +483,131 @@ describe('evidence, grounding, and continuity wire contracts', () => {
     for (const invalid of ['', 'projects/a', '/projects//a', '/Projects/a', '/a/']) {
       expect(MemoryScopePathSchema.safeParse(invalid).success).toBe(false);
     }
+  });
+});
+
+describe('principal system contracts (ADR-002)', () => {
+  const GENESIS = `sha256:${'0'.repeat(64)}`;
+  const humanPrincipal = {
+    protocol: 'continuum.principal-binding.v1',
+    principalId: IDS.user,
+    kind: 'human',
+    displayName: 'owner',
+    workspaceId: IDS.workspace,
+    mindId: null,
+    ruleId: null,
+    ruleVersion: null,
+  };
+
+  it('binds principal kinds to their identity shape and role fields', () => {
+    expect(PrincipalBindingSchema.safeParse(humanPrincipal).success).toBe(true);
+    expect(
+      PrincipalBindingSchema.safeParse({
+        ...humanPrincipal,
+        kind: 'mind',
+      }).success,
+    ).toBe(false);
+    expect(
+      PrincipalBindingSchema.safeParse({
+        ...humanPrincipal,
+        kind: 'mind',
+        principalId: IDS.controller,
+        mindId: '11111111-1111-4111-8111-111111111111',
+      }).success,
+    ).toBe(true);
+    expect(
+      PrincipalBindingSchema.safeParse({
+        ...humanPrincipal,
+        kind: 'worker',
+        principalId: IDS.controller,
+      }).success,
+    ).toBe(false);
+    expect(
+      PrincipalBindingSchema.safeParse({
+        ...humanPrincipal,
+        kind: 'worker',
+        principalId: IDS.controller,
+        ruleId: 'attention.staleness',
+        ruleVersion: 'v1',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('keeps the proposal envelope workspace-coherent and unique in evidence', () => {
+    const proposal = {
+      protocol: 'continuum.proposal.v1',
+      proposalId: 'prp_00000000-0000-4000-8000-000000000001',
+      requestId: IDS.request,
+      workspaceId: IDS.workspace,
+      capabilityId: 'memory.review.approve',
+      principal: humanPrincipal,
+      inputSha256: DIGEST,
+      evidenceMemoryIds: [IDS.memory],
+      evidenceSourceIds: [IDS.source],
+      evidenceTaint: 'user_authored',
+      basedOnProjectionCursor: {
+        workspaceId: IDS.workspace,
+        sequence: 4,
+        digest: GENESIS,
+      },
+      sliceSha256: DIGEST,
+      protocolVersion: 'continuum.protocol.v1',
+      policyVersion: 'continuum.policy.v1',
+      createdAt: TIME,
+    };
+    expect(ProposalEnvelopeSchema.safeParse(proposal).success).toBe(true);
+    expect(
+      ProposalEnvelopeSchema.safeParse({
+        ...proposal,
+        basedOnProjectionCursor: {
+          ...proposal.basedOnProjectionCursor,
+          workspaceId: IDS.workspace2,
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      ProposalEnvelopeSchema.safeParse({
+        ...proposal,
+        evidenceSourceIds: [IDS.source, IDS.source],
+      }).success,
+    ).toBe(false);
+    expect(
+      ProposalEnvelopeSchema.safeParse({
+        ...proposal,
+        verdict: 'ALLOW',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('requires decisions to expire strictly after issuance', () => {
+    const decision = {
+      protocol: 'continuum.policy-decision.v1',
+      decisionId: 'pdc_00000000-0000-4000-8000-000000000001',
+      proposalId: 'prp_00000000-0000-4000-8000-000000000001',
+      verdict: 'CONFIRM_REQUIRED',
+      axes: {
+        effectDomain: 'memory_authority',
+        reversibility: 'compensable',
+        requiredApprover: 'owner_human',
+      },
+      evidenceTaint: 'user_authored',
+      reasons: ['effectful action requires explicit human confirmation'],
+      obligations: {
+        decisionTtlMs: 900000,
+        rateLimitPerDay: null,
+        notifyOwner: false,
+        requireRenderedContextHash: true,
+      },
+      policyVersion: 'continuum.policy.v1',
+      decidedAt: TIME,
+      expiresAt: TIME,
+    };
+    expect(PolicyDecisionSchema.safeParse(decision).success).toBe(false);
+    expect(
+      PolicyDecisionSchema.safeParse({
+        ...decision,
+        expiresAt: '2026-08-05T12:20:00.000Z',
+      }).success,
+    ).toBe(true);
   });
 });

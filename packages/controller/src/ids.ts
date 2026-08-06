@@ -4,6 +4,8 @@ import {
   GroundedContextReceiptIdSchema,
   MemoryIdSchema,
   OperationIdSchema,
+  PolicyDecisionIdSchema,
+  ProposalIdSchema,
   SourceEventIdSchema,
 } from '@continuum/contracts';
 import {
@@ -11,7 +13,15 @@ import {
   type JsonValue,
 } from '@continuum/diel-memory-kernel';
 
-type DeterministicPrefix = 'cfl' | 'evt' | 'gcr' | 'mem' | 'op' | 'src';
+type DeterministicPrefix =
+  | 'cfl'
+  | 'evt'
+  | 'gcr'
+  | 'mem'
+  | 'op'
+  | 'pdc'
+  | 'prp'
+  | 'src';
 
 const ID_SCHEMAS = {
   cfl: ConflictIdSchema,
@@ -19,6 +29,8 @@ const ID_SCHEMAS = {
   gcr: GroundedContextReceiptIdSchema,
   mem: MemoryIdSchema,
   op: OperationIdSchema,
+  pdc: PolicyDecisionIdSchema,
+  prp: ProposalIdSchema,
   src: SourceEventIdSchema,
 } as const;
 

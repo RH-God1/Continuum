@@ -29,6 +29,7 @@ const dist = (packageName: string): string =>
 const adapterModule = await import(dist('minds-adapter'));
 const storageModule = await import(dist('storage-sqlite'));
 const controllerModule = await import(dist('controller'));
+const kernelModule = await import(dist('diel-memory-kernel'));
 
 const {
   MindsRuntimeControl,
@@ -43,11 +44,13 @@ const {
   GroundedRecallController,
   MindsBackedCaptureExtractor,
   MindsBackedGroundedAnswerer,
+  ProposalGate,
   SQLiteMindsAuditSink,
   buildEgressManifest,
   resolveLiveEnvironment,
   runLivePreflight,
 } = controllerModule;
+const { sha256CanonicalJson } = kernelModule;
 
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
@@ -499,6 +502,13 @@ const pending = (): number => {
   }
 };
 
+/**
+ * ADR-002: the operator's review click travels the same generic Proposal
+ * envelope and policy gate as any other principal. The rendered-context
+ * hash covers exactly what this command printed before confirmation, so
+ * "what was on screen when the human approved" is answerable from the
+ * receipt.
+ */
 const review = (): number => {
   const memoryId = argumentValue('--memory');
   const versionRaw = argumentValue('--version');
@@ -514,6 +524,11 @@ const review = (): number => {
   }
   const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
   try {
+    const memory = store.getMemory(memoryId);
+    if (memory === null) {
+      output({ outcome: 'not_found', memoryId });
+      return EXIT_BLOCKED;
+    }
     const controller = new CaptureToMemoryController({
       store,
       extractor: {
@@ -523,23 +538,65 @@ const review = (): number => {
       },
       controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
     });
-    const result = controller.reviewMemory({
+    const gate = new ProposalGate({ store, controller });
+    const rendered = {
+      memoryId: memory.memoryId,
+      version: memory.version,
+      status: memory.status,
+      subject: memory.subject,
+      canonicalClaim: memory.canonicalClaim,
+      scopePath: memory.scopePath,
+      action: approve ? 'APPROVE' : 'REJECT',
+    };
+    output({ reviewing: rendered });
+    const at = nowIso();
+    const compiled = gate.compileReview({
       requestId: `req_${randomUUID()}`,
+      workspaceId: memory.workspaceId,
       memoryId,
       expectedVersion: Number(versionRaw),
       action: approve ? 'APPROVE' : 'REJECT',
-      decidedBy: config.operatorUserId,
-      decidedAt: nowIso(),
       rationale: argumentValue('--rationale') ?? null,
+      principal: {
+        protocol: 'continuum.principal-binding.v1',
+        principalId: config.operatorUserId,
+        kind: 'human',
+        displayName: 'operator',
+        workspaceId: memory.workspaceId,
+        mindId: null,
+        ruleId: null,
+        ruleVersion: null,
+      },
+      at,
     });
+    const decision = gate.decide(compiled, at);
+    const execution = gate.execute(compiled, decision, {
+      now: nowIso(),
+      confirmation: {
+        confirmedBy: config.operatorUserId,
+        confirmedAt: nowIso(),
+        renderedContextSha256: sha256CanonicalJson(rendered),
+      },
+    });
+    const after = store.getMemory(memoryId);
     output({
-      outcome: 'reviewed',
-      memoryId: result.memory.memoryId,
-      status: result.memory.status,
-      version: result.memory.version,
-      unresolvedConflicts: result.unresolvedConflicts ?? [],
+      outcome: execution.receipt.outcome,
+      verdict: decision.verdict,
+      evidenceTaint: decision.evidenceTaint,
+      reasons: decision.reasons,
+      proposalId: compiled.proposal.proposalId,
+      decisionId: decision.decisionId,
+      eventIds: execution.receipt.eventIds,
+      cursorAtExecution: execution.receipt.cursorAtExecution,
+      memory:
+        after === null
+          ? null
+          : { memoryId: after.memoryId, status: after.status, version: after.version },
     });
-    return EXIT_OK;
+    return execution.receipt.outcome === 'confirmed_executed' ||
+      execution.receipt.outcome === 'executed'
+      ? EXIT_OK
+      : EXIT_FAILED;
   } catch (error) {
     output(renderFailure(error));
     return EXIT_FAILED;

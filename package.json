@@ -11,6 +11,8 @@
   "scripts": {
     "build": "pnpm -r --if-present build",
     "check": "node scripts/check.ts",
+    "docs:capabilities": "node scripts/generate-capability-docs.ts",
+    "status:generate": "node scripts/generate-status.ts",
     "test": "node --test tests/*.test.ts && pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "verify:boundary": "node scripts/verify-repository-boundary.ts",

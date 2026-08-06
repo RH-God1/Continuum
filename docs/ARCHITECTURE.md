@@ -34,6 +34,7 @@ Continuum Controller ---- Worker
 | Continuum Memory Domain | `REQUIRED` | `UNIT_VERIFIED` | 证据入口、状态机、CAS、Simulation 隔离、冲突候选、Recall Firewall（含 evidence_overflow）、单点诚实规则、Nonce/规范弃答与字节预算入选策略 |
 | SQLite Storage/Replay | `REQUIRED` | `UNIT_VERIFIED` | Node 内置 SQLite（Schema v2）；只追加事件权威、事务／批量原子投影、计划式事务内追加（planDomainEvents）、冲突准入断言、原子 Capture/Grounded 完成提交、本地弃答回执、打开时审计-提取与审计-回执双向配对校验、单事务 Grounded 快照读、FTS5、重放、篡改只读、冷复制恢复 |
 | Minds Adapter | `REQUIRED` | `LOCAL_CONTRACT_VERIFIED` | 服务端、出站批准、预算/Kill Switch、SSE/History Recovery、Capture 深度输出验证、Grounded Nonce 回显与诚实规则（HONESTY_VIOLATION 保留 replySha256）；六任务 Alias（conversation 专属 recall，explanation 独立）；COMPLETED 审计交接而非自持久化；尚无 Live Test |
+| Principal Gate（capabilities/policy/proposal-gate） | `REQUIRED` | `UNIT_VERIFIED` | ADR-002：泛主体信封唯一入口；确定性策略（画像×轴×污点）、决策重推导、TTL 过期、CAS 切片新鲜度、回执；操作者 CLI 已走同一代码路径 |
 | Controller | `REQUIRED` | `STEP_9_GROUNDED_RECALL_VERIFIED` | Capture、证据绑定、审批冲突准入、冲突集裁决（KEEP/SUPERSEDE/MERGE/SPLIT）、人工纠正来源链、Grounded Recall（快照装配/防火墙/入选/回执/重放/弃答/独立复验）与真实调用门禁模块；Step 10+ 未实现 |
 | Live 入口（scripts/live-minds.ts） | `FOUNDATIONAL` | `WRITTEN_NEVER_EXECUTED_LIVE` | doctor 只读断言 + 双重同意的 capture-once/recall-once；门禁逻辑在 Controller 包内离线测试，脚本不入 pnpm check |
 | Reconciliation | `REQUIRED` | `PENDING` | 只能观察外部行为，不宣称控制 Minds 内部记忆 |
