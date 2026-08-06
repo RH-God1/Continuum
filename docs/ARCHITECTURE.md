@@ -36,7 +36,7 @@ Continuum Controller ---- Worker
 | Minds Adapter | `REQUIRED` | `LOCAL_CONTRACT_VERIFIED` | 服务端、出站批准、预算/Kill Switch、SSE/History Recovery、Capture 深度输出验证、Grounded Nonce 回显与诚实规则（HONESTY_VIOLATION 保留 replySha256）；六任务 Alias（conversation 专属 recall，explanation 独立）；COMPLETED 审计交接而非自持久化；尚无 Live Test |
 | Principal Gate（capabilities/policy/proposal-gate） | `REQUIRED` | `UNIT_VERIFIED` | ADR-002：泛主体信封唯一入口；确定性策略（画像×轴×污点）、决策重推导、TTL 过期、CAS 切片新鲜度、回执；操作者 CLI 已走同一代码路径 |
 | Controller | `REQUIRED` | `STEP_9_GROUNDED_RECALL_VERIFIED` | Capture、证据绑定、审批冲突准入、冲突集裁决（KEEP/SUPERSEDE/MERGE/SPLIT）、人工纠正来源链、Grounded Recall（快照装配/防火墙/入选/回执/重放/弃答/独立复验）与真实调用门禁模块；Step 10+ 未实现 |
-| Live 入口（scripts/live-minds.ts） | `FOUNDATIONAL` | `WRITTEN_NEVER_EXECUTED_LIVE` | doctor 只读断言 + 双重同意的 capture-once/recall-once；门禁逻辑在 Controller 包内离线测试，脚本不入 pnpm check |
+| Live 入口（scripts/live-minds.ts） | `FOUNDATIONAL` | `LIVE_CONTRACT_VERIFIED_ONCE` | 2026-08-06 真实闭环一次（introduce 握手→capture→人工审批→recall→重放）；review 子命令经 Principal Gate 编译执行；门禁逻辑离线测试，脚本不入 pnpm check |
 | Reconciliation | `REQUIRED` | `PENDING` | 只能观察外部行为，不宣称控制 Minds 内部记忆 |
 | API/Worker/Web | `REQUIRED` | `PENDING` | 底层合同成立后实施 |
 | Deployment | `REQUIRED` | `PENDING` | 必须验证持久卷、重启和重新部署 |
