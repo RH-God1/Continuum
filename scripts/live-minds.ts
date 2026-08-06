@@ -40,6 +40,7 @@ const {
 } = adapterModule;
 const { ContinuumSQLiteStore } = storageModule;
 const {
+  AttentionDeskController,
   CaptureToMemoryController,
   ContinueWorkController,
   GroundedRecallController,
@@ -658,6 +659,152 @@ const simulations = (): number => {
   }
 };
 
+const buildDesk = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
+  const controller = new CaptureToMemoryController({
+    store,
+    extractor: {
+      async extract(): Promise<never> {
+        throw new Error('attention desk never extracts');
+      },
+    },
+    controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
+  });
+  const gate = new ProposalGate({ store, controller });
+  return new AttentionDeskController({ store, gate });
+};
+
+/**
+ * Step 11 attention desk: deterministic sweep (expiry, resurfacing, rule
+ * derivation, gate-dispatched worker emissions) followed by the ranked
+ * pushed set. Network-free.
+ */
+const attention = (): number => {
+  const workspaceId = argumentValue('--workspace');
+  if (workspaceId === undefined) {
+    output({ outcome: 'usage', usage: 'live-minds.ts attention --workspace <wsp_uuid> [--no-sweep]' });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const desk = buildDesk(store);
+    const at = nowIso();
+    const sweep = hasFlag('--no-sweep') ? null : desk.sweep(workspaceId, at);
+    const ranked = desk.ranked(workspaceId, at);
+    output({
+      outcome: 'attended',
+      sweep:
+        sweep === null
+          ? null
+          : {
+              emitted: sweep.emitted.map((card: { cardId: string; kind: string; title: string }) => ({
+                cardId: card.cardId,
+                kind: card.kind,
+                title: card.title,
+              })),
+              expiredCardIds: sweep.expiredCardIds,
+              resurfacedCardIds: sweep.resurfacedCardIds,
+              skippedOpenDedupe: sweep.skippedOpenDedupe,
+              skippedByEmissionCap: sweep.skippedByEmissionCap,
+            },
+      pushedBudget: 7,
+      pushed: ranked
+        .filter((entry: { pushed: boolean }) => entry.pushed)
+        .map(
+          (entry: {
+            rankScore: number;
+            rankingRuleset: string;
+            item: { card: { cardId: string; kind: string; title: string; body: string; pushPriority: number; expiresAt: string } };
+          }) => ({
+            cardId: entry.item.card.cardId,
+            kind: entry.item.card.kind,
+            title: entry.item.card.title,
+            body: entry.item.card.body,
+            rankScore: entry.rankScore,
+            rankingRuleset: entry.rankingRuleset,
+            expiresAt: entry.item.card.expiresAt,
+          }),
+        ),
+      queryableBeyondBudget: ranked.filter((entry: { pushed: boolean }) => !entry.pushed).length,
+    });
+    return EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+const attentionAct = (): number => {
+  const workspaceId = argumentValue('--workspace');
+  const cardId = argumentValue('--card');
+  const action = hasFlag('--dismiss')
+    ? 'dismissed'
+    : hasFlag('--act')
+      ? 'acted'
+      : argumentValue('--snooze-until') !== undefined
+        ? 'snoozed'
+        : null;
+  if (workspaceId === undefined || cardId === undefined || action === null) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts attention-act --workspace <wsp_uuid> --card <atc_uuid> (--dismiss | --act | --snooze-until <iso>)',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const desk = buildDesk(store);
+    const item = store.getAttentionItem(cardId);
+    if (item === null) {
+      output({ outcome: 'not_found', cardId });
+      return EXIT_BLOCKED;
+    }
+    output({ acting: { cardId, action, card: item.card.title, state: item.state } });
+    const at = nowIso();
+    const result = desk.act({
+      requestId: freshRequestId(),
+      workspaceId,
+      cardId,
+      action,
+      snoozedUntil:
+        action === 'snoozed' ? new Date(Date.parse(argumentValue('--snooze-until') ?? '')).toISOString() : null,
+      principal: {
+        protocol: 'continuum.principal-binding.v1',
+        principalId: config.operatorUserId,
+        kind: 'human',
+        displayName: 'operator',
+        workspaceId,
+        mindId: null,
+        ruleId: null,
+        ruleVersion: null,
+      },
+      at,
+      confirmation: {
+        confirmedBy: config.operatorUserId,
+        confirmedAt: at,
+        renderedContextSha256: sha256CanonicalJson(item.card),
+      },
+    });
+    output({
+      outcome: result.receipt.outcome,
+      cardId,
+      action,
+      proposalId: result.receipt.proposalId,
+    });
+    return result.receipt.outcome === 'executed' ||
+      result.receipt.outcome === 'confirmed_executed'
+      ? EXIT_OK
+      : EXIT_FAILED;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
 const pending = (): number => {
   const workspaceId = argumentValue('--workspace');
   if (workspaceId === undefined) {
@@ -819,6 +966,12 @@ switch (subcommand) {
   case 'simulations':
     exitCode = simulations();
     break;
+  case 'attention':
+    exitCode = attention();
+    break;
+  case 'attention-act':
+    exitCode = attentionAct();
+    break;
   case 'pending':
     exitCode = pending();
     break;
@@ -832,8 +985,8 @@ switch (subcommand) {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once|continue-work|simulations> [options]',
-      note: 'doctor/pending/review/simulations and continue-work --stub are network-free or read-only; introduce, the -once subcommands, and live continue-work require explicit consent flags and are the only Cognition-spending entry points in this repository',
+        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act> [options]',
+      note: 'doctor/pending/review/simulations/attention/attention-act and continue-work --stub are network-free or read-only; introduce, the -once subcommands, and live continue-work require explicit consent flags and are the only Cognition-spending entry points in this repository',
     });
     exitCode = EXIT_BLOCKED;
 }

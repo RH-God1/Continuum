@@ -1,3 +1,4 @@
+export * from './attention-desk.js';
 export * from './capabilities.js';
 export * from './capture-controller.js';
 export * from './continue-work.js';

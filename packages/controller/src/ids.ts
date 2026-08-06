@@ -8,6 +8,7 @@ import {
   OperationIdSchema,
   PolicyDecisionIdSchema,
   ProposalIdSchema,
+  RequestIdSchema,
   SimulationIdSchema,
   SourceEventIdSchema,
 } from '@continuum/contracts';
@@ -26,6 +27,7 @@ type DeterministicPrefix =
   | 'op'
   | 'pdc'
   | 'prp'
+  | 'req'
   | 'sim'
   | 'src';
 
@@ -39,6 +41,7 @@ const ID_SCHEMAS = {
   op: OperationIdSchema,
   pdc: PolicyDecisionIdSchema,
   prp: ProposalIdSchema,
+  req: RequestIdSchema,
   sim: SimulationIdSchema,
   src: SourceEventIdSchema,
 } as const;

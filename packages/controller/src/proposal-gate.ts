@@ -1,4 +1,6 @@
 import {
+  AttentionCardIdSchema,
+  AttentionCardSchema,
   BoundedTextSchema,
   CanonicalTimestampSchema,
   ConflictResolutionActionSchema,
@@ -21,6 +23,8 @@ import {
   type PolicyDecision,
   type PrincipalBinding,
   type ProjectionCursor,
+  type AttentionCard,
+  type AttentionLifecycleEvent,
   type ProposalEnvelope,
   type ProvenanceLabel,
   type SimulationRecord,
@@ -109,10 +113,67 @@ export const GateContinuationRequestSchema = z
     }
   });
 
+export const GateAttentionEmissionRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    card: AttentionCardSchema,
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const issue = (message: string): void => {
+      context.addIssue({ code: 'custom', message });
+    };
+    if (value.card.workspaceId !== value.workspaceId) {
+      issue('attention card crosses the workspace boundary');
+    }
+    if (
+      value.principal.kind === 'worker' &&
+      (value.principal.ruleId !== value.card.ruleId ||
+        value.principal.ruleVersion !== value.card.ruleVersion)
+    ) {
+      issue('a worker may only emit cards of its own registered rule');
+    }
+  });
+
+export const AttentionActionKindSchema = z.enum([
+  'dismissed',
+  'snoozed',
+  'acted',
+]);
+
+export const GateAttentionActionRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    cardId: AttentionCardIdSchema,
+    action: AttentionActionKindSchema,
+    snoozedUntil: CanonicalTimestampSchema.nullable(),
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if ((value.action === 'snoozed') !== (value.snoozedUntil !== null)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'exactly the snoozed action carries snoozedUntil',
+      });
+    }
+  });
+
 export type GateReviewRequest = z.infer<typeof GateReviewRequestSchema>;
 export type GateResolutionRequest = z.infer<typeof GateResolutionRequestSchema>;
 export type GateContinuationRequest = z.infer<
   typeof GateContinuationRequestSchema
+>;
+export type GateAttentionEmissionRequest = z.infer<
+  typeof GateAttentionEmissionRequestSchema
+>;
+export type GateAttentionActionRequest = z.infer<
+  typeof GateAttentionActionRequestSchema
 >;
 
 export interface CompiledProposal {
@@ -236,6 +297,58 @@ export class ProposalGate {
       capabilityId: 'simulation.continue',
       input,
       evidenceMemoryIds: citedMemoryIds,
+      evidence,
+    });
+  }
+
+  /** Step 11: a worker emission compiles into the same envelope. */
+  compileAttentionEmission(
+    rawRequest: GateAttentionEmissionRequest,
+  ): CompiledProposal {
+    const request = GateAttentionEmissionRequestSchema.parse(rawRequest);
+    const evidence = this.#continuationEvidence(
+      request.workspaceId,
+      request.card.relatedMemoryIds,
+    );
+    const input = cloneAndFreezeJson({
+      kind: 'attention.emit',
+      requestId: request.requestId,
+      card: request.card,
+    }) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'attention.emit',
+      input,
+      evidenceMemoryIds: request.card.relatedMemoryIds,
+      evidence,
+    });
+  }
+
+  /** Step 11: a human lifecycle action on a card travels the gate too. */
+  compileAttentionAction(
+    rawRequest: GateAttentionActionRequest,
+  ): CompiledProposal {
+    const request = GateAttentionActionRequestSchema.parse(rawRequest);
+    const item = this.#store.getAttentionItem(request.cardId);
+    if (item === null || item.card.workspaceId !== request.workspaceId) {
+      return fail('attention action names an absent or cross-workspace card');
+    }
+    const evidence = this.#continuationEvidence(
+      request.workspaceId,
+      item.card.relatedMemoryIds,
+    );
+    const input = cloneAndFreezeJson({
+      kind: 'attention.dismiss',
+      requestId: request.requestId,
+      cardId: request.cardId,
+      action: request.action,
+      snoozedUntil: request.snoozedUntil,
+    }) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'attention.dismiss',
+      input,
+      evidenceMemoryIds: item.card.relatedMemoryIds,
       evidence,
     });
   }
@@ -369,6 +482,20 @@ export class ProposalGate {
         completedAudit: options.continuation?.completedAudit ?? null,
       });
     }
+    if (
+      proposal.capabilityId === 'attention.emit' ||
+      proposal.capabilityId === 'attention.dismiss'
+    ) {
+      return this.#dispatchAttention({
+        proposal,
+        decision,
+        input: compiled.input,
+        now,
+        confirmation,
+        receipt,
+        finish,
+      });
+    }
 
     const cursorBefore = this.#cursor(proposal.workspaceId);
     try {
@@ -474,6 +601,105 @@ export class ProposalGate {
           error instanceof Error
             ? error.message.slice(0, 1_024)
             : 'simulation commit failed',
+        ),
+      );
+    }
+  }
+
+  /**
+   * Attention transitions are gate-dispatched effects on the attention
+   * surface: the lifecycle event(s) and the gate receipt commit in one
+   * store transaction. Worker emissions additionally honour the declared
+   * daily emission cap.
+   */
+  #dispatchAttention(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly now: string;
+    readonly confirmation: GateConfirmation | null;
+    readonly receipt: (
+      outcome: ExecutionReceipt['outcome'],
+      detail: string | null,
+      eventIds?: readonly string[],
+    ) => ExecutionReceipt;
+    readonly finish: (
+      built: ExecutionReceipt,
+      result?: unknown,
+    ) => GateExecution;
+  }): GateExecution {
+    const { proposal, decision, input, now } = parts;
+    const record = input as Record<string, unknown>;
+    const attentionEventId = deterministicId(
+      'ate',
+      'continuum.attention-event.v1',
+      [proposal.proposalId],
+    );
+    let event: AttentionLifecycleEvent;
+    if (proposal.capabilityId === 'attention.emit') {
+      const cap = decision.obligations.rateLimitPerDay;
+      if (
+        cap !== null &&
+        this.#store.countAttentionEmissionsSince(
+          proposal.workspaceId,
+          dayBefore(now),
+        ) >= cap
+      ) {
+        return parts.finish(
+          parts.receipt(
+            'failed',
+            `attention.emit daily emission cap (${String(cap)}) reached`,
+          ),
+        );
+      }
+      const card = AttentionCardSchema.parse(record['card']);
+      event = {
+        protocol: 'continuum.attention-event.v1',
+        attentionEventId,
+        workspaceId: proposal.workspaceId,
+        cardId: card.cardId,
+        kind: 'emitted',
+        actorPrincipalId: proposal.principal.principalId,
+        card,
+        snoozedUntil: null,
+        proposalId: proposal.proposalId,
+        occurredAt: now,
+      };
+    } else {
+      const action = record['action'] as 'dismissed' | 'snoozed' | 'acted';
+      event = {
+        protocol: 'continuum.attention-event.v1',
+        attentionEventId,
+        workspaceId: proposal.workspaceId,
+        cardId: record['cardId'] as string,
+        kind: action,
+        actorPrincipalId:
+          parts.confirmation?.confirmedBy ?? proposal.principal.principalId,
+        card: null,
+        snoozedUntil:
+          action === 'snoozed' ? (record['snoozedUntil'] as string) : null,
+        proposalId: proposal.proposalId,
+        occurredAt: now,
+      };
+    }
+    const outcome: ExecutionReceipt['outcome'] =
+      decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed';
+    const built = parts.receipt(outcome, `attention ${event.cardId}`);
+    try {
+      this.#store.commitAttentionTransition({
+        events: [event],
+        proposal,
+        decision,
+        receipt: built,
+      });
+      return { receipt: built, result: event };
+    } catch (error) {
+      return parts.finish(
+        parts.receipt(
+          'failed',
+          error instanceof Error
+            ? error.message.slice(0, 1_024)
+            : 'attention commit failed',
         ),
       );
     }
@@ -588,6 +814,31 @@ export class ProposalGate {
       return this.#sliceForContinuation(
         proposal.workspaceId,
         record['scopePath'] as string,
+      );
+    }
+    if (proposal.capabilityId === 'attention.emit') {
+      const card = record['card'] as AttentionCard;
+      // The emission's slice: whether an open card already occupies the
+      // dedupe key, plus the referenced memory records. Reviewing a related
+      // memory (or a racing emission) between derive and emit voids stale.
+      return sha256CanonicalJson(
+        cloneAndFreezeJson({
+          cardsEverForDedupe: this.#store.countAttentionCardsByDedupe(
+            proposal.workspaceId,
+            card.dedupeKey,
+          ),
+          related: card.relatedMemoryIds.map((memoryId) =>
+            this.#store.getMemory(memoryId),
+          ),
+        } as unknown as JsonValue) as JsonValue,
+      );
+    }
+    if (proposal.capabilityId === 'attention.dismiss') {
+      const item = this.#store.getAttentionItem(record['cardId'] as string);
+      return sha256CanonicalJson(
+        cloneAndFreezeJson(
+          (item ?? { absent: record['cardId'] }) as unknown as JsonValue,
+        ) as JsonValue,
       );
     }
     return this.#sliceForMemory(

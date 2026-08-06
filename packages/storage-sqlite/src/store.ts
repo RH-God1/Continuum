@@ -3074,6 +3074,114 @@ export class ContinuumSQLiteStore {
     ) as readonly StoredAttentionItem[];
   }
 
+  getAttentionItem(rawCardId: string): StoredAttentionItem | null {
+    this.#assertOpen();
+    const row = this.#attentionItemRow(rawCardId);
+    if (row === undefined) return null;
+    return cloneAndFreezeJson({
+      card: AttentionCardSchema.parse(
+        jsonObject(rowString(row, 'card_json'), 'attention card'),
+      ),
+      state: rowString(row, 'state'),
+      snoozedUntil:
+        typeof row['snoozed_until'] === 'string' ? row['snoozed_until'] : null,
+      lastAttentionEventId: rowString(row, 'last_attention_event_id'),
+      updatedAt: rowString(row, 'updated_at'),
+    }) as StoredAttentionItem;
+  }
+
+  /** Lifetime card count for a dedupe key — the re-emission discriminator. */
+  countAttentionCardsByDedupe(
+    rawWorkspaceId: string,
+    dedupeKey: string,
+  ): number {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const row = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS card_count FROM attention_items
+         WHERE workspace_id = ? AND dedupe_key = ?`,
+      )
+      .get(workspaceId, dedupeKey) as SQLiteRow;
+    return rowNumber(row, 'card_count');
+  }
+
+  countAttentionEmissionsSince(
+    rawWorkspaceId: string,
+    sinceIso: string,
+  ): number {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const since = CanonicalTimestampSchema.parse(sinceIso);
+    const row = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS emission_count FROM attention_events
+         WHERE workspace_id = ? AND event_kind = 'emitted' AND created_at >= ?`,
+      )
+      .get(workspaceId, since) as SQLiteRow;
+    return rowNumber(row, 'emission_count');
+  }
+
+  /** Dismissal feedback for the versioned ranking rules (ADR-002). */
+  countAttentionDismissalsByKind(
+    rawWorkspaceId: string,
+    sinceIso: string,
+  ): Readonly<Record<string, number>> {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const since = CanonicalTimestampSchema.parse(sinceIso);
+    const rows = this.#database
+      .prepare(
+        `SELECT items.kind AS kind, COUNT(*) AS dismissal_count
+         FROM attention_events AS events
+         JOIN attention_items AS items ON items.card_id = events.card_id
+         WHERE events.workspace_id = ? AND events.event_kind = 'dismissed'
+           AND events.created_at >= ?
+         GROUP BY items.kind`,
+      )
+      .all(workspaceId, since) as SQLiteRow[];
+    const counts: Record<string, number> = {};
+    for (const row of rows) {
+      counts[rowString(row, 'kind')] = rowNumber(row, 'dismissal_count');
+    }
+    return Object.freeze(counts);
+  }
+
+  /**
+   * Gate-dispatched attention transition: lifecycle events and the gate
+   * receipt land in one transaction, mirroring the simulation commit.
+   */
+  commitAttentionTransition(input: {
+    readonly events: readonly AttentionLifecycleEvent[];
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly receipt: ExecutionReceipt;
+  }): void {
+    this.#assertWritable();
+    if (input.events.length === 0) {
+      fail('an attention transition must carry at least one lifecycle event');
+    }
+    const events = input.events.map((event) =>
+      AttentionLifecycleEventSchema.parse(event),
+    );
+    const bundle = parseGateReceiptBundle(input);
+    for (const event of events) {
+      if (event.proposalId !== bundle.proposal.proposalId) {
+        fail('attention lifecycle event is not bound to its proposal');
+      }
+      if (event.workspaceId !== bundle.proposal.workspaceId) {
+        fail('attention lifecycle event crosses the workspace boundary');
+      }
+    }
+    this.#transaction(() => {
+      for (const event of events) {
+        this.#insertAttentionEventInTransaction(event);
+        this.#applyAttentionProjection(event);
+      }
+      this.#insertGateReceiptInTransaction(bundle);
+    });
+  }
+
   listAttentionEvents(
     rawWorkspaceId: string,
   ): readonly AttentionLifecycleEvent[] {
