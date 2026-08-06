@@ -1,0 +1,480 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ConflictResolutionOutcomeSchema,
+  EvidenceBindingSchema,
+  GroundedAnswerSchema,
+  GroundedContextReceiptSchema,
+  MemoryCandidateSchema,
+  MemoryProposalSchema,
+  MemoryRecordSchema,
+  MemoryScopePathSchema,
+  ReconciliationObservationSchema,
+  SimulationProposalSchema,
+  SourceEventSchema,
+} from '../src/index.js';
+
+const IDS = Object.freeze({
+  workspace: 'wsp_11111111-1111-4111-8111-111111111111',
+  source: 'src_22222222-2222-4222-8222-222222222222',
+  memory: 'mem_33333333-3333-4333-8333-333333333333',
+  memory2: 'mem_44444444-4444-4444-8444-444444444444',
+  user: 'usr_55555555-5555-4555-8555-555555555555',
+  interaction: 'min_66666666-6666-4666-8666-666666666666',
+  receipt: 'gcr_77777777-7777-4777-8777-777777777777',
+  request: 'req_88888888-8888-4888-8888-888888888888',
+});
+
+const DIGEST = `sha256:${'a'.repeat(64)}`;
+const TIME = '2026-08-05T12:00:00.000Z';
+
+const sourceEvent = () => ({
+  protocol: 'continuum.source-event.v1',
+  sourceEventId: IDS.source,
+  workspaceId: IDS.workspace,
+  sourceType: 'meeting',
+  authorId: IDS.user,
+  rawText: '我们决定采用暖色模拟胶片质感',
+  rawTextSha256: DIGEST,
+  occurredAt: TIME,
+  createdAt: TIME,
+});
+
+const candidate = () => ({
+  type: 'decision',
+  subject: 'visual style',
+  canonicalClaim: 'Use warm analogue film texture',
+  conflictKey: 'visual.primary_style',
+  scopePath: '/projects/neon-garden',
+  epistemicMode: 'observed',
+  quote: '我们决定采用暖色模拟胶片质感',
+  startOffset: 0,
+  endOffset: 14,
+  offsetUnit: 'utf16_code_unit',
+  rationale: null,
+  modelConfidence: 0.99,
+});
+
+const memoryRecord = () => ({
+  protocol: 'continuum.memory-record.v1',
+  memoryId: IDS.memory,
+  workspaceId: IDS.workspace,
+  type: 'decision',
+  status: 'proposed',
+  subject: 'visual style',
+  canonicalClaim: 'Use warm analogue film texture',
+  conflictKey: 'visual.primary_style',
+  scopePath: '/projects/neon-garden',
+  epistemicMode: 'observed',
+  validFrom: TIME,
+  supersedes: [],
+  version: 1,
+  createdAt: TIME,
+  updatedAt: TIME,
+});
+
+describe('SourceEvent strict contract', () => {
+  it('accepts a complete versioned source event', () => {
+    expect(SourceEventSchema.parse(sourceEvent())).toEqual(sourceEvent());
+  });
+
+  it('rejects missing, null, bad enum, fake ID, extra, and oversized input', () => {
+    const cases = [
+      { ...sourceEvent(), rawText: undefined },
+      { ...sourceEvent(), rawText: null },
+      { ...sourceEvent(), sourceType: 'telepathy' },
+      { ...sourceEvent(), sourceEventId: 'src_001' },
+      { ...sourceEvent(), status: 'active' },
+      { ...sourceEvent(), rawText: 'x'.repeat(100_001) },
+    ];
+
+    for (const value of cases) {
+      expect(SourceEventSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('rejects non-canonical time and created-before-occurred ordering', () => {
+    expect(
+      SourceEventSchema.safeParse({
+        ...sourceEvent(),
+        createdAt: '2026-08-05T12:00:00Z',
+      }).success,
+    ).toBe(false);
+    expect(
+      SourceEventSchema.safeParse({
+        ...sourceEvent(),
+        occurredAt: '2026-08-05T12:00:01.000Z',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('Memory proposal authority boundary', () => {
+  it('accepts candidates without database IDs or authority state', () => {
+    const proposal = {
+      protocol: 'continuum.memory.v1',
+      sourceEventId: IDS.source,
+      candidates: [candidate()],
+    };
+    expect(MemoryProposalSchema.parse(proposal)).toEqual(proposal);
+  });
+
+  it('rejects Mind attempts to return active, approvedBy, or a memory ID', () => {
+    for (const forbidden of [
+      { status: 'active' },
+      { approvedBy: IDS.user },
+      { memoryId: IDS.memory },
+    ]) {
+      expect(
+        MemoryProposalSchema.safeParse({
+          protocol: 'continuum.memory.v1',
+          sourceEventId: IDS.source,
+          candidates: [{ ...candidate(), ...forbidden }],
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('rejects wrong enum, missing field, offset drift, and simulation laundering', () => {
+    const cases = [
+      { ...candidate(), type: 'belief' },
+      { ...candidate(), canonicalClaim: undefined },
+      { ...candidate(), endOffset: 15 },
+      { ...candidate(), type: 'simulation', epistemicMode: 'observed' },
+      { ...candidate(), type: 'decision', epistemicMode: 'simulation' },
+    ];
+    for (const value of cases) {
+      expect(MemoryCandidateSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('measures quote offsets in explicit UTF-16 code units', () => {
+    const quote = '方向🧠A';
+    expect(quote.length).toBe(5);
+    expect(
+      MemoryCandidateSchema.safeParse({
+        ...candidate(),
+        quote,
+        startOffset: 3,
+        endOffset: 8,
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe('MemoryRecord cross-field invariants', () => {
+  it('accepts proposal and human-approved active records', () => {
+    expect(MemoryRecordSchema.safeParse(memoryRecord()).success).toBe(true);
+    expect(
+      MemoryRecordSchema.safeParse({
+        ...memoryRecord(),
+        status: 'active',
+        epistemicMode: 'human_approved',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects pre-approval authority, active simulation, and self-supersession', () => {
+    const cases = [
+      { ...memoryRecord(), epistemicMode: 'human_approved' },
+      {
+        ...memoryRecord(),
+        type: 'simulation',
+        status: 'active',
+        epistemicMode: 'human_approved',
+      },
+      { ...memoryRecord(), supersedes: [IDS.memory] },
+    ];
+    for (const value of cases) {
+      expect(MemoryRecordSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('requires exactly one replacement link only after supersession', () => {
+    expect(
+      MemoryRecordSchema.safeParse({
+        ...memoryRecord(),
+        status: 'superseded',
+        epistemicMode: 'human_approved',
+      }).success,
+    ).toBe(false);
+    expect(
+      MemoryRecordSchema.safeParse({
+        ...memoryRecord(),
+        status: 'superseded',
+        epistemicMode: 'human_approved',
+        supersededBy: IDS.memory2,
+      }).success,
+    ).toBe(true);
+    expect(
+      MemoryRecordSchema.safeParse({
+        ...memoryRecord(),
+        supersededBy: IDS.memory2,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects duplicate supersedes IDs and invalid validity intervals', () => {
+    expect(
+      MemoryRecordSchema.safeParse({
+        ...memoryRecord(),
+        supersedes: [IDS.memory2, IDS.memory2],
+      }).success,
+    ).toBe(false);
+    expect(
+      MemoryRecordSchema.safeParse({
+        ...memoryRecord(),
+        validUntil: TIME,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('conflict resolution outcome contract', () => {
+  const keepOutcome = () => ({
+    protocol: 'continuum.conflict-resolution-outcome.v1',
+    action: 'KEEP_EXISTING',
+    proposedMemoryId: IDS.memory,
+    activatedMemoryId: null,
+    rejectedMemoryId: IDS.memory,
+    supersededMemoryIds: [],
+    correctionSourceEventId: null,
+    rationale: null,
+  });
+
+  it('accepts each action only with its exact side-effect shape', () => {
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse(keepOutcome()),
+    ).not.toThrow();
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse({
+        ...keepOutcome(),
+        action: 'SUPERSEDE_EXISTING',
+        activatedMemoryId: IDS.memory,
+        rejectedMemoryId: null,
+        supersededMemoryIds: [IDS.memory2],
+      }),
+    ).not.toThrow();
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse({
+        ...keepOutcome(),
+        action: 'MERGE_INTO_NEW',
+        activatedMemoryId: IDS.memory2,
+        supersededMemoryIds: [],
+        correctionSourceEventId: IDS.source,
+      }),
+    ).not.toThrow();
+  });
+
+  it('rejects cross-action laundering of activation, supersession, and corrections', () => {
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse({
+        ...keepOutcome(),
+        activatedMemoryId: IDS.memory,
+      }),
+    ).toThrow();
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse({
+        ...keepOutcome(),
+        action: 'SUPERSEDE_EXISTING',
+        activatedMemoryId: IDS.memory2,
+        rejectedMemoryId: null,
+      }),
+    ).toThrow();
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse({
+        ...keepOutcome(),
+        action: 'MERGE_INTO_NEW',
+        activatedMemoryId: IDS.memory,
+        correctionSourceEventId: IDS.source,
+      }),
+    ).toThrow();
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse({
+        ...keepOutcome(),
+        action: 'SUPERSEDE_EXISTING',
+        activatedMemoryId: IDS.memory,
+        rejectedMemoryId: null,
+        supersededMemoryIds: [IDS.memory],
+      }),
+    ).toThrow();
+    expect(() =>
+      ConflictResolutionOutcomeSchema.parse({
+        ...keepOutcome(),
+        action: 'SPLIT_SCOPE',
+        activatedMemoryId: IDS.memory2,
+        correctionSourceEventId: null,
+      }),
+    ).toThrow();
+  });
+});
+
+describe('evidence, grounding, and continuity wire contracts', () => {
+  it('requires evidence offsets to exactly span the quote', () => {
+    const binding = {
+      protocol: 'continuum.evidence-binding.v1',
+      memoryId: IDS.memory,
+      sourceEventId: IDS.source,
+      quote: 'abc',
+      startOffset: 2,
+      endOffset: 5,
+      offsetUnit: 'utf16_code_unit',
+      quoteSha256: DIGEST,
+      sourceSha256: DIGEST,
+    };
+    expect(EvidenceBindingSchema.safeParse(binding).success).toBe(true);
+    expect(
+      EvidenceBindingSchema.safeParse({ ...binding, endOffset: 4 }).success,
+    ).toBe(false);
+  });
+
+  it('does not let a Mind response assign its own Verified label', () => {
+    const answer = {
+      protocol: 'continuum.grounded-answer.v1',
+      contextNonce: 'a1b2c3d4e5f60718',
+      answer: 'The active direction is warm analogue film.',
+      usedMemoryIds: [IDS.memory],
+      uncertainty: 'none',
+      unsupportedClaims: [],
+    };
+    expect(
+      GroundedAnswerSchema.safeParse({
+        ...answer,
+        contextNonce: 'not-a-nonce',
+      }).success,
+    ).toBe(false);
+    expect(GroundedAnswerSchema.safeParse(answer).success).toBe(true);
+    expect(
+      GroundedAnswerSchema.safeParse({ ...answer, verified: true }).success,
+    ).toBe(false);
+    expect(
+      GroundedAnswerSchema.safeParse({
+        ...answer,
+        usedMemoryIds: ['mem_001'],
+      }).success,
+    ).toBe(false);
+    expect(
+      GroundedAnswerSchema.safeParse({
+        ...answer,
+        usedMemoryIds: [IDS.memory, IDS.memory],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('records versioned context bytes in a strict, origin-bound Grounded Context Receipt', () => {
+    const receipt = {
+      protocol: 'continuum.grounded-context-receipt.v1',
+      receiptId: IDS.receipt,
+      requestId: IDS.request,
+      workspaceId: IDS.workspace,
+      scopePath: '/projects/neon-garden',
+      askedAt: TIME,
+      contextNonce: 'a1b2c3d4e5f60718',
+      questionSha256: DIGEST,
+      contextSha256: DIGEST,
+      answerSha256: DIGEST,
+      answerOrigin: 'mind',
+      interactionId: IDS.interaction,
+      replyFingerprint: DIGEST,
+      aliasHistoryFingerprintBefore: 'fp-before',
+      journalSequence: 5,
+      journalHeadDigest: DIGEST,
+      eligibleMemoryCount: 1,
+      selectionPolicy:
+        'continuum.grounded-selection.scope-depth-then-memory-id.v1',
+      exclusionSummary: [{ reason: 'scope_mismatch', count: 2 }],
+      activeMemoryVersions: [
+        { memoryId: IDS.memory, version: 3, memoryDigest: DIGEST },
+      ],
+      prohibitedMemoryIds: [IDS.memory2],
+      unresolvedConflictIds: [],
+      createdAt: TIME,
+    };
+    expect(GroundedContextReceiptSchema.safeParse(receipt).success).toBe(true);
+    expect(
+      GroundedContextReceiptSchema.safeParse({
+        ...receipt,
+        activeMemoryVersions: [
+          receipt.activeMemoryVersions[0],
+          receipt.activeMemoryVersions[0],
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      GroundedContextReceiptSchema.safeParse({
+        ...receipt,
+        answerOrigin: 'local_abstention',
+      }).success,
+    ).toBe(false);
+    expect(
+      GroundedContextReceiptSchema.safeParse({
+        ...receipt,
+        answerOrigin: 'local_abstention',
+        interactionId: null,
+        replyFingerprint: null,
+        aliasHistoryFingerprintBefore: null,
+        activeMemoryVersions: [],
+      }).success,
+    ).toBe(true);
+    expect(
+      GroundedContextReceiptSchema.safeParse({
+        ...receipt,
+        interactionId: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      GroundedContextReceiptSchema.safeParse({
+        ...receipt,
+        eligibleMemoryCount: 0,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('keeps creative output explicitly simulated and reconciliation non-authoritative', () => {
+    expect(
+      SimulationProposalSchema.safeParse({
+        protocol: 'continuum.simulation-proposal.v1',
+        title: 'Trace Neon',
+        description: 'Warm film with a narrow neon trace.',
+        respectsMemoryIds: [IDS.memory],
+        challengesMemoryIds: [],
+        constraintWarnings: [],
+        simulation: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      SimulationProposalSchema.safeParse({
+        protocol: 'continuum.simulation-proposal.v1',
+        title: 'Contradictory metadata',
+        description: 'The same memory appears in both sets.',
+        respectsMemoryIds: [IDS.memory],
+        challengesMemoryIds: [IDS.memory],
+        constraintWarnings: [],
+        simulation: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      ReconciliationObservationSchema.safeParse({
+        protocol: 'continuum.reconciliation-observation.v1',
+        interactionId: IDS.interaction,
+        workspaceId: IDS.workspace,
+        classification: 'STALE',
+        observedText: 'The project prohibits all neon.',
+        comparedMemoryIds: [IDS.memory],
+        explanation: 'The verified record permits local neon.',
+        observedAt: TIME,
+        authoritative: true,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts root and normalized hierarchical scopes but rejects ambiguity', () => {
+    expect(MemoryScopePathSchema.safeParse('/').success).toBe(true);
+    expect(
+      MemoryScopePathSchema.safeParse('/projects/neon-garden/posters').success,
+    ).toBe(true);
+    for (const invalid of ['', 'projects/a', '/projects//a', '/Projects/a', '/a/']) {
+      expect(MemoryScopePathSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+});

@@ -1,0 +1,175 @@
+import {
+  UserIdSchema,
+  type GroundedMemoryContext,
+} from '@continuum/contracts';
+import {
+  canonicalJson,
+  sha256CanonicalJson,
+} from '@continuum/diel-memory-kernel';
+import type {
+  ContinuumSQLiteStore,
+  DanglingMindsInteraction,
+} from '@continuum/storage-sqlite';
+import { z } from 'zod';
+
+/**
+ * All gating logic for the live Minds entry points lives here so it is
+ * unit-tested inside `pnpm check` while the network-touching script stays
+ * outside the offline gate. Nothing in this module reads or prints the
+ * Builder API key value — only its presence.
+ */
+
+const MIND_ID_SCHEMA = z.string().uuid();
+
+export interface LiveEnvironmentConfig {
+  readonly mindId: string;
+  readonly databasePath: string;
+  readonly operatorUserId: string;
+  readonly minimumCognitionBalance: number;
+  readonly maxCompletedCallsPerDay: number;
+}
+
+export type LiveEnvironmentResolution =
+  | { readonly ok: true; readonly config: LiveEnvironmentConfig }
+  | { readonly ok: false; readonly problems: readonly string[] };
+
+export const resolveLiveEnvironment = (
+  environment: Readonly<Record<string, string | undefined>>,
+): LiveEnvironmentResolution => {
+  const problems: string[] = [];
+  const apiKey = environment['MINDS_BUILDER_API_KEY'];
+  if (apiKey === undefined || apiKey.trim().length === 0) {
+    problems.push(
+      'MINDS_BUILDER_API_KEY is not configured; create a Builder API key in the Minds console and export it in the server environment (never paste it into chat, code, or logs)',
+    );
+  }
+  const mindId = environment['CONTINUUM_MIND_ID'];
+  if (mindId === undefined || !MIND_ID_SCHEMA.safeParse(mindId).success) {
+    problems.push(
+      'CONTINUUM_MIND_ID must be the UUID of your Mind (find it with the official CLI: `minds list`)',
+    );
+  }
+  const databasePath = environment['CONTINUUM_DB_PATH'];
+  if (databasePath === undefined || !databasePath.startsWith('/')) {
+    problems.push(
+      'CONTINUUM_DB_PATH must be an absolute path to the Continuum SQLite database (it must not live in a temporary filesystem)',
+    );
+  }
+  const operatorUserId = environment['CONTINUUM_OPERATOR_USER_ID'];
+  if (
+    operatorUserId === undefined ||
+    !UserIdSchema.safeParse(operatorUserId).success
+  ) {
+    problems.push(
+      'CONTINUUM_OPERATOR_USER_ID must be a usr_-prefixed UUID identifying the human operator who approves egress',
+    );
+  }
+  const floorRaw = environment['CONTINUUM_MIN_COGNITION_FLOOR'] ?? '1';
+  const floor = Number(floorRaw);
+  if (!Number.isFinite(floor) || floor <= 0) {
+    problems.push(
+      'CONTINUUM_MIN_COGNITION_FLOOR must be a positive number: a zero floor cannot distinguish a spent balance from the SDK coercing a drifted /credits payload to 0',
+    );
+  }
+  const capRaw = environment['CONTINUUM_MAX_LIVE_CALLS_PER_DAY'] ?? '8';
+  const cap = Number(capRaw);
+  if (!Number.isSafeInteger(cap) || cap < 1 || cap > 500) {
+    problems.push(
+      'CONTINUUM_MAX_LIVE_CALLS_PER_DAY must be an integer between 1 and 500',
+    );
+  }
+  if (problems.length > 0) {
+    return Object.freeze({ ok: false as const, problems });
+  }
+  return Object.freeze({
+    ok: true as const,
+    config: Object.freeze({
+      mindId: mindId as string,
+      databasePath: databasePath as string,
+      operatorUserId: operatorUserId as string,
+      minimumCognitionBalance: floor,
+      maxCompletedCallsPerDay: cap,
+    }),
+  });
+};
+
+export interface LivePreflightReport {
+  readonly blocked: boolean;
+  readonly reasons: readonly string[];
+  readonly danglingInteractions: readonly DanglingMindsInteraction[];
+  readonly completedInWindow: number;
+  readonly remainingInWindow: number;
+}
+
+/**
+ * A spend command may only proceed when every dangling STARTED interaction is
+ * explicitly acknowledged (each retry after a crash re-spends Cognition) and
+ * the durable daily completion cap has headroom. The cap is read from the
+ * audit table, not from in-memory state, so restarting the process does not
+ * reset it.
+ */
+export const runLivePreflight = (
+  store: ContinuumSQLiteStore,
+  config: LiveEnvironmentConfig,
+  windowStartIso: string,
+  acknowledgedInteractionIds: readonly string[],
+): LivePreflightReport => {
+  const reasons: string[] = [];
+  const dangling = store.listDanglingMindsInteractions();
+  const acknowledged = new Set(acknowledgedInteractionIds);
+  const unacknowledged = dangling.filter(
+    (entry) => !acknowledged.has(entry.interactionId),
+  );
+  if (unacknowledged.length > 0) {
+    reasons.push(
+      `unresolved STARTED interactions exist (a retry re-spends Cognition): ${unacknowledged
+        .map((entry) => entry.interactionId)
+        .join(', ')}; re-run with --acknowledge-dangling=<id,id> after reviewing them`,
+    );
+  }
+  const completedInWindow = store.countCompletedAuditsSince(windowStartIso);
+  const remainingInWindow = Math.max(
+    0,
+    config.maxCompletedCallsPerDay - completedInWindow,
+  );
+  if (remainingInWindow === 0) {
+    reasons.push(
+      `daily live-call cap reached (${String(completedInWindow)}/${String(
+        config.maxCompletedCallsPerDay,
+      )} completed since ${windowStartIso}); raise CONTINUUM_MAX_LIVE_CALLS_PER_DAY deliberately if this is intended`,
+    );
+  }
+  return Object.freeze({
+    blocked: reasons.length > 0,
+    reasons,
+    danglingInteractions: dangling,
+    completedInWindow,
+    remainingInWindow,
+  });
+};
+
+export interface EgressManifest {
+  readonly workspaceId: string;
+  readonly memoryCount: number;
+  readonly memoryIds: readonly string[];
+  readonly conflictCount: number;
+  readonly utf8Bytes: number;
+  readonly payloadSha256: string;
+}
+
+/**
+ * What `--consent-memory-egress` acknowledges: the exact payload hash the
+ * egress approval will be bound to, plus a human-readable inventory of the
+ * verified memory content that leaves the machine.
+ */
+export const buildEgressManifest = (
+  context: GroundedMemoryContext,
+): EgressManifest =>
+  Object.freeze({
+    workspaceId: context.workspaceId,
+    memoryCount: context.activeMemories.length,
+    memoryIds: context.activeMemories.map((entry) => entry.memoryId),
+    conflictCount: context.unresolvedConflicts.length,
+    utf8Bytes: new TextEncoder().encode(canonicalJson(context)).byteLength,
+    payloadSha256: sha256CanonicalJson(context),
+  });

@@ -1,0 +1,53 @@
+import { z } from 'zod';
+
+const UUID_V4_BODY =
+  '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+
+const prefixedUuid = (prefix: string): z.ZodString =>
+  z.string().regex(new RegExp(`^${prefix}_${UUID_V4_BODY}$`, 'u'));
+
+export const WorkspaceIdSchema = prefixedUuid('wsp');
+export const SourceEventIdSchema = prefixedUuid('src');
+export const MemoryIdSchema = prefixedUuid('mem');
+export const EventIdSchema = prefixedUuid('evt');
+export const OperationIdSchema = prefixedUuid('op');
+export const ConflictIdSchema = prefixedUuid('cfl');
+export const InteractionIdSchema = prefixedUuid('min');
+export const JobIdSchema = prefixedUuid('job');
+export const GroundedContextReceiptIdSchema = prefixedUuid('gcr');
+export const RequestIdSchema = prefixedUuid('req');
+export const UserIdSchema = prefixedUuid('usr');
+export const ServiceIdSchema = prefixedUuid('svc');
+export const PrincipalIdSchema = z.union([UserIdSchema, ServiceIdSchema]);
+
+export const Sha256DigestSchema = z
+  .string()
+  .regex(/^sha256:[0-9a-f]{64}$/u);
+
+export const CanonicalTimestampSchema = z.string().refine((value) => {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+}, 'timestamp must be canonical UTC ISO-8601 with milliseconds');
+
+export const MemoryScopePathSchema = z
+  .string()
+  .min(1)
+  .max(512)
+  .regex(/^\/(?:[a-z0-9][a-z0-9._~-]*(?:\/[a-z0-9][a-z0-9._~-]*)*)?$/u);
+
+export const ConflictKeySchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u);
+
+export const BoundedLabelSchema = z.string().trim().min(1).max(256);
+export const BoundedTextSchema = z.string().min(1).max(8_000);
+export const NullableRationaleSchema = z.string().min(1).max(8_000).nullable();
+
+export type WorkspaceId = z.infer<typeof WorkspaceIdSchema>;
+export type SourceEventId = z.infer<typeof SourceEventIdSchema>;
+export type MemoryId = z.infer<typeof MemoryIdSchema>;
+export type UserId = z.infer<typeof UserIdSchema>;
+export type ServiceId = z.infer<typeof ServiceIdSchema>;
+export type Sha256Digest = z.infer<typeof Sha256DigestSchema>;

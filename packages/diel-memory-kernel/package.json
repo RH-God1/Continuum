@@ -1,0 +1,18 @@
+{
+  "name": "@continuum/diel-memory-kernel",
+  "version": "0.0.0-extraction-candidate",
+  "private": true,
+  "type": "module",
+  "description": "Auditable, self-contained extraction of approved Diel memory primitives",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

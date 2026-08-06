@@ -1,0 +1,26 @@
+{
+  "name": "@continuum/controller",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Model-external capture, evidence, and human approval controller",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@continuum/contracts": "workspace:*",
+    "@continuum/diel-memory-kernel": "workspace:*",
+    "@continuum/memory-domain": "workspace:*",
+    "@continuum/minds-adapter": "workspace:*",
+    "@continuum/storage-sqlite": "workspace:*",
+    "zod": "4.4.3"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@personal-brain/platform-crypto",
+  "version": "0.0.0-local-platform-draft",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

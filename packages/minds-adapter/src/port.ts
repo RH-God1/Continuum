@@ -1,0 +1,62 @@
+export interface MindsConversation {
+  readonly conversationId: string;
+  readonly alias?: string | null;
+  readonly mindId?: string;
+}
+
+export interface MindsMessage {
+  readonly fingerprint?: string;
+  readonly messageText?: string | null;
+  readonly senderType?: number | null;
+  readonly senderId?: string | null;
+  readonly mindId?: string | null;
+  readonly alias?: string;
+}
+
+export type MindsWaitOutcome =
+  | { readonly timedOut: true }
+  | { readonly timedOut: false; readonly reply: MindsMessage };
+
+export interface MindsClientPort {
+  getMind(
+    mindId: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly mindId: string; readonly isEnabled?: boolean }>;
+
+  getCognitionBalance(
+    mindId: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly mindId: string; readonly cognition: number }>;
+
+  ensureConversation(
+    alias: string,
+    mindId: string,
+  ): Promise<MindsConversation>;
+
+  getLatestHistoryFingerprint(
+    alias: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined>;
+
+  sendMessage(input: {
+    readonly alias: string;
+    readonly messageText: string;
+  }): Promise<Readonly<Record<string, unknown>>>;
+
+  waitForReply(input: {
+    readonly alias: string;
+    readonly timeoutMs: number;
+    readonly signal?: AbortSignal;
+    readonly sentMessageText?: string;
+    readonly afterFingerprint?: string;
+  }): Promise<MindsWaitOutcome>;
+
+  getHistory(
+    alias: string,
+    options: {
+      readonly limit: number;
+      readonly after?: string;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<readonly MindsMessage[]>;
+}

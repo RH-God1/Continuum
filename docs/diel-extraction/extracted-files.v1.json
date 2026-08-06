@@ -1,0 +1,31 @@
+{
+  "schema_version": "continuum-diel-extracted-files.v1",
+  "source_commit": "3be8d24adffd0068a771a07f693b630dc11196b3",
+  "entries": [
+    {
+      "classification": "EXTRACT_UNCHANGED",
+      "source_path": "packages/platform-crypto/package.json",
+      "continuum_path": "packages/diel-memory-kernel/vendor/platform-crypto/package.json"
+    },
+    {
+      "classification": "EXTRACT_UNCHANGED",
+      "source_path": "packages/platform-crypto/src/index.ts",
+      "continuum_path": "packages/diel-memory-kernel/vendor/platform-crypto/src/index.ts"
+    },
+    {
+      "classification": "EXTRACT_UNCHANGED",
+      "source_path": "packages/platform-crypto/src/sha256.ts",
+      "continuum_path": "packages/diel-memory-kernel/vendor/platform-crypto/src/sha256.ts"
+    },
+    {
+      "classification": "EXTRACT_UNCHANGED",
+      "source_path": "packages/platform-crypto/test/sha256.test.ts",
+      "continuum_path": "packages/diel-memory-kernel/vendor/platform-crypto/test/sha256.test.ts"
+    },
+    {
+      "classification": "EXTRACT_UNCHANGED",
+      "source_path": "packages/brain-kernel-local/src/digest.ts",
+      "continuum_path": "packages/diel-memory-kernel/vendor/brain-kernel-local/src/digest.ts"
+    }
+  ]
+}

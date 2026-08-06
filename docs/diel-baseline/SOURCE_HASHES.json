@@ -1,0 +1,4168 @@
+{
+  "schema_version": "continuum-diel-source-hashes.v1",
+  "source_commit": "7357954e8b37623f6f31e63d98a54865edccf163",
+  "source_tree": "3189af6145a774cb9f6775ae41702b9c8d62602f",
+  "source_archive_sha256": "28d30151aa516f751542904831126c6ea4113976aad6923465bf4b75aa635798",
+  "hash_algorithm": "sha256",
+  "tracked_file_count": 594,
+  "files": [
+    {
+      "path": ".claude/skills/second-brain/SKILL.md",
+      "mode": "100644",
+      "git_blob_sha1": "c5fd06bdf1412d844a4ca1103b9384d2f67516a4",
+      "sha256": "5cc9ac79debe725b630eca97df4a4b0a55d07967875719eea00d375fbcdf1f63",
+      "bytes": 1391
+    },
+    {
+      "path": ".env.example",
+      "mode": "100644",
+      "git_blob_sha1": "486736be32cbc2e7da21fae8467e20b72a7c8e9f",
+      "sha256": "c780b386731f397fb3d131e5a47ff4811a66d2f8ad950b8ab393b384d7327e17",
+      "bytes": 225
+    },
+    {
+      "path": ".gitignore",
+      "mode": "100644",
+      "git_blob_sha1": "de1e4016e07aad24b39f91b751b73c9f7ae66afe",
+      "sha256": "b67da90fecdd8de546e4adb9a7521ee0ed6ab737cc37ebe9978f29f5c1810a73",
+      "bytes": 138
+    },
+    {
+      "path": ".mcp.json",
+      "mode": "100644",
+      "git_blob_sha1": "da39e4ffafe816be90259a3f68b763a3f71b93ed",
+      "sha256": "d8e397af03b5b032f21d0aa967086f0c78b33c87b76f2e9898ae0a144df7de02",
+      "bytes": 23
+    },
+    {
+      "path": "AGENTS.md",
+      "mode": "100644",
+      "git_blob_sha1": "cb40f36ef0f5bc05b34e522b01439cef263840a2",
+      "sha256": "42a7791286ff43461904e320c94adc14c3908cc2c3994e9caec261f4083655ee",
+      "bytes": 3760
+    },
+    {
+      "path": "CLAUDE.md",
+      "mode": "100644",
+      "git_blob_sha1": "8408732cbb5c83e72f369877179936042f33087f",
+      "sha256": "8b95cb9af7451b14b0af3fb674413398fce36dd0b8ea265ea707242a57e31024",
+      "bytes": 1163
+    },
+    {
+      "path": "CODEX_SUBMISSION_STATUS.md",
+      "mode": "100644",
+      "git_blob_sha1": "0a67dc6cb92e03570ba245b35e0942f0199b4825",
+      "sha256": "80aa8ae6659e26c78c52f7942f679af076183892ae12124806b9f625e1a10a11",
+      "bytes": 615
+    },
+    {
+      "path": "MANIFEST.json",
+      "mode": "100644",
+      "git_blob_sha1": "294121748725cbe1c6c977bb7742a5ab53735af0",
+      "sha256": "1268e7871383523690875336d709e41bf59f5fb4629009a7585bee69dcccd58f",
+      "bytes": 100648
+    },
+    {
+      "path": "Open Brain Console.command",
+      "mode": "100755",
+      "git_blob_sha1": "99adb0108bbed1efeacf58a6e249321fa7f3720e",
+      "sha256": "1b3ef34be8bd9761d8432121ebb3f24f54c07292d29022119f29d35b322568e6",
+      "bytes": 183
+    },
+    {
+      "path": "PLANS.md",
+      "mode": "100644",
+      "git_blob_sha1": "024af4ba8d47f78b1fc7d5c68155dd026a31801d",
+      "sha256": "fda801f08a409f6f7a80578b1b43622ce649ca814bac46dee43a826bf9cad2ee",
+      "bytes": 856
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "git_blob_sha1": "cdf08b52c5e303f93b26bc8d2be67be51e66407e",
+      "sha256": "1346fbd2573377c682e6012e667a12d39b3b979194e5a2fb592d609ee566e720",
+      "bytes": 12434
+    },
+    {
+      "path": "apps/brain-console/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "1bce2c739b1aecf6a9249836c467321837ad3176",
+      "sha256": "81fb1a7aef5ee6e637045f1abcf8541e90987d8440b7b032c9eb3d5feb3cf74a",
+      "bytes": 17680
+    },
+    {
+      "path": "apps/brain-console/index.html",
+      "mode": "100644",
+      "git_blob_sha1": "5642f14e4945caf0239add933c8d38fed0b8c454",
+      "sha256": "8b9f974718eea9a6c25ad82c71cd412db505cd30fc69b8f21baeb551e1dec927",
+      "bytes": 135381
+    },
+    {
+      "path": "apps/brain-console/macos/DielResourceIntegrity.swift",
+      "mode": "100644",
+      "git_blob_sha1": "aad413d2fbc15fcff7e199ff3a930e18bf6aa5a0",
+      "sha256": "4999bc1c0124c7837ffb69046d106ef3ce679beefde66d5b8f1d6f2732a46506",
+      "bytes": 9631
+    },
+    {
+      "path": "apps/brain-console/macos/Info.plist",
+      "mode": "100644",
+      "git_blob_sha1": "f1529f0f7a74121c84d274e2e3f4c3cb51d1c0ed",
+      "sha256": "f76d8789e95b61be710bc842c32e6fbb18a1fdfabbe5aa43c2469086aaa892fb",
+      "bytes": 863
+    },
+    {
+      "path": "apps/brain-console/macos/JournalStore.swift",
+      "mode": "100644",
+      "git_blob_sha1": "756494eee4e363ad8525096f6000ac172298abb2",
+      "sha256": "cb62a86c410fcddc0cb6f24b92765edfc0eb8ceaec5b4054915f6e0056d7436d",
+      "bytes": 41083
+    },
+    {
+      "path": "apps/brain-console/macos/JournalStoreSelfTest.swift",
+      "mode": "100644",
+      "git_blob_sha1": "10029fd2a19af3b593bf43628bf8c70c31752d53",
+      "sha256": "41b304cc3a93fb35bc320ee1a45db821bfdf66087cb21f55f3052f3173671fd8",
+      "bytes": 30982
+    },
+    {
+      "path": "apps/brain-console/macos/NativeBridge.swift",
+      "mode": "100644",
+      "git_blob_sha1": "75ed16f7ac0165426e856e4c79ee12303f43183d",
+      "sha256": "4c2995d32cc5d780d4fc59b215e27f568ce1254ff16d8b48f1edd28aca312ab1",
+      "bytes": 36436
+    },
+    {
+      "path": "apps/brain-console/macos/build.sh",
+      "mode": "100755",
+      "git_blob_sha1": "226c065c192011037ae964c9667f13d211c3dbd6",
+      "sha256": "ffd986629e4ddacfe28b50346204f33cc1797e58f5f3b036d61e893261c578f2",
+      "bytes": 4989
+    },
+    {
+      "path": "apps/brain-console/macos/main.swift",
+      "mode": "100644",
+      "git_blob_sha1": "3b3ddaa58be430b7d65049db748b90e8bc7d67c8",
+      "sha256": "3d591731777e35855035d9c74c6a37591749c8de90447a4f8939461f0f156c9f",
+      "bytes": 18467
+    },
+    {
+      "path": "apps/brain-console/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "e974c6fd00f5fb9228b96f52139c167de933f2da",
+      "sha256": "788ad8234eac2c85bea5e51178757c823c49eaac87130d1cb45ddac3ecfcfe4b",
+      "bytes": 170
+    },
+    {
+      "path": "apps/brain-console/runtime-status.v1.json",
+      "mode": "100644",
+      "git_blob_sha1": "07854e763615f8c750afbbbdd7b9f51a90a0045e",
+      "sha256": "3dcc38a01b9464112de40b619e5bfc74d1a148d7194cc04f9f1768b88c9f4de9",
+      "bytes": 7907
+    },
+    {
+      "path": "apps/brain-console/src/browser-entry.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b2e96892280ed9fc6a06b836f26eae5c72d6bbb8",
+      "sha256": "609bb7b7274c176fe7706484e92ce923837777b7608b5715ab8b15130843a6d7",
+      "bytes": 15205
+    },
+    {
+      "path": "apps/brain-console/src/continuity-controller.ts",
+      "mode": "100644",
+      "git_blob_sha1": "eb4c639423df489c994764cda4508735af690393",
+      "sha256": "1f050daae304c073d79082ee308f6cf58b886f57f6e78b315bdff3050e64b190",
+      "bytes": 26680
+    },
+    {
+      "path": "apps/brain-console/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "7a79d5400dfe43c149f9a317747b5f642b2949e1",
+      "sha256": "f4e9722a6e1ed6bf895ba231b3c06952d34a64b9eb6b4c66d1fb40c91b0ac20e",
+      "bytes": 10241
+    },
+    {
+      "path": "apps/brain-console/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f1da14e2398e5901ac493cfe052b2e91b666540e",
+      "sha256": "bd77b0a5f17d7afddc0a79a2656943bd36e15fedf483ab88a1628d005c67285c",
+      "bytes": 563
+    },
+    {
+      "path": "apps/brain-console/src/local-brain-adapter.ts",
+      "mode": "100644",
+      "git_blob_sha1": "543de5f7144b27432d5efcb1708650db95063300",
+      "sha256": "f33a85edef092d443a5fd860d52e59646b84d295e454918bbb714d601281b0f8",
+      "bytes": 29332
+    },
+    {
+      "path": "apps/brain-console/styles.css",
+      "mode": "100644",
+      "git_blob_sha1": "a05ba499a8a0ef95256b317b6b5294cffe54a0f9",
+      "sha256": "86f27981fec4d744dfa39388efb3c61a570908b8e1a6bd5eb15363c68202bcd4",
+      "bytes": 51384
+    },
+    {
+      "path": "apps/brain-console/test/diel-continuity-controller.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f10a905885ee170ea88371375ac781b7a84791bb",
+      "sha256": "1d9b7765d4dd1d9d277148b28ca962a01572412ccac8ed775efb49ce4fa0ee26",
+      "bytes": 16680
+    },
+    {
+      "path": "apps/brain-console/test/diel-contract.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d88d0d576493d3ddd7027adacc8cfb732ad9a82c",
+      "sha256": "00920d7e237cd72e6aa5602b6194a4d7a8892b7e708f56f9ebe42c235ef390e8",
+      "bytes": 31192
+    },
+    {
+      "path": "apps/brain-console/test/diel-gateway-capability.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "12bbdffd889f5ac26000e0f475d0f49936bb9bfe",
+      "sha256": "12e0491633e7a8174126e6b53c321bac223c72bd15e2b9fe2929dd2aacae7f23",
+      "bytes": 5368
+    },
+    {
+      "path": "apps/brain-console/test/diel-local-brain-adapter.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "cbc4a17d417c3d7655ba9f26cf5b1b72fd33ef55",
+      "sha256": "61c2422782d94d436076e56ede3bcd17863ae78ebe3f39820e9859a4cc87c7f1",
+      "bytes": 21193
+    },
+    {
+      "path": "apps/brain-console/test/diel-localization.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2c7d679209701ce679e44ea92e89f7c5478df36d",
+      "sha256": "3151185177e86c5536c141874b1bfb090cf0416c4e19048d9778146aa3baddf9",
+      "bytes": 12644
+    },
+    {
+      "path": "apps/brain-console/test/diel-runtime-surface-boundary.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "595550628f682ede72937461a982f0e59cd5a8e8",
+      "sha256": "8c93c4ad2a4a7fdbcbd7721bf0564f1ff2184f34302897efb1916336e7ad8362",
+      "bytes": 10953
+    },
+    {
+      "path": "apps/brain-mcp/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "c4cab388e5cb9224e9251dfe5eb41febae9895ea",
+      "sha256": "6d66006af9f4a071756df1a614c44bd322eef2d230d171ddfb0ee77d3a51f9c0",
+      "bytes": 921
+    },
+    {
+      "path": "apps/brain-mcp/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "955eb943470cf5493a43401738c0359fd3560e5e",
+      "sha256": "0ae2a9094f202b35e48a3625233ba45e691a7aa4b73492e3ee4d480dc7271ba8",
+      "bytes": 111
+    },
+    {
+      "path": "apps/brain-mcp/src/main.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2dfd458f767a6884fc7403f5c383cb8afc695f2e",
+      "sha256": "aa67e20e37a87d876a1192ea13eb6b4f3b4af5b35291271391def50f031b0f07",
+      "bytes": 261
+    },
+    {
+      "path": "apps/brain-runtime/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "c89c1ce7007cb3790e9c17c7d356c25c737e6077",
+      "sha256": "5fd4fb8decfebd7fb0fed800db598ba7060753ed8033d1ea0acbf8ed6fb7de1e",
+      "bytes": 110
+    },
+    {
+      "path": "apps/brain-runtime/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "9c682424e8a9a9b70a88499f880b35c42fd85549",
+      "sha256": "4b4dbd45d872a37cb225d9fdd787c1635cb9ba03f04b199af41553bc938beca4",
+      "bytes": 234
+    },
+    {
+      "path": "apps/brain-runtime/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "679389f8d4cfe4b5d8fa4ad1c72a055178f756d7",
+      "sha256": "55490be0857c6d66dc7964031b403bca910ef1f3c223f9e46c51a4575984e362",
+      "bytes": 300
+    },
+    {
+      "path": "apps/control-api/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "0d057999419505954713807eea9e4b7238d554c4",
+      "sha256": "1dccb6acb2901dab8a039e37c0fc6f9caad4582b88df4c154a9852e1283e517a",
+      "bytes": 592
+    },
+    {
+      "path": "apps/control-api/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "7922108aaa6e7ad0a8690267f0d158677dffb0b0",
+      "sha256": "882f1f9d6ef77579927670182fabef75087560aa4e0376c32cac6f527a90f0be",
+      "bytes": 328
+    },
+    {
+      "path": "apps/control-api/src/app.ts",
+      "mode": "100644",
+      "git_blob_sha1": "210054924a797c50d626e4ae566f8596a9d5f104",
+      "sha256": "741655d76caf0f5fadbb04a7912545815ad1b1c733f6ee80100c7aa9c517daba",
+      "bytes": 31519
+    },
+    {
+      "path": "apps/control-api/src/brainmap.ts",
+      "mode": "100644",
+      "git_blob_sha1": "e5618949d917d2ca8a3fd98d01a08900cf5d8a3a",
+      "sha256": "70a18ba1ab698669f792f4e1019546d446e7853fc0c4759629a5754f6f031c74",
+      "bytes": 15846
+    },
+    {
+      "path": "apps/control-api/src/brainview.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2d470b7cd16b5b392cbd8fab06ee4ba1ff49e8c9",
+      "sha256": "14c3447c69ef4ae9a39b3642ee412ec11922bbb76086ca2a7becfd6888d7e316",
+      "bytes": 13202
+    },
+    {
+      "path": "apps/control-api/src/dashboard.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2f3fc754f62ecd8eb54bfec97fb1baab0e8367d2",
+      "sha256": "53cef62e95d1fa2f44be2f3038026b64db952aad81848ddfb6e1d258bec32fef",
+      "bytes": 5780
+    },
+    {
+      "path": "apps/control-api/src/logger.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b436991a94cf5da51b1e2d4e76cc20b20313473b",
+      "sha256": "396cce8a9ef9669df4ff36bd467961c74c1024c8a7c1a88c8d94144db8b474c7",
+      "bytes": 603
+    },
+    {
+      "path": "apps/control-api/src/main.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1cff10d3a101d2da5f7af5d0ea411f4c7aab10dd",
+      "sha256": "000094a1bd6fa88b4afe70bbd6dc30af18ad5aa72d2e436f9fd8185c62be67ec",
+      "bytes": 241
+    },
+    {
+      "path": "apps/control-api/src/openapi.ts",
+      "mode": "100644",
+      "git_blob_sha1": "0d7c37670c3219c97cabdde2bfc6d81175444180",
+      "sha256": "2098154cf32a4d6e1d2d6727413bdf43b1453133bcd484e1b901f309b490622d",
+      "bytes": 5649
+    },
+    {
+      "path": "apps/control-api/src/practice.ts",
+      "mode": "100644",
+      "git_blob_sha1": "dcbdeb82a03b43c7ad9a47415ba24ba7d265fb1b",
+      "sha256": "9cc5d9fd98767c60b923fa8d35824ae321dd428013c9620940f5f2a979b13b3a",
+      "bytes": 3102
+    },
+    {
+      "path": "apps/control-api/test/phase0.integration.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8b693704bf001dc32d892474d202155a75e61947",
+      "sha256": "19d4d88f32eb989e5d76d3ca8468ef2d5489a5276ecab8fe1c15fdcc4ae74c27",
+      "bytes": 21702
+    },
+    {
+      "path": "apps/diel-gateway/.env.example",
+      "mode": "100644",
+      "git_blob_sha1": "ad0393a62b04bf1797dd94c55851dd68a1d17d55",
+      "sha256": "8f3cb58e0cebca8b339586f79e64894c525875855a6023b4f2e4d48784269e1b",
+      "bytes": 325
+    },
+    {
+      "path": "apps/diel-gateway/OWNER_KEY_CEREMONY.md",
+      "mode": "100644",
+      "git_blob_sha1": "8c5880762fd8de49274790e5911d88a348b4cb68",
+      "sha256": "6df1e8da5efdc3638f8d44a56e134a39c94a31d96d900823b040b7cd7f4d9b84",
+      "bytes": 4261
+    },
+    {
+      "path": "apps/diel-gateway/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "bd2043ad10ace025db8f10533725d53f4e3a3138",
+      "sha256": "461241c7e786560db6eb7cf5e42c5c01d90412cd85652674c92be8e16565a891",
+      "bytes": 5070
+    },
+    {
+      "path": "apps/diel-gateway/examples/codex.config.toml",
+      "mode": "100644",
+      "git_blob_sha1": "96d825103f20bc3e0fe0d7f0b2cda213eadc45e5",
+      "sha256": "a40d740f3209515939632b42746d215c7aec5f99a10a8f178f649920400e5e2c",
+      "bytes": 512
+    },
+    {
+      "path": "apps/diel-gateway/migrations/0001_diel_gateway_api_keys.down.sql",
+      "mode": "100644",
+      "git_blob_sha1": "772bf39462f552f8aad743df8a24acf55580aec5",
+      "sha256": "5eb644c316df2ea9fc184359b334220bc71ffc0c5994ea255f677302acc7a299",
+      "bytes": 273
+    },
+    {
+      "path": "apps/diel-gateway/migrations/0001_diel_gateway_api_keys.up.sql",
+      "mode": "100644",
+      "git_blob_sha1": "efbd271af49f2f297740aba29ad855304d29bb4b",
+      "sha256": "d3c854c6cb3fc3d4a7904132ebf872b2d0925024e1bdd7a0b3678b0a8dbd79af",
+      "bytes": 6644
+    },
+    {
+      "path": "apps/diel-gateway/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "d7333259386cf8ce5ce91fe9ee897a19ab64b46d",
+      "sha256": "14687edae1979a2f0572ae3a3dd4456558dd2a6376af097d6aa7173442ad5f56",
+      "bytes": 338
+    },
+    {
+      "path": "apps/diel-gateway/src/admin.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4c4cca3426fb891b3cc44eb7de1f03f70c16a668",
+      "sha256": "55554570b66bc9ca7a783f19627cda9d948cb2d4bba4a9f1d1308a9e174dc763",
+      "bytes": 2469
+    },
+    {
+      "path": "apps/diel-gateway/src/api-keys.ts",
+      "mode": "100644",
+      "git_blob_sha1": "74cc011b630959fbb288f04041385c86fef3939a",
+      "sha256": "a209e8f7e0aa133887e2c5aee5bd5d9b5ddc5cec81012a71c53c90b5d8fb333e",
+      "bytes": 15038
+    },
+    {
+      "path": "apps/diel-gateway/src/capabilities.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f3f94da00d7e2f759d32f84763127addd267e6bc",
+      "sha256": "9ff943a8bbd8b9be5052949d0cc829264b55b89295b56142bcd0ecddbf5918ac",
+      "bytes": 13132
+    },
+    {
+      "path": "apps/diel-gateway/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "9f85cd0adf1dba45ce7b1e046fcace5b1d33407b",
+      "sha256": "f8a9cc5e212fca14fb195dc4a970542648323611c84781b88f57de9152aacfb5",
+      "bytes": 4628
+    },
+    {
+      "path": "apps/diel-gateway/src/gateway.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d3a221e22edb146a7a9e766ac839fd6d7571a862",
+      "sha256": "e7cfda5cad8cf3a1b1bb655686dd87b675be17172524a5a7f9cd3455e753fe32",
+      "bytes": 13657
+    },
+    {
+      "path": "apps/diel-gateway/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "688d021bdc38d63d2f2a88dfbf53904fbdc6747f",
+      "sha256": "0adefd856416d68a4ec73fa3efd01f00cf5823815761abe57d48b2f09a756645",
+      "bytes": 187
+    },
+    {
+      "path": "apps/diel-gateway/src/mcp.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6ce5a402d45464c5343abe102a95f865f112cc7d",
+      "sha256": "b13577d87e4d0451bf25df7b28a5425f8f1d0830c278206e941c50bb9a66439b",
+      "bytes": 21104
+    },
+    {
+      "path": "apps/diel-gateway/src/postgres.ts",
+      "mode": "100644",
+      "git_blob_sha1": "db3c42801deed5e33a45cb534b579dcd5581fa38",
+      "sha256": "86fea35fd49072e8921f29e672c437973ab3d8f5e65c97911f5c5d8e4f75628c",
+      "bytes": 14017
+    },
+    {
+      "path": "apps/diel-gateway/test/api-keys.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "38ca72540499e6a54f4977acf4870b61febb4b24",
+      "sha256": "c2aa21d702569086ffa6e4608f9c5ac28a014c00e76c2e07b4f42c26a85b36d6",
+      "bytes": 14495
+    },
+    {
+      "path": "apps/diel-gateway/test/gateway.integration.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "46db09f0aa41e7c5b797d1eb3fe4b76200e3d389",
+      "sha256": "235436e7f24d9e28e727a54835c9245cb17ee3465bb39138b6d4880e53f0e0ee",
+      "bytes": 36851
+    },
+    {
+      "path": "apps/diel-gateway/test/support.ts",
+      "mode": "100644",
+      "git_blob_sha1": "9beb7d8adc4e3e2df3ca278940625600d0bb46e2",
+      "sha256": "5ba04bf83e2bde65b070b03d987e3b1e26f8e4f8925eda84c1bdcf46108c8458",
+      "bytes": 4505
+    },
+    {
+      "path": "apps/worker/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "56a3c5e25222785377f01cf69aef57a6005fc672",
+      "sha256": "dd6c791766faf05d0879636902d98303d29118e64e7ecd5f14229afaa0870a6f",
+      "bytes": 589
+    },
+    {
+      "path": "apps/worker/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "29d8ace9b8d802f20acdd3844ac07d215fdeaf8c",
+      "sha256": "78fef2108bf36fa57ea417e2f48877fc56cddc4070855711d5d4481f3d0fa944",
+      "bytes": 177
+    },
+    {
+      "path": "apps/worker/src/main.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ba2d18eaed01591189c1bd3937dbc02afac3c801",
+      "sha256": "04ec6ddbb3108a29a1d542ce2a576ae87a38a7c1beaba582d540bdab22be8727",
+      "bytes": 250
+    },
+    {
+      "path": "bin/brain-mcp.sh",
+      "mode": "100755",
+      "git_blob_sha1": "101fb757aab1471fea8faf4e4d00108213601e4e",
+      "sha256": "1bef67fb980ae6dde4f64f5302ace6456553b5980a46378f319cd78628d683a3",
+      "bytes": 282
+    },
+    {
+      "path": "bin/brain-record-build.sh",
+      "mode": "100755",
+      "git_blob_sha1": "1d8d2dc7c38d41d2787920d23e59770576b55e76",
+      "sha256": "078ddb60db99dccb64d4c773579ec34bb44bbc39d00e212520e10719ef013630",
+      "bytes": 213
+    },
+    {
+      "path": "bin/brain-seed-taxonomy.sh",
+      "mode": "100755",
+      "git_blob_sha1": "be1c3f673e1b27fda94111a3540f87b8c96e5d65",
+      "sha256": "20495d2b3cc1f3cbcac2fb931465d46107fa8ee57a557ac9ed32639fb4ec8a00",
+      "bytes": 205
+    },
+    {
+      "path": "bin/brain-server.sh",
+      "mode": "100755",
+      "git_blob_sha1": "3b34a633527b781b186a8d958086bbf229ddf5cd",
+      "sha256": "abd27fd6de00ed0ed516a169b8a0d6d83f09543f7d77fda1625b1b8959dd4127",
+      "bytes": 215
+    },
+    {
+      "path": "bin/brain.sh",
+      "mode": "100755",
+      "git_blob_sha1": "5b596383ae904a0a6ef63736cd5ef3df3233cebe",
+      "sha256": "25884942f503b9b93c99c0c8ad3c63e0b952d08d3a6f312217bf19b11f89929d",
+      "bytes": 282
+    },
+    {
+      "path": "codex/INITIAL_PROMPT.md",
+      "mode": "100644",
+      "git_blob_sha1": "10215edc3a9034fb0e7946911d55abc038aaf9f5",
+      "sha256": "d447922c3d617ba2a9c8f54fbd11dfe4d1cdeed19452c9fd6f3b9cca1110e09a",
+      "bytes": 2267
+    },
+    {
+      "path": "codex/PHASE_0_ACCEPTANCE.md",
+      "mode": "100644",
+      "git_blob_sha1": "aff72c83c752d7ed736d38e5fc9c5b6f3fde7344",
+      "sha256": "39c1718026d2c946971c67518c06463c8b29514174224e1a87a6e058a823f8ea",
+      "bytes": 3585
+    },
+    {
+      "path": "docs/adr/0001-per-user-brain-runtime.md",
+      "mode": "100644",
+      "git_blob_sha1": "0b5ab7d1e1893ff0b9b7f74fa9a5a4bee002cee6",
+      "sha256": "cf14cd6585e9fc0a4c6c0a6bce915d32a9f86aa02bf9f7be95f7d211dedd4643",
+      "bytes": 866
+    },
+    {
+      "path": "docs/adr/0002-event-sourced-cognitive-state.md",
+      "mode": "100644",
+      "git_blob_sha1": "cd95acc948bee0cbdfc9accddfd47becab2a6541",
+      "sha256": "a5dc7249ea129b949e8df3145bb579877448f2135ab09f93f3033c116015ff0a",
+      "bytes": 752
+    },
+    {
+      "path": "docs/adr/0003-control-data-plane-separation.md",
+      "mode": "100644",
+      "git_blob_sha1": "aff01485e848d26ad571d87428db030f1e3808e3",
+      "sha256": "f5988b7496777ede3b964cfffa15af0f99d984dab1a5ebda3a3962a26696b25b",
+      "bytes": 580
+    },
+    {
+      "path": "docs/adr/0004-mcp-as-agent-capability-boundary.md",
+      "mode": "100644",
+      "git_blob_sha1": "e5033b025bcb9bb8ed56835cd2f426646a30e8e8",
+      "sha256": "d9328f6eda0ed17b896c813aa148ebaf38c46503bc6abbc8973ae75109c93a0d",
+      "bytes": 653
+    },
+    {
+      "path": "docs/adr/0005-no-chain-of-thought-persistence.md",
+      "mode": "100644",
+      "git_blob_sha1": "0f28539e78b867ee4f2f985af5f66eff58886e55",
+      "sha256": "edf90d081dc33bf01e6b16decc5f2e763fbce8390c6150a99bc49a7c5e8fd550",
+      "bytes": 495
+    },
+    {
+      "path": "docs/adr/0006-plan-entitlements-are-orthogonal.md",
+      "mode": "100644",
+      "git_blob_sha1": "88bef728b2d1b2d83b32daa3fac29f576d302d8f",
+      "sha256": "5dc9e94acd064e17757bab4462ca2437a29c9a3f211ef47aa07a7e752470437a",
+      "bytes": 517
+    },
+    {
+      "path": "docs/adr/0007-cognitive-harness.md",
+      "mode": "100644",
+      "git_blob_sha1": "c8889e2869155c16231971c286eb169b1241746b",
+      "sha256": "247f17f107d6802d1b855210f81e33ce8fcdee7ad85424f53dab79149d34b7c5",
+      "bytes": 2388
+    },
+    {
+      "path": "docs/adr/0008-brain-regions.md",
+      "mode": "100644",
+      "git_blob_sha1": "0dede5357d9cee857a58fe11bfe218ed6c0d2439",
+      "sha256": "0e5e0d90399ea8ab28d4b8d674e27e84aaf0ecbb3abab3941825103fff8ff8c1",
+      "bytes": 2410
+    },
+    {
+      "path": "docs/adr/0009-real-models-and-boundaries.md",
+      "mode": "100644",
+      "git_blob_sha1": "0c578a9a747e3698d063b3a87862cbe2a0e0d7f4",
+      "sha256": "1435a0eeb732399dcb73fd87e34087013d9798d00e35e4e7a9bb80472c5ea89b",
+      "bytes": 2936
+    },
+    {
+      "path": "docs/adr/0010-curated-ingestion-over-promotion.md",
+      "mode": "100644",
+      "git_blob_sha1": "8d78422bdbb1f204fdde2bed7c61edce6dba7f05",
+      "sha256": "19116b97942ffe4d34457c5da021cf99752bb403145ab0de662b9b2f4262f687",
+      "bytes": 2951
+    },
+    {
+      "path": "docs/adr/0011-governed-security-intervention.md",
+      "mode": "100644",
+      "git_blob_sha1": "63fd1779d0d401575d30878c476ed0030903019e",
+      "sha256": "a4c9f42c79c8dd7e4240936ba587bc0a13998007f0e3cc41ad3a51deb05f0fa4",
+      "bytes": 3355
+    },
+    {
+      "path": "docs/adr/0012-oracle-tiers.md",
+      "mode": "100644",
+      "git_blob_sha1": "c69393b71bb1bd5aed429b5cd7d6e70da8e3bf44",
+      "sha256": "8edcf7d9d8e4177413411a45766a34200d7ef97206bc8fe58ab723caad5e3469",
+      "bytes": 9723
+    },
+    {
+      "path": "docs/adr/0013-consolidation-promotion-gate.md",
+      "mode": "100644",
+      "git_blob_sha1": "da5ef57ab7260f69078464b79b2a83161da6b5c8",
+      "sha256": "82176521a8155498d664b0b492a20ee6770863a1e41d0a8fa2803e11f1e22216",
+      "bytes": 3567
+    },
+    {
+      "path": "docs/adr/0014-freeze-v2-entrypoints.md",
+      "mode": "100644",
+      "git_blob_sha1": "f0c82a0be4eb0b132a9b8f1493addaff7314364d",
+      "sha256": "42a7df252eadb8efa71c03aa346d156cf3083741fd00fcd15797cd117f07d55a",
+      "bytes": 4568
+    },
+    {
+      "path": "docs/architecture/AGENT_MEMORY_SPEC.md",
+      "mode": "100644",
+      "git_blob_sha1": "b6a1169a8bbceb6409be2c17d0754b3dd8917c10",
+      "sha256": "fe54b2976c59b8e9d33ea1454297659b505ddd279b194b3903197acc00e0779c",
+      "bytes": 56184
+    },
+    {
+      "path": "docs/architecture/ARCHITECTURE.md",
+      "mode": "100644",
+      "git_blob_sha1": "1cd340c626257058993e5bd2d41c9c2bb2cc3d1a",
+      "sha256": "54e4990dcf665d0fda41abcae534f2632a47408810d50b1ab38666feae6817c2",
+      "bytes": 17416
+    },
+    {
+      "path": "docs/architecture/AUDIT_AND_EXTENSION_PLAN.md",
+      "mode": "100644",
+      "git_blob_sha1": "c22bacf53e4aa68a51fe9cb5e77f7bdaee726830",
+      "sha256": "f7cda0ea37588d44c971f283f09d8828b6e3d2dd2371d65fb6dcfc89ecb47bb5",
+      "bytes": 16980
+    },
+    {
+      "path": "docs/architecture/BILLING_RETENTION.md",
+      "mode": "100644",
+      "git_blob_sha1": "93336a217fd11bf37525b81d22efca684f58734c",
+      "sha256": "9dfe40186ebf4eceb1bea14a035b6b3514deb6b138ec5c9d0f82f7045fd0f1e7",
+      "bytes": 5179
+    },
+    {
+      "path": "docs/architecture/BOUNDARIES.md",
+      "mode": "100644",
+      "git_blob_sha1": "42986da7d1e8c8b070e6c4e5077e79f2db384a45",
+      "sha256": "aceade1b433993bcd5ae03a34961d863c175cfedefed4fb5b91f09bfa39a0c49",
+      "bytes": 5904
+    },
+    {
+      "path": "docs/architecture/BRAIN.md",
+      "mode": "100644",
+      "git_blob_sha1": "9dfb0bd0beb7d1d5fcd930b6d83b443e3f91c2cf",
+      "sha256": "cd7a020578b797450967d03767aba1372e6d4b6963c2fb6695353378949b303c",
+      "bytes": 11928
+    },
+    {
+      "path": "docs/architecture/BRAIN_ANATOMY.md",
+      "mode": "100644",
+      "git_blob_sha1": "1996fa24388c1ecde93336d3e29a4087ab88b149",
+      "sha256": "22760b2042d186164bc8635e4d36bee1b51b78b68a875c086fb72e71be43958d",
+      "bytes": 8374
+    },
+    {
+      "path": "docs/architecture/BRAIN_PROTOCOL.md",
+      "mode": "100644",
+      "git_blob_sha1": "cf15cf4b4dfe1b9174ce70982f91d503abdd1450",
+      "sha256": "c1c106d55f2a5fae3236879a06072a437c009d304059385340b8e4dfc8bd5eba",
+      "bytes": 2034
+    },
+    {
+      "path": "docs/architecture/COGNITION.md",
+      "mode": "100644",
+      "git_blob_sha1": "a9500c0b923cad09ac26dc1c98aa4e592f3ce3f6",
+      "sha256": "29be3f73ff46938e26fc1b1b37ebdd90c0f57c94ebab0da67de9ee9e532c5368",
+      "bytes": 15616
+    },
+    {
+      "path": "docs/architecture/CONTEXT_RECOVERY.md",
+      "mode": "100644",
+      "git_blob_sha1": "e897847267d7ff4b21d764999aca79d6d98a5365",
+      "sha256": "42c5fd6990ea9d835aa7e67252bd77b41aaf1bcf7e6bfa8a441d18bef4289d4e",
+      "bytes": 5444
+    },
+    {
+      "path": "docs/architecture/COUNCIL.md",
+      "mode": "100644",
+      "git_blob_sha1": "9f325861d41d581fe4250268dd364a46396e3178",
+      "sha256": "07de673b35d1b3f649c4483d012c882aab8d4af3619736fa365a056fbdf2fe1e",
+      "bytes": 4661
+    },
+    {
+      "path": "docs/architecture/DEPLOYMENT.md",
+      "mode": "100644",
+      "git_blob_sha1": "c15b4e4d61c894d10b6ad9885479663750517528",
+      "sha256": "ef616d9e6c68fa34f51dfe6321585eb9fb4646a9848a77a4ef38e87fe5322a92",
+      "bytes": 4696
+    },
+    {
+      "path": "docs/architecture/DIEL_G1_REVIEW_SYSTEM.md",
+      "mode": "100644",
+      "git_blob_sha1": "47184b3216da1d02e6c5183a0d7442275d8fd272",
+      "sha256": "b3d054763b73561673e71e26d4e837d346de9a4c2623d02b281e2eed3519628e",
+      "bytes": 38747
+    },
+    {
+      "path": "docs/architecture/KARPATHY.md",
+      "mode": "100644",
+      "git_blob_sha1": "05c7ae5376b045c2dbfacee604dc1f5b3e485465",
+      "sha256": "e90fd13b8aaafe101957af67b1d380e8b9abbc453ffcec0b12ced573466c9d50",
+      "bytes": 4066
+    },
+    {
+      "path": "docs/architecture/KNOWLEDGE_IMPORT_SPEC.md",
+      "mode": "100644",
+      "git_blob_sha1": "31e51996f2bca68d3d74863e071762d8d7057f51",
+      "sha256": "d006b42e2e022b3f9ffb3a7f85e7adc66284ccaf5a93ae8b53b158e91653d264",
+      "bytes": 18030
+    },
+    {
+      "path": "docs/architecture/KNOWLEDGE_TAXONOMY.md",
+      "mode": "100644",
+      "git_blob_sha1": "be0f1cfaff32f6a16da56db9be7244e5eafda017",
+      "sha256": "102f620c3d69696332b17074852554235fcc231bbf39e3f6ff7724a400a98e5d",
+      "bytes": 8093
+    },
+    {
+      "path": "docs/architecture/LEARNING.md",
+      "mode": "100644",
+      "git_blob_sha1": "2e7dccdf3a6fa3287689c33170d3d28e26df8bc9",
+      "sha256": "ba2a2d0bea2b22dc4f2803d175141d91977327aba8cbba973d4313cf3f307932",
+      "bytes": 3533
+    },
+    {
+      "path": "docs/architecture/MASTER_BRAIN.md",
+      "mode": "100644",
+      "git_blob_sha1": "c65826b87300a2f47551e650289cc86b23a86aef",
+      "sha256": "96ee9500671ba3488faa3efae0f0bed794787bd4253fee4c2088809630dd18ae",
+      "bytes": 10318
+    },
+    {
+      "path": "docs/architecture/MECHANISM_SPEC.md",
+      "mode": "100644",
+      "git_blob_sha1": "8c84a644df70e0fc7eb7122efbd83a5b74c82bda",
+      "sha256": "2781d86b644afd7184aa48bc781c8965cb1efcec231fe4a63ea1c17d02449d96",
+      "bytes": 79755
+    },
+    {
+      "path": "docs/architecture/MULTI_AGENT.md",
+      "mode": "100644",
+      "git_blob_sha1": "62d373c58c424cd5c2728f1005a1dda134585e0f",
+      "sha256": "967b02f3089c512ea7792b48c9a4fe4194f99e95a245497307bc45085c40a999",
+      "bytes": 4503
+    },
+    {
+      "path": "docs/architecture/NEURAL_FOUNDATIONS.md",
+      "mode": "100644",
+      "git_blob_sha1": "60a704eec9c8049e39f36f168d55dcbba20871ed",
+      "sha256": "706666888244632cb9f079f45a8d2cfe47845748b9b3a0bc1280c7e19d8db2cb",
+      "bytes": 76407
+    },
+    {
+      "path": "docs/architecture/PLATFORM.md",
+      "mode": "100644",
+      "git_blob_sha1": "6626007713507998f5d431ed3d72507c245fe12a",
+      "sha256": "4e8832b161a65217ae92e5bd3de5d92deeb7452535663c477d48fdb803280bb9",
+      "bytes": 10373
+    },
+    {
+      "path": "docs/architecture/SECURITY.md",
+      "mode": "100644",
+      "git_blob_sha1": "b87a11d8ff484665918208feb2eca0f701a24963",
+      "sha256": "e51eb37f71bd08c034901bbca95272fb39b879070cf2d4620f3179b501fa169b",
+      "bytes": 6326
+    },
+    {
+      "path": "docs/architecture/WIKI.md",
+      "mode": "100644",
+      "git_blob_sha1": "e911b0393320ebbf1fc79d421e7d4bf8cb88193f",
+      "sha256": "90b6d11b64da7963b7c8ff4a1c8859bb9061f19e59ec5eaceb201252f8edfdc1",
+      "bytes": 3017
+    },
+    {
+      "path": "docs/architecture/diel-g1-threat-model.v1.json",
+      "mode": "100644",
+      "git_blob_sha1": "480aba2544e0fa24918ffffe3234a389ddfdb135",
+      "sha256": "b895ad68c7b80e76ed9c684b7e12b2a3550471a797e2152d2614bb0f46455a92",
+      "bytes": 37547
+    },
+    {
+      "path": "docs/architecture/revision-3/AGENT_MEMORY_SPEC.v3.md",
+      "mode": "100644",
+      "git_blob_sha1": "150806f98d7d3b247298a3d9e26d5b9dbacf4c1b",
+      "sha256": "1e6a8cdd56a326ba365b48c1dd6563d886da4f3aeb7010ba5faa5fd45b6a4148",
+      "bytes": 81235
+    },
+    {
+      "path": "docs/architecture/revision-3/GOVERNANCE.md",
+      "mode": "100644",
+      "git_blob_sha1": "9480291752c3ff9ad9d818726a0c8be1b79c3a16",
+      "sha256": "804b229243c1c1ff295bfffa9c718328681507ec1630b08d3e3eee7102f33df5",
+      "bytes": 25555
+    },
+    {
+      "path": "docs/architecture/revision-3/REVIEW_PROTOCOL.v1.md",
+      "mode": "100644",
+      "git_blob_sha1": "ba528a3283cc8f5ebb3f13fa7a9d54739c24f70d",
+      "sha256": "8e8f1fac6a8fa6aa1e1df771e03034eaf128c444fc1900823e194ee49dff628e",
+      "bytes": 9105
+    },
+    {
+      "path": "docs/architecture/revision-3/REVISION_3_RECOVERY_CONTRACT.md",
+      "mode": "100644",
+      "git_blob_sha1": "570e026dda6cbc59d6aed3330779928bd4250cda",
+      "sha256": "8a75eae17c233d2e11d4bf964f3e980b9036083919abb5c46115add4ef614366",
+      "bytes": 14485
+    },
+    {
+      "path": "docs/architecture/revision-3/SECURITY_INVARIANTS.md",
+      "mode": "100644",
+      "git_blob_sha1": "4f09ce390da860f2fa02e57520005eacecfea426",
+      "sha256": "20e41abdca896bedae7914d725072f683cab21d9b6b7aef56f7486ce8787910a",
+      "bytes": 12867
+    },
+    {
+      "path": "docs/architecture/revision-3/STATE_MODEL.md",
+      "mode": "100644",
+      "git_blob_sha1": "32138c0b223fe2f014694dfb8df1ddfafd2b6532",
+      "sha256": "6a05e3361abfc343ad23c326328032e4d3693d06b4853dfa882d9a642c28418f",
+      "bytes": 12808
+    },
+    {
+      "path": "docs/architecture/revision-3/architecture-set.v3.json",
+      "mode": "100644",
+      "git_blob_sha1": "fe62e4181eff95caa125f00b6a9c9710a30d2e3d",
+      "sha256": "50a25053b824f91bb47e9176152cf75459afa05d4cbfaeeb5dd34335bf2e3832",
+      "bytes": 19808
+    },
+    {
+      "path": "docs/architecture/revision-3/architecture-set.v3.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "4c7ae94b855a8b7fe6a7eac02591ddd71ac506bd",
+      "sha256": "07a978fb12b6e91d9c9e755f7b8640e9f593afc1a26927c885596ea5dd6bb9f0",
+      "bytes": 31632
+    },
+    {
+      "path": "docs/architecture/revision-3/backend-component-inventory.v1.json",
+      "mode": "100644",
+      "git_blob_sha1": "21741cc9c7c64eda7dcea5befab38ecd86d37916",
+      "sha256": "1d8e59b86ba7eb2360fa32813ad5ef04aa8c559c0325eeadf9544b567a430345",
+      "bytes": 33112
+    },
+    {
+      "path": "docs/architecture/revision-3/backend-component-inventory.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "bed4fcd4aecff537a5a648886e6af6850fdbeee5",
+      "sha256": "3edf759c9488a65af55eb7996b62ac36119e1e406efdaf70cbf336045384f459",
+      "bytes": 12092
+    },
+    {
+      "path": "docs/architecture/revision-3/handoff-cache.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "f2b7fd0b6b24de321d372ca0261e4ec4eadc7903",
+      "sha256": "e1b246e2e879c8d2cd1250e6be33ea1596ce4ac4fc6c48e6e2af9e5124775053",
+      "bytes": 10013
+    },
+    {
+      "path": "docs/architecture/revision-3/p0-invariant-receipt.v2.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "89eb5c57d048686032fc2af22e741db094c9cbae",
+      "sha256": "b81cca5f7f57b3bbcf0530ebbb53dac3bcb591d6f2038db1c8028a0482c24d6b",
+      "bytes": 3321
+    },
+    {
+      "path": "docs/architecture/revision-3/p0-receipt-set.v3.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "50cd1a9fac140799f2cf17f74f392c522d5f7a1a",
+      "sha256": "a0cf64175e65b29698ee9b14e552c89eabf1e22c9efa8244e6a4c3eb4eeea211",
+      "bytes": 5523
+    },
+    {
+      "path": "docs/architecture/revision-3/ratification-receipt.v2.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "1e028ca4089cad530da7d402e14560d3e0582738",
+      "sha256": "8005330b1e8fa8dd37977d7e8c0efff4b02ca938c410728247ad3d10b98fceb5",
+      "bytes": 2637
+    },
+    {
+      "path": "docs/architecture/revision-3/ratification-subject.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "aa33347bb717fbec36ab8e27327e1d69496e67a3",
+      "sha256": "d8ff56c41a8c888bf2fd69305711a6924f4678d18a33d9870f7034637bb22ce8",
+      "bytes": 1514
+    },
+    {
+      "path": "docs/architecture/revision-3/receipt-type-registry.v1.json",
+      "mode": "100644",
+      "git_blob_sha1": "6a8e79fff8a3f756bea5f75761c3289c6a673c22",
+      "sha256": "e2111c37763ce8e36c1adbcf7361922c8e48e74e46ef10987945f5ce01bff11b",
+      "bytes": 10557
+    },
+    {
+      "path": "docs/architecture/revision-3/receipt-type-registry.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "95bacea637af62656f2fd0f45b773756a0c05e0a",
+      "sha256": "aab570e5cd70834ce1cf2477eca7d1571c90b99844bdff7141be1a370bbfa31b",
+      "bytes": 9082
+    },
+    {
+      "path": "docs/architecture/revision-3/review-receipt.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "50bece270e437ed018a3e0e6524630cca2d4445d",
+      "sha256": "45ea27e19a5ab500a8f68dee5de4a1621ab9058039ca08382cd2d8c236bf46c4",
+      "bytes": 21886
+    },
+    {
+      "path": "docs/architecture/revision-3/trust-ceremony-manifest.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "3bada1d4352fa7f1986682885dad143a571512fc",
+      "sha256": "c6022fba582830f8007b9ca986f0334b7faf73b7cc6cf28bbf2378e0c469c719",
+      "bytes": 12931
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/digicert-timestamp-intermediate.pem",
+      "mode": "100644",
+      "git_blob_sha1": "84601d933c55516240d531113d5370441727b225",
+      "sha256": "5e13de210e735b614d6ec948361aadef9dd6c0ef575382a75f57fd59e183b90e",
+      "bytes": 2386
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/digicert-trusted-root-g4.pem",
+      "mode": "100644",
+      "git_blob_sha1": "421422743ac38df31d1e1eddd62340d91ac29b92",
+      "sha256": "ce7d6b44f5d510391be98c8d76b18709400a30cd87659bfebe1c6f97ff5181ee",
+      "bytes": 1988
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/proof.json",
+      "mode": "100644",
+      "git_blob_sha1": "11cf66d8879a0fc38b4450e10404920c117c87a5",
+      "sha256": "54e25b58349f6df31d26174780a551df54b9df820599c37d81446215d006a0ee",
+      "bytes": 2127
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/request.tsq",
+      "mode": "100644",
+      "git_blob_sha1": "74d2019f3e92c595e5ace0bde643d19f25f9885b",
+      "sha256": "bfb18e7a1cbd5c19016383ac506ecc8ad6b495a1dec40d1e15c4c778a4eaec42",
+      "bytes": 78
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/response.tsr",
+      "mode": "100644",
+      "git_blob_sha1": "fb9b862b540e1ef2ecbdc7c2a6ea2025e5a8a71c",
+      "sha256": "e733b5fc9e4a5f3be72c7f21d6663bf8829eac7677dc44c0fa06771bc358c633",
+      "bytes": 6015
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/subject.json",
+      "mode": "100644",
+      "git_blob_sha1": "e4a7b1dc3483871e02341607a52b324770ed026c",
+      "sha256": "b45fda69700cb4e1051e31f00067b135c11d2c13988af6a0c665e5131d98ff30",
+      "bytes": 3358
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/tooling/revision3-external-anchor-subject.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "24e7f0221c0ceb7af63e430a88cc99a6e832a5fa",
+      "sha256": "3166848f4f34aae2f82bc998fef3dcb2f98893b930fd7b74768d51d84ad6b843",
+      "bytes": 7624
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/tooling/revision3-external-anchor.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "20763e4eb6ac6833f33e04b68ffbb492d2382f1a",
+      "sha256": "a6d47b3e609ea8470d321384e44662e2445dcd123e55d58ec5cd164706d1427e",
+      "bytes": 28787
+    },
+    {
+      "path": "docs/evidence/anchors/revision3-checkpoint-001/tooling/revision3-external-anchor.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "b4db2fd85eafe8425c63dd57c7a36b335e166e20",
+      "sha256": "e202e3fd82830c7d69bd12f3c5721ca758d347b0726b3e076ad499411b2246b6",
+      "bytes": 8044
+    },
+    {
+      "path": "docs/evidence/anchors/schema/revision3-external-anchor-subject.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "24e7f0221c0ceb7af63e430a88cc99a6e832a5fa",
+      "sha256": "3166848f4f34aae2f82bc998fef3dcb2f98893b930fd7b74768d51d84ad6b843",
+      "bytes": 7624
+    },
+    {
+      "path": "docs/evidence/resume/resume_packet.json",
+      "mode": "100644",
+      "git_blob_sha1": "572798e877668e20c50d20914bdb8c77bab77951",
+      "sha256": "36b13a5aa8e2c01167394452f1e203027f831eeb4eb541bd29d9f61dff285e90",
+      "bytes": 15779
+    },
+    {
+      "path": "docs/evidence/resume/revision3-resume-context.json",
+      "mode": "100644",
+      "git_blob_sha1": "0fe01614c242e0a8b55a511797f833881b7e786c",
+      "sha256": "67aa64912f4b40396963e017e0847fdd41aa70b59f610842b742c9261635a8a4",
+      "bytes": 54065
+    },
+    {
+      "path": "docs/evidence/resume/revision3-runtime-integration-context.json",
+      "mode": "100644",
+      "git_blob_sha1": "5701992e38520e476390fbb30dd85c07acf41310",
+      "sha256": "56d9e248ed0e584916e90bf4869d4ba3b215088103ececaef3991b2ae81d1d33",
+      "bytes": 11166
+    },
+    {
+      "path": "docs/evidence/resume/revision3-stage1-ceremony-context.json",
+      "mode": "100644",
+      "git_blob_sha1": "7e7de2a41c534305ed1ec50c0b6d49d5bdb8893d",
+      "sha256": "6b7e6d14dff9ee178d011a851d0b887cd7ccdc00d80ed0da4bc5ed001b2650ac",
+      "bytes": 10339
+    },
+    {
+      "path": "docs/evidence/resume/revision3-stage1-ceremony-kernel-handoff-context.json",
+      "mode": "100644",
+      "git_blob_sha1": "6f6dac329a4550bd6a8d59dcd866cb85437376cb",
+      "sha256": "0bc154ca6081142e500b0fb5591022fef5ee0a50c06d241d1a02f2b7c8feb328",
+      "bytes": 9157
+    },
+    {
+      "path": "docs/evidence/resume/revision3-stage1-detached-context.json",
+      "mode": "100644",
+      "git_blob_sha1": "38089220f38e588eed2a995f5b2409badd94fc18",
+      "sha256": "85c432250492dcfdae6de799d1150f5b74ec742097c4cbab2da994b585f45363",
+      "bytes": 8946
+    },
+    {
+      "path": "docs/evidence/resume/revision3-stage1-governance-handoff-preflight-context.json",
+      "mode": "100644",
+      "git_blob_sha1": "9adc0f358b5a2940ada4ee160625f1e8f8fb8c45",
+      "sha256": "16417bf2d0ca3e20330cfdece978a67fd1a02c44c9c688bfdef7ca1b59f99e2c",
+      "bytes": 7772
+    },
+    {
+      "path": "docs/evidence/revision-3-clean-room-succession-simulation-2026-07-19.json",
+      "mode": "100644",
+      "git_blob_sha1": "b9e0d0c932698d378345fe7c3ccf9c92f237a7aa",
+      "sha256": "ef085ae1ee60549f8abc51615d208bfb250f3ef05c1d3459021b45ad33e47dec",
+      "bytes": 8831
+    },
+    {
+      "path": "docs/evidence/revision-3-first-external-anchor-2026-07-19.json",
+      "mode": "100644",
+      "git_blob_sha1": "a68716e0ee56723e1642ea7fb1e263c60e782121",
+      "sha256": "9adecc6386f7e98864257bbebe82ad422aa83d2f59f1c5c199c5467cb687ec02",
+      "bytes": 6816
+    },
+    {
+      "path": "docs/evidence/revision-3-offline-remediation-2026-07-19.json",
+      "mode": "100644",
+      "git_blob_sha1": "be6390c5ba28d459baf8ac44c5d0654625c2a848",
+      "sha256": "dd71a00a66f1aa9350749b76d3b8cc215426758dac112dc331ac1613b0528ba7",
+      "bytes": 4857
+    },
+    {
+      "path": "docs/evidence/succession/schema/frozen-evidence-payload.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "e62d0a199da68179fcb02ec51b5f92858fd01da5",
+      "sha256": "cabd97ee6e2244f5b94fd898a5dffb50c8e0366686f14505d66563f2cc0a85c4",
+      "bytes": 5206
+    },
+    {
+      "path": "docs/evidence/succession/schema/proof-boundary.v1.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "d9543fd23b300a870fd35ae845a345e376fc2161",
+      "sha256": "8b4522f88dbd6197a1b1c6951d268aa9a5dac547e7dffaf418139be4873681f9",
+      "bytes": 2444
+    },
+    {
+      "path": "docs/evidence/v2-entrypoint-freeze-2026-07-19.json",
+      "mode": "100644",
+      "git_blob_sha1": "391a94871079e7666549d644fec2c6219238c162",
+      "sha256": "f772ad9154be4e66e8f33139495a7706882f438d8e58a5e6b80ee9eabe6470ee",
+      "bytes": 2131
+    },
+    {
+      "path": "docs/evidence/v2-quiescent-baseline-2026-07-19.json",
+      "mode": "100644",
+      "git_blob_sha1": "dee6723d02ed9bd17a4929bb95bc906a43b61cb9",
+      "sha256": "437ebcac416a2b4f543c56374dbaa9ee4016dc54d7e2b1c4c7c80089ca25d161",
+      "bytes": 3038
+    },
+    {
+      "path": "docs/forensics/v2/brain-mcp-main.ts.txt",
+      "mode": "100644",
+      "git_blob_sha1": "d76e819f3477cc9d8508618e313300eb56728263",
+      "sha256": "779e10f4deff832590b6bb7936854dd5fe3907861dd8f39ba35dbcb78de83346",
+      "bytes": 27875
+    },
+    {
+      "path": "docs/forensics/v2/demo-problem-shelf.sh.txt",
+      "mode": "100644",
+      "git_blob_sha1": "57169d77debb97f32295dfa407fe541c3abde3b1",
+      "sha256": "01238d7311edeb289ba7ffe7366ed86e58e7914a5fba98ae4452d2acde6fba8b",
+      "bytes": 7191
+    },
+    {
+      "path": "docs/forensics/v2/dev-up.sh.txt",
+      "mode": "100644",
+      "git_blob_sha1": "ed0e24bc3e2ebac918e58eca7ce0aa7ba199bb3e",
+      "sha256": "720c3d95589c2a5ce1b60c42989e2d78b5000d870a3b6d2669e4c4568defbd8d",
+      "bytes": 477
+    },
+    {
+      "path": "docs/forensics/v2/e2e-multi-agent.mjs.txt",
+      "mode": "100644",
+      "git_blob_sha1": "5ef2c7cc252cf433dc7f547a22b8adbc99b3302c",
+      "sha256": "4dc642248084330043428f6ab77bc7df97bff48c55e3c1f2ce3075c19f36add4",
+      "bytes": 27722
+    },
+    {
+      "path": "docs/forensics/v2/migrate.ts.txt",
+      "mode": "100644",
+      "git_blob_sha1": "7e766d56a0655baf61c7bc25516adf089ba54838",
+      "sha256": "ee9408411ea1542501e6597e10d93a4d112478216b40780d872e9186239a40cb",
+      "bytes": 536
+    },
+    {
+      "path": "docs/forensics/v2/submit-to-codex.sh.txt",
+      "mode": "100644",
+      "git_blob_sha1": "e94ec2a03d19bf4aaf34696ffc818f593e659846",
+      "sha256": "efcda20f104584ff26f4a62d440f2fec6b017ca81e838cf9b2af7c42134ed17e",
+      "bytes": 690
+    },
+    {
+      "path": "docs/forensics/v2/verify-live.mjs.txt",
+      "mode": "100644",
+      "git_blob_sha1": "c46cb4674cd298d6f0928bcb670263f9f43ad330",
+      "sha256": "f5a56dbcdc192f43adf3c20df62744e9bb3f2e6fed49a429f09cf1eac000ccdf",
+      "bytes": 12979
+    },
+    {
+      "path": "docs/forensics/v2/worker-main.ts.txt",
+      "mode": "100644",
+      "git_blob_sha1": "4e0b90b9e26e8210f7119258ac5260722786bb46",
+      "sha256": "bd07a74469e67d6e5239461091f063dcce42439c0f49967714a788d58905c72d",
+      "bytes": 360
+    },
+    {
+      "path": "docs/plans/.gitkeep",
+      "mode": "100644",
+      "git_blob_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "docs/plans/agent-memory-phase-1.md",
+      "mode": "100644",
+      "git_blob_sha1": "913cf0fe7f4443016fff604fd09da5cdf2bd98b1",
+      "sha256": "ca5e940e24461688b8c1227ab72622b6b4597c30ac66194394a8fce34a40b427",
+      "bytes": 6988
+    },
+    {
+      "path": "docs/plans/agent-memory-phase-2.md",
+      "mode": "100644",
+      "git_blob_sha1": "bd67538db3942a4d9cecb661d125b2ccda52c09a",
+      "sha256": "de929a3f81782ef26dd1e93c39df8ecc41c08fa105efc58079a21575b2c2a25e",
+      "bytes": 5639
+    },
+    {
+      "path": "docs/plans/brain-console-frontend-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "b35de8d2ecceb15fb77f138a9dccff80d910b8d3",
+      "sha256": "1d275c994cfe6d0edbdd280eb7aa1ab2d8dff7d16a379d349b1a39187a2d7b97",
+      "bytes": 4721
+    },
+    {
+      "path": "docs/plans/brain-inspector-chamber-arena-hardening.md",
+      "mode": "100644",
+      "git_blob_sha1": "d749b88a463e78735743cbba6772b5923cfb029f",
+      "sha256": "a3dd7896b8b668df0e2c82455e76f87943b764cf0e232062bc7befc12e7edecc",
+      "bytes": 6730
+    },
+    {
+      "path": "docs/plans/brain-inspector-real-application.md",
+      "mode": "100644",
+      "git_blob_sha1": "ec2f79de5fab3e35c405572b8b1c9347212dad0c",
+      "sha256": "80c78f38447830584a27464a0fbf9938aa1cb8d9bdf2e491203310a91b7866d5",
+      "bytes": 5151
+    },
+    {
+      "path": "docs/plans/brain-kernel-local-slice-1.md",
+      "mode": "100644",
+      "git_blob_sha1": "2e8cc0c658b9ca579550bfe6001b641390147ff5",
+      "sha256": "ce49c5cd7616cad53284675db170eaa297f9afb688a40425805516edc8fa81e3",
+      "bytes": 3475
+    },
+    {
+      "path": "docs/plans/cognition-language-encoding-containment-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "9c1cb36a5da2117dd0121d29698993c0ab4ad045",
+      "sha256": "e9839aed1743c467cd60447034daf8f77aa3c47d5d4c366f9f747a2c8aa2be87",
+      "bytes": 9396
+    },
+    {
+      "path": "docs/plans/diel-authentication-and-localization-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "14bfdc7e5cf217bedfc30fd0fc91b78f3542a493",
+      "sha256": "bd61deaf4434ab5cd0a4402ad2e6585db134ad5ba68fb383456cbacd05901cf5",
+      "bytes": 4370
+    },
+    {
+      "path": "docs/plans/diel-brain-gateway-mcp-rest-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "a6b3ddc47b26c599c634e0a630b45722b32d66e7",
+      "sha256": "8151a6e67f5e1178306e9453444f60af74ae4233c06cbbf271710a0169c09349",
+      "bytes": 8951
+    },
+    {
+      "path": "docs/plans/diel-g1-independent-review-system-v1.md",
+      "mode": "100644",
+      "git_blob_sha1": "805cb435a237057b698c0fd991baed08e65670d0",
+      "sha256": "ab1c502ff684777e011ef7e8f2321b7344e41d07f4a89fe9b31302fa1001ed93",
+      "bytes": 9945
+    },
+    {
+      "path": "docs/plans/diel-gateway-live-integration-and-owner-key-handoff-v1.md",
+      "mode": "100644",
+      "git_blob_sha1": "272f7337a8213375fc0927e103db539756cb9079",
+      "sha256": "a515f10735ad2938544843bfc40b2963f42fd42d68656e483a9002ea49d7e6fd",
+      "bytes": 6639
+    },
+    {
+      "path": "docs/plans/diel-live-kernel-and-local-continuity-slices-2-3.md",
+      "mode": "100644",
+      "git_blob_sha1": "797792188fe0935aaa550b3c4b5ac0c395a85381",
+      "sha256": "fa1026153bfea2b422dc4b2bf7abcf7553dc9fc7d6d00b1f06d6ccd2702035ec",
+      "bytes": 16338
+    },
+    {
+      "path": "docs/plans/diel-localization-and-layout-remediation-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "c299131b53248d91c0ad9654920d134ec4c7d98f",
+      "sha256": "dace6ac912739cb99e93cc1ebb51cc0f0b4dc57aff17c2b246fc2540b1fcd1b5",
+      "bytes": 4084
+    },
+    {
+      "path": "docs/plans/diel-m37-dataflow-runtime-coverage-remediation-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "74ee5b52069efec56d8080de0cf0ef37c22a9235",
+      "sha256": "51bd8ecbca38524aea38768ed3fe01135e68b8b5dcd403f740bf0e8d5cb49dff",
+      "bytes": 5620
+    },
+    {
+      "path": "docs/plans/diel-offline-model-invocation-binding-v1.md",
+      "mode": "100644",
+      "git_blob_sha1": "ff7119a7582433720c68678fe1a05fc64a73e15d",
+      "sha256": "fe56fe6a2d4b2e49e91381021bf5e89c2888e22b614ff037aa4be5755cfc7d2a",
+      "bytes": 7456
+    },
+    {
+      "path": "docs/plans/diel-openai-responses-adapter-core-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "636e17df02d6df3d835d213b94a15588b3705be5",
+      "sha256": "d4163addd5332beb4ee9424a411f09a8edbe5049ca7037433656ae453fb4851f",
+      "bytes": 5407
+    },
+    {
+      "path": "docs/plans/diel-rev6-g1-review-and-adoption-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "29a8211be8962bc0276b6c8f337bf762d75b4ec8",
+      "sha256": "7d4b870062281a8b8de703c424ebb1790d6756808e5fea8edec04f25fbb80925",
+      "bytes": 6561
+    },
+    {
+      "path": "docs/plans/diel-revision3-model-gateway-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "efc4eeced08fec302f7a7b9c85fb60ddb3f1aad7",
+      "sha256": "a5d0dedb388d5facb52d0bc1ac9bb426071670cb085a1abb675a2ab7016c91b7",
+      "bytes": 7339
+    },
+    {
+      "path": "docs/plans/diel-synthetic-knowledge-intake-slice-4.md",
+      "mode": "100644",
+      "git_blob_sha1": "5f28ead899abccc1f7c017237288c3e8b440e02e",
+      "sha256": "2a663de62310c807d9ca50f4727591cd25e07e0de159f4b6656d8df30d72a253",
+      "bytes": 3767
+    },
+    {
+      "path": "docs/plans/phase-0-completion.md",
+      "mode": "100644",
+      "git_blob_sha1": "3a9dbc3d14d0a5910fedd7694340a7c60dd8f0b3",
+      "sha256": "640af8ff7e93c90294bc4f1aad19ecb252d69dfed5904a33eadfa9759cf2a873",
+      "bytes": 6981
+    },
+    {
+      "path": "docs/plans/phase-0.md",
+      "mode": "100644",
+      "git_blob_sha1": "377705fe849a96eca4ba949bc6e5c6e414eb9b99",
+      "sha256": "8db576f46866952a3a5dcdc305c8d1403352bfd992e90f469dfebe10f6fa3557",
+      "bytes": 7151
+    },
+    {
+      "path": "docs/plans/revision-3-agent-gateway-domain-contract.md",
+      "mode": "100644",
+      "git_blob_sha1": "5ca5a00b16c55dccf9595896e78bd7d278bf674f",
+      "sha256": "d0ae34ef617a120e57a195ff05ee0be39f9730734ad522fa27019ab10ccb9099",
+      "bytes": 6062
+    },
+    {
+      "path": "docs/plans/revision-3-agent-gateway-request-identity-audit-link.md",
+      "mode": "100644",
+      "git_blob_sha1": "f62e066a9457b52350a662aca2b84f373819032e",
+      "sha256": "c881b5f3eb9ad392c9d1312f0bc47062c921fa7573bf92456b023fcb8d25b677",
+      "bytes": 3621
+    },
+    {
+      "path": "docs/plans/revision-3-agent-gateway-security-hardening.md",
+      "mode": "100644",
+      "git_blob_sha1": "1fc0fa4ad7805ca79f65f0f9cc570fc0befd0db1",
+      "sha256": "6169d1417ae36e83df1b55091fdff39b8f5648a9df1fc68f894e069aca97979d",
+      "bytes": 3389
+    },
+    {
+      "path": "docs/plans/revision-3-backend-hazard-audit-and-remediation.md",
+      "mode": "100644",
+      "git_blob_sha1": "b8fff5a96e821ba3b46b9b2bdba3c653b0a6b4a3",
+      "sha256": "9e9f7483a87594e0f3cf27f6095629af7180a957a7d6dcc9a92fc3a5427813a6",
+      "bytes": 7618
+    },
+    {
+      "path": "docs/plans/revision-3-clean-room-succession-simulation.md",
+      "mode": "100644",
+      "git_blob_sha1": "3baadbff789bac5642dc5a431fe21e05dddf33c7",
+      "sha256": "0d04708a7a96c5378de53447550dabec9691d9afc85ad892b729f453155b9f03",
+      "bytes": 6355
+    },
+    {
+      "path": "docs/plans/revision-3-draft-correction-and-placement.md",
+      "mode": "100644",
+      "git_blob_sha1": "20941662842a6622a8392d4ae7b87b44cefbe3a0",
+      "sha256": "5093d85fb24e556c555ecebc4fd8748b5f80860c5de1fe54cfc70c05bba69530",
+      "bytes": 2335
+    },
+    {
+      "path": "docs/plans/revision-3-first-external-anchor.md",
+      "mode": "100644",
+      "git_blob_sha1": "b0ed70e7746d844940d766f07ba1348292918517",
+      "sha256": "7feba3b2fb80d6b46fc35682132239f664e4f2e8b230ae8a5fd5ef7a4d22fd4a",
+      "bytes": 4401
+    },
+    {
+      "path": "docs/plans/revision-3-first-response-arena-contract.md",
+      "mode": "100644",
+      "git_blob_sha1": "2d159aca1a89a3c734852dfcd6f735a81f35d7c1",
+      "sha256": "f23ce6185bfdf6e0c6616cdc1d0cba32993ddeb9027e901a6b4c91ceb28ae26b",
+      "bytes": 4038
+    },
+    {
+      "path": "docs/plans/revision-3-independent-lineage-receipt-candidate-v0.md",
+      "mode": "100644",
+      "git_blob_sha1": "5344b9bed90d9abc7754453e87d5930dc7073f3e",
+      "sha256": "c2d5932c5668e5246cfd165b2aa2aef06c73fc564b652b806fc1d909a45d99cb",
+      "bytes": 4571
+    },
+    {
+      "path": "docs/plans/revision-3-independent-lineage-receipt-candidate.v0.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "e7f420e40f67be2c053def2d0876f65bc0ced380",
+      "sha256": "ff967de912e5bfff5bd2689efb33aa3371a306d7e6beac9cd9bafc0d91a12a07",
+      "bytes": 9311
+    },
+    {
+      "path": "docs/plans/revision-3-multiarch-release-admission.md",
+      "mode": "100644",
+      "git_blob_sha1": "c26e74d9ba2199ec739f9a76b5ed726a8432090f",
+      "sha256": "f10896cb04ae74b9b4d42b11d3ea55b8fd3427fbd90f4a900052d70fcfd0421e",
+      "bytes": 8737
+    },
+    {
+      "path": "docs/plans/revision-3-postgresql-migration-and-harness-contract.md",
+      "mode": "100644",
+      "git_blob_sha1": "0191f472bd8680784c2bf7324619d318ca3e8d68",
+      "sha256": "2fc5bf3cb96bfaddbeed0256186f35ef6c2a1eaeddcf72f87798e6ca437fc167",
+      "bytes": 5111
+    },
+    {
+      "path": "docs/plans/revision-3-postgresql-migration-candidate.v0.json",
+      "mode": "100644",
+      "git_blob_sha1": "f2e1fc396fe9480e4bb4a01ed10fd97fa847ae82",
+      "sha256": "8b68e8d17cfda6855169a528f22555ef61f81088f66c126fe0dca0f2313043f4",
+      "bytes": 41076
+    },
+    {
+      "path": "docs/plans/revision-3-postgresql-migration-candidate.v0.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "3d7f1fe64560e5e5cd092cc24de7f96d589b65d5",
+      "sha256": "de35c54eea79df8e1a044804cf3bd57e54f6ceacf3d0dc7ac0821e22aa3d7560",
+      "bytes": 21802
+    },
+    {
+      "path": "docs/plans/revision-3-postgresql-rls-enforcement-mapping.v0.json",
+      "mode": "100644",
+      "git_blob_sha1": "f998319be31e70d77a7ffcf138082da67babb925",
+      "sha256": "0c0180511572a68b52e099a80439b85ff2757584cf1e75a0df976ecbcc8193f5",
+      "bytes": 46789
+    },
+    {
+      "path": "docs/plans/revision-3-postgresql-rls-enforcement-mapping.v0.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "6ee0168299184ef081fd8b9052bf14accf3ddd74",
+      "sha256": "2104a055a2132f228debdeddbe588e25a2ee27dd101de6b78b02151903e84c33",
+      "bytes": 17760
+    },
+    {
+      "path": "docs/plans/revision-3-postgresql-test-harness-contract.v0.json",
+      "mode": "100644",
+      "git_blob_sha1": "fea379b54ca2594b6b262ead52066b6952fe667b",
+      "sha256": "87f4e5a967d2b20e0ef729d1d0b1ca2ae8a6148457992cde3580080951e970e3",
+      "bytes": 45574
+    },
+    {
+      "path": "docs/plans/revision-3-postgresql-test-harness-contract.v0.schema.json",
+      "mode": "100644",
+      "git_blob_sha1": "f76da8de0bbf649fcd727a067fe29b9b80b2d95a",
+      "sha256": "7511d3e655bbd86a08fa3475ccf9b88116403293c75415e39058dbc55eb302d5",
+      "bytes": 31795
+    },
+    {
+      "path": "docs/plans/revision-3-reserve-chamber-contract.md",
+      "mode": "100644",
+      "git_blob_sha1": "b143c088b3a73da6a8e2450fc495c24929a83387",
+      "sha256": "604e5a7c4e961d05eb13d892ae8a192577b22a3c668091f606bbf0102ae27109",
+      "bytes": 5098
+    },
+    {
+      "path": "docs/plans/revision-3-review-capsule-control-bound-v2.md",
+      "mode": "100644",
+      "git_blob_sha1": "336be18d8041f1041e1f16beb100908eb1909233",
+      "sha256": "c6e16dd5bd7bd5b9595f924529b414506da0b1a996de824eff16d437b94eb302",
+      "bytes": 2521
+    },
+    {
+      "path": "docs/plans/revision-3-review-capsule-receipt-return-v3.md",
+      "mode": "100644",
+      "git_blob_sha1": "765ec8cedefc839999274950c8a89e138fe38bfb",
+      "sha256": "15b5719b6657ca8dfe2eaadb8b645690995331bd55950901629fc69382c0617f",
+      "bytes": 3301
+    },
+    {
+      "path": "docs/plans/revision-3-review-capsule.md",
+      "mode": "100644",
+      "git_blob_sha1": "25ec41b454cc6b96dd65e2ccb3b6450a854cd9d7",
+      "sha256": "bbbce72ad0c2efc8cd11f52bbe184a544b4940adef3ca769510ba1e3b9f2be35",
+      "bytes": 3409
+    },
+    {
+      "path": "docs/plans/revision-3-review-gate-and-synthetic-workbench.md",
+      "mode": "100644",
+      "git_blob_sha1": "366a1bf864235adb0ae36885540ac77f65ec1415",
+      "sha256": "981780035c96b4d318da1ac597ba93b5427ac445263a4249a4169678703a4662",
+      "bytes": 10043
+    },
+    {
+      "path": "docs/plans/revision-3-runtime-bootstrap-and-provider-integration.md",
+      "mode": "100644",
+      "git_blob_sha1": "ecd242804b860681593058c0603da1a65775b72b",
+      "sha256": "581ed87b0f923331852e5b9a69127e0cbd4ac62028cec2d78793b79060b45eeb",
+      "bytes": 26835
+    },
+    {
+      "path": "docs/plans/v2-safe-shutdown.md",
+      "mode": "100644",
+      "git_blob_sha1": "b31f709c98f28beec01ddca8e4ee4a9994fcd9db",
+      "sha256": "b2b893083a82264edc49d09a19f8c8f8bc2322018aaecae11cd2cf91935e0e32",
+      "bytes": 1791
+    },
+    {
+      "path": "docs/reviews/COGNITION_CONTROL_LAYER_RECEIPTS_2026-07-25.md",
+      "mode": "100644",
+      "git_blob_sha1": "73709f0438295e76284eb193307a6225d2573083",
+      "sha256": "cef747dc5f810faf32c2c0aff93907781b991e8d5c757acb921f9c6f0b3c513d",
+      "bytes": 108160
+    },
+    {
+      "path": "docs/reviews/DIEL_G1_REVIEW_SYSTEM_INTERNAL_QA_2026-07-24.md",
+      "mode": "100644",
+      "git_blob_sha1": "fda8bdf4c5846f1f96741e3a983ecb269f8276f4",
+      "sha256": "73566258b5a22e437349b5404c4825b2046621d1c59276d194da48f3a2c8790d",
+      "bytes": 15420
+    },
+    {
+      "path": "docs/reviews/DIEL_G1_REVIEW_SYSTEM_SOURCE_SNAPSHOT_2026-07-24.sha256",
+      "mode": "100644",
+      "git_blob_sha1": "0d362133bbe70f18ecad88694503ebf493687881",
+      "sha256": "6e49ec89ce044afc8090c63ae0144af2b0731109c6e780f071b3c6bb21cf377a",
+      "bytes": 6050
+    },
+    {
+      "path": "docs/reviews/DIEL_GATEWAY_INTERNAL_QA_2026-07-24.md",
+      "mode": "100644",
+      "git_blob_sha1": "ecd095f41dd2ee4ae2b6d9c985194bcdd43fbc62",
+      "sha256": "2db71ee388a0195a9bf4ea75db1fdc55aa28c208174725ba75c0a55187b7ac55",
+      "bytes": 5984
+    },
+    {
+      "path": "docs/reviews/DIEL_RUNTIME_SURFACE_AUDIT_2026-07-26.md",
+      "mode": "100644",
+      "git_blob_sha1": "95516718c1486791917a04f9f249cef4f9b42673",
+      "sha256": "162d1167f8eb5fda37e985a87f4cf9bc6b543c683f42dd9107a57c7db76e29e1",
+      "bytes": 7342
+    },
+    {
+      "path": "docs/reviews/diel-rev6-g1-commissioned-technical-review-2026-07-23.json",
+      "mode": "100644",
+      "git_blob_sha1": "25ade6e4e9946e1ee0ffd662e8e21c0844474e60",
+      "sha256": "1f8e6a6b62174f0360f1872ca7313ba72541f9f3b8ba3d97053b9ee7b3a95c33",
+      "bytes": 6515
+    },
+    {
+      "path": "docs/reviews/diel-rev6-g1-commissioned-technical-review-2026-07-23.md",
+      "mode": "100644",
+      "git_blob_sha1": "3e3aa9550ac6dd4c050d7cf4ac70ccc1b3021bf9",
+      "sha256": "bdbef0ba81cdfb6cd9597e89a742e91c79ad7c1a3b61f77c92931c7ee3b55aff",
+      "bytes": 29481
+    },
+    {
+      "path": "docs/reviews/receipts/ATTRIBUTION_ACCEPTANCE_2026-07-27.json",
+      "mode": "100644",
+      "git_blob_sha1": "8695dccf7aeffadb7adbbf0c5a6b3fe0596c2db5",
+      "sha256": "801a200ad3b8bfc31b89ee8fb9ecec32364c5386424b65b701dd3fcf2418233e",
+      "bytes": 8636
+    },
+    {
+      "path": "docs/reviews/receipts/M37_ACCEPTANCE_2026-07-26.json",
+      "mode": "100644",
+      "git_blob_sha1": "f9962a004af8bf785fb9daff29f434f04701f184",
+      "sha256": "a3604bd30ad3a220d7716885422e3b50834cdd8f3d0f4f182b2a7eceb5e81154",
+      "bytes": 208845
+    },
+    {
+      "path": "docs/reviews/receipts/M37_ACCEPTANCE_2026-07-26.md",
+      "mode": "100644",
+      "git_blob_sha1": "6a7f694b1795bc24244cdc77bff2630a460990d2",
+      "sha256": "e4dfd92106cc33de9d10c63d635834002a8a3fb8e6d36b9bc04cfaa6e3fc33fd",
+      "bytes": 161094
+    },
+    {
+      "path": "docs/reviews/receipts/RR-2026-07-19-001.json",
+      "mode": "100644",
+      "git_blob_sha1": "e25de8989bb6fad7d2cd6f002c0a78fccdd45c48",
+      "sha256": "baf688b9364bb66d6d3db2f575a06fc4d0d67df6be523961ea4ad920e4f2895b",
+      "bytes": 8913
+    },
+    {
+      "path": "docs/reviews/receipts/RR-2026-07-19-002.json",
+      "mode": "100644",
+      "git_blob_sha1": "a4c74236cba6a2fc7af64c0ea2ed52c32f189177",
+      "sha256": "3d1e2477aea4e352f34e7b8d1dd8ee21c6cb08167431b1334c8ef598ba2c31e5",
+      "bytes": 12162
+    },
+    {
+      "path": "docs/reviews/receipts/RR-2026-07-19-003.json",
+      "mode": "100644",
+      "git_blob_sha1": "ca88c26addae0325f2c21253c4224694883b5bc9",
+      "sha256": "37a856e21b6ae456bf025cc5cc2e5e259b69d64ef7f2a603fc078eb7220f8a92",
+      "bytes": 8723
+    },
+    {
+      "path": "docs/reviews/receipts/RR-2026-07-19-004.json",
+      "mode": "100644",
+      "git_blob_sha1": "011c1f2ae478de092c65045788453b163eecafe3",
+      "sha256": "f090d4e47a0609f2bc00f9fdc9fc41a14103b85eb2604fd48e9034343185e403",
+      "bytes": 9440
+    },
+    {
+      "path": "docs/reviews/receipts/RR-2026-07-19-005.json",
+      "mode": "100644",
+      "git_blob_sha1": "168e394fcdc12f36bf659eb13f23da937f62262e",
+      "sha256": "669f5c9a6da8db0af84bdef68da7796854c8334108e255f63af6490def50cf72",
+      "bytes": 8897
+    },
+    {
+      "path": "docs/specs/API_CONTRACT.md",
+      "mode": "100644",
+      "git_blob_sha1": "0dd35badba7040a929e9bd434dae00c295216e35",
+      "sha256": "eb605ea0ace2c52d464f7e08a411d0afa0b507d91f9231af67829f89d7b1ed55",
+      "bytes": 3237
+    },
+    {
+      "path": "docs/specs/DATA_MODEL.md",
+      "mode": "100644",
+      "git_blob_sha1": "6da078909da8674923dc11c4d5f4b42e66374533",
+      "sha256": "793dab474bf301b667f7176ec8379997749f6f169b16a2dff9dc14152cc2df2d",
+      "bytes": 4133
+    },
+    {
+      "path": "docs/specs/EVENTS.md",
+      "mode": "100644",
+      "git_blob_sha1": "6fdda7eb8e61da7bf33fe60ed7f62c298e418a55",
+      "sha256": "c679781de1f6de63b3776fdf81c9b25ad4b974658e1826649e45cbdd1a3fbe90",
+      "bytes": 2871
+    },
+    {
+      "path": "eslint.config.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "5cf338f6f4b78e08b6246f345c64ac3a567e3d66",
+      "sha256": "1df1ce8097c8d92712cd28b2fd8dd4b93092cc80774364c0127a86b59ee2b3b7",
+      "bytes": 789
+    },
+    {
+      "path": "infra/local/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "9ba3386961a8d90b79bbfe1f637cda6eadb9fcef",
+      "sha256": "285a162910cf5042e3d118885d2dccbd0ff52acf46d00fd241278e6e5cd2d6ea",
+      "bytes": 440
+    },
+    {
+      "path": "infra/local/docker-compose.yml",
+      "mode": "100644",
+      "git_blob_sha1": "8bd5f6dc059095d36ee58faf34ea4207e2b6a0e8",
+      "sha256": "3a3db84527a56a5c2f60e93421c7005deac313c956934778c1d5114cda1d80fc",
+      "bytes": 879
+    },
+    {
+      "path": "package.json",
+      "mode": "100644",
+      "git_blob_sha1": "0e031c88c3116756a8e9699f68fcbc9235c68613",
+      "sha256": "7ac3c1d0d3562fb55bd120aa3a7679b96ffba5e8706f5cebf1539af0707e5522",
+      "bytes": 4396
+    },
+    {
+      "path": "packages/agent-adapters/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "721a202932e698c7ecbefa143e34a8e42bac1c0d",
+      "sha256": "ba19bf3f668dae7256dbb158b754e4b61c70ac3b861838efdb2ea9a3e554661d",
+      "bytes": 105
+    },
+    {
+      "path": "packages/agent-adapters/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "d70fa25942db6cdcfc22277b237dfa165b4e0db3",
+      "sha256": "a34be0fb07e5ec988c9087ed948025b3fc58a2811e9be044ab863c5ba0396125",
+      "bytes": 228
+    },
+    {
+      "path": "packages/agent-adapters/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "17d78fbbed84b4be1b6a2b667a671c0396f64c33",
+      "sha256": "05f3a292a9c323e0948a895faa7d25539eef68dfa387030d9e85043c7b57be1b",
+      "bytes": 4289
+    },
+    {
+      "path": "packages/brain-inspector/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "f35c1636826766ddb91cd3da704719d3c797ab5b",
+      "sha256": "950cb243f2313e1fa1de7a6375112da9a691f6803ff2141911743244aa4caa15",
+      "bytes": 4188
+    },
+    {
+      "path": "packages/brain-inspector/data/architectures/bounded-third-path-cognition.v0.json",
+      "mode": "100644",
+      "git_blob_sha1": "6c906c09e64f574d101e48624dfbc4ee4ead4719",
+      "sha256": "d5178a321b2e9e711c348590d1b1408cbd639b1090de5acb40c080b84212085d",
+      "bytes": 5701
+    },
+    {
+      "path": "packages/brain-inspector/data/simulations/bounded-third-path-cognition.v0.json",
+      "mode": "100644",
+      "git_blob_sha1": "b6d7b432ab5b43698d3530240828245304f453d5",
+      "sha256": "d1b17fe0ce23f23891656817d1f2ee99b079d2b3f171053fa9b24bd8e5d0acb9",
+      "bytes": 63067
+    },
+    {
+      "path": "packages/brain-inspector/expectations/local-state.v1.json",
+      "mode": "100644",
+      "git_blob_sha1": "ae94611a65cf57995ac29049fc2a380a684bbcca",
+      "sha256": "34bc0bab5b0eb51c1334fdb04c25f88682a460633338d4ffcc511b8694d78a1e",
+      "bytes": 1085
+    },
+    {
+      "path": "packages/brain-inspector/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "962d3196f4e346d20cd9c66ddd35e7322cbc1701",
+      "sha256": "c50af786fba20d387111388b0a0bda2b7b7840139480d913b782fa870ef516d1",
+      "bytes": 207
+    },
+    {
+      "path": "packages/brain-inspector/src/canonical.ts",
+      "mode": "100644",
+      "git_blob_sha1": "17389e077cd2e819322d203dd879759a67836a82",
+      "sha256": "5f230271543e0d067ec5d59ac6126743eb314f0b8b71ddd0b177e455fe20d587",
+      "bytes": 5262
+    },
+    {
+      "path": "packages/brain-inspector/src/cli.ts",
+      "mode": "100644",
+      "git_blob_sha1": "38c370bcdb017782d289f613c12063a59a3aeb98",
+      "sha256": "c951fc8d11209af8baa1dc2a097b8b98ea9cf7820d84af2379acaa4cac55d820",
+      "bytes": 2102
+    },
+    {
+      "path": "packages/brain-inspector/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "31c60db5658e366ce06608a7eeb0828cb9c97b5f",
+      "sha256": "769d7a62a83787c215e370205c021b5bccf9f1581e51a9c3530db071a24240bb",
+      "bytes": 10288
+    },
+    {
+      "path": "packages/brain-inspector/src/data.ts",
+      "mode": "100644",
+      "git_blob_sha1": "075b3aced5ebd6ac87e78e43b83824e297af9acd",
+      "sha256": "f5bd7145f769745e9f5d3d6e7d4a532caf346d929ae671b0d31f20bbc4da9089",
+      "bytes": 2723
+    },
+    {
+      "path": "packages/brain-inspector/src/executor.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c744ea3eb065624c477afb183654d74372cb006b",
+      "sha256": "98ca178aca695af7f20505db94a19c7fdafb5ad8a69286181ce9dbe71f871605",
+      "bytes": 19281
+    },
+    {
+      "path": "packages/brain-inspector/src/expectations.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b506cbec113bf0cbc8a05dddcebf32c7aa702030",
+      "sha256": "2a2f51327f28d4f5dc01f488ed260a93cd7bf274467fb3847c7b8c382d413072",
+      "bytes": 2904
+    },
+    {
+      "path": "packages/brain-inspector/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "0f0375786b4794f70a1027821e9ce7c1f4606faa",
+      "sha256": "723fbd87787d2ea1bf5bd2c2969eb905cec9b62a75cba35685c7607e78623de1",
+      "bytes": 1921
+    },
+    {
+      "path": "packages/brain-inspector/src/probes.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4a68daf56885f3cce22a751a810171d4af2d825a",
+      "sha256": "81d7d16535284ce9e042fcb882b4106112c89434c87286998a515181cab78369",
+      "bytes": 17075
+    },
+    {
+      "path": "packages/brain-inspector/src/report.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1d645d17e7fb6c217316508b506d733f8bbaa7a1",
+      "sha256": "5e308f387734780753870b13a6aa6c25408089b6436bdb014257d9591184e211",
+      "bytes": 1579
+    },
+    {
+      "path": "packages/brain-inspector/test/canonical.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "54b8bd24b8d86554cb35e45c704d11b4b80fe086",
+      "sha256": "248bf366dbf38669642aecf9fa867c835405908696e26728146b413b46faa8cb",
+      "bytes": 2091
+    },
+    {
+      "path": "packages/brain-inspector/test/data.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "abf58b6983a2be2d979469fa9836c10cbc7fc51e",
+      "sha256": "d6332f3ac98d86a3368a645d2a4c312a1fb71538d6a2eb99520bf92caad0b4ad",
+      "bytes": 1641
+    },
+    {
+      "path": "packages/brain-inspector/test/executor.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "91400eff75553c6fe85078b606dbfcf82e11b58c",
+      "sha256": "5cf2cb939dcf045e22271df608da5db9eb29418f9ef2db594fa3342937d44c5a",
+      "bytes": 10459
+    },
+    {
+      "path": "packages/brain-inspector/test/probes.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a5bf7bfa8866f3fcc4939bf81bc71b6adeac5303",
+      "sha256": "d538a3759cc808b1aaa093cc52ff636349f72ea248d6c27692a339e5539938ca",
+      "bytes": 14562
+    },
+    {
+      "path": "packages/brain-kernel-local/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "4dad7b57430b2517b1fc00e22cb16bc2390e5804",
+      "sha256": "c8cc547a553111787a5ae66d9c768e38ca99936b0500e46c71010b7ea8512e7b",
+      "bytes": 2207
+    },
+    {
+      "path": "packages/brain-kernel-local/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "fa0f5dd3c3e97712247247ea2f9d46a0fabb6ee6",
+      "sha256": "ba07808b50a47a77a6a8525aa64f802db1f067bb19a7affe76b6c33fb0ac3fa5",
+      "bytes": 409
+    },
+    {
+      "path": "packages/brain-kernel-local/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "12b8a242a9f6a74bda405ecbac12ab8c932cafac",
+      "sha256": "b824c5c15ea627a46d3381b26408a01c32e4a99c013c3cc9e979750e2e2ecd6e",
+      "bytes": 10700
+    },
+    {
+      "path": "packages/brain-kernel-local/src/digest.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a4ac0a95e6578815178c91058b8621d5b139e34c",
+      "sha256": "0f765d6e0c84a1b4dfef92238e8c3e29be94f14abe94ac435d1dc2ace6b71888",
+      "bytes": 4024
+    },
+    {
+      "path": "packages/brain-kernel-local/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "18a0aba677f25381c1309bbac8bb1ad6b35b6ad9",
+      "sha256": "c81e6e36db6437560647dcf7da098745b9fbb6edafbb5378ba9df930b74c8002",
+      "bytes": 1732
+    },
+    {
+      "path": "packages/brain-kernel-local/src/kernel.ts",
+      "mode": "100644",
+      "git_blob_sha1": "dae9f4eda24980ee490c4747bb99633611180cb4",
+      "sha256": "6eb1f47b606caf21645ef8f639afd897a78df634a1fc7ed3acf4ebde59b44d44",
+      "bytes": 35165
+    },
+    {
+      "path": "packages/brain-kernel-local/test/fixture.ts",
+      "mode": "100644",
+      "git_blob_sha1": "33acd4e4b761f4b8756a9849f91e1a162126b1ec",
+      "sha256": "d6446d70ec87694c0a9184f61191c45ee7703a15537d6dad3a9984c98d44fad9",
+      "bytes": 2538
+    },
+    {
+      "path": "packages/brain-kernel-local/test/kernel.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "430189407a2b8ea3c61cff95e736c4d5696e5f6c",
+      "sha256": "6721738b75af5f96a4dfd62cad520fae7328d12c9621028308ca290f3d336427",
+      "bytes": 28480
+    },
+    {
+      "path": "packages/cognition/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "d0b7bf313ec9df556f50c6452d9aa327806ee027",
+      "sha256": "217f17ce2650402c0901975134dbdcedcd7ddb1b9ba8a462b885b3294a9c7c8b",
+      "bytes": 3979
+    },
+    {
+      "path": "packages/cognition/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "960ed0560cfa705974311f0ab2750c352f2b7356",
+      "sha256": "cee29f4de3bc568307d84d95098f4627fecb825af7a8e6930b46908524221c5d",
+      "bytes": 318
+    },
+    {
+      "path": "packages/cognition/src/attribution.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a1560121e3a8f07ba1aedc02f0b9d04f21a0edbd",
+      "sha256": "7fc16607a0d60b75ee6042427a5b065f6018c8ab858b90b27677755ab85d3f8d",
+      "bytes": 11285
+    },
+    {
+      "path": "packages/cognition/src/audit.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3865a1634094ca3c3bcff8a87a592116880f46da",
+      "sha256": "f770083bd548d406b3d42ec7e63a88e60691203f05e24bf50ffdd26c19c33143",
+      "bytes": 2052
+    },
+    {
+      "path": "packages/cognition/src/boundaries.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4e0125e69638f4723d65ec3b21f9f897a1d20084",
+      "sha256": "10813e4f5e32526d104d31bfb5ddefd1a9947aab85857255ad6e41c71e503a55",
+      "bytes": 6175
+    },
+    {
+      "path": "packages/cognition/src/brain.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1da6e6b8cb3f344fe1cabcec9bacdf4c1a9658de",
+      "sha256": "6930c3b41ec680287824a248ec7e50222aee6e3e2a58aed92d91458a5b643c5b",
+      "bytes": 79963
+    },
+    {
+      "path": "packages/cognition/src/consolidation/auditPass.ts",
+      "mode": "100644",
+      "git_blob_sha1": "96f3639c77879631d09ae78e73ba390e10d145ca",
+      "sha256": "31c9ee6e5e1b811a62994a2acd033b1712f98b54342fc7a470b97849287c064f",
+      "bytes": 33872
+    },
+    {
+      "path": "packages/cognition/src/consolidation/cluster.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6d42e2dd67d1ef4727475e1035d99f2a75feff6a",
+      "sha256": "d97bb7f699ee15124faba65263334555d47e0ca0e39135d2f447649892602c13",
+      "bytes": 3141
+    },
+    {
+      "path": "packages/cognition/src/consolidation/config.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1f67e7e115c1d2d9261bacbfc4d214db047a71a0",
+      "sha256": "af0522c66b45f012e3ba4356c388c1b2fd9c0b1d980239543da7a256eb2b466a",
+      "bytes": 611
+    },
+    {
+      "path": "packages/cognition/src/consolidation/consolidator.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1d2c14d023ecb1ce17b0c8573bbfbebcc698a5bf",
+      "sha256": "da3456ce62aeb950f0de2eca829827cb76392ebbb83f01b662459501008abda3",
+      "bytes": 9764
+    },
+    {
+      "path": "packages/cognition/src/consolidation/constituents.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b5554d85b6c3399228af1be2e43870addad216f9",
+      "sha256": "4d37a7b4b2599ed02bbf6017cfef1cc84a9ea0786b8168b916b64f012d7f7f35",
+      "bytes": 8738
+    },
+    {
+      "path": "packages/cognition/src/consolidation/counterexamples.ts",
+      "mode": "100644",
+      "git_blob_sha1": "7c1532f70ae82db86fb86e3e5efeebb8032e35e1",
+      "sha256": "fb316ca9430b6e4200749f55bc8fa66172f985642bae46b0ab93b303b252005b",
+      "bytes": 2260
+    },
+    {
+      "path": "packages/cognition/src/consolidation/loopAnalysis.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c738cf0dcc7fdf8e5f096b212730f12f9f96b9c0",
+      "sha256": "030c3a0e5c1ce8d1c3845418c19423b1a12d00f7e7c4547be0ec8ee22ee2079d",
+      "bytes": 21896
+    },
+    {
+      "path": "packages/cognition/src/consolidation/promotionGate.ts",
+      "mode": "100644",
+      "git_blob_sha1": "38977ff723502ee054053f7c5fa8f5f9f9b7e0a1",
+      "sha256": "ae638141055a502ac2eb3ec735a2066afb9f7c9c337a420f478109a5b6e782f8",
+      "bytes": 3526
+    },
+    {
+      "path": "packages/cognition/src/consolidation/proposer.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2674cd4482be0d112d4851cc5eea5f72835ea35f",
+      "sha256": "1f86788def61aee6673f86d219ada552157f0b9edc81abcc0d410ae2ea431242",
+      "bytes": 2848
+    },
+    {
+      "path": "packages/cognition/src/consolidation/regretLedger.ts",
+      "mode": "100644",
+      "git_blob_sha1": "62667653e19b6df28a0183339cb2b96bdc8d42e4",
+      "sha256": "7e333f9656d81d70165e32f418e14f1c12529bb58af2f8dd8baf19bce84d5aa8",
+      "bytes": 41190
+    },
+    {
+      "path": "packages/cognition/src/consolidation/rootTracer.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ee6d942ce7bcceb6f4857a7eea9b4a6e8d46cd72",
+      "sha256": "c59c063d1dfa000b02b64abc7a3c412254e450b9702f7c611e0a0f9930176e36",
+      "bytes": 1877
+    },
+    {
+      "path": "packages/cognition/src/consolidation/supervision.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5e3cbc0c0d08c14f1427dc28b2397ade30eae594",
+      "sha256": "8c4f5524f7ecb12cc6efdbb3d98a2a44d8b92c359f84aeae382dbcb89bed77ba",
+      "bytes": 36732
+    },
+    {
+      "path": "packages/cognition/src/consolidation/titration.ts",
+      "mode": "100644",
+      "git_blob_sha1": "405e7519e395db4e2b1edd406ad3acd88f526f27",
+      "sha256": "1be27814d15616bbef8da665da762e7c6af4a1244dbe9b01acd8bcc45b39251e",
+      "bytes": 29341
+    },
+    {
+      "path": "packages/cognition/src/controlState.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6c312f57cdc4fdbe37a6cfcf501bf44cf18e8445",
+      "sha256": "56f1b6b235cd119d7b3cb3672504ff18503ac25ba73cb19febb8bcd64764e08c",
+      "bytes": 19885
+    },
+    {
+      "path": "packages/cognition/src/decision.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b75945ce1feeb7947ece40143b3b0f5383e8a217",
+      "sha256": "e2ae7755313e15c20c78cff01a10540ae921a49482bc4ba1fdc316e1ad4210e5",
+      "bytes": 17439
+    },
+    {
+      "path": "packages/cognition/src/decisionAudit.ts",
+      "mode": "100644",
+      "git_blob_sha1": "0da74014fb3d6384a9c1fca67dfd83f9041b9a56",
+      "sha256": "a734df38f6b0d8edfa9aca7d6f98072537eef72d2842b9145fac4bfd4b11e1b3",
+      "bytes": 67290
+    },
+    {
+      "path": "packages/cognition/src/decisionReplay.ts",
+      "mode": "100644",
+      "git_blob_sha1": "03595b6b346cb8768664156e0b33c0818328bcaa",
+      "sha256": "a3dc51f3fc8d283077c71cef0ec113a06f88fe6c17a21c86108d194ef3c5f9a5",
+      "bytes": 6165
+    },
+    {
+      "path": "packages/cognition/src/degeneracy.ts",
+      "mode": "100644",
+      "git_blob_sha1": "12bce1c1fd752e5a788d608a1a8cf6ac7bf82a4b",
+      "sha256": "93ded0fddb9fb2f5bd58e79bdabf63cd5853dc9dc3e0b8efda93121e7d12fa95",
+      "bytes": 5597
+    },
+    {
+      "path": "packages/cognition/src/encoding.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a6025d9c8f410dd1d6bb16f49bb773d8646797e6",
+      "sha256": "d6c34bcd1c7c63d14660cbfbb41075d6b52cb78d6ebc916ca203470c9d05144e",
+      "bytes": 1584
+    },
+    {
+      "path": "packages/cognition/src/faculties.ts",
+      "mode": "100644",
+      "git_blob_sha1": "32baa733d6419a7dfc8ae0de870497f4fc99af05",
+      "sha256": "19c37a509733600c7e231271aae2cb3bfe3d35a01dc91ad3838bff92e6cfa327",
+      "bytes": 3725
+    },
+    {
+      "path": "packages/cognition/src/graph.ts",
+      "mode": "100644",
+      "git_blob_sha1": "9e53b21c531330dbe87ed0647637b06e501d8198",
+      "sha256": "c3b895dc7c61e0768937c901c81f5c1a8d13f34215d100fd24677aa128db7d17",
+      "bytes": 22413
+    },
+    {
+      "path": "packages/cognition/src/guards.ts",
+      "mode": "100644",
+      "git_blob_sha1": "cbf2e1f3d953cfe11ed7f7c86d74e84657921408",
+      "sha256": "5f4cdb3912fab6fb45d84a20ee5ed03cfd6c4c45d746c49028df1a343bae2b61",
+      "bytes": 4215
+    },
+    {
+      "path": "packages/cognition/src/habituation.ts",
+      "mode": "100644",
+      "git_blob_sha1": "01c8557bb7c7a2768d3b0f95cabb21fe49842ba4",
+      "sha256": "b69e9b0bb070acf1e5d1854d8785df9174184de544740a30189d92b30e15235e",
+      "bytes": 9049
+    },
+    {
+      "path": "packages/cognition/src/harness.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ef32c95d449724c5da7b95ca8635a47f91d02e6f",
+      "sha256": "d9866f889bc37a90c98e8b92da549d98488395ff74a623c0dd7baf9e0182ed36",
+      "bytes": 29904
+    },
+    {
+      "path": "packages/cognition/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "04306a3546db2ee8828245f735a005198ffe70c3",
+      "sha256": "84219a979672ea0d7bca64fe329cf990e2ef6570ad77456f74d4963babed13e3",
+      "bytes": 2440
+    },
+    {
+      "path": "packages/cognition/src/inferenceEligibility.ts",
+      "mode": "100644",
+      "git_blob_sha1": "927622c3a2131fa400fd61aba4c6cb9edad9ab2f",
+      "sha256": "ed9302ff94936afdf3a10ab3859b4fd743f2de2c48beeb747f4e136bc71567f3",
+      "bytes": 9069
+    },
+    {
+      "path": "packages/cognition/src/learning.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f69932f9d3d0ea23f8ca37bcfb90ee069a261b81",
+      "sha256": "ee513976dea42adf41ebd5fbed598eb9deca4b377cacc604d56ef32dddce27d5",
+      "bytes": 1769
+    },
+    {
+      "path": "packages/cognition/src/memoryDynamics.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ac8569e8457a3c83096b65f8e013200a1c0a8a77",
+      "sha256": "9b3ba382eca93dc5e28d61fbb215e24bb6c77d5900986db39c301a8c9bf444f1",
+      "bytes": 8096
+    },
+    {
+      "path": "packages/cognition/src/mistakes.ts",
+      "mode": "100644",
+      "git_blob_sha1": "01adb6d5c69e2703ebdc8a5d188fda9042a8b3d5",
+      "sha256": "836c3d92cbf5140fb802de948971c7c1ea478bc49f32d6f5cda4e0189446a9e4",
+      "bytes": 4375
+    },
+    {
+      "path": "packages/cognition/src/model/claude.ts",
+      "mode": "100644",
+      "git_blob_sha1": "866a300c713376fd16790c8c6a8a01bcbe38dbf2",
+      "sha256": "fe49fab52d9337ff428d8c479d5359d08ec2f0decef1ee326ee925ad918f2413",
+      "bytes": 9414
+    },
+    {
+      "path": "packages/cognition/src/modulators.ts",
+      "mode": "100644",
+      "git_blob_sha1": "122a93ef18f499ef887e1bca55f85437adba91a3",
+      "sha256": "5c62d16215c9c8d179a5c487f8a8f743687671a0d0464825bf97e56f387b1337",
+      "bytes": 16829
+    },
+    {
+      "path": "packages/cognition/src/mutex.ts",
+      "mode": "100644",
+      "git_blob_sha1": "0467659cf3b12d9a60502d6f806a0b5f3e29c449",
+      "sha256": "95f825a4e7c6974ee0811747c061777a79ff08b9fb6d8a0c3efd24a8d5f48003",
+      "bytes": 1319
+    },
+    {
+      "path": "packages/cognition/src/oracle.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ff7163430893481667fb756166d92881ee3d88ee",
+      "sha256": "611a095c2805f900168b706b02f4464a29744538b5dd8c6b2a2c88248897647b",
+      "bytes": 6326
+    },
+    {
+      "path": "packages/cognition/src/plasticity.ts",
+      "mode": "100644",
+      "git_blob_sha1": "12cbb2a6ea25bc3da045b21a5cc71516d86933d9",
+      "sha256": "e96820d4122d147c92829491729f5f9d4f8851f92144bac9241745319c6a54fe",
+      "bytes": 12092
+    },
+    {
+      "path": "packages/cognition/src/prospective.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3f01568537053d222e327ef0379f235ecad30091",
+      "sha256": "c0afb6e23c41c52517fc96d28bb5538a35788a515952a291bb331c6191de1620",
+      "bytes": 8194
+    },
+    {
+      "path": "packages/cognition/src/provenance.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5cb3f6aa56c466dacaf036909f3fa0d6b8e66c1e",
+      "sha256": "6e57b338503ff2921e98f27d1dd608959c6a8ddf33cb9202b5d8eca46f9a0150",
+      "bytes": 7498
+    },
+    {
+      "path": "packages/cognition/src/reasoning.ts",
+      "mode": "100644",
+      "git_blob_sha1": "be1b54f9439b53891c7d5ae90695d52beba4c320",
+      "sha256": "d73f9b3ed2b9d07fd545112bacf3ba0c74ac249a8eb843ed30ec2b767664f1d9",
+      "bytes": 3399
+    },
+    {
+      "path": "packages/cognition/src/regions/curiosity.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ed0b0f86f082ad080bc6d9e5711063d15b3b8ea1",
+      "sha256": "21ae15ef66910b9b5149e27f0f64813cad900503544ea3fdd84f5bddaa13a32a",
+      "bytes": 3585
+    },
+    {
+      "path": "packages/cognition/src/regions/expression.ts",
+      "mode": "100644",
+      "git_blob_sha1": "199f609a776331b2a83a7019190e7d7cf792a108",
+      "sha256": "36a54fbf2250aa46a8d8033f46f1d04303d1709389eac2c2ec18aeed63dcff6e",
+      "bytes": 2451
+    },
+    {
+      "path": "packages/cognition/src/regions/gardener.ts",
+      "mode": "100644",
+      "git_blob_sha1": "dc48ecaf63dec0a9e154f2b78a91858b28db1cd6",
+      "sha256": "070010f7f4b2fd65cfdbe55211a998efa1bfa2a41b0e3afb8797b1e443ca8401",
+      "bytes": 8532
+    },
+    {
+      "path": "packages/cognition/src/regions/knowledge.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c073c7dbbb4352ad2885f48b6dad78ef55ea6390",
+      "sha256": "afb7fa98c173980614d941fbc50ffed4458a8c0da8b4e39b6eaace6a73bb3d9d",
+      "bytes": 10321
+    },
+    {
+      "path": "packages/cognition/src/regions/memory.ts",
+      "mode": "100644",
+      "git_blob_sha1": "647a0e219176a4f387f7e82f7575767b96cf8ac8",
+      "sha256": "9fc4c8ead5dd06a4546acf8dcf708fc7586a2ce3270701034bfe7fcaa6e1603b",
+      "bytes": 2231
+    },
+    {
+      "path": "packages/cognition/src/regions/metacognition.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a0445d56a9200e4c6f60e267cd0f5cb9d3492b42",
+      "sha256": "46bab0e4911883aaab61e29c2a0af866b7f628f531fece65f7d939466de6fc2b",
+      "bytes": 8313
+    },
+    {
+      "path": "packages/cognition/src/regions/methods.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f555c666823b0613a3db60100ab62131933731f8",
+      "sha256": "a8a2bb4cd8e7067b9c450ec98fd14d3faed18a928c440a4a8420efe66f802043",
+      "bytes": 9658
+    },
+    {
+      "path": "packages/cognition/src/regions/preferences.ts",
+      "mode": "100644",
+      "git_blob_sha1": "dbded855206155af3c9d48ea930ce2e35ea0f042",
+      "sha256": "caf75322e6f5ea989a643e1d0dfbc8a910317637375e997b43ffcd6346b614dc",
+      "bytes": 2187
+    },
+    {
+      "path": "packages/cognition/src/regions/project.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6c9ade92ff48e6a83692dea03960b9929b6d56b6",
+      "sha256": "8e70b885b5b97fb76f569fbdbfc70e46f30a634f62cfe0ac18e882729beaf76f",
+      "bytes": 3307
+    },
+    {
+      "path": "packages/cognition/src/regions/selfModel.ts",
+      "mode": "100644",
+      "git_blob_sha1": "86a8b3ddffdfba317649aa72554d866cddd57243",
+      "sha256": "7d45049b5cc5105fbfab7d6f53f2cb57fc6ff4574fbcc74220189fb96f5568b7",
+      "bytes": 3083
+    },
+    {
+      "path": "packages/cognition/src/regions/simOutcomes.ts",
+      "mode": "100644",
+      "git_blob_sha1": "40a238d763cb8e6a89a79c62e5ce398e324cf9fb",
+      "sha256": "afce5bc02836b57268bdc7411c8336b127b04624f22d07bb8a346ec4896f6019",
+      "bytes": 9567
+    },
+    {
+      "path": "packages/cognition/src/regions/simulation.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5eb0f5bfb4ab3ef6efc4d06f55f25df0883ae89c",
+      "sha256": "53c8142c0e6fef9c6e2d088e79ba6d34a88a77a90a7b864e3c8ec41891738440",
+      "bytes": 10350
+    },
+    {
+      "path": "packages/cognition/src/regions/taxonomy.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d4624ad83f898a9dd0efc4e042ac0b97042e3ab7",
+      "sha256": "0c8fd03b237b76539d78b1d0a64e6f59cc32aec30a15537dfad4ef914f0b5f67",
+      "bytes": 8299
+    },
+    {
+      "path": "packages/cognition/src/regions/wiki.ts",
+      "mode": "100644",
+      "git_blob_sha1": "246d9e395fa65769b5cbb2af2a1a5774548cd499",
+      "sha256": "a2abf39149ad0fdcc899f28396f81c3cededdab4f5c4d2a6dcd137e088780741",
+      "bytes": 8208
+    },
+    {
+      "path": "packages/cognition/src/tokens.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f5b8165c03a3316ba65188e82dc6bddf3390066d",
+      "sha256": "1b91bd27e880dfcfeb56f2976edca788e46693d93d664985b33e7bc99ad23f09",
+      "bytes": 6006
+    },
+    {
+      "path": "packages/cognition/test/acceptance/auditPass.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b2004ea8c7b4bbcd327a93f1f39d6c730fd1c8f0",
+      "sha256": "31e63c1a6449e56edaadb55ca6c1c762c638072d58f84e11f4f692b792d58cea",
+      "bytes": 20296
+    },
+    {
+      "path": "packages/cognition/test/acceptance/cases.ts",
+      "mode": "100644",
+      "git_blob_sha1": "bfe7d6ae3271c13976b4084ef6e415f96559ebfb",
+      "sha256": "7b20856e87d0b13d71a9ac4a93410fbf2f72125a51411d61557d98a549416849",
+      "bytes": 48999
+    },
+    {
+      "path": "packages/cognition/test/acceptance/durability.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ef267b1d44380f2b44ed1806db671f508153572a",
+      "sha256": "2eea32e7be90b20a20c37b7623072a4146b72f165ebc4b3a618c83098fb5b859",
+      "bytes": 22415
+    },
+    {
+      "path": "packages/cognition/test/acceptance/governor.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c2ccc43f3968ac377f3062c5ba5338635113ab40",
+      "sha256": "fea006af07825849b82305ea79d3c69b7502769f0786d4ed3419add93c4c3523",
+      "bytes": 8196
+    },
+    {
+      "path": "packages/cognition/test/acceptance/loop.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ec1988214a8c3a78ec23aa48e83015ca40456d36",
+      "sha256": "a0acac5726e276b094d7b13a9a554867b7850f69a3c50acab3ffe8eac96db712",
+      "bytes": 8350
+    },
+    {
+      "path": "packages/cognition/test/acceptance/m37-acceptance.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1321e565259cb9861b53f40cf91b70351e7d7749",
+      "sha256": "6a8c9d698652b8b395ed6cf297d5996ce7c8757769a69d41cb4a29ed22223f16",
+      "bytes": 3135
+    },
+    {
+      "path": "packages/cognition/test/acceptance/protocol.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6e2a55fc36b61ff3df301c84bdef57de928c3788",
+      "sha256": "ec89b88264dfe3a7f4b708eceec7a9e6dd1022c4e0b222df19a0a19173e2de52",
+      "bytes": 9235
+    },
+    {
+      "path": "packages/cognition/test/acceptance/supervision.ts",
+      "mode": "100644",
+      "git_blob_sha1": "481485756ffae53d07e93542ddaa34b77c3e4ed6",
+      "sha256": "5ae040e2d4bb394c9a280cd6db582da6293246e84849369c5df4961bfe492f92",
+      "bytes": 12162
+    },
+    {
+      "path": "packages/cognition/test/acceptance/system.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8642a24def9e328e44a81c2fa32fe161b39f5f7e",
+      "sha256": "19a7473168e0b0ab321b678eefef3a65f29aa089a4e25370afd9eca9dd741bcb",
+      "bytes": 15878
+    },
+    {
+      "path": "packages/cognition/test/boundaries.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b14cf65cd7ccfa00aff8cda3f693cc6657d4738c",
+      "sha256": "644e9adb24bf5b5f3a147a242a4c9bb207994223b8504b19ce765b8e667ae8db",
+      "bytes": 8016
+    },
+    {
+      "path": "packages/cognition/test/brain.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1772b190919fb3c0d63228844eb7ba1200489403",
+      "sha256": "f5ee6e9109c923307d65ca9fe712132dc73c027c92a5795f8f734548845684b7",
+      "bytes": 8466
+    },
+    {
+      "path": "packages/cognition/test/calibration-loop.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "355e10e8ee982bfbea9026224bb6d199595a3bec",
+      "sha256": "c3d3d61150784961f45f04cf7562f922bbdbc9f5a997126dad77ae904b2edc48",
+      "bytes": 7778
+    },
+    {
+      "path": "packages/cognition/test/claude-client.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3d8c2e165c5206882fb142d739e6955acd6e12a6",
+      "sha256": "e34ce8ffdd8a56c25573040d7d2134453739d4e31da0fa80fb3bc831de69c78f",
+      "bytes": 4254
+    },
+    {
+      "path": "packages/cognition/test/concurrency.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a54fffd044bb1fdb8fd85fcf75ba9e81f676b32c",
+      "sha256": "c685dc3ac41edcb35a0ebb88e57a3f8287a8d4f77318571131bbf4fcb24c8bef",
+      "bytes": 6762
+    },
+    {
+      "path": "packages/cognition/test/consolidation.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f9272ea7a95d78bed282f5f9ed84d04b4e2b21fc",
+      "sha256": "a9850b0b97bc5c01a1385660623cecaf872a24febcd787b483da2760d0a2f423",
+      "bytes": 17303
+    },
+    {
+      "path": "packages/cognition/test/control-layer-wiring.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "52ab551995b503f83642888e2d33ed02b8c72df3",
+      "sha256": "cb23b7b6b02284bdc7b9b24916b4b80ff0fdc551ade3e82fb289b737270fd0e7",
+      "bytes": 5966
+    },
+    {
+      "path": "packages/cognition/test/control-state-persistence.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "99e2e3c98c2b8a18852321747c832a4ebd83707c",
+      "sha256": "a1156c9ef1c264f0436bd6f6cb5ae7dfb094c92fc210a1728b0a279519515780",
+      "bytes": 36965
+    },
+    {
+      "path": "packages/cognition/test/decision-audit.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "af81ac57c61ad7718af44ed4b2b43647e098c4d4",
+      "sha256": "5208d8f49e2df8c62900904e257829cfc2dba4e870d022395583707a4f9b54e8",
+      "bytes": 30441
+    },
+    {
+      "path": "packages/cognition/test/e2e-architecture.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4ce34486f4f46f05f4db0a67d1e7a74a9aeebbfe",
+      "sha256": "453cee5b1109bdc49f34197ebfcb9187b48b4d0be2be12cb3938a3ff7729a170",
+      "bytes": 19517
+    },
+    {
+      "path": "packages/cognition/test/evidence-wellformedness.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ce8966beaa31cc86a1f16b213599f219f4b4c658",
+      "sha256": "81cf44e64573b5207a458166fc346c342b6c14b1d08b1c55c6b010c94a4ed9dd",
+      "bytes": 6250
+    },
+    {
+      "path": "packages/cognition/test/faculty-attribution.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "e1203c7c23eb5d09580b9714889d49742d40385d",
+      "sha256": "3a9e64888ceb9c25d5171ac6050151991cb9cc1cac2dc630a7e0c0e61e234f20",
+      "bytes": 4542
+    },
+    {
+      "path": "packages/cognition/test/fail-closed-ranks.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "385eb0f7a060512086fcf604f2a8aec026181a84",
+      "sha256": "9e883776ca489fabc13d9dac0e58641655c323f3ca257d8ffb83f3ba02b9f4c3",
+      "bytes": 3011
+    },
+    {
+      "path": "packages/cognition/test/file-persistence.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "13896d13b9c12b234ef65fcd31509262fa02f42d",
+      "sha256": "8f1f13e76450be6d58565ea46cfacce07ee5b86a93c47be327bed6df1dcc4cef",
+      "bytes": 3178
+    },
+    {
+      "path": "packages/cognition/test/gardener.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "154fe20e155cdc09d5eabeb912c3f12a250ebbb5",
+      "sha256": "e2c01b4448cbc63ee220e0639211adacc0171f2724757be6b05f1ae1ffc8f194",
+      "bytes": 4263
+    },
+    {
+      "path": "packages/cognition/test/guardrail-coverage.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4b43b0b1579e610e4d08bea08d55b3ff6bba2f67",
+      "sha256": "15a79916626cb419ede1f4285f07d370df500494f7afe4893a66fef89faad07e",
+      "bytes": 10251
+    },
+    {
+      "path": "packages/cognition/test/habituation.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1419ed5e2bd421b630b54b99ca713a979aa44a75",
+      "sha256": "cb4d20eec61bba87cae81d21d9141d41d93afaeb83e53dac86e14f986c2a59f1",
+      "bytes": 5120
+    },
+    {
+      "path": "packages/cognition/test/harness.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8a7e46a062599463246d1bfbcb8bab37e41d6eaa",
+      "sha256": "4292b6dbb3da7a7fd571fc8734d08f4ef7e47fcd61ef65468890e4f03faf7835",
+      "bytes": 8663
+    },
+    {
+      "path": "packages/cognition/test/inference-admission.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1aed3016f5609ebf8238ec4ba3960285fd2c288d",
+      "sha256": "e572ceb97006858ecb64dc6a3e76a1153c10c0c9e1f648acabff2c6b01638f32",
+      "bytes": 12148
+    },
+    {
+      "path": "packages/cognition/test/language-encoding.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d9a0c9b27eaadd54a5d213bd63a709e6a3357a77",
+      "sha256": "23e56ec62cb3aaff18bf7b2423e5f72639df4a22c33e03868ed67678dfb5438b",
+      "bytes": 5592
+    },
+    {
+      "path": "packages/cognition/test/learning-loop.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d036be637106a63511fb307db4183919b61ee7b3",
+      "sha256": "e7eacbaa9f392bbc6240876292194b5decdc9f0cba559859928653d4ac873d43",
+      "bytes": 8403
+    },
+    {
+      "path": "packages/cognition/test/m37-admission-and-provenance.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5970ddde1bd81f0130ebd0353f391ced7963fb3f",
+      "sha256": "cc60abaa06bddf31ae2eeb2ce08736979653d32b0a72bb35dd11676d3108124c",
+      "bytes": 35442
+    },
+    {
+      "path": "packages/cognition/test/m37-soak.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "79eb293b628cdf6269da5a4ebf672e8142f96207",
+      "sha256": "94e242f6711fbd2d919955fc48d0852b2ffb923f7e6edbe10a27f48e8e3146f4",
+      "bytes": 7932
+    },
+    {
+      "path": "packages/cognition/test/m37-structural.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "65ea029bfb6b39004bb068b6670958ce34c8c77c",
+      "sha256": "c76a2b65fc568f4676e296ac0da70c7c0df02cf1d6af7e58122c501ceb88302a",
+      "bytes": 6154
+    },
+    {
+      "path": "packages/cognition/test/method-final-outcome.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f6317d0af86ebd2e52917b45b993f0f60a61e0ca",
+      "sha256": "05f93e38384d61808f13757de2689a8301ad88567f03004f83495e2760cba325",
+      "bytes": 12552
+    },
+    {
+      "path": "packages/cognition/test/modulators-and-decision.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5340a0cd50106b2aa722df85207dc7dab3592a17",
+      "sha256": "5c167d8cdb5c9a7641e139d02178a2872107e8a1f77b73eb2467c994edce6f64",
+      "bytes": 10931
+    },
+    {
+      "path": "packages/cognition/test/multi-agent.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "bf561acea4215bf7a4aabab51d8ce2d870a17507",
+      "sha256": "11b66a9d3beccba1099aec5c25a3ef0353ceb2e89f3bb3a8b62a888307bfdb3c",
+      "bytes": 7867
+    },
+    {
+      "path": "packages/cognition/test/oracle-tiers.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "7a3dd9b2489c5aea244bb289414cc00745404f81",
+      "sha256": "c51cb9be2e290f9259f39a9974bc6d23e189bf7baba13de4ae7afb27cf751978",
+      "bytes": 24889
+    },
+    {
+      "path": "packages/cognition/test/oracle.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3e0de6f64739aece37c4b1fc1dfb1366efad131f",
+      "sha256": "f6eb28210485a970124bbe74830fe787d8fa1777229167b1281f536763f24932",
+      "bytes": 4735
+    },
+    {
+      "path": "packages/cognition/test/phase-a.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4e10ec4ab9aef8a3f3309d654fe1978382ac3c0c",
+      "sha256": "0d4fe89d0c0601d7e2cc2f1848c400dd0f1cebc4f5528eafddb00fb5fedc42f2",
+      "bytes": 11038
+    },
+    {
+      "path": "packages/cognition/test/prospective.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "96f73ff7ed3f037b9faafc9e12e1e4e492f63530",
+      "sha256": "3a1423bc56856f2c44acb2f7a8ccc8dd877d6d667dfaa94ae8a502b1a68a2be7",
+      "bytes": 4470
+    },
+    {
+      "path": "packages/cognition/test/provenance-and-degeneracy.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "30d6895059874fa8f7fe662df69e25adae69d235",
+      "sha256": "45dd45d6d0c0a13f1b0bc4f9f096d04fb7b39af86f7ec8f849399a73fc032846",
+      "bytes": 8654
+    },
+    {
+      "path": "packages/cognition/test/regret-ledger.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1009c05170ded046c8448b53822e1c170f12926a",
+      "sha256": "ea13833f70239e2bf19f74035be0c03cbcd88edfd06ad4f14a6143bc6e1bc100",
+      "bytes": 16616
+    },
+    {
+      "path": "packages/cognition/test/resource-bounds.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c1a96b9273144407c6d6429771254c0512359996",
+      "sha256": "96df6f365806edadea9d84b3410524682fc75fb8864eb806b7c5c7d13a2f4ac6",
+      "bytes": 8023
+    },
+    {
+      "path": "packages/cognition/test/seeding.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ec08421d9dcdd79d10c56da47e347e1480b8344a",
+      "sha256": "8daa54ae01d3eece3545a993a5c0b5912824f63a905956cff5b4ec8aa9f00cc2",
+      "bytes": 5980
+    },
+    {
+      "path": "packages/cognition/test/self-scoring-containment.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "48f310f2f67dc20864b2c3149f63a589c24af13f",
+      "sha256": "947f29752cf972648d1bc562e96efab10db955028ca14f32883acb0442dcf376",
+      "bytes": 7776
+    },
+    {
+      "path": "packages/cognition/test/signed-edges.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "eb8fbf5baf4b5b691e95f45e5b2de323a46c7ffd",
+      "sha256": "eb9aa3ccd186c3a9be179bc026e4cd7bcee29a73e372571accf024a28f292abd",
+      "bytes": 7339
+    },
+    {
+      "path": "packages/cognition/test/simulation-abstention-dataflow.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ab9d84012173ef15a57035fdc2ea68d0b201b2dc",
+      "sha256": "b4c542ebb09d1d8f7548f90b90b334ad6ccee660da921449de7d61f9acb77be0",
+      "bytes": 12547
+    },
+    {
+      "path": "packages/cognition/test/taxonomy.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6f46d0f0f22dfdc5d920e0fe1c3c1c901ad9cd92",
+      "sha256": "a9787abe82aaadf953b317eafcd042086f14ddd4fb47d58c03050150645f246b",
+      "bytes": 9342
+    },
+    {
+      "path": "packages/cognition/test/wiki.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "04e02fcd0a15b85d64e45d4b452adf616f10be12",
+      "sha256": "c1604125cb4925d44d9f9fb4b4d1287169ce15ef76d0a238b7a10b51b614f5c4",
+      "bytes": 6298
+    },
+    {
+      "path": "packages/contracts/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "10037b31c3825879c9a2487d96ba641eb55b2754",
+      "sha256": "1a0377f679d55baa71e2838436bafc71d4fbd95a9c489e0f5965b1de84615ac8",
+      "bytes": 118
+    },
+    {
+      "path": "packages/contracts/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "b3d5a9fd7036d6309f3d793903ebb7cbd39c49b7",
+      "sha256": "b1c8b0a0d5f78af71e042acb6b5550a9cfbde71524d5aa88fff008264776ab43",
+      "bytes": 151
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "0243e010732242f1ef9d1aca78f11da29da04fc5",
+      "sha256": "c9ca9c1d786885d73ebcebcf8733a3a827cfc7fca80986c1fb710b3759a6538e",
+      "bytes": 77040
+    },
+    {
+      "path": "packages/diel-g1-review-system/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "b9301e067067007982c1c31f876d53e84ab83b91",
+      "sha256": "0758d0b040fcee1e84f03c23dc663dfc30c75fbdc5d85893e79bf17b65bb54fe",
+      "bytes": 703
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/audit-log.ts",
+      "mode": "100644",
+      "git_blob_sha1": "9ce1df0b852051276a8ea60087ffe581a34daf5a",
+      "sha256": "3545b4286ff4560d4d40bfe0cac1c25d07f96404aced2ac1c2a56ab0b78241d5",
+      "bytes": 8630
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/browser.ts",
+      "mode": "100644",
+      "git_blob_sha1": "183eb2e8e161c0f131dcdcf7537697fcc2be8a06",
+      "sha256": "f8a2ed78b42bbbe18c2bfb33eab2f1ea4a5c4bd7910a8291581fb8728299fa3c",
+      "bytes": 67
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8a9868b7c202659379a20ed082ef9c2942e4cb28",
+      "sha256": "d65130d24e5902a523ead965af7bf2aef9febd8394a8b6658b633d21a86ccbca",
+      "bytes": 45462
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/digests.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f45d748b2c1a9a7950dec749e9e9b6af3aa0dba1",
+      "sha256": "0512898a58794445e12957106a0bf2f01df3672963424996a19162a2fb7a89b2",
+      "bytes": 2517
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/gate-engine.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3c55b2fb75157afcb8ec39beff73d909f225bb6b",
+      "sha256": "db1cf72d6a41bb5653d500bed038a1e2563a051bf84e8337ff93438fdb14eec1",
+      "bytes": 86821
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/gate-receipt.ts",
+      "mode": "100644",
+      "git_blob_sha1": "30a7184311391eb591d6c278512707868e49c298",
+      "sha256": "8a07548f564a5a5dd004ae30441b56ce1e34ae1d1a1c4b19172299dcd25393e1",
+      "bytes": 4667
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c2429fa8c8870915ffb7883e1b44b1660b72fd99",
+      "sha256": "bbd7e3b27fb6b056785b00a64afe7c94f3fd2adcdbb57ff53429ee06e4db4e0c",
+      "bytes": 30
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/ingestion.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6debe21be7e53f394c3b62f956dd947e7cf1a474",
+      "sha256": "9107d34ae3b8c11b3679bf182d4f530eac68c9f3d59b8216f8642feea4a122b3",
+      "bytes": 1290
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/node.ts",
+      "mode": "100644",
+      "git_blob_sha1": "de1ee043dff6adda39ef1969fa832f9514250d60",
+      "sha256": "78bd46bc4ce18ef35c10bc286c72c32b9bb7f9c26b64e0e773de8ad36aa7c2f2",
+      "bytes": 270
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/rev6-charter-template.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c2cedb16c67c095fc50172231e6a5fd0eb80e2f1",
+      "sha256": "08d6a33bcae7f0fb617b6ba66ec2431d97657660f68c43d23fa7ce63f1c3dec1",
+      "bytes": 15254
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/rev6-profile.ts",
+      "mode": "100644",
+      "git_blob_sha1": "11ce0b474bd426db3a9cd9f036e104d2d3b38181",
+      "sha256": "e388625a84783ded5b0a6638f9ee4bb32532506a989a0d8512b5511037e13486",
+      "bytes": 3465
+    },
+    {
+      "path": "packages/diel-g1-review-system/src/signatures.ts",
+      "mode": "100644",
+      "git_blob_sha1": "e3661cff83dbc4c34f5dffdda055e5c87bcedfdf",
+      "sha256": "10bcdb659f76f81805589d5d3568c1028800bc78408017d552c79a78ceeed499",
+      "bytes": 10971
+    },
+    {
+      "path": "packages/diel-g1-review-system/test/fixture.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1f3f9449ccc8bc007e3f72e2f72d0266ceb18cf4",
+      "sha256": "94af6037602f1390aa2030e1dbf002dc1855756ad139dbdaf607aa730daeb301",
+      "bytes": 51347
+    },
+    {
+      "path": "packages/diel-g1-review-system/test/mutation.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d842b1287887c3ce713408144edf308342a7dfc5",
+      "sha256": "07715cd2f899afcb1f9f2b7e5749e2d08998d6a88104d8894d6667bc381a2209",
+      "bytes": 17237
+    },
+    {
+      "path": "packages/diel-g1-review-system/test/package-boundary.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "58aa85e72110aeb6cf2faecfd45d8984423efbee",
+      "sha256": "88e1e69ef36db922e4c96f11c95fbf65ec7ea5e8b949fce5b2bc50167e626cf3",
+      "bytes": 6568
+    },
+    {
+      "path": "packages/diel-g1-review-system/test/review-system.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6e0eaa2ab779cf17082535766e8060b77b219430",
+      "sha256": "a226093aaea740b4bf2d5c4e2e70f4b4f48c55c029e0aca874dd8f9b0859d9cb",
+      "bytes": 11956
+    },
+    {
+      "path": "packages/diel-rev6-governance/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "0a68e66b797d7698a16e5780e6ce02071dec5333",
+      "sha256": "143581086a28a8130de6ca29049a8106627d6b82b44bfdc6a880941ba8614d7a",
+      "bytes": 182
+    },
+    {
+      "path": "packages/diel-rev6-governance/src/admission.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6227c1bdb7a4eb6f286a6811023a55ad9daaa80f",
+      "sha256": "f67f272b57a31e882089bb277476291cd223e2b0fb20fe41c1b01809f2bbbd45",
+      "bytes": 14803
+    },
+    {
+      "path": "packages/diel-rev6-governance/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a20753698e4850c99313976d4940cfe60f5955e2",
+      "sha256": "a7ad84ab61195e0731194854ccb665f2747e307a3fb229582fc71264e7b7de16",
+      "bytes": 110
+    },
+    {
+      "path": "packages/diel-rev6-governance/src/remediation-model.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d2c9bce9294d4a720d745e9e76a0416263e1f987",
+      "sha256": "ef04d098ca6a59020c40fadbdb70ceeed4b650d4920e041b0e9f78f7091b6d78",
+      "bytes": 9500
+    },
+    {
+      "path": "packages/diel-rev6-governance/src/source-manifest.ts",
+      "mode": "100644",
+      "git_blob_sha1": "dcba0683fbba78d374f1c129918d574d6cdb4b11",
+      "sha256": "af5219cf272593612487350edf76fe2bad450468eb37b0dc9cd2567a1b9000b0",
+      "bytes": 2220
+    },
+    {
+      "path": "packages/diel-rev6-governance/test/governance.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8742aa8f2f78979b3e2fb19d01d4489a3a84c77a",
+      "sha256": "fa500a2901fb66a78388af62211964f875f6ed0afec9eceb219faa2ae90d37d6",
+      "bytes": 7730
+    },
+    {
+      "path": "packages/domain/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "659bc2cfb676ddab9bbee05be8e7e1bccced1f51",
+      "sha256": "e8a0c02acf54d431718802647646d5d95b7d0bc9129f311b5a30f39ec82a08e2",
+      "bytes": 95
+    },
+    {
+      "path": "packages/domain/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "479dd2a42ecee98ede8b8077abc0acbd6505bd98",
+      "sha256": "78158aee9875356b8cafcc9654074e2beb99651fb756622aaf1a2f706a0e7c16",
+      "bytes": 323
+    },
+    {
+      "path": "packages/domain/src/canonical.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a089e00766f745c70114919f0b6dc5a75f471fd9",
+      "sha256": "645a91032e37d9c7bc3e30b42f6df2a291f14f658cbe9b510eb57a8b0cf7118a",
+      "bytes": 7246
+    },
+    {
+      "path": "packages/domain/src/ids.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1917de0032e0c6814b947e0cf11c547dfce663d3",
+      "sha256": "1bf39d8859fe571fadfdebb9f4ed7ba9da62e4251e7b79dbd05998b8cb39aa23",
+      "bytes": 435
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "0fef82d9e91f27c1fd7f7e8a15a4d15b21afe32b",
+      "sha256": "1dc11260b63c59af42ee6d1a2b014193250b354573962b8fb69d24984761bb62",
+      "bytes": 117
+    },
+    {
+      "path": "packages/domain/src/policy.ts",
+      "mode": "100644",
+      "git_blob_sha1": "343569a27b02a8665ab7df221ea34dc99b9d212c",
+      "sha256": "bedd86eaf5cfcd7474f93c04b45110f75471096b90f494b8acda5824b2185dc4",
+      "bytes": 1329
+    },
+    {
+      "path": "packages/domain/src/runtime.ts",
+      "mode": "100644",
+      "git_blob_sha1": "071e458941ca5760ff49661a0aef49f341dc863c",
+      "sha256": "0a006f6878e8c9d57ffe33f45755b07401eaaaca9676ffb3e7cfd63f1ca7f6b6",
+      "bytes": 25273
+    },
+    {
+      "path": "packages/domain/test/canonical.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4c86b7ea7d1ddc8fefa71d65d0716f1e8423fd5e",
+      "sha256": "fc114bf89bdd5cfb5b3c6cdc705352ad278fc0472431ff52a58d5e95ceb5200c",
+      "bytes": 7395
+    },
+    {
+      "path": "packages/domain/test/runtime.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "588de2a8c9cc9273c426d90c5537badb6c85a302",
+      "sha256": "c582b4ff26f7d87493b98f6527b02f8f7e2145688586067d0ef946db076de611",
+      "bytes": 7478
+    },
+    {
+      "path": "packages/persistence/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "cfc2def2a65dd22f41737b01dcff4c843df5923a",
+      "sha256": "888aaccca35d6c9124be803d4a94a2da25953e10673aeb104ad4d1991629c3b7",
+      "bytes": 107
+    },
+    {
+      "path": "packages/persistence/migrations/0001_phase0.down.sql",
+      "mode": "100644",
+      "git_blob_sha1": "91ccb5111993df9f63988defbd0a33b27ae37555",
+      "sha256": "35b63c91b1b40c28df430d864cee291ceee0f440d2bf06febebe0fb8cddbd659",
+      "bytes": 592
+    },
+    {
+      "path": "packages/persistence/migrations/0001_phase0.up.sql",
+      "mode": "100644",
+      "git_blob_sha1": "395997883ee205475749877287a249467d2b3a1a",
+      "sha256": "50762553c50073eacf36a09f0c1ac50b4133ec66eb9a37aa06e565e9f20f294e",
+      "bytes": 9259
+    },
+    {
+      "path": "packages/persistence/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "431b1216e661bd003d60e66b3ec2cba25be37a49",
+      "sha256": "d032e9675ca143c6fb243972d64ccb0fa23c865b55a42fd83e3dd71fb8ba5054",
+      "bytes": 225
+    },
+    {
+      "path": "packages/persistence/src/file.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c0afb4905682c42bc24af737fc03c6deda601927",
+      "sha256": "4e96e9e4616ea3b7cf141f6ad5d1cdb7ba155ee5e675b56c3b8ca26e6cf6cffa",
+      "bytes": 3757
+    },
+    {
+      "path": "packages/persistence/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "e00c83b2baf9b0b0d327cdb8e02229e59b92e3fa",
+      "sha256": "2abdad74cf401d9f10743fa8414c014aa4d2ef44d31e18237f479b5e35a38f60",
+      "bytes": 44805
+    },
+    {
+      "path": "packages/persistence/src/postgres.ts",
+      "mode": "100644",
+      "git_blob_sha1": "697a052f76ade7fd291fd72935f0e983fb3cf464",
+      "sha256": "cb68d0f876df2d57ec43439ba7b84e582ed20e6b77c654fe681b4aa548c97874",
+      "bytes": 2061
+    },
+    {
+      "path": "packages/platform-crypto/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "8e007e7926711cca5a355d3487ac0cc7e4a9b9b5",
+      "sha256": "f5c7612e0bfad59e23d36eeea47c18bc681535f9ff41a643faecb189cd3a9a95",
+      "bytes": 592
+    },
+    {
+      "path": "packages/platform-crypto/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "6be95a51a98423a1dadf00c06dcdbd730f867b8e",
+      "sha256": "68e81ca9729bf738c9b38b28e91dd634b425eb8dabb56454112c172bcfff89e1",
+      "bytes": 176
+    },
+    {
+      "path": "packages/platform-crypto/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1b038a465491fc26f11008320aec6013d3a54cdc",
+      "sha256": "cbaef2ffb42098a1a4d5e3eabb05e8dbdf42b051554c6e93826f41c4108ed637",
+      "bytes": 42
+    },
+    {
+      "path": "packages/platform-crypto/src/sha256.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1c29c5d035186ddd06d503f82b135a796c81438a",
+      "sha256": "087649c06dc43b43b173e4dc5031e187738d6df35a42d8fb2987d66149cbacdc",
+      "bytes": 4046
+    },
+    {
+      "path": "packages/platform-crypto/test/sha256.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "76cdd286eb90b5718fe79f9912b733c692e9d097",
+      "sha256": "1f8194bf839a6a9f0fd0b19da3b50d6bd5643fbaec48b3a3429257dea462c7f1",
+      "bytes": 711
+    },
+    {
+      "path": "packages/revision3-agent-gateway/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "e83379d3d637052ef37a52a4e973740e0681b246",
+      "sha256": "07f7f9bb15d5b02c31aa681c7c21f89bd27d390dcd9cacfac1ee22c404f51827",
+      "bytes": 1146
+    },
+    {
+      "path": "packages/revision3-agent-gateway/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "3bea36c5e110207709cbf09c23c0f0c5695c5cf8",
+      "sha256": "9bbb8e3363ca3da817f818d09cb85e6b0b602a24e095eef2d770aa38876b116c",
+      "bytes": 226
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/composition.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8529db5a1bd130e5e02aee69a02bf0d58bd8a7d1",
+      "sha256": "f69f266c99bbdd205ce125f08c9571eacc2b8b135842ac7f688d39161a5c725d",
+      "bytes": 12078
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/concurrency.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c4c945285859b7dea5adb4c4eae042f8a2064b2d",
+      "sha256": "7b1e43ed674a9320d04324d046f7999305b917acf2d01c87e2641c478fc30807",
+      "bytes": 11985
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4ea4ccfeae810e3d8e2c28220a4153f916bc2ea2",
+      "sha256": "cbabdc4c768f9d6eb562cc4b147877e524e49e7c2de79f142b166c842a1274b5",
+      "bytes": 15334
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/handlers.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a6a7b26f2d2fbc69cdf7d6f1db84028294343ec4",
+      "sha256": "b7b3232c83d7a5c84b08d66200a273af7ab186f3f9774d001da5bdfa4e44fa15",
+      "bytes": 11086
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "876a0f8a86bf2eb60ea29615a94334afde043b0b",
+      "sha256": "f943e72912c79d08bd380fe61cbba3a9c590d395ceebdf02f1224c0bc78a888c",
+      "bytes": 219
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/journal.ts",
+      "mode": "100644",
+      "git_blob_sha1": "fcafc450c195ed43a0f97abd05ce2a8c766329f7",
+      "sha256": "d3f7aa43fc38c43e2abbd9d51cd254b289810383042f0fbe7ca9741c95097381",
+      "bytes": 13281
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/policy.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d780a7ba3c2a4b04954b54c0eec988b5674a9f6a",
+      "sha256": "c33c4f1162dd851e7cd39303439daeb3a29c7588f7dd5304e568b5f2a9f65c3c",
+      "bytes": 13011
+    },
+    {
+      "path": "packages/revision3-agent-gateway/src/sha256.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f6e3cc29702ab9a803fe2e374548d73f2ccc9260",
+      "sha256": "0694ab5014307e9b77fdef4b770a7cedbf84e40cccfb1957924083ad902725a7",
+      "bytes": 4427
+    },
+    {
+      "path": "packages/revision3-agent-gateway/test/composition.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "798308e99c1ce40092e2d9d1352b7cebcaa7d7f6",
+      "sha256": "e69a5ceea0d0f3fb7e821b77dabe46ae7be647554ab13b0ccc17753acbe101cf",
+      "bytes": 16253
+    },
+    {
+      "path": "packages/revision3-agent-gateway/test/concurrency.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "65ff0cfa748be8fb651a516f65ce155bfb554a2d",
+      "sha256": "679b9c4f9ac005e32989fab917399deed3d11b823d42bbfdbf2b4a173b9d6ca1",
+      "bytes": 14645
+    },
+    {
+      "path": "packages/revision3-agent-gateway/test/handlers.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "bac2731ecfeb775726d083dd268e048355628036",
+      "sha256": "d2bcc7b4d51947de994c3187239b8bc134511d4d6d6cd333c566be7824f8266b",
+      "bytes": 23967
+    },
+    {
+      "path": "packages/revision3-agent-gateway/test/journal.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3c74c48d2d06b453b3f66726414e5e778bf8af3d",
+      "sha256": "08f9013f962a729a3cddb85938b513e47dc1f348d0670030d40de37efedd1a06",
+      "bytes": 15302
+    },
+    {
+      "path": "packages/revision3-agent-gateway/test/policy.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d289a30270a988b4be38de500cc73f96060bb6d1",
+      "sha256": "9c620e9b4169bd4a891d11c5d3c06a7a689d760d0ffdde37bd641c5589f17078",
+      "bytes": 24164
+    },
+    {
+      "path": "packages/revision3-agent-gateway/test/sha256.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3213bc99636df26c32e66acd5b67658b979b7e53",
+      "sha256": "870a207e849f7463f0e41bc02f7757620bf79a89a55b0a058391143457ef7dbb",
+      "bytes": 1561
+    },
+    {
+      "path": "packages/revision3-brain-capability/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "01b3bee086ece7febd3dd497d27760d7387970c7",
+      "sha256": "45a508c2c64548decb71fdc9ed8996e9a428a5c7c1d98d48018f5a83f95b6554",
+      "bytes": 653
+    },
+    {
+      "path": "packages/revision3-brain-capability/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "3099f69367d305e5988419e5cc58f8d75aaf1dfc",
+      "sha256": "dc9318858f09bd1484ab279d0018d280e596dc97a4a664bf7f18e7afaa1ac151",
+      "bytes": 229
+    },
+    {
+      "path": "packages/revision3-brain-capability/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f36cf440e102647624794568bdeb4e1c3e88332e",
+      "sha256": "8c8b769c3ea58262cde786475f22c5efd0884c94bbda4f964b4cf1e0518cf3d7",
+      "bytes": 7116
+    },
+    {
+      "path": "packages/revision3-brain-capability/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "db1d9072e03b582e521cdae07ba1c7c515dddea5",
+      "sha256": "d1fecc31bc43132688333d9706740ea02214233d42cf444064f719f3186daa05",
+      "bytes": 91
+    },
+    {
+      "path": "packages/revision3-brain-capability/src/issuance.ts",
+      "mode": "100644",
+      "git_blob_sha1": "60592f1540b8ab2f6d87e5bf726530eb4a4a11c6",
+      "sha256": "ae2b11cd04e8e36ec595f4bbda7d50bc93946966180184a6f6bdf7c1354617e1",
+      "bytes": 6368
+    },
+    {
+      "path": "packages/revision3-brain-capability/src/ports.ts",
+      "mode": "100644",
+      "git_blob_sha1": "bccd269708e3853e32a33182dfc730e3e38a228c",
+      "sha256": "d902b6d9184c1963c1a8931bb7b56ef25755f361980842f4e22adac4e1d3dedb",
+      "bytes": 2006
+    },
+    {
+      "path": "packages/revision3-brain-capability/test/brain-capability.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "bdd146d95b35eb57b6d5eafb215e53dc91ab0f82",
+      "sha256": "a6b88f25a4b8647693b4837f0aee1edcbdcfbb438a1d310a9482ca325670131f",
+      "bytes": 8098
+    },
+    {
+      "path": "packages/revision3-coding-agent-plane/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "422fccc7175d0e5c701e55fada2f55ffad22aeb5",
+      "sha256": "f25cea44cf84bff4c705af9ac5869847f956ce3c7b36689b521e71def5870405",
+      "bytes": 533
+    },
+    {
+      "path": "packages/revision3-coding-agent-plane/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "3d3b08b7d2828fb9a521c7868d61eeb5e92d2711",
+      "sha256": "3dce308c461f212463b351b448acfa9f24b019c33a44cab1b395b3d3c7ad4d70",
+      "bytes": 231
+    },
+    {
+      "path": "packages/revision3-coding-agent-plane/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f4927ab4879425f8b4b626b41772da6c9461f527",
+      "sha256": "932e4ccc47624d4c39327adb18b68362bab0cdf2d2193cc3304a12caad1e8230",
+      "bytes": 6974
+    },
+    {
+      "path": "packages/revision3-coding-agent-plane/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "65ac5e7ab659ff8f98f23705eceaacad1cd032bc",
+      "sha256": "920a968740079a34f6ae12d46989afd6b52b410e06b33f52c5c6dc84a3ac0757",
+      "bytes": 60
+    },
+    {
+      "path": "packages/revision3-coding-agent-plane/src/plane.ts",
+      "mode": "100644",
+      "git_blob_sha1": "740548c9ba6cea2005dcd45beb3ded98384be8d0",
+      "sha256": "349cff7d942f6b4c274fb8160e7e2322a2e1e3c79a7b3de197905b402012f38c",
+      "bytes": 4846
+    },
+    {
+      "path": "packages/revision3-coding-agent-plane/test/coding-agent-plane.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "1d2f877aedeab0bf3f62a46eee1e56671551d88d",
+      "sha256": "76370886ee4d4d58f734926dfc05bc945f91f67999a844af6027c3398fe7f75e",
+      "bytes": 7954
+    },
+    {
+      "path": "packages/revision3-first-response-arena/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "e92defa64c724f136ef7551ffd49ab9e9f173738",
+      "sha256": "d21e074dffd2da7c4fbd8f56caf5549ab6c63486636eee82583bfd07f8043d72",
+      "bytes": 4614
+    },
+    {
+      "path": "packages/revision3-first-response-arena/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "83b0c0f9b429a216552d9d339101980b7cb64834",
+      "sha256": "d5d0e3f3d3d93d3945576e0962bcda2f02cd6a071d4235608f0c0deb83eb2cf0",
+      "bytes": 287
+    },
+    {
+      "path": "packages/revision3-first-response-arena/src/arena.ts",
+      "mode": "100644",
+      "git_blob_sha1": "954b2a74f1da0ee67ccad0471a472f9ebe8abbdc",
+      "sha256": "e1686027d330bb02554185b780a7a8f7e665c1bdc51fb77d3a5d5ab6dd977bb7",
+      "bytes": 13188
+    },
+    {
+      "path": "packages/revision3-first-response-arena/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ef9f3e622fff923d0c2c6434879598919bc4bfd0",
+      "sha256": "ec072f9cab8d5a1d6f319afea67760bfe2a43092ca9867dd55822b0c7fb9ae42",
+      "bytes": 7719
+    },
+    {
+      "path": "packages/revision3-first-response-arena/src/digest.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a4ac0a95e6578815178c91058b8621d5b139e34c",
+      "sha256": "0f765d6e0c84a1b4dfef92238e8c3e29be94f14abe94ac435d1dc2ace6b71888",
+      "bytes": 4024
+    },
+    {
+      "path": "packages/revision3-first-response-arena/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ce9be84c77370a2c04126f0d14ac75f83c128814",
+      "sha256": "53d29bfc92f5df5af4a20bf5c46deab58da889818a69f7c61de6f8da3700539c",
+      "bytes": 973
+    },
+    {
+      "path": "packages/revision3-first-response-arena/test/arena.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c71874c319eeb563416896eb1956b202f445df66",
+      "sha256": "409415b40172a231b8b8d17db6411478fa053fa1e1bfe60361d3884df5b74658",
+      "bytes": 19946
+    },
+    {
+      "path": "packages/revision3-first-response-arena/test/fixture.ts",
+      "mode": "100644",
+      "git_blob_sha1": "efc085ad7d7a0c5eb955b4501c762a533fd24304",
+      "sha256": "54444e6b5a0572c39468eb551bd8030e3497db57038a796849cfee7890d055ac",
+      "bytes": 3256
+    },
+    {
+      "path": "packages/revision3-identity-session/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "c8e7683c6034080073de896e5224e7b8464b089c",
+      "sha256": "9873dc8895326e5444ed6f7ec5531486ce4e915ae15e8dd7e7ee0f78dc9b3bfb",
+      "bytes": 654
+    },
+    {
+      "path": "packages/revision3-identity-session/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "995d4a96c3b34ad55ae2db94c77e0ed3421518d9",
+      "sha256": "ec4cc2f3b7ba17557180d1d083792215968ce859808e739ede61f5c607913997",
+      "bytes": 229
+    },
+    {
+      "path": "packages/revision3-identity-session/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b81b45ade02e904eb05adbd57470da6fe82c0f91",
+      "sha256": "000a8bb819d4f4e8e69a86dd6458279f32d953eb677a93163cec052ad9e1c7e1",
+      "bytes": 7291
+    },
+    {
+      "path": "packages/revision3-identity-session/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "bb1c707e85b4ad0c2a3f90939b12af162ec00282",
+      "sha256": "769514859f30c19fa5e7db036062b197c58693f491cc9b0a1fd8fc01bb129f2c",
+      "bytes": 90
+    },
+    {
+      "path": "packages/revision3-identity-session/src/ports.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5d22bfd2495513e3950f243c3b8ad7f408b7c048",
+      "sha256": "b8c0731799c5c27a43cd1747b5eff493789c8a1f92cfcb897d7f93514c9ea83b",
+      "bytes": 2759
+    },
+    {
+      "path": "packages/revision3-identity-session/src/session.ts",
+      "mode": "100644",
+      "git_blob_sha1": "86682dab573ce907345783d1e32e630cfc2447fe",
+      "sha256": "540c57efa3c399fba60665b618aa97bcaa32dd7cb4fc0dfb3d31c058a30cb9dc",
+      "bytes": 5714
+    },
+    {
+      "path": "packages/revision3-identity-session/test/identity-session.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "28cb9e54c82a695111dc882716c87b2abdc1eb08",
+      "sha256": "c24db3c91cfd7f7b2aa154d67bf4d46eaf9242c4a25b035a04745591100f8ef9",
+      "bytes": 7898
+    },
+    {
+      "path": "packages/revision3-model-gateway/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "fe77a5a842bf14ff49bef0648877211cd09f5c3f",
+      "sha256": "937ef7c921c728d68098094ae31da0ecc647f00cb2ac189f0f79e24303331d02",
+      "bytes": 3546
+    },
+    {
+      "path": "packages/revision3-model-gateway/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "9e6be28350dcc26f901a88dd9d1c2fcaee13dffe",
+      "sha256": "9850fbdf2da5ccc863cde65e5585e19fcbb8490930f9bd290bdbf1597b9c0d8a",
+      "bytes": 226
+    },
+    {
+      "path": "packages/revision3-model-gateway/src/admission.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a3353d3dca6a75ab5254bc5fb9def47d46ba42c1",
+      "sha256": "5a15d1cd2d102581b5715fc3d593a54a7214b1907fe8d247506c1a8e01cab71d",
+      "bytes": 3346
+    },
+    {
+      "path": "packages/revision3-model-gateway/src/catalog.ts",
+      "mode": "100644",
+      "git_blob_sha1": "0fc54e189d3159a7ef74213d23aa95e98b959dbf",
+      "sha256": "ecbe051788df0cc2ecb2f5d4051e9e2d30442379c695549534ad645d088bda0a",
+      "bytes": 1764
+    },
+    {
+      "path": "packages/revision3-model-gateway/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a061b0c922e8cdd72f5c1e6884b2062d4f72b634",
+      "sha256": "e53e69a086f015afbaad810972084afed0ec67178fe0661777bf0fb112094378",
+      "bytes": 13754
+    },
+    {
+      "path": "packages/revision3-model-gateway/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "25713f97c251da8b9aced4d81e78256f53bc13f8",
+      "sha256": "18d6c6f771897a07ef10931ffc7c0237a5920768d87f86eb9e002e08cbbf6377",
+      "bytes": 201
+    },
+    {
+      "path": "packages/revision3-model-gateway/src/material-binding.ts",
+      "mode": "100644",
+      "git_blob_sha1": "e89d6c1bc23216ea645da526986dcdaf8c0d90d2",
+      "sha256": "6418daaf5a5192622acc8deb44ee1d2395d4d214f40dd9bb25387df9be795dcc",
+      "bytes": 10700
+    },
+    {
+      "path": "packages/revision3-model-gateway/src/openai-responses.ts",
+      "mode": "100644",
+      "git_blob_sha1": "47ff25f53101738e05e54205dab0cf09ae412691",
+      "sha256": "90c5eed69f9755a280b69facbde177c0025a8db1fbc710034ac99ec11b865138",
+      "bytes": 19057
+    },
+    {
+      "path": "packages/revision3-model-gateway/src/status.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ae2f6cc944d92c448e91f72ac783297cb5bb5958",
+      "sha256": "bb994ea160bc09c21d653da15840e6357c84303ef6d88f7cc40ea465d40ce6fe",
+      "bytes": 8124
+    },
+    {
+      "path": "packages/revision3-model-gateway/test/model-gateway.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2b7bb1d164d766f66dbd3f4322c13278a9225cf4",
+      "sha256": "4903e26f7e26c4339e99dc972226729669bf87b06b12c95cc749dbf3eff54b71",
+      "bytes": 11139
+    },
+    {
+      "path": "packages/revision3-model-gateway/test/openai-responses.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3dfc2cb35542156f4772fdc6b1d73ed953265dad",
+      "sha256": "cae81a0371e82399074692022235fd592dc8aa2e95bd12dda539c842eeab0e59",
+      "bytes": 15725
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "ea7450439b925b2b1519627e559cc37f3e016416",
+      "sha256": "cc84bdb8abddefbfc58acfe6f63feaa983996f663788105fe125e1df5b648612",
+      "bytes": 3142
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "92b47e84badf3fbb29b94533c987f9ca5c35e88b",
+      "sha256": "5698b763b5653624449376e623d5c03b61484dc2fd009195ee50614b6f83a4cf",
+      "bytes": 296
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/src/adapter.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8da98495a5b48495db2d544af8034f4d9403cd30",
+      "sha256": "4c5f4f93be9ccdb7155ca175097bfec68827b552b6245ad474eadd8de569dbb9",
+      "bytes": 1219
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/src/admission.ts",
+      "mode": "100644",
+      "git_blob_sha1": "039b8eac015ab250786e9164001961c1374798bf",
+      "sha256": "59ccb736e696a254beb776be23537f97e88f42a5a7b326ede0cb66223597e137",
+      "bytes": 7760
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/src/binding.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3068a339a52816107482b05b1e6c83d790df5efc",
+      "sha256": "6053f52e5d0cd06e1ca510d49ff6b8a5ec8af63d233f66e06411df16d62de57b",
+      "bytes": 1044
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "163d712aceb0bc002e9a03d5eb0f30744d45ce9d",
+      "sha256": "057a5294b1f3a003ff9f5bf0b710946160b27bb30f2f2deddd959fb9fc7476d0",
+      "bytes": 11739
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/src/gateway-binding.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ebc0c12050dadc34d76ffe2b819916c8b1561c99",
+      "sha256": "74d7822990d7ff7420eea8822aeec7e4930d62b2711a931f2ae2b22936a7221d",
+      "bytes": 26736
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f30d1aeb6fcb69862fd027e5a0cffce7d34b8b4e",
+      "sha256": "0a41d87ef856c045c875e4f9143a28cbcbae295bcaacfc4059ce49ae09f9ffa9",
+      "bytes": 190
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/src/ports.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f44f181fd44acc35ff9f332be16ad659a03ffe51",
+      "sha256": "ab34ea043781b6956bedbbf08f913571847c517496b09140513c7ff087e28dbc",
+      "bytes": 2103
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/test/model-invocation-binding.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "79fc5d311237854f09e4196327262213e745bf20",
+      "sha256": "9c7cc7e12b880e39215e2038fdc52e844d8263a14432580e9ee834d5e5e3e72c",
+      "bytes": 23719
+    },
+    {
+      "path": "packages/revision3-model-runtime-control/test/model-runtime-control.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a3eb7203601c39565fc992f0a60e94391793f786",
+      "sha256": "b1a44f2338b683acddbb5dd76bc0d72f26161b23e393d41732897fa260f87ec6",
+      "bytes": 11863
+    },
+    {
+      "path": "packages/revision3-project-continuity/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "854d9a42117d8f8b72e290f210378628e8bd9f7c",
+      "sha256": "b6264d391130911018b917678e2d9141e2b1e3185e448e028460aad58266d1f2",
+      "bytes": 611
+    },
+    {
+      "path": "packages/revision3-project-continuity/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "62bbbf09f0dfce449f7eb1aa6ff53c286ee7c4c0",
+      "sha256": "5528792f58c1ab838cf9da24b19a0b630ed07d3d64555169960b9fd1b7f71a34",
+      "bytes": 231
+    },
+    {
+      "path": "packages/revision3-project-continuity/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "367b87a058df1e9e3df289f0f3f26ae9abfe7b46",
+      "sha256": "3371778bf76eac1e1f32159d76f75ddbf251b5a3c9b6aeac873a6151723abf20",
+      "bytes": 7505
+    },
+    {
+      "path": "packages/revision3-project-continuity/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4521c8f1b780a1543a152d41d9169eaadaaf0d60",
+      "sha256": "d9a53470f9360c573ad15d5d5045e617bc0a6dd2830466e805d0f45d23fae064",
+      "bytes": 63
+    },
+    {
+      "path": "packages/revision3-project-continuity/src/recovery.ts",
+      "mode": "100644",
+      "git_blob_sha1": "fc159865167c1609550e3ad539a6487702b2e172",
+      "sha256": "4de42ebc7953d75005bbe7052907a2be5b3961abffac44b10106ece9b3272588",
+      "bytes": 3487
+    },
+    {
+      "path": "packages/revision3-project-continuity/test/project-continuity.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "d37ecce10948cf0704ade8086f88a98b10637490",
+      "sha256": "eee32523d256ec6bd9b379daa9d1338e38089df74f5d75952c216644af31ff7e",
+      "bytes": 6812
+    },
+    {
+      "path": "packages/revision3-release-admission/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "1017434f373f8711bd75f9f5b9d61fa648650bd3",
+      "sha256": "6b755096473fb64b11589b6c3c51a2624ee2c5f32bd9e0c841a8ff1a683da6a9",
+      "bytes": 2807
+    },
+    {
+      "path": "packages/revision3-release-admission/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "9e0c1cdffdb1161251bdce3813c0f62630f356e6",
+      "sha256": "74dffdabfadc8a722afa14128c20f206f09e1ab16f1e88de523741537f5fff18",
+      "bytes": 230
+    },
+    {
+      "path": "packages/revision3-release-admission/src/admission.ts",
+      "mode": "100644",
+      "git_blob_sha1": "42f92811f29d541b1094a8fb04fecffbd09fcd70",
+      "sha256": "ea45ee4e786f8f8a9120f7ed70acd8d57a81cf25f3254fced471b120119e54e6",
+      "bytes": 22030
+    },
+    {
+      "path": "packages/revision3-release-admission/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "6ffc9a4c502020803b623041cafda24604d5b664",
+      "sha256": "1a16ea7fc603dca42ed84707fc3628438ca671e27bf88df33703e40913735a18",
+      "bytes": 12729
+    },
+    {
+      "path": "packages/revision3-release-admission/src/evidence.ts",
+      "mode": "100644",
+      "git_blob_sha1": "94b01aa890854ba72f5d62d90edc3388d13a508f",
+      "sha256": "4025568289a4474070d244480ff041d40a7e46753f2d39c91917525ededa70ab",
+      "bytes": 17317
+    },
+    {
+      "path": "packages/revision3-release-admission/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f11d9c1faa45065fb9aebd83ea642afc065ed919",
+      "sha256": "3e52385dda5276f11d1b2a1979c9915e2bbe2659ab99a8f1b9442867c8dcca11",
+      "bytes": 365
+    },
+    {
+      "path": "packages/revision3-release-admission/test/admission.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "54e77c40c849bf407a797bfdbad023843c008097",
+      "sha256": "538184ea62a49c689781038bb26f4b8fe5bbb46a65ae3cb1fcb3b5c54a5d8c0b",
+      "bytes": 18813
+    },
+    {
+      "path": "packages/revision3-release-admission/test/controls.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c735ab73ddb805a5df68c6aee96acaa52511c4f3",
+      "sha256": "357ec2ebc8ba0610521c4d2b007aca36eb0068566eb540319109144672b5220f",
+      "bytes": 11746
+    },
+    {
+      "path": "packages/revision3-release-admission/test/evidence.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "712e9a919b6abb5d035320655094d21a263c1753",
+      "sha256": "e30e96f90ad3c5597151f97f453826fe3cc8e333dbf64e6953c1839abe2bb998",
+      "bytes": 7282
+    },
+    {
+      "path": "packages/revision3-release-admission/test/fixture.ts",
+      "mode": "100644",
+      "git_blob_sha1": "daea215755161cfa1eb4867202c89d2471269291",
+      "sha256": "c415ad4ebe93f9b6694e93e6e1b0d01ccfb7fbf9be9f747d1ec93e499c04b572",
+      "bytes": 16206
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "14f08e5beadebf991301158bd9f14075cca2f60e",
+      "sha256": "7cf3bb9518294099b62e55160f628c88442467e2aa3f39a47f8a935de9d96243",
+      "bytes": 3956
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "19a26960891ae67aa9d7584f194a5180a733d0e1",
+      "sha256": "c7efb1cb48828c2bdb0a720b49d3bed7bbb04c94d00ef4dc95a88ae1793435cc",
+      "bytes": 282
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/src/chamber.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b89326550d5bc62280cff0dd35c39c02ba02e12d",
+      "sha256": "b24a287b0a992deb6e32bde02e02081f12c69b995dd461cb79628e953e23d41c",
+      "bytes": 19508
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "87ea5aca9847216bebcc7542c196251e173cf7cc",
+      "sha256": "4066b222a8b7a6e9eb66be7c2d3bb20bca63f08e336b177d13ce76f4f4b349de",
+      "bytes": 7173
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/src/digest.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a4ac0a95e6578815178c91058b8621d5b139e34c",
+      "sha256": "0f765d6e0c84a1b4dfef92238e8c3e29be94f14abe94ac435d1dc2ace6b71888",
+      "bytes": 4024
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "ab4429568e27bdb3657d95ea20b227bf6d5e2c0f",
+      "sha256": "d989a588f7d2e4b6e48cc4d73e3665bfd15edb3bec82fd3f5de57bff481ca2b0",
+      "bytes": 1332
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/test/chamber.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "47c2b17925bc33d56efc8e71f930a1a31ebefbe2",
+      "sha256": "0ceeca358351c60a9cbf2f940e1314a8710ab8ba06d8d0b04336c4ca3ae24591",
+      "bytes": 16453
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/test/contracts.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "e35973b6267f936c555bfc484499e6ed69cff028",
+      "sha256": "d4e7b7048ada615918d7206603ba674cd1bdb5f98d7a6a816b185ed63c55be01",
+      "bytes": 4942
+    },
+    {
+      "path": "packages/revision3-reserve-chamber/test/fixture.ts",
+      "mode": "100644",
+      "git_blob_sha1": "504380f0b6b54a644b17f59f469a05a8b92fa4a7",
+      "sha256": "a05b77ca48f58b384e0155d7e20ef51eec19af37e43e8f49ed7fd8562a023d4c",
+      "bytes": 1155
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "ad45553b8b450d550c791b7f623a977aac628aa3",
+      "sha256": "d7980ecb8da18cf5ee4a4775fa9576c32f56e313b03f080e3143b211ab78b29a",
+      "bytes": 8262
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "c2811bc9edafaa152aee51267616b5c8963b818b",
+      "sha256": "e21912409781d76917454905b73401c7ae06e102894a590d04e1905730f6f6c5",
+      "bytes": 228
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/admission.ts",
+      "mode": "100644",
+      "git_blob_sha1": "660e9b28d46e5e7e5d1029df794ea82a1e44b801",
+      "sha256": "9021e57360b95b0394753d648492a2c8d785f35fa0f9e6858b759249139a554d",
+      "bytes": 14439
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/canonical.ts",
+      "mode": "100644",
+      "git_blob_sha1": "41250876782d4d3d933be5171b411207cc4c1681",
+      "sha256": "870b3798eedab70bdff7b9657ae802c0d2aa0818bd25537d34c768246f70c3e5",
+      "bytes": 2771
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/ceremony-cli.ts",
+      "mode": "100644",
+      "git_blob_sha1": "46b94aa762abbe18325a375f828146126d7351a4",
+      "sha256": "84aa9c41a87bd10debfa80c37d91c44ffa1c1ef7c6f7f8a98e04de3789f85c1f",
+      "bytes": 3717
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/ceremony-kernel-handoff.ts",
+      "mode": "100644",
+      "git_blob_sha1": "057f398a5acad8ac8735c2b5ce27ab7f78ba39c6",
+      "sha256": "10cd676ebca4ff41bfc8f9a2cabcaeecb6ac1390e7207d2901f5575ad904d496",
+      "bytes": 12242
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/ceremony.ts",
+      "mode": "100644",
+      "git_blob_sha1": "cca335d556c1a1821808c28a282899a61c971afa",
+      "sha256": "026a065d529338c3a7c0035490940d6ad552c4a7aa6cdaef6d194ada711abc0a",
+      "bytes": 9962
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/contracts.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a0856d39e672093d3a45e203ade440b7ff30b4f3",
+      "sha256": "c5ea044212554d6134b5c0e734ddfee235a824825d6ffab71e9b92147ccd6284",
+      "bytes": 13660
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/evidence-crypto.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5b9843fdf235c576d823e5f01c9f5147ef8c42a1",
+      "sha256": "d5c02df22ac4847c05b022fb5d690931e7042b24aa8b4208fde1c9ed01f64354",
+      "bytes": 3910
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/governance-handoff-cli.ts",
+      "mode": "100644",
+      "git_blob_sha1": "9e2aba0ae4b97c99eca2ef196a0fd0b8eeb74664",
+      "sha256": "ce7370b37a9da69994acc79a6985b13a00bb7bea2b4c8d586d8c0697f28bbc3d",
+      "bytes": 16319
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/governance-handoff.ts",
+      "mode": "100644",
+      "git_blob_sha1": "446cd9a502bf99fc95704f23b4ba464e9cb7e3bd",
+      "sha256": "13e331ab785c56f7fa7c402653a9fb071013a98a690a35f6a409e03c2c663c55",
+      "bytes": 14110
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/independent-lineage.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2241376068985456a1786df908895c5eac541d6b",
+      "sha256": "e4e24fbf0979ea0baf7a9e66275365a56e8a8376e970e1247bb56e4cadc746f6",
+      "bytes": 41492
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a7f5c432f6ed8654eeca95a327ecdc667f8bbf2e",
+      "sha256": "158647d8e93291e645bd6ca3ecfe9c72d628ad700f6e3954c2bf70eb54e4154f",
+      "bytes": 495
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/kernel.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5a90641320cad7072ee96c6faecbb445e58f0f45",
+      "sha256": "924a88be37ec81e88c15bdcb6ff5f95c6450ea0a4fd3c3afe65fa9e6910451bb",
+      "bytes": 32844
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/node-ceremony.ts",
+      "mode": "100644",
+      "git_blob_sha1": "471f5c7632a0f61035acd11e17b9dd7b4b527569",
+      "sha256": "3bb42d1c813add9ed3f4b30f691e79e178259abc7b89d8126265b8340700fc73",
+      "bytes": 10896
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/node-local.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3ea1d05791833533e4850a5319e7ecb459a78282",
+      "sha256": "48c73c9133ed2d47d201944e1348246f7aee3a8d0aaa268b6220d3b3ae740643",
+      "bytes": 14367
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/review-capsule-cli.ts",
+      "mode": "100644",
+      "git_blob_sha1": "5e57b3750709249ec7f86d3e101d431945f64081",
+      "sha256": "0db4299d463d680ae300441bcdd7a3654679c15c934e506916f643dc3a13b138",
+      "bytes": 13127
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/review-capsule.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8ddc2853083ff0706bb52cef69cf019e19a8b1a4",
+      "sha256": "c3cca8fcc8cca8b4dc37ee2507c0d40f6df038cab538638a8b3025278199805e",
+      "bytes": 28039
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/strict-json.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4d098785bfe9e038183530ce6b01338fe85e9c71",
+      "sha256": "5d21b1bdf23c456000c95e4a3110231fcdae655001d320c7c3e82d00fb99b1e2",
+      "bytes": 5927
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/src/verifiers.ts",
+      "mode": "100644",
+      "git_blob_sha1": "7d7d83ba9f0b3ae3ea1fe3ad348019dbb874c8ed",
+      "sha256": "17ba1a5f5dce2c51e875edb4392320908afbc455a220724c7a8dac63e90fb442",
+      "bytes": 5153
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/ceremony-kernel-handoff.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "c173b4bc29dd23ec439d642ad7bb6e7404a015d0",
+      "sha256": "4c6b5e926aa73d204fdf91db83c58ed8a1aa293cf69d276e8f0c4e9bedabf4d8",
+      "bytes": 12986
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/ceremony.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a643e54d13b7819974423aba9f5f6d3981c02483",
+      "sha256": "f618eab1d8601401161b1ad247e3fc964c22cc2cf7924b9e1bab454f46aa1ff7",
+      "bytes": 19153
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/evidence-crypto.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "51e77fff639534400aa6c34008e9f22dfd17a5d3",
+      "sha256": "38efedd3c35098f861405f48353220aabe6aa052bff81b5c1ed46741c09cf0b4",
+      "bytes": 3934
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/governance-handoff.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "999e9aaf41d27453d92e54ae770cda4969c25d20",
+      "sha256": "e22b572a8b821c6b3efa0dca3762d433af9309742b63f69f5b59bfad627593a9",
+      "bytes": 9625
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/independent-lineage.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "82a0b21b8b69c46f333ad4cf981e920c0cca42e4",
+      "sha256": "2a45794e14bd56c9c97258f02fec9c8ce46e51ef10ed7c871d6873b8cde26d0d",
+      "bytes": 25876
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/node-local.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f667c685e7b6d1879465e8d6a8856ac4ef9c262d",
+      "sha256": "f6aee6582541791c10c928660c2371f40a3dda7a770ae445c5b0149c58bb80a8",
+      "bytes": 16838
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/review-capsule.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4a4d4b7740590008aeb55bf025241df98c65122d",
+      "sha256": "5195634cf95894d31e1d54837ed13daf9eaccb7ae91c554d814d3d41e3f99ba9",
+      "bytes": 30016
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/schema-artifacts.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "7aca442287a27c46cfca82ccb84b3a43b1c18152",
+      "sha256": "ced4d6338a917f0ee5488288fd913e1f46af03b0f216bb1aafa4c1295dd73b4e",
+      "bytes": 10497
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/strict-json-compatibility.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "2a1d2856ce255ceda03f91a13e036b3415ec07d4",
+      "sha256": "215af6aa93b2fd934df05bea1a68bd45734da08307cb44f58193f322a4f5c61e",
+      "bytes": 1763
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/trust-bootstrap.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "632860ed0d7092e070323f295939da0403ce6841",
+      "sha256": "dbbb136cee7027a14894c1a8618fa218c9522d13afbba180d98c120b6549d93e",
+      "bytes": 17492
+    },
+    {
+      "path": "packages/revision3-trust-bootstrap/test/verifier-kernel.test.ts",
+      "mode": "100644",
+      "git_blob_sha1": "b5ed501ee065d68432f362996da59559d116d80c",
+      "sha256": "29b0d0587ffb1b8a343257e734ea745e530cafe8fe18cf0813f5b5d44729f005",
+      "bytes": 30499
+    },
+    {
+      "path": "packages/testing/README.md",
+      "mode": "100644",
+      "git_blob_sha1": "1af29147b2f7eeba88c518a0f571ea96541fa99d",
+      "sha256": "870024ce23e9fa353961ffec7263c3be8a7acc7bc4902768722bf312aa7e5d90",
+      "bytes": 93
+    },
+    {
+      "path": "packages/testing/package.json",
+      "mode": "100644",
+      "git_blob_sha1": "8648f4248dc4e8635fef88be57565a7ab4b86e73",
+      "sha256": "a416fa523afba39b41fec2b58476371972ab63b6de7b8028d9eda03b2bbc267b",
+      "bytes": 316
+    },
+    {
+      "path": "packages/testing/src/index.ts",
+      "mode": "100644",
+      "git_blob_sha1": "727bd88822353f1e9caac4c4852ffe1b98a57941",
+      "sha256": "5deebe2e3c629f0c565e066732078dda98ed06f947530faadcb8296fbbe432dc",
+      "bytes": 770
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "mode": "100644",
+      "git_blob_sha1": "2a2a2604a7b65ca2467ff39cd43ae8723c5d6dbe",
+      "sha256": "b9fdbb219531cc5caf2a5bda1ce18299a0645a6ae7c7f77f9530d2cff76448a4",
+      "bytes": 101934
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "mode": "100644",
+      "git_blob_sha1": "fd1e42fe84b240d5509625687dd84c1a7ed10e9c",
+      "sha256": "9a0d4d779d3d720f12d3a9ff448fe974b7fba35cffbc9780f4b824c59c49f452",
+      "bytes": 66
+    },
+    {
+      "path": "scripts/attribution-acceptance.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a1ab7b3eec5558f971ef12b116439abd52acb6b4",
+      "sha256": "e2f6a619088c12d7ad2c4aa39852ecc9500a56bd5d27f93915e42a4801847bdf",
+      "bytes": 24231
+    },
+    {
+      "path": "scripts/brain-demo.ts",
+      "mode": "100644",
+      "git_blob_sha1": "3e3b0722b7c6e025d9cba3cb6e6dcd262a2ec736",
+      "sha256": "c16bae82dc721c74ccfaa85ab93fd34bcaa2c9bbe9171612e84801aef0d946de",
+      "bytes": 5206
+    },
+    {
+      "path": "scripts/build-diel-runtime-boundary.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "7e1b6240559dd0c07021084575c380167e2f8db2",
+      "sha256": "5ca5bd1ba6f795ca35262a7d745877221b140ca5bf0e94d69aecf9f7a4833c93",
+      "bytes": 7921
+    },
+    {
+      "path": "scripts/build-diel-runtime.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "3efd1c9ca517a3519201cfd8d5b8e6f5522596c2",
+      "sha256": "f075d4f806e270cdec48b6ab7cf7bd08704145f104bc1225416b0e4b16615601",
+      "bytes": 4257
+    },
+    {
+      "path": "scripts/cognition-demo.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4b991f1a0ffc2cc870c939b5fc1400e4bdb5f808",
+      "sha256": "85e61d8a8cdc33aeb45662b20e94ca8768808b17cbc101b81dea222b0ae68caf",
+      "bytes": 4120
+    },
+    {
+      "path": "scripts/demo-problem-shelf.sh",
+      "mode": "100644",
+      "git_blob_sha1": "5fde5981902b4d24e48892b9796e08176d6592e6",
+      "sha256": "3f65cc5a6e5393544d6f127f7e26973a8479b36b8d0aad550e5cb0474bb6a215",
+      "bytes": 238
+    },
+    {
+      "path": "scripts/demo.ts",
+      "mode": "100644",
+      "git_blob_sha1": "4dc15c5c17a21ba06691eb8c58ea35643b86735a",
+      "sha256": "1b16ca3e199feb2cc30879cdf8075e994e26ae4cfa183b38bf16bd4f9c327c1c",
+      "bytes": 3221
+    },
+    {
+      "path": "scripts/dev-up.sh",
+      "mode": "100644",
+      "git_blob_sha1": "387281d4c4dbcb9d42fac690e0c460bc0b5f3337",
+      "sha256": "c921930a994a98195065db3b07af43b09f36ac971f832bd272b3c798358f9ad2",
+      "bytes": 241
+    },
+    {
+      "path": "scripts/diel-runtime-output-boundary.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "48790b0b98743f3c49acd266e2080165079b105d",
+      "sha256": "b6b0484482b64e6681d59dd3878c10a8296fc913f847fca7b5601e8f031d445d",
+      "bytes": 6984
+    },
+    {
+      "path": "scripts/e2e-multi-agent.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "adbfea35f074128e2a9e08d1209ff81d861137d2",
+      "sha256": "4e65f3a98fb51ebf96722e621942cd9007fe756a4a69aa5d660bdf7b28b5ccb1",
+      "bytes": 243
+    },
+    {
+      "path": "scripts/file-associations.sh",
+      "mode": "100755",
+      "git_blob_sha1": "963d73e1d403f380b957ee3d5c357fc1916f3d75",
+      "sha256": "00d3a88a9b9249713071288a49283ae37de4ffb8d7f12e46eee6eadff2361160",
+      "bytes": 2271
+    },
+    {
+      "path": "scripts/generate-diel-resource-bindings.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "e6115b4159861c9ea9ea22859850635600068a05",
+      "sha256": "04db144c91ba59f7f485132df92092fe815eb86fed27fa571b98226e03663cce",
+      "bytes": 3668
+    },
+    {
+      "path": "scripts/migrate.ts",
+      "mode": "100644",
+      "git_blob_sha1": "f0ec34cbbe69f80cc12f3259d4e3bd77e43e938c",
+      "sha256": "a7e0a7253e610f9f460b1b1a186d3d2b9a0f00f0b1e474d6e0b9981f528efa6c",
+      "bytes": 252
+    },
+    {
+      "path": "scripts/phase-a-demo.ts",
+      "mode": "100644",
+      "git_blob_sha1": "8c5daf3bc1eadd5bc99500c38755fd5b29385276",
+      "sha256": "9ea532f24894f3c8576c6f5c114b7267e629d879d5a85597842ef5e7f73c5c96",
+      "bytes": 3880
+    },
+    {
+      "path": "scripts/resume-packet.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "43538b61f80420a5129ddd5ebbec7d1d16797a56",
+      "sha256": "940f9c18cc0aa2bb4bc7bb56fa5ed8bb400b55a229a71dfd4acc53bce44a69d6",
+      "bytes": 12742
+    },
+    {
+      "path": "scripts/revision3-capsule-verify.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "5879fe585e661e9fce79f4b5deba59f18154b33f",
+      "sha256": "6d9138d413044cc45a7491de7dcb9ce1b3a86343fe5a166380d8c8836c8e037d",
+      "bytes": 38704
+    },
+    {
+      "path": "scripts/revision3-external-anchor.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "353bc339cea839f52035a656790a3961bfed0555",
+      "sha256": "3396724183a83d4191ddf52e49bb3b88ce4122ab540f5d42916a159f68b4cef7",
+      "bytes": 29674
+    },
+    {
+      "path": "scripts/revision3-external-anchor.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "a6dfb89ef9cf435f597c5e682f2ae85f7bc9c9af",
+      "sha256": "e201fd018d4d30d1c76672581cf78b32f07c28c2503d28f9eb8d5742b4c836a5",
+      "bytes": 9270
+    },
+    {
+      "path": "scripts/revision3-succession-bundle.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "a3b603ded91eb033e8463799ecb6e06c0de6c74b",
+      "sha256": "4d23ebfba5de16fc6b99d5f253a104462f3363b00684bc55da29a39c7d5eab2e",
+      "bytes": 20467
+    },
+    {
+      "path": "scripts/revision3-succession-bundle.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "0d0dfddcdad6d487b881dbc1edb2f90c5418ed59",
+      "sha256": "9aa8ec4721315d4d9fb858f95de73ff85bca4bd9e3bf373226ef144909efd4b2",
+      "bytes": 11798
+    },
+    {
+      "path": "scripts/revision3-succession-clean-room.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "19370c9bb359027f85b77c36b6c68a63d70bea4b",
+      "sha256": "21ca54cf2e7190fa2d9b74ba2d688a8405f1e388f4f6f67a8e91aa8ca9908be7",
+      "bytes": 30318
+    },
+    {
+      "path": "scripts/revision3-synthetic-workbench.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "b2023541bc3999bc7df2e6c87213fdc7173a43dc",
+      "sha256": "1a951164130bb3b2236a98eccfefb116351a0043196b7fa458a0ea3f1f7a88c8",
+      "bytes": 59009
+    },
+    {
+      "path": "scripts/revision3-synthetic-workbench.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "c82e0f3f96604abae6a9a7abc5a466c3fce026ab",
+      "sha256": "afd0f2fcb57f1aef42bd5bca89c28ca7ec6a335e4dd8cd0a04a562be460acbd0",
+      "bytes": 30438
+    },
+    {
+      "path": "scripts/submit-to-codex.sh",
+      "mode": "100644",
+      "git_blob_sha1": "8adc9657d21d1c6d9a72b78ac89583e1a119c90e",
+      "sha256": "d020986a3a04347eae94d121716f5bde0635e2025199d0f73fb6bac31ff3210d",
+      "bytes": 237
+    },
+    {
+      "path": "scripts/taxonomy-demo.ts",
+      "mode": "100644",
+      "git_blob_sha1": "25fd43b49f1e548ddd6af721a020966ee5236914",
+      "sha256": "e2e0398a83fa4ed718621b87f7a55a1d3aea350f8a6a6239a5a5ec927b576f5e",
+      "bytes": 4167
+    },
+    {
+      "path": "scripts/taxonomy-scaffold.json",
+      "mode": "100644",
+      "git_blob_sha1": "30c7ddfb3d1deff8f656b8e3b98e3ea334b13bc5",
+      "sha256": "48036dd3538574ef8f113af2fc508bed95235c537996207dbe5db7ef5d205130",
+      "bytes": 2416
+    },
+    {
+      "path": "scripts/update-manifest.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "dee1591204801697e7ba474f8b5e0cb5029094dc",
+      "sha256": "07e4ef66f3f653b6316b02cea3314731f3c9f2e0c5117d4b3b8a861700aff7ca",
+      "bytes": 2274
+    },
+    {
+      "path": "scripts/update-manifest.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "dcb9c01fa17e111176f4c433052e8f1f1c04ad00",
+      "sha256": "9fdfd3f02f788d6bbddf6bcf173c79860a57b33bbcc69884e1b24465d9ceea35",
+      "bytes": 1495
+    },
+    {
+      "path": "scripts/verify-live.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "5b23de298874830e3950f8c524dfd0ddedbfb867",
+      "sha256": "e61e7472a03215206f134bd1475b880deafb4fb1a7ef7f42d3de9fdb46e72855",
+      "bytes": 255
+    },
+    {
+      "path": "scripts/verify-package.sh",
+      "mode": "100755",
+      "git_blob_sha1": "6eb08569b7af9d8ee3aa67fd5ccf8b5421847a2a",
+      "sha256": "ff71b0de7239a49bdda620953ed814ba0b043ac0609211eba7c779e71ee13631",
+      "bytes": 1139
+    },
+    {
+      "path": "scripts/verify-phase0.sh",
+      "mode": "100755",
+      "git_blob_sha1": "6c77f6aabb1792d3cbae1b1c13927cf3688b3d0c",
+      "sha256": "f42bc0e5d130bd82a779c790a08423a32e98768f1bd4891e9708362c0f018eef",
+      "bytes": 1012
+    },
+    {
+      "path": "scripts/verify-revision3-architecture-set.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "147f2caa114086f84e20ef3b76c80a7ab3dd6995",
+      "sha256": "8086680b59f622df8f631d355eb3253ce9c60c96263cd1d12259c48f0b5043d4",
+      "bytes": 48604
+    },
+    {
+      "path": "scripts/verify-revision3-architecture-set.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "8c42fae9b90b99b6a2a3b2f78cb06075ff058cc0",
+      "sha256": "f8e2f6ec5eb06e1429fa40eb4b164f5842ab0c564f1a9cd0a821411f21284d46",
+      "bytes": 26400
+    },
+    {
+      "path": "scripts/verify-revision3-backend-inventory.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "456c833b5f66e81c16b9f6466ef4f2e2460d7867",
+      "sha256": "4da7e451c871fb063d3b26083b78f572578facb1431eba51be5eae27c3988b20",
+      "bytes": 17534
+    },
+    {
+      "path": "scripts/verify-revision3-backend-inventory.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "30744ff7848835cd199b1b80cf9224fac00da484",
+      "sha256": "997be49cb51a7c81ff1d53cb7c01fb90a22e2fad026183678f890c6012df5be1",
+      "bytes": 9706
+    },
+    {
+      "path": "scripts/verify-revision3-handoff.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "d351c848fdb267b23eb1122d4b4b389ada24fcbb",
+      "sha256": "5e0f11073c308bb8a4ea8163b0cee31c96015bec155762e8ad599683995599c8",
+      "bytes": 31781
+    },
+    {
+      "path": "scripts/verify-revision3-handoff.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "f4a9ed788a7debc11170d8f36b8649a99268997e",
+      "sha256": "3e140ff129978069069814a1fb89438c5998bf8f5ef4d865d2650bf78bece54f",
+      "bytes": 20394
+    },
+    {
+      "path": "scripts/verify-revision3-postgresql-build-contracts.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "aa4eb927754a1dd2e66d4dce96c0056970f9de8f",
+      "sha256": "436d816c09d428c1342c8daac7ca1c0451a49e22897bb66474792d68aceadf69",
+      "bytes": 38739
+    },
+    {
+      "path": "scripts/verify-revision3-postgresql-build-contracts.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "f0681a4f08b1aa59f2eed62450f0a81816c1088b",
+      "sha256": "64550c5360e70ec3f039c814f07c5e81f7efa5da71cf0bed1df901e9cc850d84",
+      "bytes": 19579
+    },
+    {
+      "path": "scripts/verify-revision3-postgresql-rls-mapping.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "fce65cf8e86a43e5238c84e4f7fa75e1daafeb57",
+      "sha256": "b1e858801ed0fb296f72521d5fc518b5903f014d6583bc89ffb58639cfad7669",
+      "bytes": 22704
+    },
+    {
+      "path": "scripts/verify-revision3-postgresql-rls-mapping.test.mjs",
+      "mode": "100644",
+      "git_blob_sha1": "8ef896df1fd1ed4428a9c58395586f973de0c7b1",
+      "sha256": "394b68c7073126015724dd9e530494bdaf0cefa84a6355035b0ea9370b0a6b4a",
+      "bytes": 7395
+    },
+    {
+      "path": "scripts/verify-v2-freeze.sh",
+      "mode": "100755",
+      "git_blob_sha1": "b813da8b13864a334407a4b8922152665ca61895",
+      "sha256": "b226e89c7abc442f33cecdddb906af6b42659f38d920dee776f13638c51b863d",
+      "bytes": 9346
+    },
+    {
+      "path": "tsconfig.build.json",
+      "mode": "100644",
+      "git_blob_sha1": "cdb3d568891020511dc9ecc6907aff43b4ce8f84",
+      "sha256": "c58dbed0c03a24426f3f085f2810345642d2689a05f9cfd012838af82ea74915",
+      "bytes": 280
+    },
+    {
+      "path": "tsconfig.json",
+      "mode": "100644",
+      "git_blob_sha1": "caa504f2a3bff6226e179378df724db860617ab0",
+      "sha256": "6c41ff7074420d372966a29109e6ca684d5c2870a9e9d66fd509644680db7e6f",
+      "bytes": 739
+    },
+    {
+      "path": "vitest.config.ts",
+      "mode": "100644",
+      "git_blob_sha1": "bdd3532eaab38be668167bcd3d7ebd89ac396dec",
+      "sha256": "f88eaebf9c2fb75ef5bd012c4ab32f5d96ce47257d62166b2e632c93d12e3c6a",
+      "bytes": 547
+    },
+    {
+      "path": "vitest.integration.config.ts",
+      "mode": "100644",
+      "git_blob_sha1": "a6fbd78f3e431f15d17565b5c662c3f6f0eaa027",
+      "sha256": "4732408e8980e653a6658778f7599c8fe5044b21caea26c3933e05beb35f5d25",
+      "bytes": 249
+    }
+  ]
+}

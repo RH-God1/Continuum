@@ -1,0 +1,14 @@
+captured_at_utc=2026-08-05T12:07:30Z
+host_os=macOS
+node=v24.16.0
+pnpm_observed=11.9.0
+pnpm_declared_by_source=11.7.0
+network_mode=offline
+install_mode=frozen-lockfile,ignore-scripts
+package_downloads=0
+clone_mode=local_git_clone,no-local,no-hardlinks,detached-head
+source_private_worktree_content_copied=false
+source_runtime_started=false
+credentials_accessed=false
+provider_calls=0
+

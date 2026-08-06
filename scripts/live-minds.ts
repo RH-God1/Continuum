@@ -1,0 +1,581 @@
+/**
+ * Live Minds connection entry (server-side, operator-invoked).
+ *
+ * Subcommands:
+ *   doctor        Read-only readiness probe: GETs only, no Cognition spend.
+ *   capture-once  One real capture. Requires --consent-cognition-spend.
+ *   recall-once   One real grounded recall. Requires --consent-cognition-spend
+ *                 AND --consent-memory-egress (after reviewing the printed
+ *                 egress manifest, which names the exact payload hash).
+ *
+ * Environment (see resolveLiveEnvironment): MINDS_BUILDER_API_KEY,
+ * CONTINUUM_MIND_ID, CONTINUUM_DB_PATH, CONTINUUM_OPERATOR_USER_ID,
+ * CONTINUUM_MIN_COGNITION_FLOOR (>0), CONTINUUM_MAX_LIVE_CALLS_PER_DAY.
+ *
+ * This script is intentionally NOT part of `pnpm check`: it is the only file
+ * that may touch the network. All gating logic it relies on lives in
+ * @continuum/controller live-gates and is unit-tested offline. Failures are
+ * rendered as fixed fields (code, status, interaction) — never error causes,
+ * stacks, prompts, replies, or Mind account objects.
+ */
+import { randomUUID } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const dist = (packageName: string): string =>
+  resolve(projectRoot, 'packages', packageName, 'dist/src/index.js');
+
+const adapterModule = await import(dist('minds-adapter'));
+const storageModule = await import(dist('storage-sqlite'));
+const controllerModule = await import(dist('controller'));
+
+const {
+  MindsRuntimeControl,
+  VerifiableMindsAdapter,
+  conversationAlias,
+  createMindsEgressApproval,
+  createOfficialMindsClientFromEnvironment,
+} = adapterModule;
+const { ContinuumSQLiteStore } = storageModule;
+const {
+  CaptureToMemoryController,
+  GroundedRecallController,
+  MindsBackedCaptureExtractor,
+  MindsBackedGroundedAnswerer,
+  SQLiteMindsAuditSink,
+  buildEgressManifest,
+  resolveLiveEnvironment,
+  runLivePreflight,
+} = controllerModule;
+
+const EXIT_OK = 0;
+const EXIT_FAILED = 1;
+const EXIT_BLOCKED = 2;
+const EXIT_CONSENT_REQUIRED = 3;
+
+const output = (payload: Record<string, unknown>): void => {
+  console.log(JSON.stringify(payload, null, 2));
+};
+
+const renderFailure = (error: unknown): Record<string, unknown> => {
+  const shaped = error as {
+    name?: unknown;
+    code?: unknown;
+    status?: unknown;
+  };
+  return {
+    outcome: 'failed',
+    errorName: typeof shaped.name === 'string' ? shaped.name : 'Error',
+    errorCode: typeof shaped.code === 'string' ? shaped.code : null,
+    upstreamStatus: typeof shaped.status === 'number' ? shaped.status : null,
+    remediation:
+      'Inspect the durable Minds audit trail in the Continuum database for this interaction; error causes are never printed here because they can carry memory content.',
+  };
+};
+
+const argumentValue = (flag: string): string | undefined => {
+  const index = process.argv.indexOf(flag);
+  if (index === -1) return undefined;
+  return process.argv[index + 1];
+};
+const hasFlag = (flag: string): boolean => process.argv.includes(flag);
+
+const nowIso = (): string => new Date().toISOString();
+const windowStartIso = (): string =>
+  new Date(Date.now() - 24 * 60 * 60 * 1_000).toISOString();
+const freshRequestId = (): string =>
+  argumentValue('--request') ?? `req_${randomUUID()}`;
+const acknowledgedDangling = (): readonly string[] =>
+  (argumentValue('--acknowledge-dangling') ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
+class ConsentRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConsentRequiredError';
+  }
+}
+
+const resolved = resolveLiveEnvironment(process.env);
+if (!resolved.ok) {
+  output({ outcome: 'not_configured', problems: resolved.problems });
+  process.exit(EXIT_BLOCKED);
+}
+const config = resolved.config;
+
+const buildAdapter = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
+  const client = createOfficialMindsClientFromEnvironment(process.env);
+  return {
+    client,
+    adapter: new VerifiableMindsAdapter({
+      mindId: config.mindId,
+      client,
+      audit: new SQLiteMindsAuditSink(store),
+      runtimeControl: new MindsRuntimeControl({
+        maxCallsPerWindow: 4,
+        windowMs: 60_000,
+      }),
+      minimumCognitionBalance: config.minimumCognitionBalance,
+      maxPromptUtf8Bytes: 1_048_576,
+      // minimax-m3 reply latency was observed at ~90-155s live; 180s cut it
+      // close, so the wait runs near the adapter's 300s ceiling.
+      timeoutMs: 280_000,
+    }),
+  };
+};
+
+const doctor = async (): Promise<number> => {
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const status = store.status();
+    const preflight = runLivePreflight(
+      store,
+      config,
+      windowStartIso(),
+      acknowledgedDangling(),
+    );
+    const client = createOfficialMindsClientFromEnvironment(process.env);
+    const mind = await client.getMind(config.mindId);
+    const balance = await client.getCognitionBalance(config.mindId);
+    return doctorReport(status, preflight, mind, balance);
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+const doctorReport = (
+  status: ReturnType<InstanceType<typeof ContinuumSQLiteStore>['status']>,
+  preflight: ReturnType<typeof runLivePreflight>,
+  mind: { mindId?: unknown; isEnabled?: unknown },
+  balance: { mindId?: unknown; cognition: number },
+): number => {
+  {
+    const mindIdMatches = mind.mindId === config.mindId;
+    const enabledFieldPresent = 'isEnabled' in mind;
+    const enabled = mind.isEnabled === true;
+    const balanceMatches = balance.mindId === config.mindId;
+    const aboveFloor = balance.cognition >= config.minimumCognitionBalance;
+    const healthy =
+      status.mode === 'READ_WRITE' &&
+      mindIdMatches &&
+      enabled &&
+      balanceMatches &&
+      aboveFloor &&
+      !preflight.blocked;
+    output({
+      outcome: healthy ? 'ready' : 'not_ready',
+      store: {
+        mode: status.mode,
+        eventCount: status.eventCount,
+        mindsAuditCount: status.mindsAuditCount,
+        groundedReceiptCount: status.groundedReceiptCount,
+      },
+      mind: {
+        mindIdMatches,
+        enabled,
+        enabledFieldPresent,
+        enabledRemediation: enabled
+          ? null
+          : enabledFieldPresent
+            ? 'The Mind is disabled; enable it in the Minds console or with `minds mind enable`.'
+            : 'The Mind detail payload no longer carries isEnabled; the adapter will fail closed as MIND_DISABLED until this is investigated.',
+      },
+      cognition: {
+        balanceMindIdMatches: balanceMatches,
+        balance: balance.cognition,
+        floor: config.minimumCognitionBalance,
+        aboveFloor,
+        zeroBalanceRemediation:
+          balance.cognition === 0
+            ? 'Balance is exactly 0: either it is genuinely spent, or the /credits payload no longer carries a numeric swarm field (SDK 0.1.3 coerces that drift to 0). Verify in the Minds console before topping up.'
+            : null,
+      },
+      preflight,
+      note: 'doctor issued GET requests only and consumed no Cognition',
+    });
+    return healthy ? EXIT_OK : EXIT_BLOCKED;
+  }
+};
+
+const spendGate = (
+  store: InstanceType<typeof ContinuumSQLiteStore>,
+): number | null => {
+  const preflight = runLivePreflight(
+    store,
+    config,
+    windowStartIso(),
+    acknowledgedDangling(),
+  );
+  if (preflight.blocked) {
+    output({ outcome: 'blocked', reasons: preflight.reasons, preflight });
+    return EXIT_BLOCKED;
+  }
+  if (!hasFlag('--consent-cognition-spend')) {
+    output({
+      outcome: 'consent_required',
+      consent: '--consent-cognition-spend',
+      detail:
+        'This subcommand sends one real message to your Mind and consumes Cognition. Re-run with --consent-cognition-spend to proceed.',
+      remainingInWindow: preflight.remainingInWindow,
+    });
+    return EXIT_CONSENT_REQUIRED;
+  }
+  return null;
+};
+
+const captureOnce = async (): Promise<number> => {
+  const workspaceId = argumentValue('--workspace');
+  const rawText = argumentValue('--text');
+  if (workspaceId === undefined || rawText === undefined) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts capture-once --workspace <wsp_uuid> --text <source text> [--source-type manual] [--request <req_uuid>] --consent-cognition-spend',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const gate = spendGate(store);
+    if (gate !== null) return gate;
+    const { client, adapter } = buildAdapter(store);
+    const extractor = new MindsBackedCaptureExtractor(
+      adapter,
+      async (source: { workspaceId: string }) => ({
+        egressApproval: createMindsEgressApproval({
+          workspaceId: source.workspaceId,
+          task: 'capture',
+          privateInput: source,
+          approvedBy: config.operatorUserId,
+          approvedAt: nowIso(),
+          expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
+        }),
+      }),
+    );
+    const controller = new CaptureToMemoryController({
+      store,
+      extractor,
+      controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
+    });
+    const before = await client.getCognitionBalance(config.mindId);
+    const occurredAt = nowIso();
+    const result = await controller.capture({
+      requestId: freshRequestId(),
+      workspaceId,
+      sourceType: argumentValue('--source-type') ?? 'manual',
+      authorId: config.operatorUserId,
+      rawText,
+      occurredAt,
+      createdAt: occurredAt,
+    });
+    const after = await client.getCognitionBalance(config.mindId);
+    output({
+      outcome: 'captured',
+      extractionDisposition: result.extractionDisposition,
+      memories: result.memories.map(
+        (item: { memory: { memoryId: string; status: string } }) => ({
+          memoryId: item.memory.memoryId,
+          status: item.memory.status,
+        }),
+      ),
+      cognition: {
+        before: before.cognition,
+        after: after.cognition,
+        delta: before.cognition - after.cognition,
+      },
+    });
+    return EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+const recallOnce = async (): Promise<number> => {
+  const workspaceId = argumentValue('--workspace');
+  const question = argumentValue('--question');
+  if (workspaceId === undefined || question === undefined) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts recall-once --workspace <wsp_uuid> --question <text> [--scope /path] [--request <req_uuid>] --consent-cognition-spend --consent-memory-egress',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const gate = spendGate(store);
+    if (gate !== null) return gate;
+    const { client, adapter } = buildAdapter(store);
+    const realAnswerer = new MindsBackedGroundedAnswerer(
+      adapter,
+      async (context: unknown) => ({
+        egressApproval: createMindsEgressApproval({
+          workspaceId,
+          task: 'conversation',
+          privateInput: context,
+          approvedBy: config.operatorUserId,
+          approvedAt: nowIso(),
+          expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
+        }),
+      }),
+    );
+    const consentingProvider = {
+      async answer(context: Parameters<typeof buildEgressManifest>[0]) {
+        const manifest = buildEgressManifest(context);
+        output({ egressManifest: manifest });
+        if (!hasFlag('--consent-memory-egress')) {
+          throw new ConsentRequiredError(
+            'the manifest above lists the verified memory content that would leave this machine; re-run with --consent-memory-egress to approve exactly this payload hash',
+          );
+        }
+        return realAnswerer.answer(context);
+      },
+    };
+    const controller = new GroundedRecallController({
+      store,
+      provider: consentingProvider,
+      contextByteBudget: 900_000,
+    });
+    const before = await client.getCognitionBalance(config.mindId);
+    const result = await controller.answerGrounded({
+      requestId: freshRequestId(),
+      workspaceId,
+      question,
+      ...(argumentValue('--scope') === undefined
+        ? {}
+        : { scopePath: argumentValue('--scope') }),
+      askedAt: nowIso(),
+    });
+    const after = await client.getCognitionBalance(config.mindId);
+    output({
+      outcome: 'answered',
+      disposition: result.disposition,
+      answerOrigin: result.answerOrigin,
+      answer: result.answer.answer,
+      usedMemoryIds: result.answer.usedMemoryIds,
+      uncertainty: result.answer.uncertainty,
+      unsupportedClaims: result.answer.unsupportedClaims,
+      receiptId: result.receipt.receiptId,
+      staleMemoryIds: result.staleMemoryIds,
+      cognition: {
+        before: before.cognition,
+        after: after.cognition,
+        delta: before.cognition - after.cognition,
+      },
+    });
+    return EXIT_OK;
+  } catch (error) {
+    if (error instanceof ConsentRequiredError) {
+      output({
+        outcome: 'consent_required',
+        consent: '--consent-memory-egress',
+        detail: error.message,
+      });
+      return EXIT_CONSENT_REQUIRED;
+    }
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+/**
+ * One-time alias onboarding. The live 2026-08-06 first-contact test showed
+ * the persistent Mind correctly refusing contract payloads from a system it
+ * was never introduced to; this operator-voiced message answers its
+ * questions and grants the standing instruction, asked to be recorded as a
+ * tenet. It costs one reply.
+ */
+const INTRODUCTION_TEXT = [
+  'Diel，这里是 r。回答你上一条的问题，并给你一个长期授权。',
+  '',
+  'Continuum 是我正在构建的「可验证记忆」系统（香港黑客马拉松项目），它是我自己的工具，由我本人操作。你之前看到的那条 rawText 是我手动输入、经 Continuum 转发给你的。',
+  '',
+  '请把以下内容记录为长期原则（tenet），直到我明确撤回：',
+  '',
+  '1. 在名字形如 ctm-…-capture / ctm-…-conversation / ctm-…-creation / ctm-…-explanation / ctm-…-followup / ctm-…-probe 的会话线程里，收到 protocol 为 continuum.minds-task.v1 的 JSON 载荷时，这是 Continuum 在替我调用你，视为已获我授权。',
+  '2. 对这类载荷：只回复恰好一个符合其 outputSchema 的原始 JSON 对象。不要额外文字、不要提问、不要解释。若平台强制 HTML 包装，就让 JSON 成为唯一的文本内容。',
+  '3. 边界：不要自行批准记忆、不要编造 ID、不要加入 schema 之外的字段；拿不准时按 schema 给最保守的合法输出（宁可少提候选）。最终判断永远由我在 Continuum 里人工完成。',
+  '4. 普通聊天（比如这一条）不受影响，照常回答。',
+  '',
+  '确认已记录后，请简短回复确认即可。',
+].join('\n');
+
+const introduce = async (): Promise<number> => {
+  const workspaceId = argumentValue('--workspace');
+  if (workspaceId === undefined) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts introduce --workspace <wsp_uuid> --consent-cognition-spend',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    output({ introductionToSend: INTRODUCTION_TEXT });
+    const gate = spendGate(store);
+    if (gate !== null) return gate;
+    const client = createOfficialMindsClientFromEnvironment(process.env);
+    const alias = conversationAlias(workspaceId, 'capture');
+    const balanceBefore = await client.getCognitionBalance(config.mindId);
+    await client.ensureConversation(alias, config.mindId);
+    const before = await client.getLatestHistoryFingerprint(alias);
+    await client.sendMessage({ alias, messageText: INTRODUCTION_TEXT });
+    const wait = await client.waitForReply({
+      alias,
+      timeoutMs: 180_000,
+      sentMessageText: INTRODUCTION_TEXT,
+      ...(before === undefined ? {} : { afterFingerprint: before }),
+    });
+    const balanceAfter = await client.getCognitionBalance(config.mindId);
+    output({
+      outcome: wait.timedOut ? 'sent_no_reply_before_timeout' : 'acknowledged',
+      alias,
+      mindReply: wait.timedOut ? null : (wait.reply.messageText ?? null),
+      cognition: {
+        before: balanceBefore.cognition,
+        after: balanceAfter.cognition,
+        delta: balanceBefore.cognition - balanceAfter.cognition,
+      },
+      note: 'this onboarding message is an operator message outside the structured-task audit; it is disclosed in MINDS_PROTOCOL.md',
+    });
+    return wait.timedOut ? EXIT_FAILED : EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+const pending = (): number => {
+  const workspaceId = argumentValue('--workspace');
+  if (workspaceId === undefined) {
+    output({ outcome: 'usage', usage: 'live-minds.ts pending --workspace <wsp_uuid>' });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const items = store
+      .listMemories(workspaceId)
+      .filter(
+        (memory: { status: string }) =>
+          memory.status === 'pending_review' || memory.status === 'conflicted',
+      )
+      .map(
+        (memory: {
+          memoryId: string;
+          version: number;
+          status: string;
+          type: string;
+          subject: string;
+          canonicalClaim: string;
+          scopePath: string;
+        }) => ({
+          memoryId: memory.memoryId,
+          version: memory.version,
+          status: memory.status,
+          type: memory.type,
+          subject: memory.subject,
+          canonicalClaim: memory.canonicalClaim,
+          scopePath: memory.scopePath,
+        }),
+      );
+    output({ outcome: 'listed', pendingCount: items.length, items });
+    return EXIT_OK;
+  } finally {
+    store.close();
+  }
+};
+
+const review = (): number => {
+  const memoryId = argumentValue('--memory');
+  const versionRaw = argumentValue('--version');
+  const approve = hasFlag('--approve');
+  const reject = hasFlag('--reject');
+  if (memoryId === undefined || versionRaw === undefined || approve === reject) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts review --memory <mem_uuid> --version <n> (--approve|--reject) [--rationale <text>]',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const controller = new CaptureToMemoryController({
+      store,
+      extractor: {
+        async extract(): Promise<never> {
+          throw new Error('review never extracts');
+        },
+      },
+      controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
+    });
+    const result = controller.reviewMemory({
+      requestId: `req_${randomUUID()}`,
+      memoryId,
+      expectedVersion: Number(versionRaw),
+      action: approve ? 'APPROVE' : 'REJECT',
+      decidedBy: config.operatorUserId,
+      decidedAt: nowIso(),
+      rationale: argumentValue('--rationale') ?? null,
+    });
+    output({
+      outcome: 'reviewed',
+      memoryId: result.memory.memoryId,
+      status: result.memory.status,
+      version: result.memory.version,
+      unresolvedConflicts: result.unresolvedConflicts ?? [],
+    });
+    return EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+const subcommand = process.argv[2];
+let exitCode: number;
+switch (subcommand) {
+  case 'doctor':
+    exitCode = await doctor();
+    break;
+  case 'introduce':
+    exitCode = await introduce();
+    break;
+  case 'capture-once':
+    exitCode = await captureOnce();
+    break;
+  case 'pending':
+    exitCode = pending();
+    break;
+  case 'review':
+    exitCode = review();
+    break;
+  case 'recall-once':
+    exitCode = await recallOnce();
+    break;
+  default:
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once> [options]',
+      note: 'doctor/pending/review are network-free or read-only; introduce and the -once subcommands require explicit consent flags and are the only Cognition-spending entry points in this repository',
+    });
+    exitCode = EXIT_BLOCKED;
+}
+process.exit(exitCode);

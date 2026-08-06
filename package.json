@@ -1,0 +1,25 @@
+{
+  "name": "continuum",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Independent Continuum memory product monorepo",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "check": "node scripts/check.ts",
+    "test": "node --test tests/*.test.ts && pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "verify:boundary": "node scripts/verify-repository-boundary.ts",
+    "verify:extraction": "node scripts/verify-diel-extraction.ts",
+    "verify:structure": "node scripts/verify-project-structure.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}
