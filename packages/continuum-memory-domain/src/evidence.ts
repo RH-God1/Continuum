@@ -11,7 +11,7 @@ import {
 import {
   cloneAndFreezeJson,
   sha256Utf8,
-} from '@continuum/diel-memory-kernel';
+} from '@continuum/memory-kernel';
 
 const fail = (message: string): never => {
   throw new Error(message);

@@ -11,7 +11,7 @@ import {
   type MemoryTransitionRequest,
   type WorkspaceId,
 } from '@continuum/contracts';
-import { cloneAndFreezeJson } from '@continuum/diel-memory-kernel';
+import { cloneAndFreezeJson } from '@continuum/memory-kernel';
 
 import { buildEvidenceBinding } from './evidence.js';
 

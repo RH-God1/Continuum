@@ -3,7 +3,7 @@ import {
   type PrincipalBinding,
   type SourceEvent,
 } from '@continuum/contracts';
-import { sha256CanonicalJson } from '@continuum/diel-memory-kernel';
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 import { describe, expect, it } from 'vitest';
 

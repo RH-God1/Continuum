@@ -3,7 +3,7 @@ import {
   MemoryScopePathSchema,
   type MemoryRecord,
 } from '@continuum/contracts';
-import { cloneAndFreezeJson } from '@continuum/diel-memory-kernel';
+import { cloneAndFreezeJson } from '@continuum/memory-kernel';
 
 export const scopesOverlap = (left: string, right: string): boolean => {
   const leftPath = MemoryScopePathSchema.parse(left);

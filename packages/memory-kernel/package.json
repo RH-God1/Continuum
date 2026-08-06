@@ -1,9 +1,9 @@
 {
-  "name": "@continuum/diel-memory-kernel",
-  "version": "0.0.0-extraction-candidate",
+  "name": "@continuum/memory-kernel",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Auditable, self-contained extraction of approved Diel memory primitives",
+  "description": "Continuum first-party kernel: portable SHA-256, strict canonical JSON, and the append-only hash-chained event journal",
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",

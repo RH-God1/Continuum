@@ -9,7 +9,7 @@ import {
   type SimulationRecord,
   type SourceEvent,
 } from '@continuum/contracts';
-import { sha256CanonicalJson } from '@continuum/diel-memory-kernel';
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 

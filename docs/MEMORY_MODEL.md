@@ -2,7 +2,7 @@
 
 > status: V1_CAPTURE_CONFLICT_AND_CORRECTION_LOCALLY_VERIFIED
 
-Schema 已在 Diel Digest/Event Core 验证后建立，位于 `packages/contracts`；模型外状态、证据、冲突和 Recall 规则位于 `packages/continuum-memory-domain`。
+Schema 建立在第一方 Digest/Event Core 之上，位于 `packages/contracts`；模型外状态、证据、冲突和 Recall 规则位于 `packages/continuum-memory-domain`。
 
 核心概念包括：`SourceEvent`、`MemoryProposal`、`MemoryRecord`、`EvidenceBinding`、`Supersedes`、`HumanApprovalDecision`、`GroundedContextReceipt`、`Commitment` 和 `ReconciliationObservation`。
 

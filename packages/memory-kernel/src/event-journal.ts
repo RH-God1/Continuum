@@ -1,8 +1,8 @@
 /**
- * Minimal Continuum event journal derived from Diel's proven append, digest,
- * idempotency, replay, and restore invariants. This file intentionally carries
- * no Diel domain objects, model access, credentials, filesystem access, or
- * platform gateways.
+ * Continuum's append-only event journal: idempotent append by operation_id,
+ * per-event digests chained from a genesis digest, deterministic replay, and
+ * fail-closed snapshot restore. No model access, credentials, filesystem
+ * access, or platform gateways — pure data structure.
  */
 import {
   GENESIS_DIGEST,
@@ -17,9 +17,21 @@ import {
 } from './digest.js';
 
 export const EVENT_SCHEMA_VERSION =
+  'continuum.memory-kernel.event.v1' as const;
+/**
+ * Events appended before 2026-08-06 were sealed with this tag inside their
+ * digest chain; rewriting stored history would break every digest, so the
+ * tag is accepted on read forever and never written again (ADR-004). It is
+ * frozen stored data, not a live reference.
+ */
+export const FROZEN_V1_EVENT_SCHEMA_VERSION =
   'continuum.diel-memory-kernel.event.v1' as const;
+export const ACCEPTED_EVENT_SCHEMA_VERSIONS: ReadonlySet<string> = new Set([
+  EVENT_SCHEMA_VERSION,
+  FROZEN_V1_EVENT_SCHEMA_VERSION,
+]);
 export const SNAPSHOT_SCHEMA_VERSION =
-  'continuum.diel-memory-kernel.snapshot.v1' as const;
+  'continuum.memory-kernel.snapshot.v1' as const;
 export const MAX_EVENT_PAYLOAD_UTF8_BYTES = 1_048_576;
 
 const OPAQUE_IDENTIFIER_PATTERN =
@@ -135,7 +147,9 @@ export interface EventAppendRequest {
 }
 
 export interface JournalEvent extends EventAppendRequest {
-  readonly schema_version: typeof EVENT_SCHEMA_VERSION;
+  readonly schema_version:
+    | typeof EVENT_SCHEMA_VERSION
+    | typeof FROZEN_V1_EVENT_SCHEMA_VERSION;
   readonly sequence: number;
   readonly stream_id: string;
   readonly payload_digest: Sha256Digest;
@@ -210,11 +224,17 @@ const parseEvent = (raw: unknown, index: number): JournalEvent => {
   assertPlainJsonData(raw, path);
   const record = recordOf(raw, path);
   assertExactKeys(record, EVENT_KEYS, path);
-  if (record['schema_version'] !== EVENT_SCHEMA_VERSION) {
+  const schemaVersion = record['schema_version'];
+  if (
+    typeof schemaVersion !== 'string' ||
+    !ACCEPTED_EVENT_SCHEMA_VERSIONS.has(schemaVersion)
+  ) {
     fail(`${path}.schema_version is unsupported`);
   }
   return deepFreeze({
-    schema_version: EVENT_SCHEMA_VERSION,
+    // The event's own sealed tag is preserved verbatim: it is part of the
+    // hashed body, so normalising it would break the digest chain.
+    schema_version: schemaVersion as JournalEvent['schema_version'],
     sequence: positiveSafeInteger(record['sequence'], `${path}.sequence`),
     stream_id: opaqueIdentifier(record['stream_id'], `${path}.stream_id`),
     event_id: opaqueIdentifier(record['event_id'], `${path}.event_id`),

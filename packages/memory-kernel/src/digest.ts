@@ -1,10 +1,10 @@
 /**
- * Continuum's deterministic adapter for Diel's strict JSON and digest
- * primitives. The untouched source is retained under vendor/; this adapter
- * deliberately replaces locale collation with host-independent UTF-16 code
- * unit ordering before any authoritative hash is calculated.
+ * Continuum's deterministic strict-JSON and digest primitives: hostile-shape
+ * rejection (accessors, symbol keys, custom prototypes, cycles, holes,
+ * non-finite numbers) before any hash, and host-independent UTF-16 code
+ * unit key ordering so canonical bytes never depend on locale or ICU.
  */
-import { sha256Utf8 } from '../vendor/platform-crypto/src/index.js';
+import { sha256Utf8 } from './sha256.js';
 
 export type JsonValue =
   | null
@@ -20,8 +20,6 @@ const jsonDataFailure = (path: string, detail: string): never => {
   throw new Error(`${path} is not plain JSON data: ${detail}`);
 };
 
-// Adapted from the byte-preserved Diel digest primitive. The rejection
-// semantics stay intact; only canonical key ordering is changed below.
 export const assertPlainJsonData = (
   value: unknown,
   path = '$',

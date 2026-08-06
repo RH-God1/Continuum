@@ -5,7 +5,8 @@ import { spawnSync } from 'node:child_process';
 export interface BoundaryViolation {
   readonly code:
     | 'NOT_GIT_ROOT'
-    | 'FORBIDDEN_DIEL_REFERENCE'
+    | 'FORBIDDEN_SOURCE_REFERENCE'
+    | 'SEVERED_NAME_PRESENT'
     | 'EXTERNAL_LOCAL_DEPENDENCY'
     | 'GIT_SUBMODULE_PRESENT'
     | 'SYMLINK_PRESENT';
@@ -16,12 +17,15 @@ export interface BoundaryViolation {
 const ignoredNames = new Set([
   '.agent-tmp',
   '.git',
+  'archive',
   'coverage',
   'dist',
   'node_modules'
 ]);
 
 const runtimeRoots = ['apps', 'packages'];
+/** Severance (ADR-004) also covers operator scripts and root tests. */
+const severanceRoots = ['apps', 'packages', 'scripts', 'tests'];
 const runtimeTextExtensions = new Set([
   '.cjs',
   '.css',
@@ -44,9 +48,32 @@ const forbiddenSourceMarkers = [
   ['Desktop', '第二大脑', 'personal-brain-platform-architecture'].join('/')
 ] as const;
 
+/**
+ * ADR-004: the severed predecessor's name may not appear anywhere in runtime
+ * code, configuration, scripts, or tests. The token and the single sanctioned
+ * frozen wire literal are assembled from fragments here so this enforcement
+ * file cannot flag itself — the assembly is documented, not hidden.
+ */
+const SEVERED_NAME = ['d', 'i', 'e', 'l'].join('');
+const SEVERED_NAME_PATTERN = new RegExp(SEVERED_NAME, 'iu');
+/**
+ * Events appended before 2026-08-06 carry this schema tag sealed inside
+ * their digest chain; the kernel accepts it on read forever and never writes
+ * it again. Occurrences of exactly this literal are stripped before the
+ * severed-name scan — it is frozen stored-data compatibility, not a
+ * relationship.
+ */
+export const SANCTIONED_FROZEN_WIRE_LITERAL = `continuum.${SEVERED_NAME}-memory-kernel.event.v1`;
+
 function walkFiles(root: string): string[] {
   const files: string[] = [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return files;
+  }
+  for (const entry of entries) {
     if (ignoredNames.has(entry.name)) continue;
     const path = join(root, entry.name);
     if (entry.isDirectory()) files.push(...walkFiles(path));
@@ -55,8 +82,14 @@ function walkFiles(root: string): string[] {
   return files;
 }
 
-export function containsForbiddenDielReference(text: string): boolean {
+export function containsForbiddenSourceReference(text: string): boolean {
   return forbiddenSourceMarkers.some((marker) => text.includes(marker));
+}
+
+export function containsSeveredName(text: string): boolean {
+  return SEVERED_NAME_PATTERN.test(
+    text.split(SANCTIONED_FROZEN_WIRE_LITERAL).join('')
+  );
 }
 
 export function localDependencyEscapesRepository(
@@ -133,7 +166,7 @@ export function auditRepositoryBoundary(
     violations.push({
       code: 'GIT_SUBMODULE_PRESENT',
       path: '.gitmodules',
-      detail: 'Continuum forbids Git submodules, including a Diel submodule'
+      detail: 'Continuum forbids Git submodules'
     });
   } catch {
     // Absence is the required state.
@@ -161,11 +194,27 @@ export function auditRepositoryBoundary(
     for (const file of walkFiles(path)) {
       if (!runtimeTextExtensions.has(extname(file))) continue;
       const text = readFileSync(file, 'utf8');
-      if (containsForbiddenDielReference(text)) {
+      if (containsForbiddenSourceReference(text)) {
         violations.push({
-          code: 'FORBIDDEN_DIEL_REFERENCE',
+          code: 'FORBIDDEN_SOURCE_REFERENCE',
           path: relative(root, file),
-          detail: 'Runtime code contains a direct reference to the Diel source repository'
+          detail: 'Runtime code contains a direct reference to an external source repository'
+        });
+      }
+    }
+  }
+
+  for (const severanceRoot of severanceRoots) {
+    const path = join(root, severanceRoot);
+    for (const file of walkFiles(path)) {
+      if (!runtimeTextExtensions.has(extname(file))) continue;
+      const text = readFileSync(file, 'utf8');
+      if (containsSeveredName(text)) {
+        violations.push({
+          code: 'SEVERED_NAME_PRESENT',
+          path: relative(root, file),
+          detail:
+            'ADR-004: the severed predecessor name may not appear in runtime code, config, scripts, or tests (only the sanctioned frozen wire literal is exempt)'
         });
       }
     }
@@ -173,4 +222,3 @@ export function auditRepositoryBoundary(
 
   return Object.freeze(violations.map((entry) => Object.freeze(entry)));
 }
-

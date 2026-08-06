@@ -3,7 +3,7 @@
 > status: LIVE_CAPTURE_AND_GROUNDED_RECALL_VERIFIED_ONCE
 > reviewed_at: 2026-08-06（官方八篇文档全部复读；同日完成首次真实平台合同验证）
 > transport: 第一方 `http-client.ts`（ADR-003；线协议事实经对官方客户端 0.1.3 的本地审计提取，2026-08-06 真实合同验证确认；依赖树已无厂商 SDK）
-> live_mind: `Diel`（minimax/minimax-m3, species moca），用户在对话中明确授权真实调用
+> live_mind: 常驻 Mind（minimax/minimax-m3, species moca；其平台显示名为所有者命名，与本仓库无关系——ADR-004），用户在对话中明确授权真实调用
 
 ## 权威边界
 
@@ -26,7 +26,7 @@ Minds 是自然语言理解、生成和可观察原生连续性层，不是 Cont
 官方文档与已安装类型声明确认的当前接口包括 `ensureConversation`、
 `sendMessage`、`waitForReply`、`getHistory`、Mind enable 状态和 Cognition balance。
 `getHistory` 使用复数 `histories` 端点，旧 `history` 路径已弃用；
-`waitForReply` 首选 SSE，并能由 History polling 恢复。Minds 平台地址由官方 SDK
+`waitForReply` 首选 SSE，并能由 History polling 恢复。Minds 平台地址由第一方传输
 固定为 `https://api.build.hellominds.ai`，Continuum 不允许调用者传入任意上游 URL。
 
 ## 服务端调用合同
@@ -110,8 +110,8 @@ Validated Extraction，反之亦然；配对破坏立即进入只读完整性失
 ## 真实调用入口（scripts/live-minds.ts）
 
 - `doctor`：只读 GET（Mind 详情 + Cognition 余额 + 本地库状态与预检），按
-  Adapter 的真实前置条件逐项断言，0 Cognition 消耗；余额为 0 时同时提示
-  "真实耗尽"与"SDK 0.1.3 把 /credits 形状漂移强制为 0"两种可能。
+  Adapter 的真实前置条件逐项断言，0 Cognition 消耗；`/credits` 形状漂移在
+  第一方传输层抛出 `credits_protocol_drift`，余额为 0 即真实为 0。
 - `capture-once` / `recall-once`：仓库中仅有的消耗 Cognition 的入口。门禁
   顺序：环境解析（API Key 只验存在，不读值）→ 悬挂 STARTED 交互必须逐一
   `--acknowledge-dangling` → 以审计表为准的持久化每日上限 →
@@ -146,7 +146,7 @@ ADR-003）；其余实现依赖 Continuum 自有 Port。API Key 只允许由服�
 
 ## 真实平台合同证据（2026-08-06 首次连接）
 
-经用户明确授权后，通过 `scripts/live-minds.ts` 对真实 Mind「Diel」完成了
+经用户明确授权后，通过 `scripts/live-minds.ts` 对常驻 Mind 完成了
 完整闭环：`doctor`（只读就绪断言通过，余额 30.10）→ 首次 capture 被 Mind
 以人格身份合理拒绝（"我不认识 Continuum…先不动"）→ `introduce` 发送操作者
 签名的介绍与长期授权，Mind 确认并记录为 tenet/covenant → capture 成功
@@ -186,8 +186,7 @@ requestId 重放返回 `replayed` 零消耗 → 重开数据库全部配对校�
   下一次真实调用完成。
 - 许可门禁已按 ADR-003 关闭：依赖树中不再有任何 `UNLICENSED` 第三方代码。
   厂商 SDK 已整体移除，替换为第一方 HTTP 传输；线协议事实（端点、字段名、
-  重试节奏）不受版权保护，且实现未复制厂商源码。Diel 由所有者本人构建，
-  其使用授权由所有者于 2026-08-06 明确确认。
+  重试节奏）不受版权保护，且实现未复制厂商源码。
 - Continuum 无法读取、逐条修改或证明删除 Minds 内部原生记忆，只能观察输出。
 - 完成审计与 Validated Extraction 已并入同一事务（Step 7.5 原子交接），
   "审计已存而结果丢失"的窗口已结构性关闭并由打开时校验强制。仍然存在的

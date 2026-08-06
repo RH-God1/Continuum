@@ -4,7 +4,7 @@ import {
   MemoryScopePathSchema,
   type MemoryRecord,
 } from '@continuum/contracts';
-import { cloneAndFreezeJson } from '@continuum/diel-memory-kernel';
+import { cloneAndFreezeJson } from '@continuum/memory-kernel';
 
 import { scopesOverlap } from './conflicts.js';
 

@@ -27,7 +27,7 @@
 | 路径 | 计划职责 | 当前状态 |
 |---|---|---|
 | `packages/contracts/` | 跨包协议和稳定 Schema | `ZOD_V1_UNIT_VERIFIED` |
-| `packages/diel-memory-kernel/` | 经审计抽取的 Diel 通用记忆机制 | `DIGEST_AND_IN_MEMORY_EVENT_CORE_UNIT_VERIFIED`; 持久化由独立 Storage 包承担 |
+| `packages/memory-kernel/` | 第一方内核：便携 SHA-256、严格规范化 JSON、只追加哈希链事件日志 | `UNIT_VERIFIED`; 持久化由独立 Storage 包承担 |
 | `packages/continuum-memory-domain/` | Continuum 证据、状态、冲突、Capture 深度验证、Recall 规则与 Grounded 诚实/入选/弃答规则 | `DOMAIN_GUARDS_UNIT_VERIFIED_NO_PERSISTENCE` |
 | `packages/minds-adapter/` | 仅服务端的 Minds Builder API 边界（COMPLETED 审计交接制） | `LOCAL_CONTRACT_VERIFIED_NO_LIVE_CALL` |
 | `packages/controller/` | 模型外审批、冲突准入、裁决、Grounded Recall、主体门、Continue Work、注意力台、采纳管线与真实调用门禁 | `STEP_12_SURFACE_VERIFIED` |
@@ -42,7 +42,6 @@
 - `tsconfig.base.json`：后续 TypeScript 包共享的严格选项；
 - `scripts/check.ts`：当前根级验证入口；
 - `scripts/live-minds.ts`：仓库唯一的真实 Minds 入口（只读 doctor 与双重同意的单次调用）；不进入 `pnpm check`，从未执行真实调用；
-- `scripts/verify-diel-extraction.ts`：不读取 Diel 源路径的 Vendor 字节验证入口；
 - `AGENTS.md`：Continuum 项目级权威补充规范；
 - `FILE_REGISTRY.md`：所有非生成变更文件登记；
 - `BACKUP_POLICY.md` / `BACKUP_MANIFEST.md`：恢复边界和备份索引。

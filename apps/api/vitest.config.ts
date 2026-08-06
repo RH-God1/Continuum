@@ -11,9 +11,9 @@ export default defineConfig({
       '@continuum/controller': fileURLToPath(
         new URL('../../packages/controller/src/index.ts', import.meta.url),
       ),
-      '@continuum/diel-memory-kernel': fileURLToPath(
+      '@continuum/memory-kernel': fileURLToPath(
         new URL(
-          '../../packages/diel-memory-kernel/src/index.ts',
+          '../../packages/memory-kernel/src/index.ts',
           import.meta.url,
         ),
       ),

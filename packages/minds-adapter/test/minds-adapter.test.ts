@@ -11,7 +11,7 @@ import {
   canonicalJson,
   sha256CanonicalJson,
   sha256Utf8,
-} from '@continuum/diel-memory-kernel';
+} from '@continuum/memory-kernel';
 
 import {
   InMemoryMindsAuditSink,

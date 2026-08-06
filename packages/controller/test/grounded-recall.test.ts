@@ -9,7 +9,7 @@ import {
   type MemoryCandidate,
   type SourceEvent,
 } from '@continuum/contracts';
-import { sha256CanonicalJson } from '@continuum/diel-memory-kernel';
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import {
   GROUNDED_LOCAL_ABSTENTION_TEXT,
 } from '@continuum/memory-domain';

@@ -23,7 +23,7 @@ import {
   StubContinuationProvider,
   STUB_PRINCIPAL_SERVICE_ID,
 } from '@continuum/controller';
-import { sha256CanonicalJson } from '@continuum/diel-memory-kernel';
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
@@ -157,7 +157,7 @@ export const createContinuumApiServer = (
     protocol: 'continuum.principal-binding.v1',
     principalId: STUB_PRINCIPAL_SERVICE_ID as PrincipalBinding['principalId'],
     kind: 'mind',
-    displayName: 'Diel（stub 演练）',
+    displayName: '常驻 Mind（stub 演练）',
     workspaceId: workspaceId as PrincipalBinding['workspaceId'],
     mindId: options.mindId ?? '00000000-0000-4000-8000-000000000000',
     ruleId: null,

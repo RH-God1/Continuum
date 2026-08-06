@@ -29,7 +29,7 @@ const dist = (packageName: string): string =>
 const adapterModule = await import(dist('minds-adapter'));
 const storageModule = await import(dist('storage-sqlite'));
 const controllerModule = await import(dist('controller'));
-const kernelModule = await import(dist('diel-memory-kernel'));
+const kernelModule = await import(dist('memory-kernel'));
 const reconciliationModule = await import(dist('reconciliation'));
 
 const {
@@ -412,7 +412,7 @@ const recallOnce = async (): Promise<number> => {
  * tenet. It costs one reply.
  */
 const INTRODUCTION_TEXT = [
-  'Diel，这里是 r。回答你上一条的问题，并给你一个长期授权。',
+  '你好，这里是 r。回答你上一条的问题，并给你一个长期授权。',
   '',
   'Continuum 是我正在构建的「可验证记忆」系统（香港黑客马拉松项目），它是我自己的工具，由我本人操作。你之前看到的那条 rawText 是我手动输入、经 Continuum 转发给你的。',
   '',
@@ -509,7 +509,7 @@ const continueWork = async (): Promise<number> => {
       protocol: 'continuum.principal-binding.v1',
       principalId: STUB_PRINCIPAL_SERVICE_ID,
       kind: 'mind',
-      displayName: useStub ? 'Diel（stub 演练）' : 'Diel',
+      displayName: useStub ? '常驻 Mind（stub 演练）' : '常驻 Mind',
       workspaceId,
       mindId: config.mindId,
       ruleId: null,

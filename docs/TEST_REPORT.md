@@ -8,7 +8,7 @@
 
 | step | command | 真实网络效果 | 结果 |
 |---|---|---|---|
-| 发现 | SDK `listMinds`（只读 GET） | 无消耗 | 唯一 Mind「Diel」（minimax-m3, enabled） |
+| 发现 | `listMinds`（只读 GET） | 无消耗 | 唯一常驻 Mind（minimax-m3, enabled） |
 | 就绪 | `live-minds.ts doctor` | 只读 GET | ready；余额 30.10；预检 0/8 |
 | 首次 capture | `capture-once` | 1 次回复 | 失败（预期外形态）：Mind 人格化拒绝未引荐系统，HTML 散文 → `PROTOCOL_INVALID`，FAILED 审计留 `replySha256` |
 | 授权握手 | `introduce` | 1 次回复 | Mind 确认四条规则并记录 tenet；瞬断导致本端未等到 ack，经只读 history 复核确认送达 |
@@ -28,8 +28,7 @@ Cognition：起始 30.10 → 结束 12.76（计费异步入账，单回复实测
 | command | exit_code | passed | failed | skipped | scope | result |
 |---|---:|---:|---:|---:|---|---|
 | `pnpm check` | 0 | 115 required paths + 3 verifiers + 143 tests + 6 package typechecks/builds | 0 | 0 | Step 1—9 root gate（含 live 缺陷回归） | PASS |
-| `node scripts/verify-diel-extraction.ts` | 0 | 5 byte-identical files | 0 | 0 | frozen `3be8d24...` evidence versus Vendor tree; source repository read false | PASS |
-| `pnpm --filter @continuum/diel-memory-kernel test` | 0 | 4 files / 27 tests | 0 | 0 | original SHA-256 tests, export seam, digest contract, event journal | PASS |
+| `pnpm --filter @continuum/memory-kernel test` | 0 | 3 files / 23 tests | 0 | 0 | portable SHA-256, digest contract, event journal incl. frozen-tag chain | PASS |
 | `pnpm --filter @continuum/contracts test` | 0 | 1 file / 18 tests | 0 | 0 | Source, Proposal, Memory, Evidence, Grounding（Nonce/自绑定回执/来源三态）, Simulation, Reconciliation, Conflict Resolution Outcome schemas | PASS |
 | `pnpm --filter @continuum/memory-domain test` | 0 | 1 file / 14 tests | 0 | 0 | evidence, state machine, CAS, conflict candidate, Simulation and Recall rules, grounded nonce/abstention/honesty/summary/selection | PASS |
 | `pnpm --filter @continuum/storage-sqlite test` | 0 | 1 file / 20 tests | 0 | 0 | persistence, replay, atomicity, integrity, atomic capture completion, atomic grounded completion + local abstention + reopen pairing + deletion detection, planned appends, conflict admission assertion | PASS |
@@ -133,7 +132,7 @@ History Recovery、无效 JSON、假 Memory/Source ID、重复 Reply、401、429
 ## 发现并修复的问题
 
 1. Adapter 首轮 15 项测试中 12 项失败：Zod `toJSONSchema` 结果包含非普通的
-   `~standard` 属性，Diel Strict JSON 正确拒绝。修复方式是在进入 Canonical
+   `~standard` 属性，Strict JSON 守卫正确拒绝。修复方式是在进入 Canonical
    Prompt 前执行 JSON materialization；随后 15/15 重跑通过。
 2. SQLite 辅助层首轮类型检查拒绝带可选 `modelConfidence` 的 Proposal 作为
    `JsonValue`。修复为输入边界接收 `unknown`、立即 Strict JSON clone，并把读取
@@ -167,8 +166,8 @@ History Recovery、无效 JSON、假 Memory/Source ID、重复 Reply、401、429
 
 - 结构门禁检查 109 个正式路径。
 - 仓库门禁确认独立 Git 根、无 Submodule、无符号链接、无仓库外本地依赖、
-  Runtime 不读取 Diel 私人路径。
-- Diel 抽取门禁确认 5/5 Vendor 文件字节一致，并报告
+  Runtime 不读取任何外部仓库路径。
+- 边界门禁另行确认（ADR-004 后）：运行时无被切断前身名字，并报告
   `source_repository_read: false`。
 - 未调用真实 Minds、未读取或输出 API Key、未消耗 Cognition。
 - 未启动 API/Worker/Web，未部署，未提交、暂存或推送 Git。

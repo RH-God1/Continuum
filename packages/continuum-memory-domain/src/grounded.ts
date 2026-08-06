@@ -6,7 +6,7 @@ import {
   type GroundedAnswer,
   type GroundedMemoryReference,
 } from '@continuum/contracts';
-import { sha256Utf8 } from '@continuum/diel-memory-kernel';
+import { sha256Utf8 } from '@continuum/memory-kernel';
 
 const fail = (message: string): never => {
   throw new Error(message);

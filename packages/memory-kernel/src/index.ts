@@ -1,6 +1,4 @@
-// Continuum-facing export seam. Exact Diel source bytes remain below vendor/
-// and are never edited to fit Continuum domain names.
-export { sha256Utf8 } from '../vendor/platform-crypto/src/index.js';
+export { sha256Utf8 } from './sha256.js';
 export {
   GENESIS_DIGEST,
   assertPlainJsonData,
@@ -12,8 +10,10 @@ export {
 } from './digest.js';
 export type { JsonValue, Sha256Digest } from './digest.js';
 export {
+  ACCEPTED_EVENT_SCHEMA_VERSIONS,
   AppendOnlyEventJournal,
   EVENT_SCHEMA_VERSION,
+  FROZEN_V1_EVENT_SCHEMA_VERSION,
   MAX_EVENT_PAYLOAD_UTF8_BYTES,
   SNAPSHOT_SCHEMA_VERSION,
   createJournalEvent,

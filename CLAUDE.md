@@ -10,7 +10,7 @@
 6. `docs/INVARIANTS.md`；
 7. 当前阶段相关文档。
 
-Continuum 不在 Diel 仓库中开发，也不在运行时依赖 Diel。Diel 只作为只读来源；任何抽取都必须先经过代码级审计并登记来源、哈希、测试与适配差异。
+Continuum 与任何前身项目零关系（ADR-004 全面切断）：不存在来源仓库、抽取通道或对照上游；`packages/memory-kernel` 是第一方代码。`verify:boundary` 以 `no_severed_predecessor_name` 不变量强制运行时代码、配置、脚本与测试不出现被切断前身的名字。
 
 当前总入口为：
 

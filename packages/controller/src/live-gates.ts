@@ -5,7 +5,7 @@ import {
 import {
   canonicalJson,
   sha256CanonicalJson,
-} from '@continuum/diel-memory-kernel';
+} from '@continuum/memory-kernel';
 import type {
   ContinuumSQLiteStore,
   DanglingMindsInteraction,

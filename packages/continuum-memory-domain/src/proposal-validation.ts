@@ -6,7 +6,7 @@ import {
   cloneAndFreezeJson,
   sha256CanonicalJson,
   type JsonValue,
-} from '@continuum/diel-memory-kernel';
+} from '@continuum/memory-kernel';
 
 import { verifySourceEventIntegrity } from './evidence.js';
 

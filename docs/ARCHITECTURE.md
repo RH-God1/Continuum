@@ -4,7 +4,7 @@
 
 ## 产品边界
 
-Continuum 是独立 Web 产品。Diel 仅提供经代码审计后可选择性抽取的通用机制；Minds Adapter 已建立服务端合同边界，用于自然语言理解、生成和原生连续性；Continuum Controller 始终位于模型之外，负责验证、审批、冲突处理、来源约束和状态转换。
+Continuum 是完全独立的 Web 产品（ADR-004：零前身关系）。Minds Adapter 已建立服务端合同边界，用于自然语言理解、生成和原生连续性；Continuum Controller 始终位于模型之外，负责验证、审批、冲突处理、来源约束和状态转换。
 
 ```text
 Continuum Web
@@ -17,7 +17,7 @@ Continuum Controller ---- Worker
     |
     +---- Continuum Memory Domain
               |
-              +---- Diel Memory Kernel (digest + event core verified)
+              +---- Memory Kernel (digest + event core verified)
               |
               +---- SQLite Event Store / Replay / FTS5 (unit verified)
 ```
@@ -26,10 +26,9 @@ Continuum Controller ---- Worker
 
 | 组件 | 分类 | 当前状态 | 说明 |
 |---|---|---|---|
-| 仓库身份与边界验证 | `FOUNDATIONAL` | `UNIT_VERIFIED` | 不允许运行时回读 Diel；当前根级负向/正向测试通过 |
-| Diel 来源基线 | `REQUIRED` | `MODULE_SOURCE_FROZEN` | `3be8d24...` 只读；整仓锁缺口公开，不修改来源仓库 |
+| 仓库身份与边界验证 | `FOUNDATIONAL` | `UNIT_VERIFIED` | 独立 Git 根、无外部依赖、无被切断前身名字（ADR-004）；根级负向/正向测试通过 |
 | Extraction Audit | `REQUIRED` | `PHASE_2_DIGEST_EVENT_VERIFIED` | 候选已分类；DX-001—DX-003 已按各自策略验证 |
-| Diel Memory Kernel | `REQUIRED` | `EVENT_CORE_UNIT_VERIFIED` | SHA-256 与严格 JSON 来源可追溯；确定性摘要、Append/Replay/Restore 已验证；持久化由独立 Storage 包承担 |
+| Memory Kernel | `REQUIRED` | `EVENT_CORE_UNIT_VERIFIED` | 第一方 SHA-256 与严格 JSON；确定性摘要、Append/Replay/Restore 已验证；持久化由独立 Storage 包承担 |
 | Contracts | `REQUIRED` | `UNIT_VERIFIED` | Zod v1：来源、候选、记忆、证据、审批、Grounding、Simulation、Commitment、Reconciliation |
 | Continuum Memory Domain | `REQUIRED` | `UNIT_VERIFIED` | 证据入口、状态机、CAS、Simulation 隔离、冲突候选、Recall Firewall（含 evidence_overflow）、单点诚实规则、Nonce/规范弃答与字节预算入选策略 |
 | SQLite Storage/Replay | `REQUIRED` | `UNIT_VERIFIED` | Node 内置 SQLite（Schema v2）；只追加事件权威、事务／批量原子投影、计划式事务内追加（planDomainEvents）、冲突准入断言、原子 Capture/Grounded 完成提交、本地弃答回执、打开时审计-提取与审计-回执双向配对校验、单事务 Grounded 快照读、FTS5、重放、篡改只读、冷复制恢复 |

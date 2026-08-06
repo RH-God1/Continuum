@@ -14,7 +14,7 @@ import {
   WorkspaceIdSchema,
   type MemoryRecord,
 } from '@continuum/contracts';
-import { cloneAndFreezeJson, type JsonValue } from '@continuum/diel-memory-kernel';
+import { cloneAndFreezeJson, type JsonValue } from '@continuum/memory-kernel';
 import { z } from 'zod';
 
 const SourceCapturedPayloadSchema = z

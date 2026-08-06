@@ -20,7 +20,8 @@ if (violations.length > 0) {
           'no_git_submodule',
           'no_symlink',
           'no_external_file_or_link_dependency',
-          'no_runtime_diel_source_reference'
+          'no_runtime_external_source_reference',
+          'no_severed_predecessor_name'
         ]
       },
       null,

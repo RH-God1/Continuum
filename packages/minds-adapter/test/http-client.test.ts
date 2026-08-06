@@ -398,7 +398,7 @@ describe('SSE frame parsing and reply detection', () => {
     expect(isMindReplyEvent(base, { afterFingerprint: 'f4' })).toBe(true);
     expect(
       isMindReplyEvent(
-        { messageText: 'x', senderType: null, senderName: 'Diel' },
+        { messageText: 'x', senderType: null, senderName: 'Mindful' },
         {},
       ),
     ).toBe(true);

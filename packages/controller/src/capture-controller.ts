@@ -17,7 +17,7 @@ import {
   sha256CanonicalJson,
   sha256Utf8,
   type JsonValue,
-} from '@continuum/diel-memory-kernel';
+} from '@continuum/memory-kernel';
 import {
   bindEvidenceToMemory,
   findPotentialConflicts,

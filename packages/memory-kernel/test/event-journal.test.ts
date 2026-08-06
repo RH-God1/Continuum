@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AppendOnlyEventJournal,
+  EVENT_SCHEMA_VERSION,
+  FROZEN_V1_EVENT_SCHEMA_VERSION,
   GENESIS_DIGEST,
   MAX_EVENT_PAYLOAD_UTF8_BYTES,
+  SNAPSHOT_SCHEMA_VERSION,
   canonicalJson,
   sha256CanonicalJson,
   type EventAppendRequest,
@@ -287,5 +290,73 @@ describe('restore fail-closed verification', () => {
     expect(canonicalJson(restored.snapshot())).toBe(
       canonicalJson(journal.snapshot()),
     );
+  });
+});
+
+describe('frozen pre-severance schema tag (ADR-004)', () => {
+  const legacyEvent = ((): JournalEvent => {
+    const payload = { note: 'sealed before severance' };
+    const body = {
+      schema_version: FROZEN_V1_EVENT_SCHEMA_VERSION,
+      sequence: 1,
+      stream_id: 'workspace-legacy',
+      event_id: 'evt-legacy-1',
+      operation_id: 'op-legacy-1',
+      actor_id: 'controller',
+      event_type: 'SOURCE_CAPTURED',
+      created_at: '2026-08-05T10:00:00.000Z',
+      payload,
+      payload_digest: sha256CanonicalJson(payload),
+      previous_digest: GENESIS_DIGEST,
+    };
+    return { ...body, digest: sha256CanonicalJson(body) } as JournalEvent;
+  })();
+
+  it('restores a chain whose sealed events carry the frozen tag verbatim', () => {
+    const restored = AppendOnlyEventJournal.restore({
+      snapshot_kind: 'continuum_event_journal_snapshot',
+      schema_version: SNAPSHOT_SCHEMA_VERSION,
+      stream_id: 'workspace-legacy',
+      event_count: 1,
+      journal: [legacyEvent],
+      journal_head_digest: legacyEvent.digest,
+    });
+    expect(restored.events()[0]?.schema_version).toBe(
+      FROZEN_V1_EVENT_SCHEMA_VERSION,
+    );
+  });
+
+  it('appends new events with the current tag onto a frozen-tag chain and round-trips', () => {
+    const restored = AppendOnlyEventJournal.restore({
+      snapshot_kind: 'continuum_event_journal_snapshot',
+      schema_version: SNAPSHOT_SCHEMA_VERSION,
+      stream_id: 'workspace-legacy',
+      event_count: 1,
+      journal: [legacyEvent],
+      journal_head_digest: legacyEvent.digest,
+    });
+    const appended = restored.append(request(2));
+    expect(appended.event.schema_version).toBe(EVENT_SCHEMA_VERSION);
+    expect(appended.event.previous_digest).toBe(legacyEvent.digest);
+
+    const roundTrip = AppendOnlyEventJournal.restore(restored.snapshot());
+    expect(roundTrip.events().map((event) => event.schema_version)).toEqual([
+      FROZEN_V1_EVENT_SCHEMA_VERSION,
+      EVENT_SCHEMA_VERSION,
+    ]);
+  });
+
+  it('still rejects tags outside the accepted set', () => {
+    const forged = { ...legacyEvent, schema_version: 'continuum.other.v9' };
+    expect(() =>
+      AppendOnlyEventJournal.restore({
+        snapshot_kind: 'continuum_event_journal_snapshot',
+        schema_version: SNAPSHOT_SCHEMA_VERSION,
+        stream_id: 'workspace-legacy',
+        event_count: 1,
+        journal: [forged],
+        journal_head_digest: forged.digest,
+      }),
+    ).toThrow(/schema_version is unsupported/u);
   });
 });

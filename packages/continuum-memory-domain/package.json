@@ -17,6 +17,6 @@
   },
   "dependencies": {
     "@continuum/contracts": "workspace:*",
-    "@continuum/diel-memory-kernel": "workspace:*"
+    "@continuum/memory-kernel": "workspace:*"
   }
 }

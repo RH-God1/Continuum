@@ -22,7 +22,7 @@ import {
   type MemoryRecord,
   type SourceEvent,
 } from '@continuum/contracts';
-import { cloneAndFreezeJson, type JsonValue } from '@continuum/diel-memory-kernel';
+import { cloneAndFreezeJson, type JsonValue } from '@continuum/memory-kernel';
 import {
   MindsAuditRecordSchema,
   MindsInvocationReceiptSchema,

@@ -45,6 +45,7 @@ import {
 import {
   AppendOnlyEventJournal,
   GENESIS_DIGEST,
+  SNAPSHOT_SCHEMA_VERSION,
   canonicalJson,
   cloneAndFreezeJson,
   createJournalEvent,
@@ -53,7 +54,7 @@ import {
   type JournalEvent,
   type JsonValue,
   type Sha256Digest,
-} from '@continuum/diel-memory-kernel';
+} from '@continuum/memory-kernel';
 import {
   allowedMemoryTransitions,
   buildLocalAbstentionAnswer,
@@ -689,7 +690,7 @@ export class ContinuumSQLiteStore {
         const last = events.at(-1);
         AppendOnlyEventJournal.restore({
           snapshot_kind: 'continuum_event_journal_snapshot',
-          schema_version: 'continuum.diel-memory-kernel.snapshot.v1',
+          schema_version: SNAPSHOT_SCHEMA_VERSION,
           stream_id: workspaceId,
           event_count: events.length,
           journal: events,

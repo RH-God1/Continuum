@@ -3,10 +3,6 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertPlainJsonData as extractedAssertPlainJsonData,
-  deepFreeze as extractedDeepFreeze,
-} from '../vendor/brain-kernel-local/src/digest.js';
-import {
   assertPlainJsonData,
   canonicalJson,
   cloneAndFreezeJson,
@@ -16,8 +12,8 @@ import {
 const nodeCanonicalDigest = (value: unknown): string =>
   `sha256:${createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex')}`;
 
-describe('strict JSON extraction adapter', () => {
-  it('preserves Diel acceptance for plain JSON values', () => {
+describe('strict JSON guard', () => {
+  it('accepts plain JSON values', () => {
     const corpus = [
       null,
       true,
@@ -35,12 +31,11 @@ describe('strict JSON extraction adapter', () => {
     ];
 
     for (const value of corpus) {
-      expect(extractedAssertPlainJsonData(value)).toBe(true);
       expect(assertPlainJsonData(value)).toBe(true);
     }
   });
 
-  it('preserves Diel rejection for non-JSON and hostile object shapes', () => {
+  it('rejects non-JSON and hostile object shapes without running accessors', () => {
     const cycle: Record<string, unknown> = {};
     cycle['self'] = cycle;
     const sparse = [1, 2];
@@ -76,21 +71,13 @@ describe('strict JSON extraction adapter', () => {
     ];
 
     for (const value of corpus) {
-      expect(() => extractedAssertPlainJsonData(value)).toThrow(
-        /plain JSON data/u,
-      );
       expect(() => assertPlainJsonData(value)).toThrow(/plain JSON data/u);
     }
     expect(getterInvoked).toBe(false);
   });
 
-  it('keeps the extracted and adapted deep-freeze behavior aligned', () => {
-    const extracted = extractedDeepFreeze({ nested: [{ value: 1 }] });
+  it('deep-freezes cloned values through every nesting level', () => {
     const adapted = cloneAndFreezeJson({ nested: [{ value: 1 }] });
-
-    expect(Object.isFrozen(extracted)).toBe(true);
-    expect(Object.isFrozen(extracted.nested)).toBe(true);
-    expect(Object.isFrozen(extracted.nested[0])).toBe(true);
     expect(Object.isFrozen(adapted)).toBe(true);
     expect(Object.isFrozen(adapted.nested)).toBe(true);
     expect(Object.isFrozen(adapted.nested[0])).toBe(true);
@@ -111,7 +98,7 @@ describe('host-independent canonical JSON', () => {
     };
 
     expect(canonicalJson(value)).toBe(
-      '{"A":1,"Z":2,"a":3,"é":4,"nested":{"a":false,"z":true},"é":5,"𐀀":6,"💡":7}',
+      '{"A":1,"Z":2,"a":3,"e\u0301":4,"nested":{"a":false,"z":true},"é":5,"𐀀":6,"💡":7}',
     );
   });
 

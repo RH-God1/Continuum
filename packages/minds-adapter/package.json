@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@continuum/contracts": "workspace:*",
-    "@continuum/diel-memory-kernel": "workspace:*",
+    "@continuum/memory-kernel": "workspace:*",
     "@continuum/memory-domain": "workspace:*",
     "zod": "4.4.3"
   }

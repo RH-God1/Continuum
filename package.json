@@ -16,7 +16,6 @@
     "test": "node --test tests/*.test.ts && pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "verify:boundary": "node scripts/verify-repository-boundary.ts",
-    "verify:extraction": "node scripts/verify-diel-extraction.ts",
     "verify:structure": "node scripts/verify-project-structure.ts"
   },
   "devDependencies": {

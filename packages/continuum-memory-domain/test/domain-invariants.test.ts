@@ -7,7 +7,7 @@ import {
   type MemoryTransitionRequest,
   type SourceEvent,
 } from '@continuum/contracts';
-import { sha256Utf8 } from '@continuum/diel-memory-kernel';
+import { sha256Utf8 } from '@continuum/memory-kernel';
 
 import {
   RecallExclusionReason,

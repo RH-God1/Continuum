@@ -1,7 +1,7 @@
 # @continuum/storage-sqlite
 
 Continuum 的本地持久化权威层。它使用 Node 24 内置 `node:sqlite`，不引入
-原生第三方数据库扩展，也不读取 Diel 仓库。
+原生第三方数据库扩展，也不读取任何外部仓库（ADR-004）。
 
 当前状态：`PERSISTENCE_AND_REPLAY_UNIT_VERIFIED`。
 

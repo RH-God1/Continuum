@@ -18,7 +18,7 @@
   "dependencies": {
     "@continuum/contracts": "workspace:*",
     "@continuum/controller": "workspace:*",
-    "@continuum/diel-memory-kernel": "workspace:*",
+    "@continuum/memory-kernel": "workspace:*",
     "@continuum/storage-sqlite": "workspace:*",
     "zod": "4.4.3"
   }

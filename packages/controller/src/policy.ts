@@ -9,7 +9,7 @@ import {
 import {
   CanonicalTimestampSchema,
 } from '@continuum/contracts';
-import { cloneAndFreezeJson } from '@continuum/diel-memory-kernel';
+import { cloneAndFreezeJson } from '@continuum/memory-kernel';
 
 import { findCapability, type CapabilityDefinition } from './capabilities.js';
 import { deterministicId } from './ids.js';

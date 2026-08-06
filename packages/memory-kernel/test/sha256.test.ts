@@ -21,20 +21,27 @@ function deterministicCorpus(): readonly string[] {
     '\0',
     '\n\r\t',
     'Continuum',
-    'Diel · 昼夜',
+    '连续 · 昼夜',
+    'é',
     'e\u0301',
-    'é',
     '🌍🧠🚀',
     'A\0B\nC',
+    'kernel-🧠-local',
     ...boundaryValues,
   ];
 }
 
-describe('Continuum SHA-256 export seam', () => {
+describe('portable SHA-256', () => {
   it('matches Node crypto for a deterministic UTF-8 and block-boundary corpus', () => {
     for (const value of deterministicCorpus()) {
       expect(sha256Utf8(value)).toBe(nodeSha256Utf8(value));
     }
+  });
+
+  it('matches the published SHA-256 abc vector', () => {
+    expect(sha256Utf8('abc')).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
   });
 
   it('returns a stable lowercase 256-bit hexadecimal digest', () => {

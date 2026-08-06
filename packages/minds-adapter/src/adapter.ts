@@ -17,7 +17,7 @@ import {
   sha256Utf8,
   type JsonValue,
   type Sha256Digest,
-} from '@continuum/diel-memory-kernel';
+} from '@continuum/memory-kernel';
 import {
   assessGroundedAnswerHonesty,
   verifyCaptureProposal,

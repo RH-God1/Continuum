@@ -1,9 +1,9 @@
 # Continuum 当前限制
 
-1. Diel 的两个来源证据都不是 Release 基线：较早候选的 V2 Freeze/Manifest 有缺口；最新逐模块来源的已提交 Lockfile 不自洽。
-2. 方案 2 只允许按文件哈希和最小依赖闭包验证最新版 Commit，不能把模块通过扩张为 Diel 整仓通过。
+1. 已按 ADR-004 关闭（2026-08-06 所有者裁定全面切断）：历史来源证据的完整性缺口随证据整体归档而失去效力；`packages/memory-kernel` 为第一方代码，不存在需要对照的上游。
+2. 已按 ADR-004 关闭：不存在抽取验证范围问题——没有抽取通道。
 3. 当前已完成严格 JSON、确定性 Canonical JSON、Event Envelope／Append／Replay／Restore，以及 SQLite Persistence、事务、投影重建与损坏只读门禁；尚未做真实突然断电、网络文件系统或跨进程高负载耐久测试。
-4. Diel 根目录没有公开许可证文件，但所有者已于 2026-08-06 明确确认：Diel 由本人构建，Continuum 对其的审计提取与直接使用均获完全授权（ADR-003 记录该决定）。残余边界：该授权覆盖本项目的使用与提取；若未来要公开再分发 Diel 仓库本身，需所有者另行决定发布形式。
+4. 已按 ADR-004 关闭：所有者裁定全面切断后，内核代码即第一方代码，许可问题不复存在（ADR-003 的所有者授权记录随之被 ADR-004 吸收）。
 5. 外部备份根目录已配置为 `/Users/r/Backups/Continuum`，变更前基线已逐文件验证；SQLite 已完成 checkpoint 后冷文件复制和隔离重开验证，但这不是生产数据库备份策略或断电恢复证明。
 6. Contracts、Memory Domain、SQLite、本地 Minds Adapter 合同、Step 7 Capture-to-Memory、Step 7.5 原子完成交接、Step 8 冲突／纠正、Step 9 Grounded Recall Controller、Step 10 Continue Work（stub 主体全环路已在真实数据库上验证；live Mind 生成路径已接线并受双同意门禁，尚未真实执行）、Step 11 注意力台（真实数据库上已发射并排序）、Step 12 API/Web（127.0.0.1 演示面，集成测试经纯 HTTP 走完整环路）、本地采纳管线、用量对账与置换环路本地半环均已实现。未实现：主动跟进（followup 草稿的 live 生成）、常驻 Worker 调度形态、部署（Step 13）。
 7. 2026-08-06 已完成一次完整的真实平台合同验证（doctor → introduce 握手 → capture → 人工审批 → grounded recall → 重放 → 重开配对校验），但范围极窄：单 Mind、单 Workspace、单条记忆、单人操作。未覆盖：并发、多记忆大上下文、SSE 长连接中断恢复、401/429 真实路径、平台输出长期漂移。实测新增残余：平台计费异步入账（余额在无新回复时仍会下降，单回复扣减实测 0.000016—0.695 不等，Mind 自述 runway 与 `/credits` 单位不可换算，对账属 Step 12）；回复延迟 ~90—200 秒；超时后才到达的有效回复不被后续调用收养（水位线防误归因的代价），重新提问是新的消耗；传输层偶发瞬断 `network_error`。`/credits` 载荷形状漂移在第一方传输层（ADR-003）抛出 `credits_protocol_drift` 类型化错误而非静默强制为 0；正的 Cognition 地板仍保留为纵深防御。首次连接还确认：持久 Mind 会人格化拒绝未经引荐的合同载荷，`introduce` 握手（操作者授权 + Mind 侧 tenet）是协议的正式前置步骤，且该 tenet 的持续有效性依赖 Mind native memory，Continuum 无法本地证明——探针属 Step 12。
