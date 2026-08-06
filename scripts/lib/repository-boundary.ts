@@ -24,8 +24,13 @@ const ignoredNames = new Set([
 ]);
 
 const runtimeRoots = ['apps', 'packages'];
-/** Severance (ADR-004) also covers operator scripts and root tests. */
-const severanceRoots = ['apps', 'packages', 'scripts', 'tests'];
+/**
+ * Severance (ADR-004) covers the entire live tree: runtime code, operator
+ * scripts, root tests, documentation, and top-level manifests. `data/` is
+ * excluded as stored state, not product source — events sealed before
+ * 2026-08-06 legitimately carry the frozen wire literal inside the DB.
+ */
+const severanceRoots = ['apps', 'packages', 'scripts', 'tests', 'docs'];
 const runtimeTextExtensions = new Set([
   '.cjs',
   '.css',
@@ -41,6 +46,11 @@ const runtimeTextExtensions = new Set([
   '.tsx',
   '.yaml',
   '.yml'
+]);
+const severanceTextExtensions = new Set([
+  ...runtimeTextExtensions,
+  '.md',
+  '.txt'
 ]);
 
 const forbiddenSourceMarkers = [
@@ -204,19 +214,25 @@ export function auditRepositoryBoundary(
     }
   }
 
+  const severanceFiles: string[] = [];
   for (const severanceRoot of severanceRoots) {
-    const path = join(root, severanceRoot);
-    for (const file of walkFiles(path)) {
-      if (!runtimeTextExtensions.has(extname(file))) continue;
-      const text = readFileSync(file, 'utf8');
-      if (containsSeveredName(text)) {
-        violations.push({
-          code: 'SEVERED_NAME_PRESENT',
-          path: relative(root, file),
-          detail:
-            'ADR-004: the severed predecessor name may not appear in runtime code, config, scripts, or tests (only the sanctioned frozen wire literal is exempt)'
-        });
-      }
+    severanceFiles.push(...walkFiles(join(root, severanceRoot)));
+  }
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (entry.isFile() && !ignoredNames.has(entry.name)) {
+      severanceFiles.push(join(root, entry.name));
+    }
+  }
+  for (const file of severanceFiles) {
+    if (!severanceTextExtensions.has(extname(file))) continue;
+    const text = readFileSync(file, 'utf8');
+    if (containsSeveredName(text)) {
+      violations.push({
+        code: 'SEVERED_NAME_PRESENT',
+        path: relative(root, file),
+        detail:
+          'ADR-004: the severed predecessor name may not appear anywhere in the live tree — code, config, scripts, tests, docs, or root manifests (only the sanctioned frozen wire literal is exempt)'
+      });
     }
   }
 
