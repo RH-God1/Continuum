@@ -100,6 +100,13 @@ export const GateContinuationRequestSchema = z
     provider: SimulationProviderSchema,
     concepts: z.array(SimulationProposalSchema).length(3),
     interactionId: InteractionIdSchema.nullable(),
+    /**
+     * Hash of the creative slice the concepts were GENERATED from, computed
+     * before generation started. The gate stamps it verbatim so execution's
+     * CAS check covers the whole generation window — recomputing here would
+     * bless concepts generated against a slice that has since moved.
+     */
+    sliceSha256: Sha256DigestSchema,
     principal: PrincipalBindingSchema,
     at: CanonicalTimestampSchema,
   })
@@ -298,6 +305,7 @@ export class ProposalGate {
       input,
       evidenceMemoryIds: citedMemoryIds,
       evidence,
+      sliceSha256Override: request.sliceSha256,
     });
   }
 
@@ -549,18 +557,6 @@ export class ProposalGate {
     const { proposal, decision, input, now } = parts;
     const record_ = input as Record<string, unknown>;
     const cap = decision.obligations.rateLimitPerDay;
-    if (
-      cap !== null &&
-      this.#store.countSimulationsSince(proposal.workspaceId, dayBefore(now)) >=
-        cap
-    ) {
-      return parts.finish(
-        parts.receipt(
-          'failed',
-          `simulation.continue daily rate limit (${String(cap)}) reached`,
-        ),
-      );
-    }
     const outcome: ExecutionReceipt['outcome'] =
       decision.verdict === 'SIMULATION_ONLY'
         ? 'simulated'
@@ -592,6 +588,9 @@ export class ProposalGate {
         decision,
         receipt: built,
         completedAudit: parts.completedAudit,
+        // Enforced inside the commit transaction: a concurrent commit cannot
+        // slip past a count taken outside it.
+        dailyCap: cap === null ? null : { cap, sinceIso: dayBefore(now) },
       });
       return { receipt: built, result: record };
     } catch (error) {
@@ -636,22 +635,15 @@ export class ProposalGate {
       [proposal.proposalId],
     );
     let event: AttentionLifecycleEvent;
+    const emissionCap =
+      proposal.capabilityId === 'attention.emit' &&
+      decision.obligations.rateLimitPerDay !== null
+        ? {
+            cap: decision.obligations.rateLimitPerDay,
+            sinceIso: dayBefore(now),
+          }
+        : null;
     if (proposal.capabilityId === 'attention.emit') {
-      const cap = decision.obligations.rateLimitPerDay;
-      if (
-        cap !== null &&
-        this.#store.countAttentionEmissionsSince(
-          proposal.workspaceId,
-          dayBefore(now),
-        ) >= cap
-      ) {
-        return parts.finish(
-          parts.receipt(
-            'failed',
-            `attention.emit daily emission cap (${String(cap)}) reached`,
-          ),
-        );
-      }
       const card = AttentionCardSchema.parse(record['card']);
       event = {
         protocol: 'continuum.attention-event.v1',
@@ -691,6 +683,7 @@ export class ProposalGate {
         proposal,
         decision,
         receipt: built,
+        emissionCap,
       });
       return { receipt: built, result: event };
     } catch (error) {
@@ -757,6 +750,8 @@ export class ProposalGate {
     readonly input: JsonValue;
     readonly evidenceMemoryIds: readonly string[];
     readonly evidence: { sourceIds: readonly string[]; taint: ProvenanceLabel };
+    /** Pre-generation slice hash; when present it is stamped verbatim. */
+    readonly sliceSha256Override?: string;
   }): CompiledProposal {
     const { request } = parts;
     if (findCapability(parts.capabilityId) === null) {
@@ -780,10 +775,12 @@ export class ProposalGate {
       evidenceSourceIds: [...parts.evidence.sourceIds].sort(),
       evidenceTaint: parts.evidence.taint,
       basedOnProjectionCursor: this.#cursor(request.workspaceId),
-      sliceSha256: this.#sliceForProposal(
-        { capabilityId: parts.capabilityId, workspaceId: request.workspaceId },
-        parts.input,
-      ),
+      sliceSha256:
+        parts.sliceSha256Override ??
+        this.#sliceForProposal(
+          { capabilityId: parts.capabilityId, workspaceId: request.workspaceId },
+          parts.input,
+        ),
       protocolVersion: 'continuum.protocol.v1',
       policyVersion: 'continuum.policy.v1',
       createdAt: request.at,

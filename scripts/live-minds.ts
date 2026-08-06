@@ -30,6 +30,7 @@ const adapterModule = await import(dist('minds-adapter'));
 const storageModule = await import(dist('storage-sqlite'));
 const controllerModule = await import(dist('controller'));
 const kernelModule = await import(dist('memory-kernel'));
+const domainModule = await import(dist('continuum-memory-domain'));
 const reconciliationModule = await import(dist('reconciliation'));
 
 const {
@@ -58,6 +59,7 @@ const {
 } = controllerModule;
 const { SimulationPromotionController } = controllerModule;
 const { sha256CanonicalJson } = kernelModule;
+const { scopesOverlap } = domainModule;
 const {
   buildCognitionUsageReport,
   buildCorrectionBrief,
@@ -953,7 +955,7 @@ const displacementProbe = async (): Promise<number> => {
     const memories = store.listMemories(workspaceId);
     const expectedActive = memories.filter(
       (memory: { status: string; scopePath: string }) =>
-        memory.status === 'active' && memory.scopePath.startsWith(scope),
+        memory.status === 'active' && scopesOverlap(memory.scopePath, scope),
     );
     const stalePredecessors = memories.filter(
       (memory: { status: string }) =>

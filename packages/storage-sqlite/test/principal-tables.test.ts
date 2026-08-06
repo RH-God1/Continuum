@@ -187,7 +187,7 @@ describe('principal-system tables (schema v3)', () => {
   it('commits simulation record and gate receipt atomically and replays by requestId', () => {
     const store = memoryStore();
     const fixture = bundle(1);
-    store.commitSimulationRecord({ ...fixture, completedAudit: null });
+    store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
     const stored = store.getSimulationByRequestId(fixture.record.requestId);
     expect(stored?.record.simulationId).toBe(fixture.record.simulationId);
     expect(stored?.receipt.outcome).toBe('simulated');
@@ -199,9 +199,9 @@ describe('principal-system tables (schema v3)', () => {
   it('refuses a duplicate requestId and a live record without its audit', () => {
     const store = memoryStore();
     const fixture = bundle(1);
-    store.commitSimulationRecord({ ...fixture, completedAudit: null });
+    store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
     expect(() =>
-      store.commitSimulationRecord({ ...fixture, completedAudit: null }),
+      store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null }),
     ).toThrow(/UNIQUE/u);
     const live = bundle(2);
     expect(() =>
@@ -213,8 +213,32 @@ describe('principal-system tables (schema v3)', () => {
           interactionId: prefixedId('min', 2),
         } as SimulationRecord,
         completedAudit: null,
+        dailyCap: null,
       }),
     ).toThrow(/atomically with its COMPLETED creation audit/u);
+    store.close();
+  });
+
+  it('enforces the daily cap inside the commit transaction', () => {
+    const store = memoryStore();
+    store.commitSimulationRecord({
+      ...bundle(1),
+      completedAudit: null,
+      dailyCap: { cap: 2, sinceIso: T1 },
+    });
+    store.commitSimulationRecord({
+      ...bundle(2),
+      completedAudit: null,
+      dailyCap: { cap: 2, sinceIso: T1 },
+    });
+    expect(() =>
+      store.commitSimulationRecord({
+        ...bundle(3),
+        completedAudit: null,
+        dailyCap: { cap: 2, sinceIso: T1 },
+      }),
+    ).toThrow(/daily rate limit \(2\) reached/u);
+    expect(store.status().simulationCount).toBe(2);
     store.close();
   });
 
@@ -225,7 +249,7 @@ describe('principal-system tables (schema v3)', () => {
     const databasePath = join(root, 'continuum.sqlite');
     const store = ContinuumSQLiteStore.open({ databasePath });
     const fixture = bundle(1);
-    store.commitSimulationRecord({ ...fixture, completedAudit: null });
+    store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
     store.close();
     const raw = new DatabaseSync(databasePath);
     expect(() => raw.exec('DELETE FROM simulation_records')).toThrow(
@@ -337,7 +361,7 @@ describe('principal-system tables (schema v3)', () => {
     const migrated = ContinuumSQLiteStore.open({ databasePath });
     expect(migrated.status().mode).toBe('READ_WRITE');
     const fixture = bundle(1);
-    migrated.commitSimulationRecord({ ...fixture, completedAudit: null });
+    migrated.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
     expect(migrated.status().simulationCount).toBe(1);
     migrated.close();
 

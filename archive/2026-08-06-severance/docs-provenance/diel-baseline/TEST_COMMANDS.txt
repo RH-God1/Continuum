@@ -1,9 +1,0 @@
-PNPM_CONFIG_OFFLINE=true pnpm install --frozen-lockfile --ignore-scripts
-PNPM_CONFIG_OFFLINE=true pnpm lint
-PNPM_CONFIG_OFFLINE=true pnpm typecheck
-PNPM_CONFIG_OFFLINE=true pnpm test
-PNPM_CONFIG_OFFLINE=true pnpm test:integration
-PNPM_CONFIG_OFFLINE=true pnpm build
-PNPM_CONFIG_OFFLINE=true pnpm verify:v2-freeze
-PNPM_CONFIG_OFFLINE=true pnpm verify:root-manifest
-

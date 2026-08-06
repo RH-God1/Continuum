@@ -19,7 +19,7 @@ import {
 } from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
-import { assembleCreativeSlice } from './creative-slice.js';
+import { assembleCreativeSlice, hashCreativeSlice } from './creative-slice.js';
 import { ProposalGate } from './proposal-gate.js';
 
 export interface ContinuationDraft {
@@ -101,6 +101,9 @@ export class ContinueWorkController {
       request.workspaceId,
       request.scopePath,
     );
+    // Hashed BEFORE generation: live generation takes minutes, and the CAS
+    // window must cover it — any slice movement during generation voids.
+    const sliceSha256 = hashCreativeSlice(slice);
     const context: CreativeContext = {
       workspaceId: request.workspaceId,
       brief: request.brief,
@@ -130,6 +133,7 @@ export class ContinueWorkController {
         SimulationProposal,
       ],
       interactionId: draft.interactionId,
+      sliceSha256: sliceSha256 as `sha256:${string}`,
       principal: request.principal,
       at: request.at,
     });

@@ -18,6 +18,8 @@ import {
   ContinueWorkController,
   ProposalGate,
   StubContinuationProvider,
+  assembleCreativeSlice,
+  hashCreativeSlice,
   type CaptureExtractionResult,
   type CaptureMemoryExtractor,
   type CaptureSourceInput,
@@ -350,6 +352,9 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
       provider: 'stub',
       concepts: draft.concepts as never,
       interactionId: null,
+      sliceSha256: hashCreativeSlice(
+        assembleCreativeSlice(harness.store, WORKSPACE_ID, '/'),
+      ) as `sha256:${string}`,
       principal: principal('mind'),
       at: T4,
     });
@@ -363,6 +368,112 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
     });
     expect(execution.receipt.outcome).toBe('void_stale');
     expect(harness.store.getSimulationByRequestId(prefixedId('req', 2_001))).toBeNull();
+    harness.store.close();
+  });
+
+  it('REGRESSION: the CAS window covers the generation itself, not just compile→execute', async () => {
+    // Live generation takes minutes. If the slice hash were recomputed at
+    // compile time, a slice that moved DURING generation would be silently
+    // blessed. The hash must be taken before generation and stamped verbatim.
+    const harness = await openHarness();
+    const provider = new StubContinuationProvider();
+    const preGenerationSlice = assembleCreativeSlice(
+      harness.store,
+      WORKSPACE_ID,
+      '/',
+    );
+    const preGenerationHash = hashCreativeSlice(preGenerationSlice);
+    const draft = await provider.generate({
+      workspaceId: WORKSPACE_ID,
+      brief: '生成窗口测试',
+      activeMemories: [...preGenerationSlice.activeMemories],
+      rejectedMemories: [],
+      unresolvedConflicts: [],
+    });
+    // The slice moves while "generation" is still in flight.
+    const newMemoryId = await harness.captureAnother(3);
+    harness.approve(newMemoryId, 2_202);
+    // Compile happens after the move, but carries the pre-generation hash.
+    const compiled = harness.gate.compileContinuation({
+      requestId: prefixedId('req', 2_201),
+      workspaceId: WORKSPACE_ID,
+      brief: '生成窗口测试',
+      scopePath: '/',
+      provider: 'stub',
+      concepts: draft.concepts as never,
+      interactionId: null,
+      sliceSha256: preGenerationHash as `sha256:${string}`,
+      principal: principal('mind'),
+      at: T4,
+    });
+    const decision = harness.gate.decide(compiled, T4);
+    const execution = harness.gate.execute(compiled, decision, {
+      now: T4,
+      confirmation: null,
+    });
+    expect(execution.receipt.outcome).toBe('void_stale');
+    expect(harness.store.status().simulationCount).toBe(0);
+    harness.store.close();
+  });
+
+  it('REGRESSION: an 8000-character brief still lands (descriptions are snipped)', async () => {
+    const harness = await openHarness();
+    const request = {
+      ...continuationRequest('mind'),
+      brief: '很'.repeat(8_000),
+    };
+    const result = await harness.continueWork.continueWork(request);
+    expect(result.receipt.outcome).toBe('simulated');
+    expect(result.record?.brief).toHaveLength(8_000);
+    expect(
+      result.record?.concepts.every(
+        (concept) => concept.description.length <= 8_000,
+      ),
+    ).toBe(true);
+    harness.store.close();
+  });
+
+  it('REGRESSION: replay returns the committed outcome even after a later failed duplicate', async () => {
+    const harness = await openHarness();
+    const request = continuationRequest('mind');
+    const first = await harness.continueWork.continueWork(request);
+    expect(first.receipt.outcome).toBe('simulated');
+
+    // A duplicate attempt bypassing the controller's replay guard: same
+    // requestId compiled and executed directly hits the UNIQUE constraint
+    // and persists a 'failed' receipt under the same proposal.
+    const provider = new StubContinuationProvider();
+    const slice = assembleCreativeSlice(harness.store, WORKSPACE_ID, '/');
+    const draft = await provider.generate({
+      workspaceId: WORKSPACE_ID,
+      brief: request.brief,
+      activeMemories: [...slice.activeMemories],
+      rejectedMemories: [],
+      unresolvedConflicts: [],
+    });
+    const compiled = harness.gate.compileContinuation({
+      requestId: request.requestId as `req_${string}`,
+      workspaceId: WORKSPACE_ID,
+      brief: request.brief,
+      scopePath: '/',
+      provider: 'stub',
+      concepts: draft.concepts as never,
+      interactionId: null,
+      sliceSha256: hashCreativeSlice(slice) as `sha256:${string}`,
+      principal: principal('mind'),
+      at: T5,
+    });
+    const decision = harness.gate.decide(compiled, T5);
+    const duplicate = harness.gate.execute(compiled, decision, {
+      now: T5,
+      confirmation: null,
+    });
+    expect(duplicate.receipt.outcome).toBe('failed');
+
+    const replayed = await harness.continueWork.continueWork(request);
+    expect(replayed.replayed).toBe(true);
+    expect(replayed.receipt.outcome).toBe('simulated');
+    expect(replayed.record?.simulationId).toBe(first.record?.simulationId);
     harness.store.close();
   });
 
@@ -384,6 +495,9 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
       provider: 'stub',
       concepts: draft.concepts as never,
       interactionId: null,
+      sliceSha256: hashCreativeSlice(
+        assembleCreativeSlice(harness.store, WORKSPACE_ID, '/'),
+      ) as `sha256:${string}`,
       principal: principal('mind'),
       at: T4,
     });

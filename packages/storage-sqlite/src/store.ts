@@ -2760,6 +2760,8 @@ export class ContinuumSQLiteStore {
     readonly receipt: ExecutionReceipt;
     /** COMPLETED creation audit for a live Mind generation; null for local providers. */
     readonly completedAudit: AppendMindsAuditInput | null;
+    /** Daily cap, enforced inside the commit transaction (no TOCTOU). */
+    readonly dailyCap: { readonly cap: number; readonly sinceIso: string } | null;
   }): void {
     this.#assertWritable();
     const record = SimulationRecordSchema.parse(input.record);
@@ -2795,6 +2797,20 @@ export class ContinuumSQLiteStore {
       );
     }
     this.#transaction(() => {
+      if (input.dailyCap !== null) {
+        const since = CanonicalTimestampSchema.parse(input.dailyCap.sinceIso);
+        const row = this.#database
+          .prepare(
+            `SELECT COUNT(*) AS simulation_count FROM simulation_records
+             WHERE workspace_id = ? AND created_at >= ?`,
+          )
+          .get(record.workspaceId, since) as SQLiteRow;
+        if (rowNumber(row, 'simulation_count') >= input.dailyCap.cap) {
+          fail(
+            `simulation.continue daily rate limit (${String(input.dailyCap.cap)}) reached`,
+          );
+        }
+      }
       this.#database
         .prepare(
           `INSERT INTO simulation_records (
@@ -2834,10 +2850,15 @@ export class ContinuumSQLiteStore {
     const record = SimulationRecordSchema.parse(
       jsonObject(rowString(row, 'record_json'), 'simulation record'),
     );
+    // Only the dispatching receipt counts: a later duplicate attempt appends
+    // a 'failed' receipt under the same proposal, and replay must never
+    // return that instead of the committed outcome.
     const receiptRow = this.#database
       .prepare(
         `SELECT decision_json, receipt_json FROM gate_receipts
-         WHERE proposal_id = ? ORDER BY receipt_sequence DESC`,
+         WHERE proposal_id = ?
+           AND outcome IN ('simulated', 'executed', 'confirmed_executed')
+         ORDER BY receipt_sequence DESC`,
       )
       .get(record.proposalId) as SQLiteRow | undefined;
     if (receiptRow === undefined) {
@@ -2928,6 +2949,24 @@ export class ContinuumSQLiteStore {
         this.#applyAttentionProjection(event);
       }
     });
+  }
+
+  #assertEmissionCapInTransaction(
+    workspaceId: string,
+    emissionCap: { readonly cap: number; readonly sinceIso: string },
+  ): void {
+    const since = CanonicalTimestampSchema.parse(emissionCap.sinceIso);
+    const row = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS emission_count FROM attention_events
+         WHERE workspace_id = ? AND event_kind = 'emitted' AND created_at >= ?`,
+      )
+      .get(workspaceId, since) as SQLiteRow;
+    if (rowNumber(row, 'emission_count') >= emissionCap.cap) {
+      fail(
+        `attention.emit daily emission cap (${String(emissionCap.cap)}) reached`,
+      );
+    }
   }
 
   #insertAttentionEventInTransaction(event: AttentionLifecycleEvent): void {
@@ -3157,6 +3196,8 @@ export class ContinuumSQLiteStore {
     readonly proposal: ProposalEnvelope;
     readonly decision: PolicyDecision;
     readonly receipt: ExecutionReceipt;
+    /** Daily emission cap, enforced inside the transaction (no TOCTOU). */
+    readonly emissionCap: { readonly cap: number; readonly sinceIso: string } | null;
   }): void {
     this.#assertWritable();
     if (input.events.length === 0) {
@@ -3175,6 +3216,15 @@ export class ContinuumSQLiteStore {
       }
     }
     this.#transaction(() => {
+      if (
+        input.emissionCap !== null &&
+        events.some((event) => event.kind === 'emitted')
+      ) {
+        this.#assertEmissionCapInTransaction(
+          bundle.proposal.workspaceId,
+          input.emissionCap,
+        );
+      }
       for (const event of events) {
         this.#insertAttentionEventInTransaction(event);
         this.#applyAttentionProjection(event);

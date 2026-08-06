@@ -4,6 +4,11 @@ import {
   type MemoryConflict,
   type MemoryRecord,
 } from '@continuum/contracts';
+import {
+  cloneAndFreezeJson,
+  sha256CanonicalJson,
+  type JsonValue,
+} from '@continuum/memory-kernel';
 import { scopesOverlap } from '@continuum/memory-domain';
 import type { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
@@ -61,3 +66,14 @@ export const assembleCreativeSlice = (
     .slice(0, MAX_CONFLICTS);
   return Object.freeze({ activeMemories, rejectedMemories, unresolvedConflicts });
 };
+
+/**
+ * The CAS hash of a creative slice. Computed by the ContinueWork controller
+ * at context-assembly time — BEFORE generation — and carried verbatim into
+ * the proposal envelope, so the staleness window covers the entire
+ * generation (a live Mind takes 90–200 s; the slice may move meanwhile).
+ * Recomputing this at compile time instead was the defect: it silently
+ * blessed concepts generated against an older slice.
+ */
+export const hashCreativeSlice = (slice: CreativeSlice): string =>
+  sha256CanonicalJson(cloneAndFreezeJson(slice as unknown as JsonValue) as JsonValue);
