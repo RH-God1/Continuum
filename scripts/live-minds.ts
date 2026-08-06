@@ -36,7 +36,7 @@ const {
   VerifiableMindsAdapter,
   conversationAlias,
   createMindsEgressApproval,
-  createOfficialMindsClientFromEnvironment,
+  createMindsClientFromEnvironment,
 } = adapterModule;
 const { ContinuumSQLiteStore } = storageModule;
 const {
@@ -110,7 +110,7 @@ if (!resolved.ok) {
 const config = resolved.config;
 
 const buildAdapter = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
-  const client = createOfficialMindsClientFromEnvironment(process.env);
+  const client = createMindsClientFromEnvironment(process.env);
   return {
     client,
     adapter: new VerifiableMindsAdapter({
@@ -140,7 +140,7 @@ const doctor = async (): Promise<number> => {
       windowStartIso(),
       acknowledgedDangling(),
     );
-    const client = createOfficialMindsClientFromEnvironment(process.env);
+    const client = createMindsClientFromEnvironment(process.env);
     const mind = await client.getMind(config.mindId);
     const balance = await client.getCognitionBalance(config.mindId);
     return doctorReport(status, preflight, mind, balance);
@@ -196,7 +196,7 @@ const doctorReport = (
         aboveFloor,
         zeroBalanceRemediation:
           balance.cognition === 0
-            ? 'Balance is exactly 0: either it is genuinely spent, or the /credits payload no longer carries a numeric swarm field (SDK 0.1.3 coerces that drift to 0). Verify in the Minds console before topping up.'
+            ? 'Balance is exactly 0 as reported by the platform. Payload-shape drift no longer masquerades as 0: the first-party client fails with credits_protocol_drift instead (ADR-003).'
             : null,
       },
       preflight,
@@ -429,7 +429,7 @@ const introduce = async (): Promise<number> => {
     output({ introductionToSend: INTRODUCTION_TEXT });
     const gate = spendGate(store);
     if (gate !== null) return gate;
-    const client = createOfficialMindsClientFromEnvironment(process.env);
+    const client = createMindsClientFromEnvironment(process.env);
     const alias = conversationAlias(workspaceId, 'capture');
     const balanceBefore = await client.getCognitionBalance(config.mindId);
     await client.ensureConversation(alias, config.mindId);

@@ -2,7 +2,7 @@
 
 > status: LIVE_CAPTURE_AND_GROUNDED_RECALL_VERIFIED_ONCE
 > reviewed_at: 2026-08-06（官方八篇文档全部复读；同日完成首次真实平台合同验证）
-> sdk_pin: `@animocabrands/minds-client-lib@0.1.3`（Changelog 最新条目 2026-07-19，当前无更新版本）
+> transport: 第一方 `http-client.ts`（ADR-003；线协议事实经对官方客户端 0.1.3 的本地审计提取，2026-08-06 真实合同验证确认；依赖树已无厂商 SDK）
 > live_mind: `Diel`（minimax/minimax-m3, species moca），用户在对话中明确授权真实调用
 
 ## 权威边界
@@ -123,16 +123,18 @@ Validated Extraction，反之亦然；配对破坏立即进入只读完整性失
 - 门禁逻辑位于 `packages/controller/src/live-gates.ts` 并被离线单元测试覆盖；
   脚本本身不进入 `pnpm check`。
 
-SDK 只在 `packages/minds-adapter/src/official-client.ts` 出现；其余实现依赖
-Continuum 自有 Port。API Key 只允许由服务端环境变量
+HTTP 传输只在 `packages/minds-adapter/src/http-client.ts` 出现（第一方实现，
+ADR-003）；其余实现依赖 Continuum 自有 Port。API Key 只允许由服务端环境变量
 `MINDS_BUILDER_API_KEY` 读取，不得进入 Web、Git、日志、回执或测试夹具。
 
 ## 当前本地证据
 
-- Adapter 的 16 项测试覆盖 Alias 隔离、出站批准、Kill Switch、预算、禁用、
-  JSON/ID 验证、SSE/History 路径、401、429、超时、调用审计、Capture 深度
-  验证、Grounded Nonce 回显与四类诚实违规（含 FAILED 记账保留
-  `replySha256`）。
+- Adapter 合同测试（数量以生成的 STATUS.md 为准）覆盖 Alias 隔离、出站批准、
+  Kill Switch、预算、禁用、JSON/ID 验证、SSE/History 路径、401、429、超时、
+  调用审计、Capture 深度验证、Grounded Nonce 回显与四类诚实违规（含 FAILED
+  记账保留 `replySha256`）。第一方 HTTP 传输另有独立合同测试：认证头、错误
+  映射、409/502 重试节奏、`/credits` 漂移与真零可区分、会话回退、消息清洗、
+  SSE 帧解析／跨块重组／回复判定、History 轮询回退与超时后至少一次检查。
 - SQLite 审计桥把 STARTED/FAILED/REJECTED 记录保存在只追加表中；capture 与
   conversation 的 COMPLETED 只能经由各自的原子提交进入，指纹去重按任务作用
   域（capture 全局去重；conversation 依赖 Nonce 保证指纹天然互异）。
@@ -174,15 +176,18 @@ requestId 重放返回 `replayed` 零消耗 → 重开数据库全部配对校�
    GET 或发送前，未造成任何双重消耗。
 
 首次连接同时修复了一个环境类缺陷：`.zshrc` 中的 Key 值跨行导致尾部换行
-混入 HTTP Header；`createOfficialMindsClientFromEnvironment` 现在会 trim。
+混入 HTTP Header；`createMindsClientFromEnvironment` 现在会 trim。
 
 ## 已知限制与许可风险
 
-- 当前只有测试 Double 合同验证；真实平台合同、真实 401/429、SSE 中断、余额
-  和响应漂移尚未执行 Live Contract Test。
-- npm 元数据把官方 SDK `0.1.3` 标记为 `UNLICENSED`。Continuum 只把它固定为
-  安装依赖，没有复制其源码；在公开提交或再分发依赖包前仍需主办方／权利方
-  明确确认许可。
+- 真实平台合同已于 2026-08-06 验证一次（见上节），但真实 401/429、SSE 长连
+  接中断恢复、余额与响应形状的长期漂移仍未覆盖。传输层换为第一方实现后，
+  线协议由离线合同测试与真实只读 doctor 复验共同背书；付费路径的再闭环随
+  下一次真实调用完成。
+- 许可门禁已按 ADR-003 关闭：依赖树中不再有任何 `UNLICENSED` 第三方代码。
+  厂商 SDK 已整体移除，替换为第一方 HTTP 传输；线协议事实（端点、字段名、
+  重试节奏）不受版权保护，且实现未复制厂商源码。Diel 由所有者本人构建，
+  其使用授权由所有者于 2026-08-06 明确确认。
 - Continuum 无法读取、逐条修改或证明删除 Minds 内部原生记忆，只能观察输出。
 - 完成审计与 Validated Extraction 已并入同一事务（Step 7.5 原子交接），
   "审计已存而结果丢失"的窗口已结构性关闭并由打开时校验强制。仍然存在的

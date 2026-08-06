@@ -1,0 +1,462 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  BUILDER_API_KEY_HEADER,
+  HttpMindsClient,
+  MindsApiError,
+  isMindReplyEvent,
+  parseSseFrame,
+  type HttpMindsClientOptions,
+} from '../src/index.js';
+
+interface RecordedRequest {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Record<string, string>;
+  readonly body: string | undefined;
+}
+
+const jsonResponse = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
+const textResponse = (body: string, status: number): Response =>
+  new Response(body, { status, headers: { 'content-type': 'text/plain' } });
+
+const sseResponse = (chunks: readonly string[], status = 200): Response => {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    status,
+    headers: { 'content-type': 'text/event-stream' },
+  });
+};
+
+/** Deterministic time: sleeping advances the clock, nothing else does. */
+class FakeTime {
+  #nowMs = 0;
+  readonly sleeps: number[] = [];
+
+  readonly now = (): number => this.#nowMs;
+
+  readonly sleep = (ms: number): Promise<void> => {
+    this.sleeps.push(ms);
+    this.#nowMs += ms;
+    return Promise.resolve();
+  };
+}
+
+class ScriptedFetch {
+  readonly requests: RecordedRequest[] = [];
+  readonly #queue: Array<Response | Error>;
+
+  constructor(script: ReadonlyArray<Response | Error>) {
+    this.#queue = [...script];
+  }
+
+  readonly fetch = (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    this.requests.push({
+      url: String(input),
+      method: init?.method ?? 'GET',
+      headers: { ...((init?.headers ?? {}) as Record<string, string>) },
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
+    const next = this.#queue.shift();
+    if (next === undefined) {
+      throw new Error(`ScriptedFetch exhausted at request ${String(this.requests.length)}`);
+    }
+    if (next instanceof Error) return Promise.reject(next);
+    return Promise.resolve(next);
+  };
+}
+
+const client = (
+  script: ReadonlyArray<Response | Error>,
+  overrides: Partial<HttpMindsClientOptions> = {},
+): { readonly port: HttpMindsClient; readonly scripted: ScriptedFetch; readonly time: FakeTime } => {
+  const scripted = new ScriptedFetch(script);
+  const time = new FakeTime();
+  const port = new HttpMindsClient({
+    builderApiKey: 'test-key-1',
+    fetchImpl: scripted.fetch as typeof fetch,
+    sleep: time.sleep,
+    now: time.now,
+    ...overrides,
+  });
+  return { port, scripted, time };
+};
+
+const MIND_ID = '11111111-1111-4111-8111-111111111111';
+
+describe('request shape and authentication', () => {
+  it('sends the trimmed key in X-Api-Key with a JSON Accept header', async () => {
+    const { port, scripted } = client([jsonResponse({ mindId: MIND_ID })], {
+      builderApiKey: '  padded-key\n',
+    });
+    await port.getMind(MIND_ID);
+    const request = scripted.requests[0];
+    expect(request?.url).toBe(
+      `https://api.build.hellominds.ai/v1/minds/${MIND_ID}`,
+    );
+    expect(request?.headers[BUILDER_API_KEY_HEADER]).toBe('padded-key');
+    expect(request?.headers['Accept']).toBe('application/json');
+    expect(request?.method).toBe('GET');
+  });
+
+  it('refuses an empty key at construction', () => {
+    expect(
+      () => new HttpMindsClient({ builderApiKey: '   ' }),
+    ).toThrow(/must not be empty/u);
+  });
+
+  it('URL-encodes path parameters', async () => {
+    const { port, scripted } = client([jsonResponse([])]);
+    await port.getHistory('alias/with?chars', { limit: 5 });
+    expect(scripted.requests[0]?.url).toBe(
+      'https://api.build.hellominds.ai/v1/messaging/histories/alias%2Fwith%3Fchars?limit=5',
+    );
+  });
+});
+
+describe('error surfaces', () => {
+  it('maps structured error bodies to code and message', async () => {
+    const { port } = client([
+      jsonResponse({ error: { type: 'not_found', message: 'Mind missing' } }, 404),
+    ]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(MindsApiError);
+    expect((failure as MindsApiError).status).toBe(404);
+    expect((failure as MindsApiError).code).toBe('not_found');
+    expect((failure as MindsApiError).message).toBe('Mind missing');
+  });
+
+  it('maps string error fields and top-level messages', async () => {
+    const { port } = client([
+      jsonResponse({ error: 'bad_alias', message: 'Alias rejected' }, 422),
+    ]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).code).toBe('bad_alias');
+    expect((failure as MindsApiError).message).toBe('Alias rejected');
+  });
+
+  it('keeps non-JSON error bodies as truncated messages', async () => {
+    const { port } = client([textResponse('gateway exploded', 500)]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).status).toBe(500);
+    expect((failure as MindsApiError).code).toBe('http_error');
+    expect((failure as MindsApiError).message).toBe('gateway exploded');
+  });
+
+  it('wraps transport rejections as network_error with the original text', async () => {
+    const { port } = client([new TypeError('fetch failed')]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).status).toBe(0);
+    expect((failure as MindsApiError).code).toBe('network_error');
+    expect((failure as MindsApiError).message).toMatch(/fetch failed/u);
+  });
+
+  it('preserves abort wording so the adapter can classify ABORTED', async () => {
+    const { port } = client([new Error('This operation was aborted')]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).message).toMatch(/aborted/iu);
+  });
+});
+
+describe('retry policy', () => {
+  it('retries GET on 502 with the audited backoff and then succeeds', async () => {
+    const { port, scripted, time } = client([
+      textResponse('bad gateway', 502),
+      textResponse('bad gateway', 502),
+      jsonResponse({ mindId: MIND_ID, isEnabled: true }),
+    ]);
+    const mind = await port.getMind(MIND_ID);
+    expect(mind.isEnabled).toBe(true);
+    expect(scripted.requests).toHaveLength(3);
+    expect(time.sleeps).toEqual([300, 600]);
+  });
+
+  it('gives up GET 502 after two retries', async () => {
+    const { port, scripted } = client([
+      textResponse('bad gateway', 502),
+      textResponse('bad gateway', 502),
+      textResponse('bad gateway', 502),
+    ]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).status).toBe(502);
+    expect(scripted.requests).toHaveLength(3);
+  });
+
+  it('retries message POST on 409 and never on 502', async () => {
+    const conflict = jsonResponse({ error: { type: 'conflict' } }, 409);
+    const ok = jsonResponse({ alias: 'a', messageText: 'x' });
+    const first = client([conflict, ok]);
+    await first.port.sendMessage({ alias: 'a', messageText: 'x' });
+    expect(first.scripted.requests).toHaveLength(2);
+    expect(first.time.sleeps).toEqual([200]);
+
+    const second = client([textResponse('bad gateway', 502)]);
+    const failure = await second.port
+      .sendMessage({ alias: 'a', messageText: 'x' })
+      .catch((error: unknown) => error);
+    expect((failure as MindsApiError).status).toBe(502);
+    expect(second.scripted.requests).toHaveLength(1);
+    expect(second.time.sleeps).toEqual([]);
+  });
+});
+
+describe('cognition balance protocol', () => {
+  it('returns the finite swarm number, including a true zero', async () => {
+    const { port } = client([
+      jsonResponse({ mindId: MIND_ID, swarm: 12.75 }),
+      jsonResponse({ mindId: MIND_ID, swarm: 0 }),
+    ]);
+    expect((await port.getCognitionBalance(MIND_ID)).cognition).toBe(12.75);
+    expect((await port.getCognitionBalance(MIND_ID)).cognition).toBe(0);
+  });
+
+  it('fails typed on shape drift instead of coercing to zero', async () => {
+    const { port } = client([
+      jsonResponse({ mindId: MIND_ID, swarm: '3' }),
+      jsonResponse({ mindId: MIND_ID }),
+    ]);
+    for (let index = 0; index < 2; index += 1) {
+      const failure = await port
+        .getCognitionBalance(MIND_ID)
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(MindsApiError);
+      expect((failure as MindsApiError).code).toBe('credits_protocol_drift');
+      expect((failure as MindsApiError).message).toMatch(/protocol drift/u);
+    }
+  });
+
+  it('coerces a missing mindId to an empty string so callers fail closed on mismatch', async () => {
+    const { port } = client([jsonResponse({ swarm: 1 })]);
+    expect((await port.getCognitionBalance(MIND_ID)).mindId).toBe('');
+  });
+});
+
+describe('conversation management', () => {
+  it('returns the created conversation directly', async () => {
+    const { port, scripted } = client([
+      jsonResponse({ conversationId: 'c1', alias: 'a', mindId: MIND_ID }),
+    ]);
+    const conversation = await port.ensureConversation('a', MIND_ID);
+    expect(conversation.conversationId).toBe('c1');
+    expect(scripted.requests[0]?.method).toBe('POST');
+    expect(JSON.parse(scripted.requests[0]?.body ?? '{}')).toEqual({
+      alias: 'a',
+      mindId: MIND_ID,
+    });
+  });
+
+  it('falls back to the existing conversation on 409/400 when the Mind matches', async () => {
+    for (const status of [409, 400]) {
+      const { port, scripted } = client([
+        jsonResponse({ error: { type: 'exists' } }, status),
+        jsonResponse({ conversationId: 'c1', alias: 'a', mindId: MIND_ID }),
+      ]);
+      const conversation = await port.ensureConversation('a', MIND_ID);
+      expect(conversation.conversationId).toBe('c1');
+      expect(scripted.requests[1]?.url).toContain('/v1/messaging/conversations/a');
+    }
+  });
+
+  it('refuses an alias bound to a different Mind', async () => {
+    const { port } = client([
+      jsonResponse({ error: { type: 'exists' } }, 409),
+      jsonResponse({ conversationId: 'c1', alias: 'a', mindId: 'other-mind' }),
+    ]);
+    const failure = await port
+      .ensureConversation('a', MIND_ID)
+      .catch((error: unknown) => error);
+    expect((failure as MindsApiError).code).toBe('alias_mind_mismatch');
+    expect((failure as MindsApiError).status).toBe(409);
+  });
+
+  it('rethrows non-conflict creation failures without a lookup', async () => {
+    const { port, scripted } = client([textResponse('down', 500)]);
+    const failure = await port
+      .ensureConversation('a', MIND_ID)
+      .catch((error: unknown) => error);
+    expect((failure as MindsApiError).status).toBe(500);
+    expect(scripted.requests).toHaveLength(1);
+  });
+});
+
+describe('message sanitisation', () => {
+  it('strips the internal subject from send receipts and keeps real subjects', async () => {
+    const { port } = client([
+      jsonResponse({ alias: 'a', subject: '#moca#', delivered: true }),
+      jsonResponse({ alias: 'a', subject: 'greeting' }),
+    ]);
+    expect(await port.sendMessage({ alias: 'a', messageText: 'x' })).toEqual({
+      alias: 'a',
+      delivered: true,
+    });
+    expect(await port.sendMessage({ alias: 'a', messageText: 'x' })).toEqual({
+      alias: 'a',
+      subject: 'greeting',
+    });
+  });
+
+  it('normalises history rows: partyType becomes senderType, internal subject drops', async () => {
+    const { port, scripted } = client([
+      jsonResponse([
+        { messageText: 'hi', partyType: 2, fingerprint: 'f2', subject: '#moca#' },
+        { messageText: 'ho', senderType: 1, fingerprint: 'f3' },
+      ]),
+    ]);
+    const rows = await port.getHistory('a', { limit: 50, after: 'f1' });
+    expect(rows[0]).toEqual({ messageText: 'hi', senderType: 2, fingerprint: 'f2' });
+    expect(rows[1]?.senderType).toBe(1);
+    expect(scripted.requests[0]?.url).toContain('limit=50');
+    expect(scripted.requests[0]?.url).toContain('after=f1');
+  });
+
+  it('rejects a non-array history payload', async () => {
+    const { port } = client([jsonResponse({ rows: [] })]);
+    const failure = await port
+      .getHistory('a', { limit: 5 })
+      .catch((error: unknown) => error);
+    expect((failure as MindsApiError).code).toBe('protocol_shape');
+  });
+});
+
+describe('latest history fingerprint', () => {
+  it('pages through full pages and returns the final fingerprint', async () => {
+    const fullPage = Array.from({ length: 200 }, (_, index) => ({
+      messageText: 'm',
+      fingerprint: `f${String(index).padStart(3, '0')}`,
+    }));
+    const lastPage = [
+      { messageText: 'm', fingerprint: 'f200' },
+      { messageText: 'm', fingerprint: 'f201' },
+    ];
+    const { port, scripted } = client([
+      jsonResponse(fullPage),
+      jsonResponse(lastPage),
+    ]);
+    expect(await port.getLatestHistoryFingerprint('a')).toBe('f201');
+    expect(scripted.requests[1]?.url).toContain('after=f199');
+  });
+
+  it('returns undefined for an empty thread', async () => {
+    const { port } = client([jsonResponse([])]);
+    expect(await port.getLatestHistoryFingerprint('a')).toBeUndefined();
+  });
+});
+
+describe('SSE frame parsing and reply detection', () => {
+  it('parses data lines, ignores comments, and survives malformed frames', () => {
+    expect(parseSseFrame(': keep-alive')).toBeNull();
+    expect(parseSseFrame('data: not-json')).toBeNull();
+    expect(
+      parseSseFrame('data: {"messageText":"hi","partyType":2,"fingerprint":"f9"}'),
+    ).toEqual({ messageText: 'hi', senderType: 2, fingerprint: 'f9' });
+  });
+
+  it('applies the audited reply rules', () => {
+    const base = { messageText: 'answer', fingerprint: 'f5', senderType: 2 };
+    expect(isMindReplyEvent(base, {})).toBe(true);
+    expect(isMindReplyEvent({ ...base, messageText: '  ' }, {})).toBe(false);
+    expect(
+      isMindReplyEvent(base, { sentMessageText: ' answer ' }),
+    ).toBe(false);
+    expect(
+      isMindReplyEvent({ ...base, alias: 'other' }, { alias: 'mine' }),
+    ).toBe(false);
+    expect(isMindReplyEvent({ ...base, senderType: 1 }, {})).toBe(false);
+    expect(isMindReplyEvent(base, { afterFingerprint: 'f5' })).toBe(false);
+    expect(isMindReplyEvent(base, { afterFingerprint: 'f4' })).toBe(true);
+    expect(
+      isMindReplyEvent(
+        { messageText: 'x', senderType: null, senderName: 'Diel' },
+        {},
+      ),
+    ).toBe(true);
+    expect(
+      isMindReplyEvent({ messageText: 'x', senderType: null }, {}),
+    ).toBe(false);
+  });
+});
+
+describe('waitForReply', () => {
+  it('returns the first valid reply from the event stream without touching history', async () => {
+    const frames = [
+      ': ping\n\n',
+      'data: {"messageText":"prompt echo","senderType":1,"fingerprint":"f6"}\n\n',
+      'data: {"messageText":"stale","senderType":2,"fingerprint":"f3"}\n\n',
+      'data: {"messageText":"the answer","sen',
+      'derType":2,"fingerprint":"f7"}\n\ndata: {"messageText":"later","senderType":2,"fingerprint":"f8"}\n\n',
+    ];
+    const { port, scripted } = client([sseResponse(frames)]);
+    const outcome = await port.waitForReply({
+      alias: 'a',
+      timeoutMs: 60_000,
+      sentMessageText: 'prompt echo',
+      afterFingerprint: 'f5',
+    });
+    expect(outcome.timedOut).toBe(false);
+    if (!outcome.timedOut) {
+      expect(outcome.reply.messageText).toBe('the answer');
+      expect(outcome.reply.fingerprint).toBe('f7');
+    }
+    expect(scripted.requests).toHaveLength(1);
+    expect(scripted.requests[0]?.url).toContain('/v1/messaging/events?alias=a');
+    expect(scripted.requests[0]?.headers['Accept']).toBe('text/event-stream');
+  });
+
+  it('falls back to history polling when the stream fails, then finds the reply', async () => {
+    const { port, scripted, time } = client([
+      textResponse('stream down', 500),
+      jsonResponse([{ messageText: 'prompt', senderType: 1, fingerprint: 'f6' }]),
+      jsonResponse([
+        { messageText: 'prompt', senderType: 1, fingerprint: 'f6' },
+        { messageText: 'the answer', partyType: 2, fingerprint: 'f7' },
+      ]),
+    ]);
+    const outcome = await port.waitForReply({
+      alias: 'a',
+      timeoutMs: 10_000,
+      sentMessageText: 'prompt',
+      afterFingerprint: 'f5',
+    });
+    expect(outcome.timedOut).toBe(false);
+    if (!outcome.timedOut) expect(outcome.reply.fingerprint).toBe('f7');
+    expect(scripted.requests).toHaveLength(3);
+    expect(time.sleeps).toEqual([2_000]);
+  });
+
+  it('runs at least one history pass after the deadline and then reports timeout', async () => {
+    const { port, scripted } = client([
+      textResponse('stream down', 500),
+      jsonResponse([]),
+    ]);
+    const outcome = await port.waitForReply({ alias: 'a', timeoutMs: 0 });
+    expect(outcome).toEqual({ timedOut: true });
+    expect(scripted.requests).toHaveLength(2);
+  });
+
+  it('honours an aborted caller signal in the polling loop', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const { port, scripted } = client([textResponse('stream down', 500)]);
+    const outcome = await port.waitForReply({
+      alias: 'a',
+      timeoutMs: 5_000,
+      signal: controller.signal,
+    });
+    expect(outcome).toEqual({ timedOut: true });
+    expect(scripted.requests).toHaveLength(1);
+  });
+});

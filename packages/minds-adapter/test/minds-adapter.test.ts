@@ -17,11 +17,10 @@ import {
   InMemoryMindsAuditSink,
   MindsAdapterError,
   MindsRuntimeControl,
-  PINNED_MINDS_CLIENT_VERSION,
   VerifiableMindsAdapter,
   conversationAlias,
   createMindsEgressApproval,
-  createOfficialMindsClientFromEnvironment,
+  createMindsClientFromEnvironment,
   parseSingleJsonReply,
   type CreativeContext,
   type FollowUpContext,
@@ -282,11 +281,13 @@ describe('Minds protocol foundations', () => {
     expect(() => parseSingleJsonReply('  ')).toThrow(/empty/u);
   });
 
-  it('pins the official server SDK and refuses to construct it without a server key', () => {
-    expect(PINNED_MINDS_CLIENT_VERSION).toBe('0.1.3');
-    expect(() => createOfficialMindsClientFromEnvironment({})).toThrow(
+  it('refuses to construct the first-party client without a server key', () => {
+    expect(() => createMindsClientFromEnvironment({})).toThrow(
       /MINDS_BUILDER_API_KEY is not configured/u,
     );
+    expect(() =>
+      createMindsClientFromEnvironment({ MINDS_BUILDER_API_KEY: '  \n' }),
+    ).toThrow(/MINDS_BUILDER_API_KEY is not configured/u);
   });
 });
 
