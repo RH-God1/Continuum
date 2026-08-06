@@ -1,0 +1,176 @@
+import { z } from 'zod';
+
+import { PrincipalBindingSchema } from './principal.js';
+import {
+  CanonicalTimestampSchema,
+  EventIdSchema,
+  PolicyDecisionIdSchema,
+  ProposalIdSchema,
+  RequestIdSchema,
+  Sha256DigestSchema,
+  SourceEventIdSchema,
+  WorkspaceIdSchema,
+} from './primitives.js';
+import { uniqueMemoryIds } from './memory.js';
+import { ProvenanceLabelSchema } from './source.js';
+
+export const CONTINUUM_PROTOCOL_VERSION = 'continuum.protocol.v1' as const;
+export const CONTINUUM_POLICY_VERSION = 'continuum.policy.v1' as const;
+
+export const CapabilityIdSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$/u)
+  .max(128);
+
+export const ProjectionCursorSchema = z
+  .object({
+    workspaceId: WorkspaceIdSchema,
+    sequence: z.number().int().nonnegative(),
+    digest: Sha256DigestSchema,
+  })
+  .strict();
+
+/**
+ * The one envelope every principal submits (ADR-002). A button click in the
+ * human UI compiles to exactly this; so does a Mind intent and a worker
+ * emission. requestId is the idempotency key; basedOnProjectionCursor plus
+ * sliceSha256 are the CAS freshness claim the gate re-checks at execution.
+ */
+export const ProposalEnvelopeSchema = z
+  .object({
+    protocol: z.literal('continuum.proposal.v1'),
+    proposalId: ProposalIdSchema,
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    capabilityId: CapabilityIdSchema,
+    principal: PrincipalBindingSchema,
+    inputSha256: Sha256DigestSchema,
+    evidenceMemoryIds: uniqueMemoryIds,
+    evidenceSourceIds: z.array(SourceEventIdSchema).max(32),
+    evidenceTaint: ProvenanceLabelSchema,
+    basedOnProjectionCursor: ProjectionCursorSchema,
+    sliceSha256: Sha256DigestSchema,
+    protocolVersion: z.literal(CONTINUUM_PROTOCOL_VERSION),
+    policyVersion: z.literal(CONTINUUM_POLICY_VERSION),
+    createdAt: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const issue = (message: string): void => {
+      context.addIssue({ code: 'custom', message });
+    };
+    if (value.principal.workspaceId !== value.workspaceId) {
+      issue('proposal principal crosses the workspace boundary');
+    }
+    if (value.basedOnProjectionCursor.workspaceId !== value.workspaceId) {
+      issue('proposal cursor crosses the workspace boundary');
+    }
+    if (
+      new Set(value.evidenceSourceIds).size !== value.evidenceSourceIds.length
+    ) {
+      issue('evidence source IDs must be unique');
+    }
+  });
+
+export const PolicyVerdictSchema = z.enum([
+  'ALLOW',
+  'CONFIRM_REQUIRED',
+  'SIMULATION_ONLY',
+  'FORBIDDEN',
+]);
+
+export const EffectDomainSchema = z.enum([
+  'memory_authority',
+  'external_egress',
+  'simulation',
+  'attention',
+]);
+
+export const ReversibilitySchema = z.enum([
+  'reversible',
+  'compensable',
+  'irreversible',
+]);
+
+export const RequiredApproverSchema = z.enum(['none', 'owner_human']);
+
+export const PolicyObligationsSchema = z
+  .object({
+    decisionTtlMs: z.number().int().positive().max(86_400_000),
+    rateLimitPerDay: z.number().int().positive().max(10_000).nullable(),
+    notifyOwner: z.boolean(),
+    requireRenderedContextHash: z.boolean(),
+  })
+  .strict();
+
+/**
+ * Deterministic policy output: same proposal + same policy version + same
+ * decidedAt always yields the identical decision, which is what lets the
+ * gate re-derive and verify a decision instead of trusting the caller.
+ */
+export const PolicyDecisionSchema = z
+  .object({
+    protocol: z.literal('continuum.policy-decision.v1'),
+    decisionId: PolicyDecisionIdSchema,
+    proposalId: ProposalIdSchema,
+    verdict: PolicyVerdictSchema,
+    axes: z
+      .object({
+        effectDomain: EffectDomainSchema,
+        reversibility: ReversibilitySchema,
+        requiredApprover: RequiredApproverSchema,
+      })
+      .strict(),
+    evidenceTaint: ProvenanceLabelSchema,
+    reasons: z.array(z.string().min(1).max(512)).min(1).max(16),
+    obligations: PolicyObligationsSchema,
+    policyVersion: z.literal(CONTINUUM_POLICY_VERSION),
+    decidedAt: CanonicalTimestampSchema,
+    expiresAt: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.expiresAt <= value.decidedAt) {
+      context.addIssue({
+        code: 'custom',
+        path: ['expiresAt'],
+        message: 'a decision must expire strictly after it is made',
+      });
+    }
+  });
+
+export const ExecutionOutcomeSchema = z.enum([
+  'executed',
+  'confirmed_executed',
+  'simulated',
+  'rejected_forbidden',
+  'void_stale',
+  'void_expired',
+  'failed',
+]);
+
+export const ExecutionReceiptSchema = z
+  .object({
+    protocol: z.literal('continuum.execution-receipt.v1'),
+    proposalId: ProposalIdSchema,
+    decisionId: PolicyDecisionIdSchema,
+    outcome: ExecutionOutcomeSchema,
+    cursorAtExecution: ProjectionCursorSchema,
+    /** What was on screen when a human confirmed; obligation-gated. */
+    renderedContextSha256: Sha256DigestSchema.nullable(),
+    eventIds: z.array(EventIdSchema).max(256),
+    detail: z.string().min(1).max(1_024).nullable(),
+    completedAt: CanonicalTimestampSchema,
+  })
+  .strict();
+
+export type ProjectionCursor = z.infer<typeof ProjectionCursorSchema>;
+export type ProposalEnvelope = z.infer<typeof ProposalEnvelopeSchema>;
+export type PolicyVerdict = z.infer<typeof PolicyVerdictSchema>;
+export type EffectDomain = z.infer<typeof EffectDomainSchema>;
+export type Reversibility = z.infer<typeof ReversibilitySchema>;
+export type RequiredApprover = z.infer<typeof RequiredApproverSchema>;
+export type PolicyObligations = z.infer<typeof PolicyObligationsSchema>;
+export type PolicyDecision = z.infer<typeof PolicyDecisionSchema>;
+export type ExecutionOutcome = z.infer<typeof ExecutionOutcomeSchema>;
+export type ExecutionReceipt = z.infer<typeof ExecutionReceiptSchema>;

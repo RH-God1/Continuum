@@ -14,6 +14,19 @@ export const SourceTypeSchema = z.enum([
   'meeting',
   'document',
   'manual',
+  'system',
+  'external',
+]);
+
+/**
+ * Provenance taint labels (ADR-002). In v1 the label is derived
+ * deterministically from sourceType by the domain layer; the enum lives in
+ * contracts because proposals and policy decisions carry it on the wire.
+ */
+export const ProvenanceLabelSchema = z.enum([
+  'user_authored',
+  'system_derived',
+  'external_untrusted',
 ]);
 
 export const SourceEventSchema = z
@@ -40,4 +53,5 @@ export const SourceEventSchema = z
   });
 
 export type SourceType = z.infer<typeof SourceTypeSchema>;
+export type ProvenanceLabel = z.infer<typeof ProvenanceLabelSchema>;
 export type SourceEvent = z.infer<typeof SourceEventSchema>;

@@ -46,7 +46,7 @@ export const EpistemicModeSchema = z.enum([
   'simulation',
 ]);
 
-const uniqueMemoryIds = z
+export const uniqueMemoryIds = z
   .array(MemoryIdSchema)
   .max(32)
   .superRefine((values, context) => {
