@@ -21,6 +21,18 @@ export const RequestIdSchema = prefixedUuid('req');
 export const UserIdSchema = prefixedUuid('usr');
 export const ServiceIdSchema = prefixedUuid('svc');
 export const PrincipalIdSchema = z.union([UserIdSchema, ServiceIdSchema]);
+export const SimulationIdSchema = prefixedUuid('sim');
+export const AttentionCardIdSchema = prefixedUuid('atc');
+export const AttentionEventIdSchema = prefixedUuid('ate');
+
+/** Registered deterministic worker rule identity (ADR-002). */
+export const RuleIdSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u)
+  .max(128);
+export const RuleVersionSchema = z
+  .string()
+  .regex(/^v[0-9]+(?:\.[0-9]+)*$/u);
 
 export const Sha256DigestSchema = z
   .string()

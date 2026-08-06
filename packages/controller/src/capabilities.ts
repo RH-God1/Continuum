@@ -127,7 +127,7 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintSensitive: false,
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations({ rateLimitPerDay: 64 }),
-    dispatch: 'declared',
+    dispatch: 'gate',
   },
   {
     capabilityId: 'attention.emit',

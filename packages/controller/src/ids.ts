@@ -1,4 +1,6 @@
 import {
+  AttentionCardIdSchema,
+  AttentionEventIdSchema,
   ConflictIdSchema,
   EventIdSchema,
   GroundedContextReceiptIdSchema,
@@ -6,6 +8,7 @@ import {
   OperationIdSchema,
   PolicyDecisionIdSchema,
   ProposalIdSchema,
+  SimulationIdSchema,
   SourceEventIdSchema,
 } from '@continuum/contracts';
 import {
@@ -14,6 +17,8 @@ import {
 } from '@continuum/diel-memory-kernel';
 
 type DeterministicPrefix =
+  | 'atc'
+  | 'ate'
   | 'cfl'
   | 'evt'
   | 'gcr'
@@ -21,9 +26,12 @@ type DeterministicPrefix =
   | 'op'
   | 'pdc'
   | 'prp'
+  | 'sim'
   | 'src';
 
 const ID_SCHEMAS = {
+  atc: AttentionCardIdSchema,
+  ate: AttentionEventIdSchema,
   cfl: ConflictIdSchema,
   evt: EventIdSchema,
   gcr: GroundedContextReceiptIdSchema,
@@ -31,6 +39,7 @@ const ID_SCHEMAS = {
   op: OperationIdSchema,
   pdc: PolicyDecisionIdSchema,
   prp: ProposalIdSchema,
+  sim: SimulationIdSchema,
   src: SourceEventIdSchema,
 } as const;
 

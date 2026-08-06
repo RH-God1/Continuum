@@ -1,7 +1,10 @@
 import {
+  BoundedTextSchema,
   CanonicalTimestampSchema,
   ConflictResolutionActionSchema,
   ExecutionReceiptSchema,
+  InteractionIdSchema,
+  MemoryScopePathSchema,
   NullableRationaleSchema,
   MemoryIdSchema,
   PolicyDecisionSchema,
@@ -9,6 +12,9 @@ import {
   ProposalEnvelopeSchema,
   RequestIdSchema,
   Sha256DigestSchema,
+  SimulationProposalSchema,
+  SimulationProviderSchema,
+  SimulationRecordSchema,
   UserIdSchema,
   WorkspaceIdSchema,
   type ExecutionReceipt,
@@ -17,6 +23,7 @@ import {
   type ProjectionCursor,
   type ProposalEnvelope,
   type ProvenanceLabel,
+  type SimulationRecord,
   type SourceEvent,
 } from '@continuum/contracts';
 import {
@@ -25,17 +32,27 @@ import {
   type JsonValue,
 } from '@continuum/diel-memory-kernel';
 import { combineTaint, sourceProvenance } from '@continuum/memory-domain';
-import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
+import {
+  ContinuumSQLiteStore,
+  type AppendMindsAuditInput,
+} from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
 import { findCapability } from './capabilities.js';
 import { CaptureToMemoryController } from './capture-controller.js';
+import { assembleCreativeSlice } from './creative-slice.js';
 import { deterministicId } from './ids.js';
 import { evaluateProposal } from './policy.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
 };
+
+const unique = (values: readonly string[]): readonly string[] =>
+  Object.freeze([...new Set(values)].sort());
+
+const dayBefore = (nowIso: string): string =>
+  new Date(Date.parse(nowIso) - 24 * 60 * 60 * 1_000).toISOString();
 
 export const GateReviewRequestSchema = z
   .object({
@@ -70,8 +87,33 @@ export const GateResolutionRequestSchema = z
   })
   .strict();
 
+export const GateContinuationRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    brief: BoundedTextSchema,
+    scopePath: MemoryScopePathSchema,
+    provider: SimulationProviderSchema,
+    concepts: z.array(SimulationProposalSchema).length(3),
+    interactionId: InteractionIdSchema.nullable(),
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if ((value.provider === 'mind') !== (value.interactionId !== null)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'exactly the mind provider binds a Minds interactionId',
+      });
+    }
+  });
+
 export type GateReviewRequest = z.infer<typeof GateReviewRequestSchema>;
 export type GateResolutionRequest = z.infer<typeof GateResolutionRequestSchema>;
+export type GateContinuationRequest = z.infer<
+  typeof GateContinuationRequestSchema
+>;
 
 export interface CompiledProposal {
   readonly proposal: ProposalEnvelope;
@@ -161,6 +203,43 @@ export class ProposalGate {
     });
   }
 
+  /**
+   * Step 10: a continuation batch (already generated, by any provider)
+   * compiles into the same envelope as every other principal action. The
+   * committed input binds the exact concepts, brief, provider, and — for a
+   * live Mind — the upstream interactionId, so the input hash covers the
+   * full generation identity.
+   */
+  compileContinuation(rawRequest: GateContinuationRequest): CompiledProposal {
+    const request = GateContinuationRequestSchema.parse(rawRequest);
+    const citedMemoryIds = unique(
+      request.concepts.flatMap((concept) => [
+        ...concept.respectsMemoryIds,
+        ...concept.challengesMemoryIds,
+      ]),
+    );
+    const evidence = this.#continuationEvidence(
+      request.workspaceId,
+      citedMemoryIds,
+    );
+    const input = cloneAndFreezeJson({
+      kind: 'simulation.continue',
+      requestId: request.requestId,
+      brief: request.brief,
+      scopePath: request.scopePath,
+      provider: request.provider,
+      interactionId: request.interactionId,
+      concepts: request.concepts,
+    }) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'simulation.continue',
+      input,
+      evidenceMemoryIds: citedMemoryIds,
+      evidence,
+    });
+  }
+
   decide(compiled: CompiledProposal, decidedAtIso: string): PolicyDecision {
     const proposal = ProposalEnvelopeSchema.parse(compiled.proposal);
     if (sha256CanonicalJson(compiled.input) !== proposal.inputSha256) {
@@ -181,6 +260,10 @@ export class ProposalGate {
     options: {
       readonly now: string;
       readonly confirmation: GateConfirmation | null;
+      /** Live-generation side payload; exactly for a mind-provider continuation. */
+      readonly continuation?: {
+        readonly completedAudit: AppendMindsAuditInput | null;
+      };
     },
   ): GateExecution {
     const proposal = ProposalEnvelopeSchema.parse(compiled.proposal);
@@ -211,27 +294,42 @@ export class ProposalGate {
         detail,
         completedAt: now,
       });
+    /**
+     * Every receipt persists to the durable gate trail. The simulation
+     * dispatch instead commits record + receipt in one store transaction,
+     * so its success path must not double-append here.
+     */
+    const finish = (
+      built: ExecutionReceipt,
+      result: unknown = null,
+    ): GateExecution => {
+      this.#store.appendGateReceipt({ proposal, decision, receipt: built });
+      return { receipt: built, result };
+    };
+
+    const isSimulationDispatch =
+      proposal.capabilityId === 'simulation.continue';
 
     if (decision.verdict === 'FORBIDDEN') {
-      return { receipt: receipt('rejected_forbidden', decision.reasons.at(-1) ?? null), result: null };
+      return finish(
+        receipt('rejected_forbidden', decision.reasons.at(-1) ?? null),
+      );
     }
-    if (decision.verdict === 'SIMULATION_ONLY') {
-      return {
-        receipt: receipt(
+    if (decision.verdict === 'SIMULATION_ONLY' && !isSimulationDispatch) {
+      return finish(
+        receipt(
           'simulated',
-          'verdict permits simulation space only; no authority dispatch exists for this capability yet',
+          'verdict permits simulation space only; no simulation dispatch exists for this capability yet',
         ),
-        result: null,
-      };
+      );
     }
     if (now > decision.expiresAt) {
-      return {
-        receipt: receipt(
+      return finish(
+        receipt(
           'void_expired',
           `decision expired at ${decision.expiresAt}; re-derive the proposal`,
         ),
-        result: null,
-      };
+      );
     }
     let confirmation: GateConfirmation | null = null;
     if (decision.verdict === 'CONFIRM_REQUIRED') {
@@ -249,20 +347,27 @@ export class ProposalGate {
       }
     }
 
-    const targetMemoryId = (compiled.input as Record<string, unknown>)[
-      'memoryId'
-    ] as string;
     if (
-      this.#sliceForMemory(proposal.capabilityId, targetMemoryId) !==
-      proposal.sliceSha256
+      this.#sliceForProposal(proposal, compiled.input) !== proposal.sliceSha256
     ) {
-      return {
-        receipt: receipt(
+      return finish(
+        receipt(
           'void_stale',
           'the state slice this proposal reasoned over has advanced; re-derive against the current projection',
         ),
-        result: null,
-      };
+      );
+    }
+
+    if (isSimulationDispatch) {
+      return this.#dispatchSimulation({
+        proposal,
+        decision,
+        input: compiled.input,
+        now,
+        receipt,
+        finish,
+        completedAudit: options.continuation?.completedAudit ?? null,
+      });
     }
 
     const cursorBefore = this.#cursor(proposal.workspaceId);
@@ -272,8 +377,8 @@ export class ProposalGate {
         .readEvents(proposal.workspaceId)
         .filter((event) => event.sequence > cursorBefore.sequence)
         .map((event) => event.event_id);
-      return {
-        receipt: receipt(
+      return finish(
+        receipt(
           decision.verdict === 'CONFIRM_REQUIRED'
             ? 'confirmed_executed'
             : 'executed',
@@ -281,15 +386,96 @@ export class ProposalGate {
           eventIds,
         ),
         result,
-      };
+      );
     } catch (error) {
-      return {
-        receipt: receipt(
+      return finish(
+        receipt(
           'failed',
           error instanceof Error ? error.message.slice(0, 1_024) : 'dispatch failed',
         ),
-        result: null,
-      };
+      );
+    }
+  }
+
+  /**
+   * SIMULATION_ONLY is itself a write into simulation space (ADR-002): the
+   * dispatched effect is the durable simulation record, committed atomically
+   * with its gate receipt (and, for a live Mind, its creation completion
+   * audit). Outcome still reflects the policy path that authorised it.
+   */
+  #dispatchSimulation(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly now: string;
+    readonly receipt: (
+      outcome: ExecutionReceipt['outcome'],
+      detail: string | null,
+      eventIds?: readonly string[],
+    ) => ExecutionReceipt;
+    readonly finish: (
+      built: ExecutionReceipt,
+      result?: unknown,
+    ) => GateExecution;
+    readonly completedAudit: AppendMindsAuditInput | null;
+  }): GateExecution {
+    const { proposal, decision, input, now } = parts;
+    const record_ = input as Record<string, unknown>;
+    const cap = decision.obligations.rateLimitPerDay;
+    if (
+      cap !== null &&
+      this.#store.countSimulationsSince(proposal.workspaceId, dayBefore(now)) >=
+        cap
+    ) {
+      return parts.finish(
+        parts.receipt(
+          'failed',
+          `simulation.continue daily rate limit (${String(cap)}) reached`,
+        ),
+      );
+    }
+    const outcome: ExecutionReceipt['outcome'] =
+      decision.verdict === 'SIMULATION_ONLY'
+        ? 'simulated'
+        : decision.verdict === 'CONFIRM_REQUIRED'
+          ? 'confirmed_executed'
+          : 'executed';
+    const record: SimulationRecord = SimulationRecordSchema.parse({
+      protocol: 'continuum.simulation-record.v1',
+      simulationId: deterministicId('sim', 'continuum.simulation-record.v1', [
+        proposal.workspaceId,
+        proposal.requestId,
+      ]),
+      requestId: proposal.requestId,
+      proposalId: proposal.proposalId,
+      workspaceId: proposal.workspaceId,
+      provider: record_['provider'],
+      principal: proposal.principal,
+      brief: record_['brief'],
+      scopePath: record_['scopePath'],
+      concepts: record_['concepts'],
+      interactionId: record_['interactionId'],
+      createdAt: now,
+    } as unknown as SimulationRecord);
+    const built = parts.receipt(outcome, `simulation ${record.simulationId}`);
+    try {
+      this.#store.commitSimulationRecord({
+        record,
+        proposal,
+        decision,
+        receipt: built,
+        completedAudit: parts.completedAudit,
+      });
+      return { receipt: built, result: record };
+    } catch (error) {
+      return parts.finish(
+        parts.receipt(
+          'failed',
+          error instanceof Error
+            ? error.message.slice(0, 1_024)
+            : 'simulation commit failed',
+        ),
+      );
     }
   }
 
@@ -368,9 +554,9 @@ export class ProposalGate {
       evidenceSourceIds: [...parts.evidence.sourceIds].sort(),
       evidenceTaint: parts.evidence.taint,
       basedOnProjectionCursor: this.#cursor(request.workspaceId),
-      sliceSha256: this.#sliceForMemory(
-        parts.capabilityId,
-        (parts.input as Record<string, unknown>)['memoryId'] as string,
+      sliceSha256: this.#sliceForProposal(
+        { capabilityId: parts.capabilityId, workspaceId: request.workspaceId },
+        parts.input,
       ),
       protocolVersion: 'continuum.protocol.v1',
       policyVersion: 'continuum.policy.v1',
@@ -388,9 +574,56 @@ export class ProposalGate {
    * The CAS slice: the exact projection fragment the proposal reasoned over.
    * Reviews hash the target memory record; resolutions hash the conflicted
    * record, its unresolved conflict set, and every referenced existing
-   * record. Unrelated events advancing the journal do not void a decision —
-   * only movement inside the slice does.
+   * record; continuations hash the full creative slice (active + rejected
+   * memories and open conflicts in scope) they were generated from.
+   * Unrelated events advancing the journal do not void a decision — only
+   * movement inside the slice does.
    */
+  #sliceForProposal(
+    proposal: { readonly capabilityId: string; readonly workspaceId: string },
+    input: JsonValue,
+  ): string {
+    const record = input as Record<string, unknown>;
+    if (proposal.capabilityId === 'simulation.continue') {
+      return this.#sliceForContinuation(
+        proposal.workspaceId,
+        record['scopePath'] as string,
+      );
+    }
+    return this.#sliceForMemory(
+      proposal.capabilityId,
+      record['memoryId'] as string,
+    );
+  }
+
+  #sliceForContinuation(workspaceId: string, scopePath: string): string {
+    const slice = assembleCreativeSlice(this.#store, workspaceId, scopePath);
+    return sha256CanonicalJson(
+      cloneAndFreezeJson(slice as unknown as JsonValue) as JsonValue,
+    );
+  }
+
+  #continuationEvidence(
+    workspaceId: string,
+    citedMemoryIds: readonly string[],
+  ): { sourceIds: readonly string[]; taint: ProvenanceLabel } {
+    const sources = new Map<string, SourceEvent>();
+    for (const memoryId of citedMemoryIds) {
+      const memory = this.#store.getMemory(memoryId);
+      if (memory === null || memory.workspaceId !== workspaceId) {
+        fail('proposal names an absent or cross-workspace memory');
+      }
+      for (const source of this.#memorySources(memoryId)) {
+        sources.set(source.sourceEventId, source);
+      }
+    }
+    const list = [...sources.values()];
+    return {
+      sourceIds: list.map((source) => source.sourceEventId),
+      taint: combineTaint(list.map((source) => sourceProvenance(source))),
+    };
+  }
+
   #sliceForMemory(capabilityId: string, memoryId: string): string {
     const memory = this.#store.getMemory(MemoryIdSchema.parse(memoryId));
     if (memory === null) return sha256CanonicalJson({ absent: memoryId });

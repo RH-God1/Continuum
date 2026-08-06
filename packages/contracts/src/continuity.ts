@@ -1,12 +1,22 @@
 import { z } from 'zod';
 
+import { PrincipalBindingSchema } from './principal.js';
 import {
+  AttentionCardIdSchema,
+  AttentionEventIdSchema,
   BoundedLabelSchema,
   BoundedTextSchema,
   CanonicalTimestampSchema,
   InteractionIdSchema,
   MemoryIdSchema,
+  MemoryScopePathSchema,
   NullableRationaleSchema,
+  PrincipalIdSchema,
+  ProposalIdSchema,
+  RequestIdSchema,
+  RuleIdSchema,
+  RuleVersionSchema,
+  SimulationIdSchema,
   WorkspaceIdSchema,
 } from './primitives.js';
 
@@ -88,7 +98,150 @@ export const ReconciliationObservationSchema = z
   })
   .strict();
 
+/**
+ * Step 10 (ADR-002): who actually generated a simulation batch. 'stub' is the
+ * deterministic scripted principal of the zero-spend harness; 'mind' is a
+ * persistent platform Mind; 'stateless' is a fresh alias holding only the
+ * grounded projection (displacement arm); 'human' is the owner drafting
+ * directly. Recorded provenance — a stub result can never pass as a Mind's.
+ */
+export const SimulationProviderSchema = z.enum([
+  'stub',
+  'mind',
+  'human',
+  'stateless',
+]);
+
+export const SimulationRecordSchema = z
+  .object({
+    protocol: z.literal('continuum.simulation-record.v1'),
+    simulationId: SimulationIdSchema,
+    requestId: RequestIdSchema,
+    proposalId: ProposalIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    provider: SimulationProviderSchema,
+    principal: PrincipalBindingSchema,
+    brief: BoundedTextSchema,
+    scopePath: MemoryScopePathSchema,
+    concepts: z.array(SimulationProposalSchema).length(3),
+    /** Minds invocation that generated this batch; exactly for live providers. */
+    interactionId: InteractionIdSchema.nullable(),
+    createdAt: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const issue = (message: string): void => {
+      context.addIssue({ code: 'custom', message });
+    };
+    if (value.principal.workspaceId !== value.workspaceId) {
+      issue('simulation principal crosses the workspace boundary');
+    }
+    if ((value.provider === 'mind') !== (value.interactionId !== null)) {
+      issue('exactly the mind provider binds a Minds interactionId');
+    }
+  });
+
+/** Step 11 (ADR-002): the attention surface's card vocabulary. */
+export const AttentionCardKindSchema = z.enum([
+  'review_pending',
+  'conflict_open',
+  'commitment_due',
+  'simulation_ready',
+  'dangling_interaction',
+  'followup_draft',
+]);
+
+export const AttentionCardSchema = z
+  .object({
+    protocol: z.literal('continuum.attention-card.v1'),
+    cardId: AttentionCardIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    kind: AttentionCardKindSchema,
+    title: BoundedLabelSchema,
+    body: BoundedTextSchema,
+    relatedMemoryIds: uniqueMemoryIds,
+    relatedSimulationId: SimulationIdSchema.nullable(),
+    ruleId: RuleIdSchema,
+    ruleVersion: RuleVersionSchema,
+    /** Stable rule+target identity: one open card per underlying condition. */
+    dedupeKey: z.string().min(1).max(256),
+    /** Higher surfaces earlier; the push budget cuts strictly by rank. */
+    pushPriority: z.number().int().min(0).max(100),
+    createdAt: CanonicalTimestampSchema,
+    /** TTL: past this instant the card decays out of the pushed set. */
+    expiresAt: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.expiresAt <= value.createdAt) {
+      context.addIssue({
+        code: 'custom',
+        path: ['expiresAt'],
+        message: 'an attention card must expire strictly after creation',
+      });
+    }
+  });
+
+export const AttentionEventKindSchema = z.enum([
+  'emitted',
+  'surfaced',
+  'viewed',
+  'dismissed',
+  'snoozed',
+  'acted',
+  'expired',
+]);
+
+/** Card lifecycle as events (ADR-002); the items table is a projection. */
+export const AttentionLifecycleEventSchema = z
+  .object({
+    protocol: z.literal('continuum.attention-event.v1'),
+    attentionEventId: AttentionEventIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    cardId: AttentionCardIdSchema,
+    kind: AttentionEventKindSchema,
+    /** Null exactly for system transitions (expiry). */
+    actorPrincipalId: PrincipalIdSchema.nullable(),
+    /** The full card payload; present exactly on 'emitted'. */
+    card: AttentionCardSchema.nullable(),
+    snoozedUntil: CanonicalTimestampSchema.nullable(),
+    /** Gate linkage when the transition travelled the proposal gate. */
+    proposalId: ProposalIdSchema.nullable(),
+    occurredAt: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const issue = (message: string): void => {
+      context.addIssue({ code: 'custom', message });
+    };
+    if ((value.kind === 'emitted') !== (value.card !== null)) {
+      issue('exactly the emitted event carries the card payload');
+    }
+    if ((value.kind === 'snoozed') !== (value.snoozedUntil !== null)) {
+      issue('exactly the snoozed event carries snoozedUntil');
+    }
+    if (value.kind === 'expired' && value.actorPrincipalId !== null) {
+      issue('expiry is a system transition without an acting principal');
+    }
+    if (value.card !== null) {
+      if (value.card.cardId !== value.cardId) {
+        issue('emitted card payload does not match the event cardId');
+      }
+      if (value.card.workspaceId !== value.workspaceId) {
+        issue('emitted card crosses the workspace boundary');
+      }
+    }
+  });
+
 export type SimulationProposal = z.infer<typeof SimulationProposalSchema>;
+export type SimulationProvider = z.infer<typeof SimulationProviderSchema>;
+export type SimulationRecord = z.infer<typeof SimulationRecordSchema>;
+export type AttentionCardKind = z.infer<typeof AttentionCardKindSchema>;
+export type AttentionCard = z.infer<typeof AttentionCardSchema>;
+export type AttentionEventKind = z.infer<typeof AttentionEventKindSchema>;
+export type AttentionLifecycleEvent = z.infer<
+  typeof AttentionLifecycleEventSchema
+>;
 export type Commitment = z.infer<typeof CommitmentSchema>;
 export type FollowUpDraft = z.infer<typeof FollowUpDraftSchema>;
 export type NativeRecallClassification = z.infer<

@@ -41,11 +41,15 @@ const {
 const { ContinuumSQLiteStore } = storageModule;
 const {
   CaptureToMemoryController,
+  ContinueWorkController,
   GroundedRecallController,
   MindsBackedCaptureExtractor,
+  MindsBackedContinuationProvider,
   MindsBackedGroundedAnswerer,
   ProposalGate,
   SQLiteMindsAuditSink,
+  STUB_PRINCIPAL_SERVICE_ID,
+  StubContinuationProvider,
   buildEgressManifest,
   resolveLiveEnvironment,
   runLivePreflight,
@@ -462,6 +466,198 @@ const introduce = async (): Promise<number> => {
   }
 };
 
+/**
+ * Step 10 Continue Work. `--stub` runs the scripted stub principal: the full
+ * envelope → policy → CAS → durable-record loop with zero network and zero
+ * Cognition. Without `--stub` it is a real Mind generation and requires the
+ * same two consents as recall (the creative context egresses verified
+ * memory content).
+ */
+const continueWork = async (): Promise<number> => {
+  const workspaceId = argumentValue('--workspace');
+  const brief = argumentValue('--brief');
+  const useStub = hasFlag('--stub');
+  if (workspaceId === undefined || brief === undefined) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts continue-work --workspace <wsp_uuid> --brief <text> [--scope /path] [--request <req_uuid>] (--stub | --consent-cognition-spend --consent-memory-egress)',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const controller = new CaptureToMemoryController({
+      store,
+      extractor: {
+        async extract(): Promise<never> {
+          throw new Error('continue-work never extracts');
+        },
+      },
+      controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
+    });
+    const gate = new ProposalGate({ store, controller });
+    const principal = {
+      protocol: 'continuum.principal-binding.v1',
+      principalId: STUB_PRINCIPAL_SERVICE_ID,
+      kind: 'mind',
+      displayName: useStub ? 'Diel（stub 演练）' : 'Diel',
+      workspaceId,
+      mindId: config.mindId,
+      ruleId: null,
+      ruleVersion: null,
+    };
+    let provider;
+    let client = null;
+    if (useStub) {
+      provider = new StubContinuationProvider();
+    } else {
+      const gateResult = spendGate(store);
+      if (gateResult !== null) return gateResult;
+      const built = buildAdapter(store);
+      client = built.client;
+      provider = new MindsBackedContinuationProvider(
+        built.adapter,
+        async (context: { workspaceId: string; activeMemories: readonly { memoryId: string; subject: string; canonicalClaim: string }[]; rejectedMemories: readonly { memoryId: string }[] }) => {
+          output({
+            egressManifest: {
+              task: 'creation',
+              workspaceId: context.workspaceId,
+              payloadSha256: sha256CanonicalJson(context),
+              activeMemories: context.activeMemories.map((memory) => ({
+                memoryId: memory.memoryId,
+                subject: memory.subject,
+                canonicalClaim: memory.canonicalClaim,
+              })),
+              rejectedMemoryIds: context.rejectedMemories.map(
+                (memory) => memory.memoryId,
+              ),
+            },
+          });
+          if (!hasFlag('--consent-memory-egress')) {
+            throw new ConsentRequiredError(
+              'the manifest above lists the verified memory content that would leave this machine; re-run with --consent-memory-egress to approve exactly this payload hash',
+            );
+          }
+          return {
+            egressApproval: createMindsEgressApproval({
+              workspaceId: context.workspaceId,
+              task: 'creation',
+              privateInput: context,
+              approvedBy: config.operatorUserId,
+              approvedAt: nowIso(),
+              expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
+            }),
+          };
+        },
+      );
+    }
+    const continueController = new ContinueWorkController({
+      store,
+      gate,
+      provider,
+    });
+    const before = client === null ? null : await client.getCognitionBalance(config.mindId);
+    const result = await continueController.continueWork({
+      requestId: freshRequestId(),
+      workspaceId,
+      brief,
+      ...(argumentValue('--scope') === undefined
+        ? {}
+        : { scopePath: argumentValue('--scope') }),
+      principal,
+      at: nowIso(),
+    });
+    const after = client === null ? null : await client.getCognitionBalance(config.mindId);
+    output({
+      outcome: result.receipt.outcome,
+      replayed: result.replayed,
+      verdict: result.decision?.verdict ?? null,
+      evidenceTaint: result.decision?.evidenceTaint ?? null,
+      provider: useStub ? 'stub' : 'mind',
+      simulationId: result.record?.simulationId ?? null,
+      concepts:
+        result.record?.concepts.map(
+          (concept: { title: string; description: string; respectsMemoryIds: readonly string[]; challengesMemoryIds: readonly string[]; constraintWarnings: readonly string[] }) => ({
+            title: concept.title,
+            description: concept.description,
+            respectsMemoryIds: concept.respectsMemoryIds,
+            challengesMemoryIds: concept.challengesMemoryIds,
+            constraintWarnings: concept.constraintWarnings,
+          }),
+        ) ?? null,
+      proposalId: result.record?.proposalId ?? null,
+      cognition:
+        before === null || after === null
+          ? null
+          : {
+              before: before.cognition,
+              after: after.cognition,
+              delta: before.cognition - after.cognition,
+            },
+      note: useStub
+        ? 'stub run: no network, no Cognition; the record carries provider=stub and can never pass as a Mind output'
+        : 'live Mind generation through the same envelope and gate as the stub',
+    });
+    return result.receipt.outcome === 'simulated' ||
+      result.receipt.outcome === 'executed' ||
+      result.receipt.outcome === 'confirmed_executed'
+      ? EXIT_OK
+      : EXIT_FAILED;
+  } catch (error) {
+    if (error instanceof ConsentRequiredError) {
+      output({
+        outcome: 'consent_required',
+        consent: '--consent-memory-egress',
+        detail: error.message,
+      });
+      return EXIT_CONSENT_REQUIRED;
+    }
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+const simulations = (): number => {
+  const workspaceId = argumentValue('--workspace');
+  if (workspaceId === undefined) {
+    output({ outcome: 'usage', usage: 'live-minds.ts simulations --workspace <wsp_uuid>' });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const records = store.listSimulationRecords(workspaceId);
+    output({
+      outcome: 'listed',
+      simulationCount: records.length,
+      simulations: records.map(
+        (record: {
+          simulationId: string;
+          provider: string;
+          brief: string;
+          scopePath: string;
+          createdAt: string;
+          concepts: readonly { title: string }[];
+          principal: { kind: string; displayName: string };
+        }) => ({
+          simulationId: record.simulationId,
+          provider: record.provider,
+          principal: `${record.principal.kind}:${record.principal.displayName}`,
+          brief: record.brief,
+          scopePath: record.scopePath,
+          createdAt: record.createdAt,
+          conceptTitles: record.concepts.map((concept) => concept.title),
+        }),
+      ),
+    });
+    return EXIT_OK;
+  } finally {
+    store.close();
+  }
+};
+
 const pending = (): number => {
   const workspaceId = argumentValue('--workspace');
   if (workspaceId === undefined) {
@@ -617,6 +813,12 @@ switch (subcommand) {
   case 'capture-once':
     exitCode = await captureOnce();
     break;
+  case 'continue-work':
+    exitCode = await continueWork();
+    break;
+  case 'simulations':
+    exitCode = simulations();
+    break;
   case 'pending':
     exitCode = pending();
     break;
@@ -630,8 +832,8 @@ switch (subcommand) {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once> [options]',
-      note: 'doctor/pending/review are network-free or read-only; introduce and the -once subcommands require explicit consent flags and are the only Cognition-spending entry points in this repository',
+        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once|continue-work|simulations> [options]',
+      note: 'doctor/pending/review/simulations and continue-work --stub are network-free or read-only; introduce, the -once subcommands, and live continue-work require explicit consent flags and are the only Cognition-spending entry points in this repository',
     });
     exitCode = EXIT_BLOCKED;
 }

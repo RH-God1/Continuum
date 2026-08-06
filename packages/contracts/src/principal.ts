@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   BoundedLabelSchema,
   PrincipalIdSchema,
+  RuleIdSchema,
+  RuleVersionSchema,
   ServiceIdSchema,
   UserIdSchema,
   WorkspaceIdSchema,
@@ -31,15 +33,8 @@ export const PrincipalBindingSchema = z
     /** Platform Mind bound to this principal; exactly for kind 'mind'. */
     mindId: z.string().uuid().nullable(),
     /** Registered deterministic rule; exactly for kind 'worker'. */
-    ruleId: z
-      .string()
-      .regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u)
-      .max(128)
-      .nullable(),
-    ruleVersion: z
-      .string()
-      .regex(/^v[0-9]+(?:\.[0-9]+)*$/u)
-      .nullable(),
+    ruleId: RuleIdSchema.nullable(),
+    ruleVersion: RuleVersionSchema.nullable(),
   })
   .strict()
   .superRefine((value, context) => {

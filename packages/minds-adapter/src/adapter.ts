@@ -21,6 +21,7 @@ import {
 import {
   assessGroundedAnswerHonesty,
   verifyCaptureProposal,
+  verifySimulationConcepts,
 } from '@continuum/memory-domain';
 import { z } from 'zod';
 
@@ -491,16 +492,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         allowedMemoryIds: activeIds,
         prohibitedMemoryIds: prohibitedIds,
         validateOutput: (output) => {
-          for (const concept of output.concepts) {
-            for (const memoryId of [
-              ...concept.respectsMemoryIds,
-              ...concept.challengesMemoryIds,
-            ]) {
-              if (!allowed.has(memoryId)) {
-                throw new Error('simulation cites an unknown Memory ID');
-              }
-            }
-          }
+          verifySimulationConcepts(output.concepts, allowed);
         },
       },
       authorization,

@@ -14,7 +14,7 @@ FORBIDDEN，由 效果域 × 所需批准者 × 可逆性 三条正交轴推导�
 | `conflict.resolve` | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `source.capture` | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
 | `recall.answer` | external_egress | irreversible | owner_human | human | SIMULATION_ONLY | 15m | — | dedicated-flow |
-| `simulation.continue` | simulation | reversible | none | human, mind | — | 15m | 64 | declared |
+| `simulation.continue` | simulation | reversible | none | human, mind | — | 15m | 64 | gate |
 | `attention.emit` | attention | reversible | none | worker | — | 15m | 7 | declared |
 | `attention.dismiss` | attention | reversible | none | human | CONFIRM_REQUIRED | 15m | — | declared |
 

@@ -1,5 +1,11 @@
 export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 2;
+/**
+ * v3 (2026-08-06, Steps 10–11): adds the principal-system persistence —
+ * gate_receipts, simulation_records, attention_events (all append-only) and
+ * the rebuildable attention_items projection. The v2→v3 migration is purely
+ * additive; every v2 table and row is untouched.
+ */
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 3;
 
 export const CONTINUUM_SQLITE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS memory_events (
@@ -218,5 +224,137 @@ CREATE TRIGGER IF NOT EXISTS grounded_receipts_no_delete
 BEFORE DELETE ON grounded_receipts
 BEGIN
   SELECT RAISE(ABORT, 'grounded_receipts is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS gate_receipts (
+  receipt_sequence INTEGER PRIMARY KEY,
+  proposal_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  capability_id TEXT NOT NULL,
+  principal_kind TEXT NOT NULL
+    CHECK (principal_kind IN ('human', 'mind', 'worker', 'service')),
+  principal_id TEXT NOT NULL,
+  verdict TEXT NOT NULL
+    CHECK (verdict IN ('ALLOW', 'CONFIRM_REQUIRED', 'SIMULATION_ONLY', 'FORBIDDEN')),
+  outcome TEXT NOT NULL
+    CHECK (outcome IN ('executed', 'confirmed_executed', 'simulated',
+                       'rejected_forbidden', 'void_stale', 'void_expired', 'failed')),
+  proposal_json TEXT NOT NULL CHECK (json_valid(proposal_json)),
+  proposal_digest TEXT NOT NULL,
+  decision_json TEXT NOT NULL CHECK (json_valid(decision_json)),
+  decision_digest TEXT NOT NULL,
+  receipt_json TEXT NOT NULL CHECK (json_valid(receipt_json)),
+  receipt_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS gate_receipts_workspace
+  ON gate_receipts (workspace_id, receipt_sequence);
+CREATE INDEX IF NOT EXISTS gate_receipts_proposal
+  ON gate_receipts (proposal_id, receipt_sequence);
+
+CREATE TABLE IF NOT EXISTS simulation_records (
+  simulation_sequence INTEGER PRIMARY KEY,
+  simulation_id TEXT NOT NULL UNIQUE,
+  request_id TEXT NOT NULL UNIQUE,
+  proposal_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  provider TEXT NOT NULL CHECK (provider IN ('stub', 'mind', 'human', 'stateless')),
+  principal_kind TEXT NOT NULL,
+  principal_id TEXT NOT NULL,
+  brief_sha256 TEXT NOT NULL,
+  interaction_id TEXT,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  CHECK ((provider = 'mind') = (interaction_id IS NOT NULL))
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS simulation_records_workspace
+  ON simulation_records (workspace_id, created_at, simulation_id);
+CREATE UNIQUE INDEX IF NOT EXISTS simulation_records_interaction
+  ON simulation_records (interaction_id)
+  WHERE interaction_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS attention_events (
+  attention_sequence INTEGER PRIMARY KEY,
+  attention_event_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  card_id TEXT NOT NULL,
+  event_kind TEXT NOT NULL
+    CHECK (event_kind IN ('emitted', 'surfaced', 'viewed', 'dismissed',
+                          'snoozed', 'acted', 'expired')),
+  rule_id TEXT,
+  rule_version TEXT,
+  proposal_id TEXT,
+  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+  payload_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS attention_events_workspace
+  ON attention_events (workspace_id, attention_sequence);
+CREATE INDEX IF NOT EXISTS attention_events_card
+  ON attention_events (card_id, attention_sequence);
+
+CREATE TABLE IF NOT EXISTS attention_items (
+  card_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  state TEXT NOT NULL
+    CHECK (state IN ('active', 'snoozed', 'dismissed', 'acted', 'expired')),
+  rule_id TEXT NOT NULL,
+  rule_version TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  dedupe_key TEXT NOT NULL,
+  push_priority INTEGER NOT NULL CHECK (push_priority BETWEEN 0 AND 100),
+  expires_at TEXT NOT NULL,
+  snoozed_until TEXT,
+  card_json TEXT NOT NULL CHECK (json_valid(card_json)),
+  last_attention_event_id TEXT NOT NULL
+    REFERENCES attention_events(attention_event_id),
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS attention_items_workspace_state
+  ON attention_items (workspace_id, state, push_priority DESC, card_id);
+CREATE UNIQUE INDEX IF NOT EXISTS attention_items_open_dedupe
+  ON attention_items (workspace_id, dedupe_key)
+  WHERE state IN ('active', 'snoozed');
+
+CREATE TRIGGER IF NOT EXISTS gate_receipts_no_update
+BEFORE UPDATE ON gate_receipts
+BEGIN
+  SELECT RAISE(ABORT, 'gate_receipts is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS gate_receipts_no_delete
+BEFORE DELETE ON gate_receipts
+BEGIN
+  SELECT RAISE(ABORT, 'gate_receipts is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS simulation_records_no_update
+BEFORE UPDATE ON simulation_records
+BEGIN
+  SELECT RAISE(ABORT, 'simulation_records is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS simulation_records_no_delete
+BEFORE DELETE ON simulation_records
+BEGIN
+  SELECT RAISE(ABORT, 'simulation_records is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS attention_events_no_update
+BEFORE UPDATE ON attention_events
+BEGIN
+  SELECT RAISE(ABORT, 'attention_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS attention_events_no_delete
+BEFORE DELETE ON attention_events
+BEGIN
+  SELECT RAISE(ABORT, 'attention_events is append-only');
 END;
 `;
