@@ -397,6 +397,35 @@ export class HttpMindsClient implements MindsClientPort {
     return { timedOut: true };
   }
 
+  /**
+   * Read-only usage rows for Step 12 billing reconciliation. Not part of
+   * MindsClientPort — the adapter's invocation path never consults usage;
+   * only the reconcile flow does, and it passes the payload through
+   * unreshaped because the report layer owns interpretation.
+   */
+  async getCognitionUsage(
+    mindId: string,
+    options: {
+      readonly interval?: string;
+      readonly startTime?: string;
+      readonly endTime?: string;
+      readonly signal?: AbortSignal;
+    } = {},
+  ): Promise<unknown> {
+    return this.#requestJson({
+      path: `/v1/minds/${encodeURIComponent(mindId)}/cognition/usage`,
+      query: {
+        ...(options.interval === undefined ? {} : { interval: options.interval }),
+        ...(options.startTime === undefined
+          ? {}
+          : { startTime: options.startTime }),
+        ...(options.endTime === undefined ? {} : { endTime: options.endTime }),
+      },
+      retryBadGateway: true,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
+  }
+
   async getHistory(
     alias: string,
     options: {

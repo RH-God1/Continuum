@@ -23,6 +23,24 @@ importers:
         specifier: 3.2.7
         version: 3.2.7(@types/node@24.13.3)
 
+  apps/api:
+    dependencies:
+      '@continuum/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@continuum/controller':
+        specifier: workspace:*
+        version: link:../../packages/controller
+      '@continuum/diel-memory-kernel':
+        specifier: workspace:*
+        version: link:../../packages/diel-memory-kernel
+      '@continuum/storage-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/storage-sqlite
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
   packages/continuum-memory-domain:
     dependencies:
       '@continuum/contracts':
@@ -72,6 +90,18 @@ importers:
       '@continuum/memory-domain':
         specifier: workspace:*
         version: link:../continuum-memory-domain
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
+  packages/reconciliation:
+    dependencies:
+      '@continuum/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@continuum/diel-memory-kernel':
+        specifier: workspace:*
+        version: link:../diel-memory-kernel
       zod:
         specifier: 4.4.3
         version: 4.4.3

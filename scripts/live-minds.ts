@@ -30,6 +30,7 @@ const adapterModule = await import(dist('minds-adapter'));
 const storageModule = await import(dist('storage-sqlite'));
 const controllerModule = await import(dist('controller'));
 const kernelModule = await import(dist('diel-memory-kernel'));
+const reconciliationModule = await import(dist('reconciliation'));
 
 const {
   MindsRuntimeControl,
@@ -55,7 +56,13 @@ const {
   resolveLiveEnvironment,
   runLivePreflight,
 } = controllerModule;
+const { SimulationPromotionController } = controllerModule;
 const { sha256CanonicalJson } = kernelModule;
+const {
+  buildCognitionUsageReport,
+  buildCorrectionBrief,
+  buildReconciliationObservation,
+} = reconciliationModule;
 
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
@@ -805,6 +812,224 @@ const attentionAct = (): number => {
   }
 };
 
+/**
+ * Step 12 local promotion: adopt one simulation concept into the normal
+ * evidence-bound → pending_review pipeline. Entirely local, zero Cognition;
+ * the adoption source is the operator's own act (user_authored taint), and
+ * authority still requires the human review gate afterwards.
+ */
+const promote = (): number => {
+  const workspaceId = argumentValue('--workspace');
+  const simulationId = argumentValue('--simulation');
+  const conceptRaw = argumentValue('--concept');
+  if (
+    workspaceId === undefined ||
+    simulationId === undefined ||
+    conceptRaw === undefined
+  ) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts promote --workspace <wsp_uuid> --simulation <sim_uuid> --concept <1|2|3> [--request <req_uuid>]',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const promotion = new SimulationPromotionController({
+      store,
+      controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
+    });
+    const result = promotion.promote({
+      requestId: freshRequestId(),
+      workspaceId,
+      simulationId,
+      conceptIndex: Number(conceptRaw) - 1,
+      promotedBy: config.operatorUserId,
+      at: nowIso(),
+    });
+    output({
+      outcome: result.replayed ? 'replayed' : 'promoted',
+      memoryId: result.memoryId,
+      memoryStatus: result.memoryStatus,
+      sourceEventId: result.sourceEventId,
+      next: `review with: live-minds.ts review --memory ${result.memoryId} --version 3 --approve`,
+    });
+    return EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+/**
+ * Step 12 billing reconciliation: read-only GETs (balance + usage rows)
+ * compared against the local audit trail. Zero Cognition; the report states
+ * its attribution limits instead of pretending settlement.
+ */
+const reconcile = async (): Promise<number> => {
+  const workspaceId = argumentValue('--workspace');
+  if (workspaceId === undefined) {
+    output({ outcome: 'usage', usage: 'live-minds.ts reconcile --workspace <wsp_uuid>' });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const client = createMindsClientFromEnvironment(process.env);
+    const windowStart = windowStartIso();
+    const windowEnd = nowIso();
+    const balance = await client.getCognitionBalance(config.mindId);
+    let platformUsage: unknown = null;
+    let usageUnavailableReason: string | null = null;
+    try {
+      platformUsage = await client.getCognitionUsage(config.mindId, {
+        interval: 'day',
+        startTime: windowStart,
+        endTime: windowEnd,
+      });
+    } catch (error) {
+      usageUnavailableReason =
+        error instanceof Error ? error.message.slice(0, 200) : 'unavailable';
+    }
+    const audits = store
+      .listMindsAuditRecords(workspaceId)
+      .map((record) => record as Record<string, unknown>)
+      .map((record) => ({
+        interactionId: String(record['interactionId']),
+        task: String(record['task']),
+        phase: record['phase'] as 'STARTED' | 'COMPLETED' | 'FAILED' | 'REJECTED',
+        cognitionBalanceBefore:
+          typeof record['cognitionBalanceBefore'] === 'number'
+            ? record['cognitionBalanceBefore']
+            : null,
+        occurredAt: String(record['occurredAt']),
+      }));
+    const report = buildCognitionUsageReport({
+      windowStart,
+      windowEnd,
+      audits,
+      balanceNow: balance.cognition,
+      platformUsage,
+    });
+    output({
+      outcome: 'reconciled',
+      report,
+      usageUnavailableReason,
+      note: 'read-only GETs; no Cognition consumed',
+    });
+    return EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
+/**
+ * Step 12 displacement loop, live half. Without consent it prints the probe
+ * plan (question, expectations, classifier version) and exits; with
+ * --consent-cognition-spend it sends one real isolated probe (no verified
+ * memory injected), classifies the observable reply locally, and prints the
+ * non-authoritative observation plus — on divergence — the typed correction
+ * brief. Rotation stays an operator decision.
+ */
+const displacementProbe = async (): Promise<number> => {
+  const workspaceId = argumentValue('--workspace');
+  const question = argumentValue('--question');
+  if (workspaceId === undefined || question === undefined) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts displacement-probe --workspace <wsp_uuid> --question <text> [--scope /path] --consent-cognition-spend',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  try {
+    const scope = argumentValue('--scope') ?? '/';
+    const memories = store.listMemories(workspaceId);
+    const expectedActive = memories.filter(
+      (memory: { status: string; scopePath: string }) =>
+        memory.status === 'active' && memory.scopePath.startsWith(scope),
+    );
+    const stalePredecessors = memories.filter(
+      (memory: { status: string }) =>
+        memory.status === 'superseded' || memory.status === 'retracted',
+    );
+    output({
+      probePlan: {
+        question,
+        isolationMode: 'NO_VERIFIED_MEMORY_INJECTED',
+        classifier: 'v1 (normalized verbatim containment; entailment is not locally decidable)',
+        expectedActiveClaims: expectedActive.map(
+          (memory: { memoryId: string; canonicalClaim: string }) => ({
+            memoryId: memory.memoryId,
+            canonicalClaim: memory.canonicalClaim,
+          }),
+        ),
+        stalePredecessorCount: stalePredecessors.length,
+      },
+    });
+    const gate = spendGate(store);
+    if (gate !== null) return gate;
+    const { adapter } = buildAdapter(store);
+    const probe = {
+      workspaceId,
+      question,
+      isolationMode: 'NO_VERIFIED_MEMORY_INJECTED' as const,
+    };
+    const invocation = await adapter.probeNativeRecall(probe, {
+      egressApproval: createMindsEgressApproval({
+        workspaceId,
+        task: 'probe',
+        privateInput: probe,
+        approvedBy: config.operatorUserId,
+        approvedAt: nowIso(),
+        expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
+      }),
+    });
+    const observation = buildReconciliationObservation(
+      {
+        interactionId: invocation.receipt.interactionId,
+        workspaceId,
+        observedAt: nowIso(),
+      },
+      {
+        outcome: {
+          observedText: invocation.value.observedText,
+          abstained: invocation.value.abstained,
+        },
+        expectedActive,
+        stalePredecessors,
+      },
+    );
+    const divergent =
+      observation.classification !== 'ALIGNED' &&
+      observation.classification !== 'ABSTAINED' &&
+      observation.classification !== 'UNTESTABLE' &&
+      expectedActive.length > 0;
+    output({
+      outcome: 'probed',
+      observation,
+      correctionBrief: divergent
+        ? buildCorrectionBrief(observation, expectedActive)
+        : null,
+      note: divergent
+        ? 'divergence observed: send the correction brief in a normal message, re-probe, and rotate the alias if divergence persists (ADR-002)'
+        : 'no correction needed from this probe',
+    });
+    return EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
 const pending = (): number => {
   const workspaceId = argumentValue('--workspace');
   if (workspaceId === undefined) {
@@ -972,6 +1197,15 @@ switch (subcommand) {
   case 'attention-act':
     exitCode = attentionAct();
     break;
+  case 'promote':
+    exitCode = promote();
+    break;
+  case 'reconcile':
+    exitCode = await reconcile();
+    break;
+  case 'displacement-probe':
+    exitCode = await displacementProbe();
+    break;
   case 'pending':
     exitCode = pending();
     break;
@@ -985,8 +1219,8 @@ switch (subcommand) {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act> [options]',
-      note: 'doctor/pending/review/simulations/attention/attention-act and continue-work --stub are network-free or read-only; introduce, the -once subcommands, and live continue-work require explicit consent flags and are the only Cognition-spending entry points in this repository',
+        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act|promote|reconcile|displacement-probe> [options]',
+      note: 'doctor/pending/review/simulations/attention/attention-act/promote and continue-work --stub are network-free or local; reconcile issues read-only GETs; introduce, the -once subcommands, live continue-work, and displacement-probe require explicit consent flags and are the only Cognition-spending entry points in this repository',
     });
     exitCode = EXIT_BLOCKED;
 }

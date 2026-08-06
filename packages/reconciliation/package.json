@@ -1,0 +1,23 @@
+{
+  "name": "@continuum/reconciliation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Observes Minds native recall against Verified Memory and reconciles platform Cognition usage; claims no control over Minds internals",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@continuum/contracts": "workspace:*",
+    "@continuum/diel-memory-kernel": "workspace:*",
+    "zod": "4.4.3"
+  }
+}

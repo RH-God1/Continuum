@@ -25,7 +25,13 @@ const checks: readonly (readonly [string, readonly string[]])[] = [
   ['pnpm', ['--filter', '@continuum/minds-adapter', 'build']],
   ['pnpm', ['--filter', '@continuum/controller', 'typecheck']],
   ['pnpm', ['--filter', '@continuum/controller', 'test']],
-  ['pnpm', ['--filter', '@continuum/controller', 'build']]
+  ['pnpm', ['--filter', '@continuum/controller', 'build']],
+  ['pnpm', ['--filter', '@continuum/reconciliation', 'typecheck']],
+  ['pnpm', ['--filter', '@continuum/reconciliation', 'test']],
+  ['pnpm', ['--filter', '@continuum/reconciliation', 'build']],
+  ['pnpm', ['--filter', '@continuum/api', 'typecheck']],
+  ['pnpm', ['--filter', '@continuum/api', 'test']],
+  ['pnpm', ['--filter', '@continuum/api', 'build']]
 ];
 
 for (const [command, args] of checks) {

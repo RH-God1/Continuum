@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuum — Verified Memory</title>
+<style>
+  :root { --bg:#101418; --panel:#1a2027; --line:#2c3540; --text:#e6edf3;
+          --dim:#8b98a5; --accent:#5cc8ff; --ok:#4cc38a; --warn:#f0b429; --bad:#ef6a6a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:15px/1.55 "SF Pro Text", "PingFang SC", system-ui, sans-serif; }
+  header { padding:18px 24px; border-bottom:1px solid var(--line);
+           display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; letter-spacing:.02em; }
+  header .sub { color:var(--dim); font-size:13px; }
+  main { max-width:1080px; margin:0 auto; padding:20px 24px 80px; }
+  section { margin-top:28px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.08em;
+       color:var(--dim); margin:0 0 10px; }
+  .card { background:var(--panel); border:1px solid var(--line);
+          border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+  .card .title { font-weight:600; }
+  .card .meta { color:var(--dim); font-size:12.5px; margin-top:2px; }
+  .card .body { margin-top:8px; font-size:14px; white-space:pre-wrap; }
+  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+  button { background:#232c36; color:var(--text); border:1px solid var(--line);
+           border-radius:7px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:#12405c; border-color:#1d6a97; }
+  button.danger { border-color:#7c3a3a; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px;
+          font-size:11.5px; border:1px solid var(--line); color:var(--dim); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); }
+  .pill.warn { color:var(--warn); border-color:var(--warn); }
+  .pill.bad { color:var(--bad); border-color:var(--bad); }
+  .empty { color:var(--dim); font-size:13.5px; padding:6px 2px; }
+  textarea, input { width:100%; background:#0d1116; color:var(--text);
+    border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:inherit; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+    background:#232c36; border:1px solid var(--line); border-radius:9px;
+    padding:10px 16px; font-size:13.5px; display:none; max-width:80%; }
+  code { color:var(--accent); font-size:12.5px; word-break:break-all; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Continuum</h1>
+  <span class="sub">可验证记忆 · 权威只能由人工审批产生 · 每个动作走同一道主体门</span>
+  <span class="sub" id="storeline"></span>
+</header>
+<main>
+  <section id="sec-attention">
+    <h2>注意力台 <span class="pill" id="att-budget"></span></h2>
+    <div class="row" style="margin:0 0 10px">
+      <button class="primary" onclick="sweep()">运行确定性 Worker 扫描</button>
+      <span class="sub" id="att-note"></span>
+    </div>
+    <div id="attention"></div>
+  </section>
+
+  <section id="sec-pending">
+    <h2>待审队列（人工审批是权威的唯一入口）</h2>
+    <div id="pending"></div>
+  </section>
+
+  <section id="sec-continue">
+    <h2>Continue Work（零消耗 stub 主体；live 生成仅限 CLI 双同意）</h2>
+    <div class="row">
+      <input id="brief" placeholder="任务简报，例如：继续推进下一章" value="">
+      <button class="primary" onclick="runContinue()">生成延续草稿</button>
+    </div>
+    <div id="simulations" style="margin-top:12px"></div>
+  </section>
+
+  <section id="sec-memories">
+    <h2>权威记忆</h2>
+    <div id="memories"></div>
+  </section>
+
+  <section id="sec-receipts">
+    <h2>门回执（每个主体动作的持久审计轨迹）</h2>
+    <div id="receipts"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+let WS = null;
+
+const el = (id) => document.getElementById(id);
+const esc = (value) => String(value).replace(/[&<>"']/g,
+  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast = (message) => {
+  const node = el("toast");
+  node.textContent = message; node.style.display = "block";
+  setTimeout(() => { node.style.display = "none"; }, 4200);
+};
+const api = async (path, options) => {
+  const response = await fetch(path, options);
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error ? JSON.stringify(payload.error) : response.status);
+  return payload;
+};
+const post = (path, body) => api(path, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body ?? {}),
+});
+const wsPath = (rest) => `/api/workspaces/${encodeURIComponent(WS)}${rest}`;
+
+async function boot() {
+  const status = await api("/api/status");
+  WS = status.defaultWorkspaceId;
+  el("storeline").textContent =
+    `事件 ${status.store.eventCount} · 模拟 ${status.store.simulationCount} · 门回执 ${status.store.gateReceiptCount} · ${status.store.authorityIntegrity}`;
+  el("att-budget").textContent = `推送硬预算 ${status.pushBudget}`;
+  if (!WS) {
+    document.querySelector("main").innerHTML =
+      '<p class="empty">未配置 CONTINUUM_WORKSPACE_ID；请在启动 API 时提供。</p>';
+    return;
+  }
+  await refresh();
+}
+
+async function refresh() {
+  const [attention, pending, simulations, memories, receipts] = await Promise.all([
+    api(wsPath("/attention")), api(wsPath("/pending")),
+    api(wsPath("/simulations")), api(wsPath("/memories")), api(wsPath("/receipts")),
+  ]);
+  renderAttention(attention); renderPending(pending.pending);
+  renderSimulations(simulations.simulations); renderMemories(memories.memories);
+  renderReceipts(receipts.receipts);
+}
+
+function renderAttention(data) {
+  const pushed = data.pushed ?? [];
+  el("att-note").textContent =
+    `${pushed.length} 张推送中 · ${ (data.queryable ?? []).length } 张预算外可查询`;
+  el("attention").innerHTML = pushed.length === 0
+    ? '<p class="empty">没有推送中的卡片。运行扫描以从当前状态派生。</p>'
+    : pushed.map((entry) => {
+        const card = entry.item.card;
+        return `<div class="card">
+          <span class="pill warn">${esc(card.kind)}</span>
+          <span class="pill">rank ${entry.rankScore} · ${esc(entry.rankingRuleset)}</span>
+          <span class="pill">${esc(card.ruleId)}@${esc(card.ruleVersion)}</span>
+          <div class="title" style="margin-top:6px">${esc(card.title)}</div>
+          <div class="body">${esc(card.body)}</div>
+          <div class="meta">TTL 至 ${esc(card.expiresAt)} · <code>${esc(card.cardId)}</code></div>
+          <div class="row">
+            <button onclick="actCard('${card.cardId}','acted')">已处理</button>
+            <button onclick="snoozeCard('${card.cardId}')">暂缓 4 小时</button>
+            <button class="danger" onclick="actCard('${card.cardId}','dismissed')">驳回（回流排序）</button>
+          </div>
+        </div>`;
+      }).join("");
+}
+
+function renderPending(items) {
+  el("pending").innerHTML = (items ?? []).length === 0
+    ? '<p class="empty">没有等待审批的候选。</p>'
+    : items.map((memory) => `<div class="card">
+        <span class="pill ${memory.status === "conflicted" ? "bad" : "warn"}">${esc(memory.status)}</span>
+        <span class="pill">v${memory.version}</span>
+        <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
+        <div class="body">${esc(memory.canonicalClaim)}</div>
+        <div class="meta">scope ${esc(memory.scopePath)} · <code>${esc(memory.memoryId)}</code></div>
+        <div class="row">
+          <button class="primary" onclick="review('${memory.memoryId}',${memory.version},'APPROVE')">批准 → Active</button>
+          <button class="danger" onclick="review('${memory.memoryId}',${memory.version},'REJECT')">拒绝</button>
+        </div>
+      </div>`).join("");
+}
+
+function renderSimulations(records) {
+  el("simulations").innerHTML = (records ?? []).length === 0
+    ? '<p class="empty">还没有延续草稿。</p>'
+    : records.slice().reverse().map((record) => `<div class="card">
+        <span class="pill ok">provider ${esc(record.provider)}</span>
+        <span class="pill">${esc(record.principal.kind)}:${esc(record.principal.displayName)}</span>
+        <div class="title" style="margin-top:6px">${esc(record.brief)}</div>
+        ${record.concepts.map((concept, index) => `
+          <div class="body"><strong>${index + 1}. ${esc(concept.title)}</strong><br>${esc(concept.description)}
+          <div class="row"><button onclick="promote('${record.simulationId}',${index})">采纳 → 进入人工审批</button></div></div>`).join("")}
+        <div class="meta"><code>${esc(record.simulationId)}</code> · ${esc(record.createdAt)}</div>
+      </div>`).join("");
+}
+
+function renderMemories(memories) {
+  const authoritative = (memories ?? []).filter((memory) => memory.status === "active");
+  el("memories").innerHTML = authoritative.length === 0
+    ? '<p class="empty">还没有 Active 权威记忆。</p>'
+    : authoritative.map((memory) => `<div class="card">
+        <span class="pill ok">active · v${memory.version}</span>
+        <span class="pill">${esc(memory.type)}</span>
+        <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
+        <div class="body">${esc(memory.canonicalClaim)}</div>
+        <div class="meta">scope ${esc(memory.scopePath)} · <code>${esc(memory.memoryId)}</code></div>
+      </div>`).join("");
+}
+
+function renderReceipts(receipts) {
+  const rows = (receipts ?? []).slice().reverse().slice(0, 12);
+  el("receipts").innerHTML = rows.length === 0
+    ? '<p class="empty">还没有门回执。</p>'
+    : rows.map((entry) => `<div class="card">
+        <span class="pill">${esc(entry.proposal.capabilityId)}</span>
+        <span class="pill">${esc(entry.proposal.principal.kind)}</span>
+        <span class="pill ${entry.receipt.outcome.includes("void") || entry.receipt.outcome === "failed" || entry.receipt.outcome === "rejected_forbidden" ? "bad" : "ok"}">${esc(entry.receipt.outcome)}</span>
+        <span class="pill">${esc(entry.decision.verdict)}</span>
+        <span class="pill">taint ${esc(entry.decision.evidenceTaint)}</span>
+        <div class="meta" style="margin-top:6px"><code>${esc(entry.proposal.proposalId)}</code> · ${esc(entry.receipt.completedAt)}</div>
+      </div>`).join("");
+}
+
+async function sweep() {
+  const result = await post(wsPath("/attention/sweep"));
+  toast(`扫描完成：新发射 ${result.sweep.emitted.length} · 过期 ${result.sweep.expiredCardIds.length} · 复浮 ${result.sweep.resurfacedCardIds.length}`);
+  await refresh();
+}
+async function actCard(cardId, action) {
+  const result = await post(wsPath(`/attention/${cardId}`), { action, snoozedUntil: null });
+  toast(`卡片 ${action}：${result.outcome}`);
+  await refresh();
+}
+async function snoozeCard(cardId) {
+  const until = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
+  const result = await post(wsPath(`/attention/${cardId}`), { action: "snoozed", snoozedUntil: until });
+  toast(`已暂缓至 ${until}：${result.outcome}`);
+  await refresh();
+}
+async function review(memoryId, expectedVersion, action) {
+  const rendered = { memoryId, expectedVersion, action, renderedAt: "reviewed-in-web-ui" };
+  const result = await post(wsPath("/review"), {
+    memoryId, expectedVersion, action, rationale: null, rendered,
+  });
+  toast(`审批 ${action}：${result.outcome}（verdict ${result.verdict}, taint ${result.evidenceTaint}）`);
+  await refresh();
+}
+async function runContinue() {
+  const brief = el("brief").value.trim();
+  if (!brief) { toast("先填写任务简报"); return; }
+  const result = await post(wsPath("/continue-work"), { brief, scopePath: "/" });
+  toast(`延续：${result.outcome}${result.replayed ? "（幂等重放）" : ""}`);
+  await refresh();
+}
+async function promote(simulationId, conceptIndex) {
+  const result = await post(wsPath("/promote"), { simulationId, conceptIndex });
+  toast(`已采纳为候选（${result.replayed ? "重放" : "新建"}）：${result.memoryId} → 待人工审批`);
+  await refresh();
+}
+
+boot().catch((error) => toast(`初始化失败：${error.message}`));
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@ export * from './minds-capture.js';
 export * from './minds-creative.js';
 export * from './minds-grounded.js';
 export * from './policy.js';
+export * from './promote-simulation.js';
 export * from './proposal-gate.js';
 export * from './sqlite-minds-audit.js';
 export * from './stub-principal.js';

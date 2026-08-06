@@ -332,6 +332,24 @@ describe('message sanitisation', () => {
   });
 });
 
+describe('cognition usage (reconciliation read)', () => {
+  it('queries the usage endpoint with window parameters and passes payload through', async () => {
+    const { port, scripted } = client([
+      jsonResponse({ data: [{ interval: 'day', total: 3 }] }),
+    ]);
+    const usage = await port.getCognitionUsage(MIND_ID, {
+      interval: 'day',
+      startTime: '2026-08-01T00:00:00.000Z',
+      endTime: '2026-08-06T00:00:00.000Z',
+    });
+    expect(usage).toEqual({ data: [{ interval: 'day', total: 3 }] });
+    const url = scripted.requests[0]?.url ?? '';
+    expect(url).toContain(`/v1/minds/${MIND_ID}/cognition/usage`);
+    expect(url).toContain('interval=day');
+    expect(url).toContain('startTime=2026-08-01');
+  });
+});
+
 describe('latest history fingerprint', () => {
   it('pages through full pages and returns the final fingerprint', async () => {
     const fullPage = Array.from({ length: 200 }, (_, index) => ({

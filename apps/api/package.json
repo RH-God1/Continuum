@@ -1,0 +1,25 @@
+{
+  "name": "@continuum/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Localhost-only HTTP surface over the Continuum engine: review queue, attention desk, simulations, promotion, receipts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@continuum/contracts": "workspace:*",
+    "@continuum/controller": "workspace:*",
+    "@continuum/diel-memory-kernel": "workspace:*",
+    "@continuum/storage-sqlite": "workspace:*",
+    "zod": "4.4.3"
+  }
+}
