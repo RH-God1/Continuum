@@ -66,9 +66,9 @@ Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时
 - `LIVE_CONTRACT_VERIFIED_ONCE`：2026-08-06 曾在用户明确授权下完成一次极小
   范围的真实 Minds capture／审批／grounded recall 闭环；
 - `AGENCY_LOCAL_VERIFIED`：2026-08-08 的可验证智能体层有本机自动化证据——
-  388 项门禁通过，含一次真实本机文件导出并由独立读回路径复验；v5→v6 迁移在真实
-  live 库的**隔离副本**上演练通过（真实库将在下次打开时自动迁移）；本轮**没有**
-  发生任何付费 Minds 调用；
+  388 项门禁通过，含一次真实本机文件导出并由独立读回路径复验；v5→v6 迁移已先在隔离副本演练、
+  再在**真实 live 库**上有人值守执行并复验（完整性与锚点 verified，8 条权威事件
+  不变）；本轮**没有**发生任何付费 Minds 调用；
 - `LIVE_RECALL_REVERIFIED_POST_FIX`：2026-08-07 晚，在所有者按
   doctor→consent 顺序的明确授权下，修复后的发送路径完成第二次窄范围付费
   闭环（单次 grounded recall）：出站清单以当轮 payload SHA-256 绑定双同意，

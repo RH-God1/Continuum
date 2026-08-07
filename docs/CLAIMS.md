@@ -145,8 +145,10 @@
 - **重开与重放**：含 agency／action／observation／impact 的真实数据库关闭后重开
   `authorityIntegrity: verified`；`rebuildProjections()` 从日志重建的投影与重建前
   逐字段相等。
-- **迁移**：v5→v6 在真实 live 库的隔离副本上演练通过（8 条事件、1 条座席绑定
-  保持不变，锚点 verified）。
+- **迁移**：v5→v6 先在真实 live 库的隔离副本上演练，随后在**真实 live 库**上
+  有人值守执行并复验：`user_version` 5→6、`quick_check=ok`、完整性与锚点均
+  verified、8 条权威事件／14 条审计／2 条 grounded 回执／1 条座席绑定不变、
+  锚点哈希前后一致。
 - **端到端 HTTP**：一条测试走完 声明意图 → 声明约束 → 计划 → 请求动作 → 执行
   真实效果 → 读回复验 → 读可靠性 → 生成修复提案 → 读编译后的上下文包。
 - **有界 Worker**：确定性 pass、停止后不再运行（latch）、硬上限、拒绝 <1000ms
@@ -156,4 +158,5 @@
 
 - 没有远程／第三方动作能力；没有本轮真实付费 Minds 调用；没有生产部署；
 - 没有独立审查（`independent_review: not_performed`）；
-- 没有对真实 live 数据库执行过 v6 迁移（只在隔离副本上演练）。
+- 没有在真实 live 数据库上产生任何 agency／action 记录（迁移只创建空表，
+  `agencyEventCount` 与 `actionEventCount` 均为 0）。
