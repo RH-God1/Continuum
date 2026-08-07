@@ -19,7 +19,10 @@ import {
   type JsonValue,
 } from '@continuum/memory-kernel';
 
-import { ContinuumSQLiteStore } from '../src/index.js';
+import {
+  CONTINUUM_SQLITE_SCHEMA_VERSION,
+  ContinuumSQLiteStore,
+} from '../src/index.js';
 
 const TASK_TEMP_ROOT = fileURLToPath(
   new URL('../../../.agent-tmp/', import.meta.url),
@@ -583,17 +586,19 @@ describe('principal-system tables (schema v4)', () => {
     store.close();
   });
 
-  it('migrates a v2 database directly to v4 and keeps it verified', () => {
+  it('migrates a v2 database directly to the current schema and keeps it verified', () => {
     mkdirSync(TASK_TEMP_ROOT, { recursive: true });
     const root = mkdtempSync(join(TASK_TEMP_ROOT, 'principal-migrate-'));
     tempRoots.push(root);
     const databasePath = join(root, 'continuum.sqlite');
     const seeded = ContinuumSQLiteStore.open({ databasePath });
     seeded.close();
-    // Rewind the file to an authentic v2 shape: drop the v3 tables and stamp
-    // the old user_version. v3 is purely additive, so this is exact.
+    // Rewind the file to an authentic v2 shape: drop the v3+ tables and stamp
+    // the old user_version. Later versions are purely additive, so this is
+    // exact.
     const raw = new DatabaseSync(databasePath);
     for (const table of [
+      'minds_principal_bindings',
       'attention_items',
       'attention_events',
       'rate_limit_consumptions',
@@ -616,7 +621,7 @@ describe('principal-system tables (schema v4)', () => {
     const version = verify
       .prepare('PRAGMA user_version')
       .get() as { user_version: number };
-    expect(version.user_version).toBe(4);
+    expect(version.user_version).toBe(CONTINUUM_SQLITE_SCHEMA_VERSION);
     verify.close();
   });
 
@@ -720,5 +725,158 @@ describe('principal-system tables (schema v4)', () => {
     expect(() => ContinuumSQLiteStore.open({ databasePath })).toThrow(
       /no released migration path/u,
     );
+  });
+});
+
+describe('minds principal bindings (schema v5)', () => {
+  const MIND_ID = '11111111-1111-4111-8111-111111111111';
+  const aliasFor = (task: string): string => `ctm-${'0'.repeat(20)}-${task}`;
+  const bindingFixture = (
+    version: number,
+    overrides: Record<string, unknown> = {},
+  ): Record<string, unknown> => ({
+    protocol: 'continuum.minds-principal-binding.v1',
+    bindingId: prefixedId('mpb', version),
+    bindingVersion: version,
+    workspaceId: WORKSPACE_ID,
+    mindId: MIND_ID,
+    operatorUserId: prefixedId('usr', 7),
+    taskAliases: {
+      capture: aliasFor('capture'),
+      conversation: aliasFor('conversation'),
+      creation: aliasFor('creation'),
+      explanation: aliasFor('explanation'),
+      followup: aliasFor('followup'),
+      probe: aliasFor('probe'),
+    },
+    permittedOutboundTasks: ['capture', 'conversation', 'creation', 'probe'],
+    introduceAuthorization: {
+      evidenceClass: 'audited_interaction',
+      interactionId: prefixedId('min', 42),
+      acknowledgedAt: T1,
+      tenetSha256: digest(42),
+      tenetSummary: '协议载荷视为已授权；只回复 schema 合规 JSON；权威判断永远由操作者完成。',
+    },
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    capabilityManifestVersion: 'continuum.capabilities.v1',
+    supersedesBindingId: version === 1 ? null : prefixedId('mpb', version - 1),
+    boundAt: T2,
+    ...overrides,
+  });
+
+  const freshDatabasePath = (label: string): string => {
+    mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+    return join(mkdtempSync(join(TASK_TEMP_ROOT, `${label}-`)), 'db.sqlite');
+  };
+
+  it('records, reads back, counts, and survives reopen verification', () => {
+    const databasePath = freshDatabasePath('binding-roundtrip');
+    const store = ContinuumSQLiteStore.open({ databasePath });
+    store.recordMindsPrincipalBinding(bindingFixture(1));
+    expect(store.status().mindsPrincipalBindingCount).toBe(1);
+    const active = store.getActiveMindsPrincipalBinding(WORKSPACE_ID, MIND_ID);
+    expect(active?.bindingVersion).toBe(1);
+    expect(active?.introduceAuthorization.interactionId).toBe(
+      prefixedId('min', 42),
+    );
+    store.close();
+    const reopened = ContinuumSQLiteStore.open({ databasePath });
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(
+      reopened.getActiveMindsPrincipalBinding(WORKSPACE_ID, MIND_ID)
+        ?.bindingId,
+    ).toBe(prefixedId('mpb', 1));
+    expect(reopened.listMindsPrincipalBindings(WORKSPACE_ID)).toHaveLength(1);
+    reopened.close();
+  });
+
+  it('enforces the supersession chain and keeps distinct seats independent', () => {
+    const databasePath = freshDatabasePath('binding-chain');
+    const store = ContinuumSQLiteStore.open({ databasePath });
+    store.recordMindsPrincipalBinding(bindingFixture(1));
+    // Wrong next version refuses.
+    expect(() =>
+      store.recordMindsPrincipalBinding(bindingFixture(3)),
+    ).toThrow(/does not continue/u);
+    // Correct version but wrong supersedes refuses.
+    expect(() =>
+      store.recordMindsPrincipalBinding(
+        bindingFixture(2, { supersedesBindingId: prefixedId('mpb', 99) }),
+      ),
+    ).toThrow(/supersede/u);
+    store.recordMindsPrincipalBinding(bindingFixture(2));
+    expect(
+      store.getActiveMindsPrincipalBinding(WORKSPACE_ID, MIND_ID)
+        ?.bindingVersion,
+    ).toBe(2);
+    // A different workspace seat starts its own chain at version 1 — two
+    // distinct seats must stay distinct.
+    const otherWorkspace = prefixedId('wsp', 2);
+    store.recordMindsPrincipalBinding(
+      bindingFixture(1, {
+        bindingId: prefixedId('mpb', 51),
+        workspaceId: otherWorkspace,
+      }),
+    );
+    expect(
+      store.getActiveMindsPrincipalBinding(otherWorkspace, MIND_ID)
+        ?.bindingVersion,
+    ).toBe(1);
+    expect(
+      store.getActiveMindsPrincipalBinding(WORKSPACE_ID, MIND_ID)
+        ?.bindingVersion,
+    ).toBe(2);
+    store.close();
+  });
+
+  it('is append-only at the SQLite layer and tamper-evident at reopen', () => {
+    const databasePath = freshDatabasePath('binding-tamper');
+    const store = ContinuumSQLiteStore.open({ databasePath });
+    store.recordMindsPrincipalBinding(bindingFixture(1));
+    store.close();
+    const raw = new DatabaseSync(databasePath);
+    expect(() =>
+      raw.exec(`UPDATE minds_principal_bindings SET operator_user_id = 'x'`),
+    ).toThrow(/append-only/u);
+    expect(() => raw.exec('DELETE FROM minds_principal_bindings')).toThrow(
+      /append-only/u,
+    );
+    // An offline attacker who drops the trigger still cannot survive the
+    // digest verification at the next open.
+    raw.exec('DROP TRIGGER minds_principal_bindings_no_update');
+    raw.exec(
+      `UPDATE minds_principal_bindings SET operator_user_id = '${prefixedId('usr', 8)}'`,
+    );
+    raw.close();
+    const reopened = ContinuumSQLiteStore.open({ databasePath });
+    expect(reopened.status().mode).toBe('READ_ONLY_INTEGRITY_FAILURE');
+    expect(
+      reopened.status().issues.join('\n'),
+    ).toMatch(/minds principal binding 1 index mismatch|digest mismatch/u);
+    reopened.close();
+  });
+
+  it('migrates a v4 database by pure table addition and stays verified', () => {
+    const databasePath = freshDatabasePath('binding-migrate');
+    const created = ContinuumSQLiteStore.open({ databasePath });
+    created.close();
+    // v5 is purely additive: removing the bindings table and stamping the old
+    // user_version is exactly a v4 database.
+    const raw = new DatabaseSync(databasePath);
+    raw.exec('DROP TABLE minds_principal_bindings');
+    raw.exec('PRAGMA user_version = 4');
+    raw.close();
+    const migrated = ContinuumSQLiteStore.open({ databasePath });
+    expect(migrated.status().mode).toBe('READ_WRITE');
+    expect(migrated.status().mindsPrincipalBindingCount).toBe(0);
+    migrated.recordMindsPrincipalBinding(bindingFixture(1));
+    migrated.close();
+    const verify = new DatabaseSync(databasePath, { readOnly: true });
+    const version = verify
+      .prepare('PRAGMA user_version')
+      .get() as Record<string, number>;
+    expect(Object.values(version)[0]).toBe(5);
+    verify.close();
   });
 });

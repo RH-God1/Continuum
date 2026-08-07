@@ -7,7 +7,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 
 ## 当前状态
 
-`DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED`
+`CONTINUITY_DESK_LANDED`（此前状态 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
 
 当前代码已经形成可在本机运行和重启恢复的产品切片：
 
@@ -29,7 +29,15 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - 用量与原生记忆置换对账的本地半环；
 - 桌面启动器 `Continuum.app`（`apps/desktop` + `scripts/build-desktop-app.ts`）：
   指向规范仓库的薄壳，从非秘密身份记录读取配置，启动／打开／优雅停止本地
-  产品面；不接触 API Key，不复制仓库或数据库。
+  产品面；不接触 API Key，不复制仓库或数据库；
+- Continuity Desk（`apps/web`）：事件/意图驱动的连续性工作台——「现在需要你」
+  卡片流（触发原因、涉及记忆与证据、动作后果、事后回执）、模拟空间、权威
+  记忆、AI 座席授权面板与审计轨迹；按钮自述来自与 Mind 座席共用的能力目录
+  （`GET /api/capabilities`，风险等级由注册表推导）；
+- Schema v5 持久 `MindsPrincipalBinding`：座席 ↔ Workspace ↔ 操作者、任务
+  别名、introduce tenet 摘要与哈希（证据等级如实区分 audited/attested）、
+  协议/策略/清单版本与允许出站范围；CLI `binding` 登记与展示，开库校验
+  supersession 链。六合同映射见 `docs/CAPABILITY_GAP_MAP.md`。
 
 本轮修复后，Gate 会把 Proposal、Decision、Execution 的精确输入摘要相互绑定，
 执行时重新推导证据污点；审阅／冲突的权威事件与成功回执在同一事务提交；

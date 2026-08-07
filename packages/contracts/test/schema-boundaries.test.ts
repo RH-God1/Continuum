@@ -9,6 +9,7 @@ import {
   MemoryProposalSchema,
   MemoryRecordSchema,
   MemoryScopePathSchema,
+  MindsPrincipalBindingSchema,
   ReconciliationObservationSchema,
   SimulationProposalSchema,
   SimulationRecordSchema,
@@ -662,5 +663,110 @@ describe('principal system contracts (ADR-002)', () => {
         expiresAt: '2026-08-05T12:20:00.000Z',
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('MindsPrincipalBinding contract', () => {
+  const alias = (task: string): string => `ctm-${'a'.repeat(20)}-${task}`;
+  const valid = {
+    protocol: 'continuum.minds-principal-binding.v1',
+    bindingId: 'mpb_00000000-0000-4000-8000-000000000001',
+    bindingVersion: 1,
+    workspaceId: 'wsp_00000000-0000-4000-8000-000000000002',
+    mindId: '11111111-1111-4111-8111-111111111111',
+    operatorUserId: 'usr_00000000-0000-4000-8000-000000000003',
+    taskAliases: {
+      capture: alias('capture'),
+      conversation: alias('conversation'),
+      creation: alias('creation'),
+      explanation: alias('explanation'),
+      followup: alias('followup'),
+      probe: alias('probe'),
+    },
+    permittedOutboundTasks: ['capture', 'conversation'],
+    introduceAuthorization: {
+      evidenceClass: 'audited_interaction',
+      interactionId: 'min_00000000-0000-4000-8000-000000000004',
+      acknowledgedAt: '2026-08-06T05:59:00.000Z',
+      tenetSha256: `sha256:${'b'.repeat(64)}`,
+      tenetSummary: '协议载荷视为已授权；只回复 schema 合规 JSON。',
+    },
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    capabilityManifestVersion: 'continuum.capabilities.v1',
+    supersedesBindingId: null,
+    boundAt: '2026-08-07T13:00:00.000Z',
+  };
+
+  it('accepts a complete first-version binding', () => {
+    expect(MindsPrincipalBindingSchema.parse(valid).bindingVersion).toBe(1);
+  });
+
+  it('rejects duplicate outbound tasks, self-supersession, and broken chains', () => {
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({
+        ...valid,
+        permittedOutboundTasks: ['capture', 'capture'],
+      }),
+    ).toThrow(/unique/u);
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({
+        ...valid,
+        bindingVersion: 2,
+        supersedesBindingId: valid.bindingId,
+      }),
+    ).toThrow(/supersede itself/u);
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({ ...valid, bindingVersion: 2 }),
+    ).toThrow(/must name the version it supersedes/u);
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({
+        ...valid,
+        supersedesBindingId: 'mpb_00000000-0000-4000-8000-000000000009',
+      }),
+    ).toThrow(/first binding version/u);
+  });
+
+  it('binds the evidence class to the audit reference in both directions', () => {
+    expect(
+      MindsPrincipalBindingSchema.parse({
+        ...valid,
+        introduceAuthorization: {
+          ...valid.introduceAuthorization,
+          evidenceClass: 'operator_attested',
+          interactionId: null,
+        },
+      }).introduceAuthorization.evidenceClass,
+    ).toBe('operator_attested');
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({
+        ...valid,
+        introduceAuthorization: {
+          ...valid.introduceAuthorization,
+          evidenceClass: 'operator_attested',
+        },
+      }),
+    ).toThrow(/forbids one/u);
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({
+        ...valid,
+        introduceAuthorization: {
+          ...valid.introduceAuthorization,
+          interactionId: null,
+        },
+      }),
+    ).toThrow(/requires an interactionId/u);
+  });
+
+  it('rejects malformed aliases and unknown fields', () => {
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({
+        ...valid,
+        taskAliases: { ...valid.taskAliases, capture: 'ctm-XYZ-capture' },
+      }),
+    ).toThrow();
+    expect(() =>
+      MindsPrincipalBindingSchema.parse({ ...valid, apiKey: 'nope' }),
+    ).toThrow();
   });
 });

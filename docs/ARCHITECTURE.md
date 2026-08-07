@@ -25,7 +25,7 @@ Simulation 或自然语言回答，不拥有记忆批准权。SQLite Append-only
 | `packages/controller` | REQUIRED | INTEGRATED | Capture、审阅／裁决、Grounded Recall、Gate、Continue Work、Attention、Promotion、Live Gates |
 | `packages/reconciliation` | FOUNDATIONAL | UNIT_VERIFIED | 用量对账与原生记忆置换观测的本地半环 |
 | `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；不提供 Cognition 消耗接口；信号驱动优雅停机 |
-| `apps/web` | REQUIRED | LOCAL_OPERABLE | 无外部依赖的本地操作与演示页面 |
+| `apps/web` | REQUIRED | LOCAL_OPERABLE | Continuity Desk：事件/意图驱动的连续性工作台；按钮自述来自共享能力目录 |
 | `apps/desktop` | REQUIRED（桌面落地目标） | LOCAL_OPERABLE | `Continuum.app` 薄壳启动器：读取非秘密身份记录，启动/打开/停止本地面；不读秘密、不复制数据 |
 | `apps/worker` | DEFERRED | NOT_IMPLEMENTED | 未来常驻规则调度；当前规则逻辑由 Controller／CLI 显式触发 |
 | deployment/operations | REQUIRED_FOR_PRODUCTION | NOT_IMPLEMENTED | 认证、服务管理、持久卷、监控、告警、升级、回滚 |
@@ -105,6 +105,10 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
 - Current／Evidence／Conflict／FTS5：从事件重建的投影；
 - `mind_audit_events`、`grounded_receipts`、`gate_receipts`、
   `simulation_records`、`attention_events`：追加证据；
+- `minds_principal_bindings`（v5）：座席常设关系的追加记录——Mind、
+  Workspace、操作者、任务别名、introduce tenet 摘要与哈希（证据等级区分
+  audited_interaction / operator_attested）、协议/策略/清单版本、允许出站
+  范围；每席位版本连续且 supersession 链在开库时校验；
 - `rate_limit_consumptions`：可信时钟每日预算账本；
 - `continuum_instance`：不可变数据库实例身份。
 
@@ -123,6 +127,11 @@ API 强制绑定 `127.0.0.1`。完整 Host 必须是 `127.0.0.1`、`localhost` �
 及合法端口；Mutation 还要求同源 HTTP Origin 和 `application/json`。状态响应不暴露
 绝对数据库／锚点路径、完整错误原因或凭据。Web 的确认摘要由服务端渲染事实计算，
 客户端不能自行声明已确认另一个操作。
+
+`GET /api/capabilities` 把生成式能力目录（含推导风险等级、是否需人工确认、
+预期持久记录、幂等与失败恢复声明、Mind 可否请求）提供给人类界面——人类前端与
+Mind 座席读取同一份目录并走同一道门；`GET /api/workspaces/:id/binding` 展示
+持久化的座席绑定。二者均为只读。
 
 API 不读取 Minds Key，也没有真实 Minds 调用路由。唯一网络调用入口是
 `scripts/live-minds.ts`，需要显式 Cognition 同意；涉及记忆出站时还需绑定精确

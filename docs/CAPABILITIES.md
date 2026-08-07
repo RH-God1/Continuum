@@ -2,27 +2,38 @@
 
 > GENERATED — do not edit. Source: `packages/controller/src/capabilities.ts`.
 > Regenerate with `pnpm docs:capabilities` after changing the registry.
+> manifest version: `continuum.capabilities.v1`
 
-同一注册表同时驱动策略引擎的 gate 表与按能力展开的属性测试（ADR-002：
-生成式清单）。裁决线格式为 ALLOW / CONFIRM_REQUIRED / SIMULATION_ONLY /
-FORBIDDEN，由 效果域 × 所需批准者 × 可逆性 三条正交轴推导，污点封顶后附带义务。
+同一注册表同时驱动策略引擎的 gate 表、按能力展开的属性测试、生成文档与
+人类界面的按钮自述（`GET /api/capabilities`）——人类前端与 Mind 座席读取
+同一份目录并走同一道门（ADR-002：生成式清单）。裁决线格式为 ALLOW /
+CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准者 ×
+可逆性 三条正交轴推导，污点封顶后附带义务；正式风险等级由同一注册表推导，
+任何调用方的 riskHint 都不进入决策。
 
-| capability | effect domain | reversibility | approver | principals | taint cap | decision TTL | rate/day | dispatch |
-|---|---|---|---|---|---|---|---|---|
-| `memory.review.approve` | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
-| `memory.review.reject` | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
-| `conflict.resolve` | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
-| `source.capture` | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
-| `recall.answer` | external_egress | irreversible | owner_human | human | SIMULATION_ONLY | 15m | — | dedicated-flow |
-| `simulation.continue` | simulation | reversible | none | human, mind | — | 15m | 64 | gate |
-| `simulation.promote` | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
-| `attention.emit` | attention | reversible | none | worker | SIMULATION_ONLY | 15m | 7 | gate |
-| `attention.dismiss` | attention | reversible | none | human | — | 15m | — | gate |
+| capability | risk | effect domain | reversibility | approver | principals | taint cap | decision TTL | rate/day | dispatch |
+|---|---|---|---|---|---|---|---|---|---|
+| `memory.review.approve` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `memory.review.reject` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `conflict.resolve` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `source.capture` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
+| `recall.answer` | high | external_egress | irreversible | owner_human | human | SIMULATION_ONLY | 15m | — | dedicated-flow |
+| `simulation.continue` | low | simulation | reversible | none | human, mind | — | 15m | 64 | gate |
+| `simulation.promote` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `attention.emit` | low | attention | reversible | none | worker | SIMULATION_ONLY | 15m | 7 | gate |
+| `attention.dismiss` | low | attention | reversible | none | human | — | 15m | — | gate |
 
 ## `memory.review.approve` — 批准候选记忆
 
 把 pending_review/conflicted 候选提升为权威 Active 记忆（经冲突准入）。
 
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileReview — { memoryId, expectedVersion, action: "APPROVE", rationale }
+- 输出合同：ExecutionReceipt + 更新后的 MemoryRecord（active）
+- 前置状态：候选处于 pending_review/conflicted；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要
+- 预期持久记录：memory_events：审阅批准事件批（含冲突准入结果）；gate_receipts：confirmed_executed
+- 幂等规则：同 requestId 重放返回既有回执；版本漂移以 void_stale 作废
+- 失败与恢复：效果与成功回执同事务——失败只追加失败回执，不留半个权威事件；重新加载候选后重试
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
@@ -30,6 +41,13 @@ FORBIDDEN，由 效果域 × 所需批准者 × 可逆性 三条正交轴推导�
 
 把候选记忆置为 rejected 终态。
 
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileReview — { memoryId, expectedVersion, action: "REJECT", rationale }
+- 输出合同：ExecutionReceipt + 更新后的 MemoryRecord（rejected）
+- 前置状态：候选处于 pending_review/conflicted；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要
+- 预期持久记录：memory_events：审阅拒绝事件；gate_receipts：confirmed_executed
+- 幂等规则：同 requestId 重放返回既有回执；版本漂移以 void_stale 作废
+- 失败与恢复：同审阅批准：失败零权威事件，仅失败回执
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
@@ -37,6 +55,13 @@ FORBIDDEN，由 效果域 × 所需批准者 × 可逆性 三条正交轴推导�
 
 KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileResolution — { conflictIds, outcome: KEEP|SUPERSEDE|MERGE|SPLIT, … }
+- 输出合同：ExecutionReceipt + 裁决后的记忆状态（supersession 链）
+- 前置状态：冲突集开放且整组一致；裁决输入与当前冲突投影一致
+- 预期持久记录：memory_events：裁决事件批；gate_receipts：confirmed_executed
+- 幂等规则：同 requestId 重放返回既有回执
+- 失败与恢复：原子批：失败零事件；纠正永远以新的关联事件表达，不改写历史
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
@@ -44,6 +69,13 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 
 把 SourceEvent 出站给 Mind 提取记忆候选；出站批准绑定精确 Payload。
 
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：CaptureToMemoryController.capture — { workspaceId, rawText, sourceType, egress 批准（绑定 payload 哈希）}
+- 输出合同：ValidatedExtraction + pending_review 候选记忆
+- 前置状态：双同意（Cognition 消耗 + 出站批准）；无未确认的悬空 STARTED；每日上限有余量
+- 预期持久记录：source_events + memory_events：候选批；mind_audit_events：STARTED/COMPLETED；validated_extractions（与 COMPLETED 同事务配对）
+- 幂等规则：同 requestId 不重复抓取；COMPLETED 与提取物原子配对
+- 失败与恢复：远端与本地没有分布式原子性：崩溃留下 STARTED，须操作者逐条确认后重试（重试重新计费）
 - 义务：决策 TTL 15 分钟；通知所有者
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
@@ -51,6 +83,13 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 
 把已验证记忆投影出站给 Mind 生成 Nonce 绑定的有依据回答。
 
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：GroundedRecallController.answerGrounded — { workspaceId, question, scopePath? }
+- 输出合同：GroundedAnswer（引用、不确定性、未支持断言）+ GroundedContextReceipt
+- 前置状态：权限过滤后的证据投影可装配（为空则本地弃答，零消耗）；双同意且出站清单哈希被当轮批准
+- 预期持久记录：grounded_receipts；mind_audit_events：STARTED/COMPLETED
+- 幂等规则：同 requestId 精确重放已存回答，不再出站
+- 失败与恢复：失败留 FAILED 审计；无回执即无回答；重新提问产生新消耗
 - 义务：决策 TTL 15 分钟；通知所有者
 - 污点：external_untrusted 证据封顶 SIMULATION_ONLY
 
@@ -58,6 +97,13 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 
 Step 10：在模拟空间生成延续草稿；永不触及权威记忆。
 
+- 风险等级：low（由效果域/可逆性/批准者推导）
+- 输入合同：ContinueWorkController.continueWork — { brief, scopePath, principal(stub/mind) }
+- 输出合同：SimulationRecord（三个 concept，各自声明尊重/挑战的记忆）+ simulated 回执
+- 前置状态：Workspace 存在；创作切片 CAS 新鲜；provider=mind 时需 CLI 双同意
+- 预期持久记录：simulation_records；gate_receipts：simulated；provider=mind 时 mind_audit_events：STARTED/COMPLETED
+- 幂等规则：同 workspace+requestId 命中重放，返回既有记录
+- 失败与恢复：失败不产生记录；stub 零成本重试，live 重试重新计费
 - 义务：决策 TTL 15 分钟；每日上限 64
 - 污点：不敏感（本能力不消费证据内容）
 
@@ -65,6 +111,13 @@ Step 10：在模拟空间生成延续草稿；永不触及权威记忆。
 
 Step 12：把一个明确选择的模拟概念送入 evidence_bound → pending_review；不直接取得权威状态。
 
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileSimulationPromotion — { simulationId, conceptIndex: 0..2 }
+- 输出合同：四事件原子批 + pending_review 候选（仍需另一轮人工审阅）
+- 前置状态：模拟记录存在于同一 Workspace；概念索引合法；确认哈希绑定实际展示
+- 预期持久记录：memory_events：manual source + proposed + evidence_bound + pending_review；gate_receipts：confirmed_executed
+- 幂等规则：确定性记忆身份：同概念重复采纳命中重放，零新事件
+- 失败与恢复：原子批：要么四事件全部落地，要么零事件
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
@@ -72,6 +125,13 @@ Step 12：把一个明确选择的模拟概念送入 evidence_bound → pending_
 
 Step 11：确定性 Worker 按注册规则发出 AttentionItem，受注意力预算约束。
 
+- 风险等级：low（由效果域/可逆性/批准者推导）
+- 输入合同：AttentionDeskController.sweep — 注册规则（ruleId@version）确定性派生的 AttentionCard
+- 输出合同：attention_items 投影中的新卡片 + 回执
+- 前置状态：卡片与注册规则确定性推导逐字段一致；开放去重键唯一；可信时钟每日预算有余量
+- 预期持久记录：attention_events：emitted；gate_receipts；rate_limit_consumptions（与成功回执配对）
+- 幂等规则：开放去重键抑制重复发射；handled 卡不重复发射
+- 失败与恢复：被拒发射只留拒绝回执；下一次 sweep 从当前状态重新推导
 - 义务：决策 TTL 15 分钟；每日上限 7；通知所有者
 - 污点：external_untrusted 证据封顶 SIMULATION_ONLY
 
@@ -79,5 +139,12 @@ Step 11：确定性 Worker 按注册规则发出 AttentionItem，受注意力预
 
 Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 
+- 风险等级：low（由效果域/可逆性/批准者推导）
+- 输入合同：AttentionDeskController.act — { cardId, action: dismissed|snoozed|acted, snoozedUntil? }
+- 输出合同：生命周期事件 + 更新后的卡片状态
+- 前置状态：卡片存在且处于可操作状态（active/snoozed）
+- 预期持久记录：attention_events：dismissed/snoozed/acted；gate_receipts
+- 幂等规则：同 requestId 重放；终态卡片拒绝再次操作
+- 失败与恢复：失败不改变卡片状态；重新读取卡片后重试
 - 义务：决策 TTL 15 分钟
 - 污点：不敏感（本能力不消费证据内容）

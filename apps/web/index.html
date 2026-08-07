@@ -3,90 +3,133 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Continuum — Verified Memory</title>
+<title>Continuum — Continuity Desk</title>
 <style>
   :root { --bg:#101418; --panel:#1a2027; --line:#2c3540; --text:#e6edf3;
-          --dim:#8b98a5; --accent:#5cc8ff; --ok:#4cc38a; --warn:#f0b429; --bad:#ef6a6a; }
+          --dim:#8b98a5; --accent:#5cc8ff; --ok:#4cc38a; --warn:#f0b429; --bad:#ef6a6a;
+          --risk-high:#ef6a6a; --risk-medium:#f0b429; --risk-low:#4cc38a; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text);
          font:15px/1.55 "SF Pro Text", "PingFang SC", system-ui, sans-serif; }
-  header { padding:18px 24px; border-bottom:1px solid var(--line);
-           display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header { padding:16px 24px 12px; border-bottom:1px solid var(--line); }
+  header .toprow { display:flex; gap:14px; align-items:baseline; flex-wrap:wrap; }
   header h1 { font-size:18px; margin:0; letter-spacing:.02em; }
   header .sub { color:var(--dim); font-size:13px; }
-  main { max-width:1080px; margin:0 auto; padding:20px 24px 80px; }
-  section { margin-top:28px; }
+  #intro { margin-top:8px; color:var(--dim); font-size:13px; max-width:1080px; }
+  #intro b { color:var(--text); font-weight:600; }
+  main { max-width:1080px; margin:0 auto; padding:16px 24px 90px; }
+  section { margin-top:26px; }
   h2 { font-size:14px; text-transform:uppercase; letter-spacing:.08em;
-       color:var(--dim); margin:0 0 10px; }
+       color:var(--dim); margin:0 0 4px; }
+  .secnote { color:var(--dim); font-size:12.5px; margin:0 0 10px; }
   .card { background:var(--panel); border:1px solid var(--line);
           border-radius:10px; padding:14px 16px; margin-bottom:10px; }
   .card .title { font-weight:600; }
-  .card .meta { color:var(--dim); font-size:12.5px; margin-top:2px; }
+  .card .meta { color:var(--dim); font-size:12.5px; margin-top:2px; word-break:break-all; }
   .card .body { margin-top:8px; font-size:14px; white-space:pre-wrap; }
-  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+  .why { margin-top:8px; font-size:13px; color:var(--dim); border-left:3px solid var(--accent);
+         padding:2px 0 2px 10px; }
+  .why b { color:var(--text); }
+  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:flex-start; }
+  .actionbox { display:flex; flex-direction:column; gap:3px; max-width:260px; }
+  .actionbox .exp { color:var(--dim); font-size:11.5px; line-height:1.35; }
   button { background:#232c36; color:var(--text); border:1px solid var(--line);
-           border-radius:7px; padding:6px 12px; font-size:13px; cursor:pointer; }
+           border-radius:7px; padding:6px 12px; font-size:13px; cursor:pointer; text-align:left; }
   button:hover { border-color:var(--accent); }
   button.primary { background:#12405c; border-color:#1d6a97; }
   button.danger { border-color:#7c3a3a; }
   .pill { display:inline-block; padding:1px 8px; border-radius:99px;
-          font-size:11.5px; border:1px solid var(--line); color:var(--dim); }
+          font-size:11.5px; border:1px solid var(--line); color:var(--dim); margin-right:2px; }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
   .pill.warn { color:var(--warn); border-color:var(--warn); }
   .pill.bad { color:var(--bad); border-color:var(--bad); }
+  .pill.risk-high { color:var(--risk-high); border-color:var(--risk-high); }
+  .pill.risk-medium { color:var(--risk-medium); border-color:var(--risk-medium); }
+  .pill.risk-low { color:var(--risk-low); border-color:var(--risk-low); }
   .empty { color:var(--dim); font-size:13.5px; padding:6px 2px; }
+  .receiptline { margin-top:10px; padding:8px 10px; border:1px dashed var(--line);
+                 border-radius:8px; font-size:12.5px; color:var(--dim); }
+  .receiptline b { color:var(--ok); }
   textarea, input { width:100%; background:#0d1116; color:var(--text);
     border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:inherit; }
+  details { margin-top:6px; }
+  details summary { cursor:pointer; color:var(--accent); font-size:12.5px; }
+  details .body { font-size:12.5px; color:var(--dim); }
   #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
     background:#232c36; border:1px solid var(--line); border-radius:9px;
     padding:10px 16px; font-size:13.5px; display:none; max-width:80%; }
   code { color:var(--accent); font-size:12.5px; word-break:break-all; }
+  footer { max-width:1080px; margin:30px auto 0; padding:14px 24px 30px;
+           color:var(--dim); font-size:12.5px; border-top:1px solid var(--line); }
 </style>
 </head>
 <body>
 <header>
-  <h1>Continuum</h1>
-  <span class="sub">可验证记忆 · 权威只能由人工审批产生 · 每个动作走同一道主体门</span>
-  <span class="sub" id="storeline"></span>
+  <div class="toprow">
+    <h1>Continuum · Continuity Desk</h1>
+    <span class="sub" id="storeline"></span>
+  </div>
+  <div id="intro">
+    这里是<b>连续性工作台</b>：需要你的事按“为什么现在出现”排队进来。
+    <b>权威记忆只能由你的审批产生</b>；AI 座席（Mind）只能提出候选与模拟草稿。
+    每个按钮走同一道 Proposal Gate，风险与是否需要确认来自与 AI 共用的能力目录，动作完成后立刻显示回执。
+  </div>
 </header>
 <main>
-  <section id="sec-attention">
-    <h2>注意力台 <span class="pill" id="att-budget"></span></h2>
+  <section id="sec-desk">
+    <h2>现在需要你</h2>
+    <p class="secnote">来源：待审候选（权威决定）与确定性规则派生的注意力卡片。每张卡都说明触发原因、涉及的记忆与证据、动作后果。</p>
     <div class="row" style="margin:0 0 10px">
-      <button class="primary" onclick="sweep()">运行确定性 Worker 扫描</button>
+      <div class="actionbox">
+        <button class="primary" onclick="sweep()" id="btn-sweep">运行确定性扫描</button>
+        <span class="exp" id="exp-sweep"></span>
+      </div>
       <span class="sub" id="att-note"></span>
     </div>
-    <div id="attention"></div>
-  </section>
-
-  <section id="sec-pending">
-    <h2>待审队列（人工审批是权威的唯一入口）</h2>
-    <div id="pending"></div>
+    <div id="desk"></div>
   </section>
 
   <section id="sec-continue">
-    <h2>Continue Work（零消耗 stub 主体；live 生成仅限 CLI 双同意）</h2>
+    <h2>延续工作（模拟空间）</h2>
+    <p class="secnote" id="exp-continue"></p>
     <div class="row">
       <input id="brief" placeholder="任务简报，例如：继续推进下一章" value="">
-      <button class="primary" onclick="runContinue()">生成延续草稿</button>
+      <div class="actionbox">
+        <button class="primary" onclick="runContinue()">生成延续草稿</button>
+        <span class="exp">零消耗 stub 主体 · 结果只进模拟空间</span>
+      </div>
     </div>
     <div id="simulations" style="margin-top:12px"></div>
   </section>
 
   <section id="sec-memories">
     <h2>权威记忆</h2>
+    <p class="secnote">每一条都经过你的人工审批；下方列出它依赖的证据来源。纠正不改写历史，而是产生新的关联事件。</p>
     <div id="memories"></div>
   </section>
 
+  <section id="sec-seat">
+    <h2>AI 座席与授权</h2>
+    <p class="secnote">持久化的 MindsPrincipalBinding：这个 Mind 是谁、以谁的授权、通过哪些任务通道、在什么长期原则（tenet）下为你工作。</p>
+    <div id="seat"></div>
+  </section>
+
   <section id="sec-receipts">
-    <h2>门回执（每个主体动作的持久审计轨迹）</h2>
+    <h2>回执（审计轨迹）</h2>
+    <p class="secnote">每个主体动作的提案 → 决策 → 执行三段绑定记录；显示能力名称、裁决与证据污点。</p>
     <div id="receipts"></div>
   </section>
 </main>
+<footer>
+  边界：本界面只监听 127.0.0.1，且没有任何 Cognition 消耗路径——真实 Minds 调用只能通过
+  CLI 的显式双同意门（消耗同意 + 精确出站哈希同意）。风险等级由能力注册表推导，任何调用方的
+  riskHint 都不进入决策。停止服务：再次打开 Continuum.app 选择「停止服务」。
+</footer>
 <div id="toast"></div>
 <script>
 "use strict";
 let WS = null;
+let CAPS = {};
 
 const el = (id) => document.getElementById(id);
 const esc = (value) => String(value).replace(/[&<>"']/g,
@@ -109,111 +152,213 @@ const post = (path, body) => api(path, {
 });
 const wsPath = (rest) => `/api/workspaces/${encodeURIComponent(WS)}${rest}`;
 
+const RISK_LABEL = { high: "高风险", medium: "中风险", low: "低风险" };
+const cap = (id) => CAPS[id] ?? null;
+const riskPill = (id) => {
+  const c = cap(id);
+  return c ? `<span class="pill risk-${c.riskLevel}">${RISK_LABEL[c.riskLevel] ?? c.riskLevel}</span>` : "";
+};
+/** One line under a button: capability id · risk · confirmation · first expected record. */
+const actionExplainer = (id, effect) => {
+  const c = cap(id);
+  if (!c) return esc(effect);
+  const bits = [
+    `${c.title}（${c.capabilityId}）`,
+    RISK_LABEL[c.riskLevel] ?? c.riskLevel,
+    c.requiresHumanConfirmation ? "需人工确认" : "无需确认",
+  ];
+  return `${esc(effect)}<br>${esc(bits.join(" · "))}<br>产生：${esc((c.expectedEvents ?? []).join("；"))}`;
+};
+
+const WHY_BY_KIND = {
+  review_pending: "有候选记忆等待你的审批——权威状态只能由你决定",
+  conflict_open: "同一语义键出现互相矛盾的候选，需要你裁决",
+  commitment_due: "一个 Commitment 到期未闭合，工作可以从这里恢复",
+  simulation_ready: "一份延续草稿已生成，等你决定是否采纳为候选",
+  dangling_interaction: "存在未完成的付费调用（STARTED 无结果），重试会再次计费，需要你确认",
+};
+const whyForCard = (card) =>
+  `${WHY_BY_KIND[card.kind] ?? "注册规则从当前事件状态确定性派生了这张卡"}（规则 ${card.ruleId}@${card.ruleVersion}，非模型臆测）`;
+
 async function boot() {
-  const status = await api("/api/status");
+  const [status, manifest] = await Promise.all([api("/api/status"), api("/api/capabilities")]);
   WS = status.defaultWorkspaceId;
+  CAPS = Object.fromEntries(manifest.capabilities.map((c) => [c.capabilityId, c]));
   el("storeline").textContent =
-    `事件 ${status.store.eventCount} · 模拟 ${status.store.simulationCount} · 门回执 ${status.store.gateReceiptCount} · ${status.store.authorityIntegrity}`;
-  el("att-budget").textContent = `推送硬预算 ${status.pushBudget}`;
+    `事件 ${status.store.eventCount} · 回执 ${status.store.gateReceiptCount} · 完整性 ${status.store.authorityIntegrity} · 能力目录 ${manifest.manifestVersion}`;
+  el("exp-sweep").innerHTML = actionExplainer("attention.emit", "从当前状态确定性派生注意力卡片");
+  el("exp-continue").innerHTML = actionExplainer("simulation.continue",
+    "让座席在模拟空间起草延续方向；草稿永远不会直接触及权威记忆——采纳后也要先经你的审批。");
   if (!WS) {
     document.querySelector("main").innerHTML =
-      '<p class="empty">未配置 CONTINUUM_WORKSPACE_ID；请在启动 API 时提供。</p>';
+      '<p class="empty">未配置 CONTINUUM_WORKSPACE_ID；请通过 Continuum.app 或按 docs/DEMO.md 启动。</p>';
     return;
   }
   await refresh();
 }
 
 async function refresh() {
-  const [attention, pending, simulations, memories, receipts] = await Promise.all([
-    api(wsPath("/attention")), api(wsPath("/pending")),
-    api(wsPath("/simulations")), api(wsPath("/memories")), api(wsPath("/receipts")),
+  const [attention, pending, simulations, memories, receipts, seat] = await Promise.all([
+    api(wsPath("/attention")), api(wsPath("/pending")), api(wsPath("/simulations")),
+    api(wsPath("/memories")), api(wsPath("/receipts")), api(wsPath("/binding")),
   ]);
-  renderAttention(attention); renderPending(pending.pending);
-  renderSimulations(simulations.simulations); renderMemories(memories.memories);
-  renderReceipts(receipts.receipts);
+  renderDesk(pending.pending ?? [], attention);
+  renderSimulations(simulations.simulations ?? []);
+  renderMemories(memories.memories ?? []);
+  renderSeat(seat);
+  renderReceipts(receipts.receipts ?? []);
 }
 
-function renderAttention(data) {
-  const pushed = data.pushed ?? [];
+const evidenceLine = (memory) => {
+  const sources = (memory.evidenceSourceIds ?? []).map((id) => `<code>${esc(id)}</code>`).join("、");
+  return `涉及记忆 <code>${esc(memory.memoryId)}</code>（v${memory.version}，scope ${esc(memory.scopePath)}）` +
+    (sources ? ` · 证据来源 ${sources}` : " · 无绑定证据来源");
+};
+
+function pendingCard(memory) {
+  const conflicted = memory.status === "conflicted";
+  return `<div class="card" id="card-${memory.memoryId}">
+    <span class="pill ${conflicted ? "bad" : "warn"}">${conflicted ? "冲突待裁决" : "待你审批"}</span>
+    <span class="pill">${esc(memory.type)}</span>
+    ${riskPill("memory.review.approve")}
+    <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
+    <div class="body">${esc(memory.canonicalClaim)}</div>
+    <div class="why"><b>为什么现在：</b>${conflicted
+      ? esc(WHY_BY_KIND.conflict_open)
+      : "抓取或采纳产生了这条候选；它停在 pending_review，等待唯一有权威的人（你）决定"}</div>
+    <div class="meta">${evidenceLine(memory)}</div>
+    <div class="row">
+      <div class="actionbox">
+        <button class="primary" onclick="review('${memory.memoryId}',${memory.version},'APPROVE','${memory.reviewContextSha256.APPROVE}')">批准 → 成为权威</button>
+        <span class="exp">${actionExplainer("memory.review.approve", "把这条候选提升为 Active 权威记忆")}</span>
+      </div>
+      <div class="actionbox">
+        <button class="danger" onclick="review('${memory.memoryId}',${memory.version},'REJECT','${memory.reviewContextSha256.REJECT}')">拒绝</button>
+        <span class="exp">${actionExplainer("memory.review.reject", "把这条候选置为 rejected 终态")}</span>
+      </div>
+    </div>
+    <div class="receiptline" id="receipt-${memory.memoryId}" style="display:none"></div>
+  </div>`;
+}
+
+function attentionCard(entry) {
+  const card = entry.item.card;
+  const related = (card.relatedMemoryIds ?? []).map((id) => `<code>${esc(id)}</code>`).join("、");
+  return `<div class="card" id="card-${card.cardId}">
+    <span class="pill warn">${esc(card.kind)}</span>
+    ${riskPill("attention.dismiss")}
+    <span class="pill">rank ${entry.rankScore} · ${esc(entry.rankingRuleset)}</span>
+    <div class="title" style="margin-top:6px">${esc(card.title)}</div>
+    <div class="body">${esc(card.body)}</div>
+    <div class="why"><b>为什么现在：</b>${esc(whyForCard(card))}</div>
+    <div class="meta">TTL 至 ${esc(card.expiresAt)} · <code>${esc(card.cardId)}</code>${related ? " · 涉及 " + related : ""}${card.relatedSimulationId ? " · 模拟 <code>" + esc(card.relatedSimulationId) + "</code>" : ""}</div>
+    <div class="row">
+      <div class="actionbox">
+        <button onclick="actCard('${card.cardId}','acted')">已处理</button>
+        <span class="exp">${actionExplainer("attention.dismiss", "标记你已在别处完成了这件事")}</span>
+      </div>
+      <div class="actionbox">
+        <button onclick="snoozeCard('${card.cardId}')">暂缓 4 小时</button>
+        <span class="exp">4 小时后按持久事件自动复浮，不会丢</span>
+      </div>
+      <div class="actionbox">
+        <button class="danger" onclick="actCard('${card.cardId}','dismissed')">驳回</button>
+        <span class="exp">驳回会在 7 天内降低同类卡片的排序（回流学习）</span>
+      </div>
+    </div>
+    <div class="receiptline" id="receipt-${card.cardId}" style="display:none"></div>
+  </div>`;
+}
+
+function renderDesk(pendingItems, attention) {
+  const pushed = attention.pushed ?? [];
   el("att-note").textContent =
-    `${pushed.length} 张推送中 · ${ (data.queryable ?? []).length } 张预算外可查询`;
-  el("attention").innerHTML = pushed.length === 0
-    ? '<p class="empty">没有推送中的卡片。运行扫描以从当前状态派生。</p>'
-    : pushed.map((entry) => {
-        const card = entry.item.card;
-        return `<div class="card">
-          <span class="pill warn">${esc(card.kind)}</span>
-          <span class="pill">rank ${entry.rankScore} · ${esc(entry.rankingRuleset)}</span>
-          <span class="pill">${esc(card.ruleId)}@${esc(card.ruleVersion)}</span>
-          <div class="title" style="margin-top:6px">${esc(card.title)}</div>
-          <div class="body">${esc(card.body)}</div>
-          <div class="meta">TTL 至 ${esc(card.expiresAt)} · <code>${esc(card.cardId)}</code></div>
-          <div class="row">
-            <button onclick="actCard('${card.cardId}','acted')">已处理</button>
-            <button onclick="snoozeCard('${card.cardId}')">暂缓 4 小时</button>
-            <button class="danger" onclick="actCard('${card.cardId}','dismissed')">驳回（回流排序）</button>
-          </div>
-        </div>`;
-      }).join("");
-}
-
-function renderPending(items) {
-  el("pending").innerHTML = (items ?? []).length === 0
-    ? '<p class="empty">没有等待审批的候选。</p>'
-    : items.map((memory) => `<div class="card">
-        <span class="pill ${memory.status === "conflicted" ? "bad" : "warn"}">${esc(memory.status)}</span>
-        <span class="pill">v${memory.version}</span>
-        <span class="pill">${esc(memory.type)}</span>
-        <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
-        <div class="body">${esc(memory.canonicalClaim)}</div>
-        <div class="meta">scope ${esc(memory.scopePath)} · <code>${esc(memory.memoryId)}</code></div>
-        <div class="row">
-          <button class="primary" onclick="review('${memory.memoryId}',${memory.version},'APPROVE','${memory.reviewContextSha256.APPROVE}')">批准 → Active</button>
-          <button class="danger" onclick="review('${memory.memoryId}',${memory.version},'REJECT','${memory.reviewContextSha256.REJECT}')">拒绝</button>
-        </div>
-      </div>`).join("");
+    `${pendingItems.length} 条候选等待审批 · ${pushed.length} 张卡片推送中 · ${(attention.queryable ?? []).length} 张预算外可查询`;
+  const parts = [...pendingItems.map(pendingCard), ...pushed.map(attentionCard)];
+  el("desk").innerHTML = parts.length === 0
+    ? '<p class="empty">现在没有需要你的事。运行扫描可从当前状态重新派生卡片。</p>'
+    : parts.join("");
 }
 
 function renderSimulations(records) {
-  el("simulations").innerHTML = (records ?? []).length === 0
-    ? '<p class="empty">还没有延续草稿。</p>'
+  el("simulations").innerHTML = records.length === 0
+    ? '<p class="empty">还没有延续草稿。上方生成的草稿只存在于模拟空间。</p>'
     : records.slice().reverse().map((record) => `<div class="card">
         <span class="pill ok">provider ${esc(record.provider)}</span>
         <span class="pill">${esc(record.principal.kind)}:${esc(record.principal.displayName)}</span>
+        ${riskPill("simulation.promote")}
         <div class="title" style="margin-top:6px">${esc(record.brief)}</div>
+        <div class="why"><b>这是什么：</b>座席提出的三个延续方向。它们不是权威记忆；每个方向都声明自己尊重/挑战哪些已批准的记忆。</div>
         ${record.concepts.map((concept, index) => `
           <div class="body"><strong>${index + 1}. ${esc(concept.title)}</strong><br>${esc(concept.description)}
-          <div class="row"><button onclick="promote('${record.simulationId}',${index})">采纳 → 进入人工审批</button></div></div>`).join("")}
+          <div class="meta">尊重 ${(concept.respectsMemoryIds ?? []).length} 条权威 · 挑战 ${(concept.challengesMemoryIds ?? []).length} 条${(concept.constraintWarnings ?? []).length ? " · ⚠ " + esc(concept.constraintWarnings.join("；")) : ""}</div>
+          <div class="row"><div class="actionbox">
+            <button onclick="promote('${record.simulationId}',${index})">采纳方向 ${index + 1}</button>
+            <span class="exp">${actionExplainer("simulation.promote", "把这个方向变成待审候选（仍需你在上方批准）")}</span>
+          </div></div></div>`).join("")}
         <div class="meta"><code>${esc(record.simulationId)}</code> · ${esc(record.createdAt)}</div>
       </div>`).join("");
 }
 
 function renderMemories(memories) {
-  const authoritative = (memories ?? []).filter((memory) => memory.status === "active");
+  const authoritative = memories.filter((memory) => memory.status === "active");
   el("memories").innerHTML = authoritative.length === 0
-    ? '<p class="empty">还没有 Active 权威记忆。</p>'
+    ? '<p class="empty">还没有 Active 权威记忆。批准一条候选后它会出现在这里。</p>'
     : authoritative.map((memory) => `<div class="card">
         <span class="pill ok">active · v${memory.version}</span>
         <span class="pill">${esc(memory.type)}</span>
         <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
         <div class="body">${esc(memory.canonicalClaim)}</div>
-        <div class="meta">scope ${esc(memory.scopePath)} · <code>${esc(memory.memoryId)}</code></div>
+        <div class="meta">${evidenceLine(memory)} · 批准于 ${esc(memory.updatedAt)}</div>
       </div>`).join("");
 }
 
+function renderSeat(seat) {
+  if (!seat.binding) {
+    el("seat").innerHTML = `<div class="card"><div class="body">尚未登记座席绑定。用 CLI 的
+      <code>binding --record</code>（本地、零消耗）把 Mind ↔ Workspace ↔ 操作者的长期关系持久化后，这里会显示它。</div></div>`;
+    return;
+  }
+  const b = seat.binding;
+  const evidenceLabel = b.introduceAuthorization.evidenceClass === "audited_interaction"
+    ? `已审计交互 <code>${esc(b.introduceAuthorization.interactionId)}</code>`
+    : "操作者出面证明（创始介绍早于审计化路径）";
+  el("seat").innerHTML = `<div class="card">
+    <span class="pill ok">binding v${b.bindingVersion}</span>
+    <span class="pill">${esc(b.capabilityManifestVersion)}</span>
+    <span class="pill">${esc(b.policyVersion)}</span>
+    <div class="title" style="margin-top:6px">Mind <code>${esc(b.mindId)}</code></div>
+    <div class="meta">操作者 <code>${esc(b.operatorUserId)}</code> · 绑定于 ${esc(b.boundAt)} · <code>${esc(b.bindingId)}</code></div>
+    <div class="body">允许的出站通道：${b.permittedOutboundTasks.map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}
+      <span class="pill bad">其余一律拒绝</span></div>
+    <div class="why"><b>授权依据：</b>${evidenceLabel} · 确认时间 ${esc(b.introduceAuthorization.acknowledgedAt)} · tenet 哈希 <code>${esc(b.introduceAuthorization.tenetSha256.slice(0, 23))}…</code></div>
+    <details><summary>长期原则（tenet）摘要</summary><div class="body">${esc(b.introduceAuthorization.tenetSummary)}</div></details>
+    <details><summary>任务通道别名（确定性派生）</summary><div class="body">${Object.entries(b.taskAliases).map(([task, alias]) => `${esc(task)} → <code>${esc(alias)}</code>`).join("<br>")}</div></details>
+    <div class="meta" style="margin-top:8px">边界：座席只能产出提案与模拟；激活记忆、裁决冲突、改权限、对外发送、装配 Skill/App、加入 Circle、写外部系统永远不会自动完成。</div>
+  </div>`;
+}
+
 function renderReceipts(receipts) {
-  const rows = (receipts ?? []).slice().reverse().slice(0, 12);
+  const rows = receipts.slice().reverse().slice(0, 12);
   el("receipts").innerHTML = rows.length === 0
     ? '<p class="empty">还没有门回执。</p>'
-    : rows.map((entry) => `<div class="card">
-        <span class="pill">${esc(entry.proposal.capabilityId)}</span>
-        <span class="pill">${esc(entry.proposal.principal.kind)}</span>
+    : rows.map((entry) => {
+        const c = cap(entry.proposal.capabilityId);
+        return `<div class="card">
+        <span class="pill">${c ? esc(c.title) : esc(entry.proposal.capabilityId)}</span>
+        <span class="pill">${esc(entry.proposal.principal.kind)} 主体</span>
         <span class="pill ${entry.receipt.outcome.includes("void") || entry.receipt.outcome === "failed" || entry.receipt.outcome === "rejected_forbidden" ? "bad" : "ok"}">${esc(entry.receipt.outcome)}</span>
         <span class="pill">${esc(entry.decision.verdict)}</span>
         <span class="pill">taint ${esc(entry.decision.evidenceTaint)}</span>
-        <div class="meta" style="margin-top:6px"><code>${esc(entry.proposal.proposalId)}</code> · ${esc(entry.receipt.completedAt)}</div>
-      </div>`).join("");
+        <div class="meta" style="margin-top:6px"><code>${esc(entry.proposal.proposalId)}</code> · ${esc(entry.receipt.completedAt)} · 事件 ${(entry.receipt.eventIds ?? []).length} 条</div>
+      </div>`;
+      }).join("");
 }
+
+const showReceipt = (anchorId, html) => {
+  const node = el(`receipt-${anchorId}`);
+  if (node) { node.innerHTML = html; node.style.display = "block"; }
+};
 
 async function sweep() {
   const result = await post(wsPath("/attention/sweep"));
@@ -222,6 +367,7 @@ async function sweep() {
 }
 async function actCard(cardId, action) {
   const result = await post(wsPath(`/attention/${cardId}`), { action, snoozedUntil: null });
+  showReceipt(cardId, `<b>回执</b> ${esc(result.outcome)} · 提案 <code>${esc(result.receipt.proposalId)}</code>`);
   toast(`卡片 ${action}：${result.outcome}`);
   await refresh();
 }
@@ -235,7 +381,8 @@ async function review(memoryId, expectedVersion, action, renderedContextSha256) 
   const result = await post(wsPath("/review"), {
     memoryId, expectedVersion, action, rationale: null, renderedContextSha256,
   });
-  toast(`审批 ${action}：${result.outcome}（verdict ${result.verdict}, taint ${result.evidenceTaint}）`);
+  showReceipt(memoryId, `<b>回执</b> ${esc(result.outcome)} · 裁决 ${esc(result.verdict)} · taint ${esc(result.evidenceTaint)} · 记忆现状 ${esc(result.memory?.status ?? "?")}`);
+  toast(`审批 ${action}：${result.outcome}（verdict ${result.verdict}）`);
   await refresh();
 }
 async function runContinue() {
@@ -247,7 +394,7 @@ async function runContinue() {
 }
 async function promote(simulationId, conceptIndex) {
   const result = await post(wsPath("/promote"), { simulationId, conceptIndex });
-  toast(`已采纳为候选（${result.replayed ? "重放" : "新建"}）：${result.memoryId} → 待人工审批`);
+  toast(`已采纳为候选（${result.replayed ? "重放" : "新建"}）：${result.memoryId} → 回到「现在需要你」等待审批`);
   await refresh();
 }
 

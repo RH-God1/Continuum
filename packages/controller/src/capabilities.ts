@@ -10,9 +10,13 @@ import type {
 /**
  * ADR-002: the capability manifest is generative, not documentary. This
  * registry is the single source that drives the policy engine's gate table,
- * the generated docs/CAPABILITIES.md, and the per-capability property tests.
- * Hand-maintained copies of any of those are forbidden — they drift.
+ * the generated docs/CAPABILITIES.md, the per-capability property tests, AND
+ * the human UI's self-description (`GET /api/capabilities`) — the human
+ * frontend and the Mind seat read the same catalogue and invoke the same
+ * gate. Hand-maintained copies of any of those are forbidden — they drift.
  */
+export const CAPABILITY_MANIFEST_VERSION = 'continuum.capabilities.v1';
+
 export interface CapabilityDefinition {
   readonly capabilityId: string;
   readonly title: string;
@@ -36,7 +40,37 @@ export interface CapabilityDefinition {
    * declared: contract reserved for a frozen-order step not yet built.
    */
   readonly dispatch: 'gate' | 'dedicated-flow' | 'declared';
+  /** The exact code contract this capability consumes. */
+  readonly inputContract: string;
+  /** What a successful dispatch returns and persists. */
+  readonly outputContract: string;
+  /** State that must already hold before the gate will execute. */
+  readonly prerequisiteState: string;
+  /** Durable records a successful dispatch appends. */
+  readonly expectedEvents: readonly string[];
+  /** How replays and retries behave. */
+  readonly idempotencyRule: string;
+  /** What a failure leaves behind and how to recover. */
+  readonly failureRecovery: string;
 }
+
+/**
+ * The formal risk level is derived from the declared axes — never stored and
+ * never caller-supplied. A Mind may offer a riskHint in conversation; this
+ * function is the single authority every surface (policy, docs, UI) uses.
+ */
+export type CapabilityRiskLevel = 'low' | 'medium' | 'high';
+
+export const deriveCapabilityRiskLevel = (
+  definition: CapabilityDefinition,
+): CapabilityRiskLevel =>
+  definition.effectDomain === 'external_egress' ||
+  definition.effectDomain === 'memory_authority' ||
+  definition.reversibility === 'irreversible'
+    ? 'high'
+    : definition.requiredApprover === 'owner_human'
+      ? 'medium'
+      : 'low';
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1_000;
 
@@ -63,6 +97,18 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations({ requireRenderedContextHash: true }),
     dispatch: 'gate',
+    inputContract:
+      'ProposalGate.compileReview — { memoryId, expectedVersion, action: "APPROVE", rationale }',
+    outputContract: 'ExecutionReceipt + 更新后的 MemoryRecord（active）',
+    prerequisiteState:
+      '候选处于 pending_review/conflicted；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要',
+    expectedEvents: [
+      'memory_events：审阅批准事件批（含冲突准入结果）',
+      'gate_receipts：confirmed_executed',
+    ],
+    idempotencyRule: '同 requestId 重放返回既有回执；版本漂移以 void_stale 作废',
+    failureRecovery:
+      '效果与成功回执同事务——失败只追加失败回执，不留半个权威事件；重新加载候选后重试',
   },
   {
     capabilityId: 'memory.review.reject',
@@ -76,6 +122,14 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations({ requireRenderedContextHash: true }),
     dispatch: 'gate',
+    inputContract:
+      'ProposalGate.compileReview — { memoryId, expectedVersion, action: "REJECT", rationale }',
+    outputContract: 'ExecutionReceipt + 更新后的 MemoryRecord（rejected）',
+    prerequisiteState:
+      '候选处于 pending_review/conflicted；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要',
+    expectedEvents: ['memory_events：审阅拒绝事件', 'gate_receipts：confirmed_executed'],
+    idempotencyRule: '同 requestId 重放返回既有回执；版本漂移以 void_stale 作废',
+    failureRecovery: '同审阅批准：失败零权威事件，仅失败回执',
   },
   {
     capabilityId: 'conflict.resolve',
@@ -89,6 +143,13 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations({ requireRenderedContextHash: true }),
     dispatch: 'gate',
+    inputContract:
+      'ProposalGate.compileResolution — { conflictIds, outcome: KEEP|SUPERSEDE|MERGE|SPLIT, … }',
+    outputContract: 'ExecutionReceipt + 裁决后的记忆状态（supersession 链）',
+    prerequisiteState: '冲突集开放且整组一致；裁决输入与当前冲突投影一致',
+    expectedEvents: ['memory_events：裁决事件批', 'gate_receipts：confirmed_executed'],
+    idempotencyRule: '同 requestId 重放返回既有回执',
+    failureRecovery: '原子批：失败零事件；纠正永远以新的关联事件表达，不改写历史',
   },
   {
     capabilityId: 'source.capture',
@@ -102,6 +163,19 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations({ notifyOwner: true }),
     dispatch: 'dedicated-flow',
+    inputContract:
+      'CaptureToMemoryController.capture — { workspaceId, rawText, sourceType, egress 批准（绑定 payload 哈希）}',
+    outputContract: 'ValidatedExtraction + pending_review 候选记忆',
+    prerequisiteState:
+      '双同意（Cognition 消耗 + 出站批准）；无未确认的悬空 STARTED；每日上限有余量',
+    expectedEvents: [
+      'source_events + memory_events：候选批',
+      'mind_audit_events：STARTED/COMPLETED',
+      'validated_extractions（与 COMPLETED 同事务配对）',
+    ],
+    idempotencyRule: '同 requestId 不重复抓取；COMPLETED 与提取物原子配对',
+    failureRecovery:
+      '远端与本地没有分布式原子性：崩溃留下 STARTED，须操作者逐条确认后重试（重试重新计费）',
   },
   {
     capabilityId: 'recall.answer',
@@ -115,6 +189,14 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'SIMULATION_ONLY',
     obligations: obligations({ notifyOwner: true }),
     dispatch: 'dedicated-flow',
+    inputContract:
+      'GroundedRecallController.answerGrounded — { workspaceId, question, scopePath? }',
+    outputContract: 'GroundedAnswer（引用、不确定性、未支持断言）+ GroundedContextReceipt',
+    prerequisiteState:
+      '权限过滤后的证据投影可装配（为空则本地弃答，零消耗）；双同意且出站清单哈希被当轮批准',
+    expectedEvents: ['grounded_receipts', 'mind_audit_events：STARTED/COMPLETED'],
+    idempotencyRule: '同 requestId 精确重放已存回答，不再出站',
+    failureRecovery: '失败留 FAILED 审计；无回执即无回答；重新提问产生新消耗',
   },
   {
     capabilityId: 'simulation.continue',
@@ -128,6 +210,18 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations({ rateLimitPerDay: 64 }),
     dispatch: 'gate',
+    inputContract:
+      'ContinueWorkController.continueWork — { brief, scopePath, principal(stub/mind) }',
+    outputContract: 'SimulationRecord（三个 concept，各自声明尊重/挑战的记忆）+ simulated 回执',
+    prerequisiteState:
+      'Workspace 存在；创作切片 CAS 新鲜；provider=mind 时需 CLI 双同意',
+    expectedEvents: [
+      'simulation_records',
+      'gate_receipts：simulated',
+      'provider=mind 时 mind_audit_events：STARTED/COMPLETED',
+    ],
+    idempotencyRule: '同 workspace+requestId 命中重放，返回既有记录',
+    failureRecovery: '失败不产生记录；stub 零成本重试，live 重试重新计费',
   },
   {
     capabilityId: 'simulation.promote',
@@ -142,6 +236,16 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations({ requireRenderedContextHash: true }),
     dispatch: 'gate',
+    inputContract:
+      'ProposalGate.compileSimulationPromotion — { simulationId, conceptIndex: 0..2 }',
+    outputContract: '四事件原子批 + pending_review 候选（仍需另一轮人工审阅）',
+    prerequisiteState: '模拟记录存在于同一 Workspace；概念索引合法；确认哈希绑定实际展示',
+    expectedEvents: [
+      'memory_events：manual source + proposed + evidence_bound + pending_review',
+      'gate_receipts：confirmed_executed',
+    ],
+    idempotencyRule: '确定性记忆身份：同概念重复采纳命中重放，零新事件',
+    failureRecovery: '原子批：要么四事件全部落地，要么零事件',
   },
   {
     capabilityId: 'attention.emit',
@@ -157,6 +261,18 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'SIMULATION_ONLY',
     obligations: obligations({ rateLimitPerDay: 7, notifyOwner: true }),
     dispatch: 'gate',
+    inputContract:
+      'AttentionDeskController.sweep — 注册规则（ruleId@version）确定性派生的 AttentionCard',
+    outputContract: 'attention_items 投影中的新卡片 + 回执',
+    prerequisiteState:
+      '卡片与注册规则确定性推导逐字段一致；开放去重键唯一；可信时钟每日预算有余量',
+    expectedEvents: [
+      'attention_events：emitted',
+      'gate_receipts',
+      'rate_limit_consumptions（与成功回执配对）',
+    ],
+    idempotencyRule: '开放去重键抑制重复发射；handled 卡不重复发射',
+    failureRecovery: '被拒发射只留拒绝回执；下一次 sweep 从当前状态重新推导',
   },
   {
     capabilityId: 'attention.dismiss',
@@ -172,6 +288,13 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations(),
     dispatch: 'gate',
+    inputContract:
+      'AttentionDeskController.act — { cardId, action: dismissed|snoozed|acted, snoozedUntil? }',
+    outputContract: '生命周期事件 + 更新后的卡片状态',
+    prerequisiteState: '卡片存在且处于可操作状态（active/snoozed）',
+    expectedEvents: ['attention_events：dismissed/snoozed/acted', 'gate_receipts'],
+    idempotencyRule: '同 requestId 重放；终态卡片拒绝再次操作',
+    failureRecovery: '失败不改变卡片状态；重新读取卡片后重试',
   },
 ];
 

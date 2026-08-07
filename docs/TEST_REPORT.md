@@ -159,3 +159,54 @@ Bundle 组装与 `zsh -n`/`plutil -lint`、fixture 仓库 dry-run 解析、缺�
   （如 AirDrop）到其他机器会被 Gatekeeper 拦截——按单机产品边界如实披露。
 
 `independent_review: not_performed`
+
+---
+
+# 附：CONTINUUM-CONTINUITY-DESK-20260807（同日第二轮）
+
+> status: CONTINUITY_DESK_LANDED
+
+## A. 门禁
+
+收尾 `corepack pnpm check`：退出码 0；正式结构路径 174；根 21 + 包
+23+26+14+38+61+76+10+12 = 260，总计 **281 项全部通过**（本轮新增 12：合同
+绑定正负例 4、存储绑定/篡改/迁移 4、清单声明 2、API 目录与绑定路由 2，另有
+既有用例内的证据断言收紧）。本段数字来自真实运行输出；初稿曾写入一个未运行
+的预测计数，随即以实际输出订正——错误本身按诚实原则留此说明。机器投影见
+`docs/STATUS.md`。
+
+## B. 本轮建设
+
+- **Schema v5（纯追加）**：`minds_principal_bindings` 表 + 触发器 + 开库
+  digest/supersession 链校验；先在真实 live 数据库的隔离副本上完整演练
+  v4→v5 迁移与写入/重开（副本 user_version 5、quick_check ok、计数不变），
+  再在真实库执行；live 座席绑定 `mpb_826eccf6…` v1 已登记
+  （operator_attested，tenet SHA-256 `bf0a8510…`，允许出站
+  capture/conversation/creation/probe）；`journal-anchor:verify` 通过。
+- **能力清单补齐**：输入/输出合同、前置状态、预期持久记录、幂等、失败恢复
+  + `deriveCapabilityRiskLevel`（由效果域/可逆性/批准者推导，杜绝 riskHint
+  洗白）+ `GET /api/capabilities`；文档生成器同步。
+- **Continuity Desk**：`apps/web/index.html` 重写为事件/意图驱动工作台；
+  待审与注意力合流为「现在需要你」，每张卡带触发原因（规则@版本）、涉及
+  记忆/证据（`evidenceSourceIds` 已进入 pending/memories 响应）、按钮自述
+  （能力/风险/确认/预期记录）与就地回执；新增 AI 座席授权面板与边界页脚。
+- **修复一处编辑事故**：一个 NUL 字节混入 store.ts 模板字面量（写入时立即
+  发现并以 `|` 分隔符替换；grep 二进制征兆即证据），未进入任何提交。
+
+## C. 真实验证
+
+- 桌面 App 启动 → `/`（新 Desk HTML）、`/api/capabilities`（9 能力）、
+  `/binding`（真实 mpb 记录）全部就绪；浏览器实测渲染与文案（截图 + 全文
+  提取覆盖五个分区，含 live simulation_ready 卡与全部按钮说明）；
+  launcher `ACTION=stop` 优雅停机，端口释放。
+- 追加式历史按原样显示：切断前模拟记录的旧主体显示名密封于 digest 链内
+  （LIMITATIONS 24）。
+- 零 Cognition 消耗：本轮唯一 live 写入是本地绑定记录；无网络发送。
+
+## D. 尚未验证（承继并新增）
+
+- 受控反馈回传 Alias 与 `followup` 解释生成：付费，授权门后未建；
+- audited introduce 版本的绑定升级：待下一次真正需要的 introduce；
+- 其余承继 §6（前轮）与 LIMITATIONS 全表。
+
+`independent_review: not_performed`

@@ -66,6 +66,22 @@
 - 当前本地总门禁结果和逐包数量由 `docs/STATUS.md` 从真实 `pnpm check` 输出生成，
   本文件不维护第二份易漂移计数。
 
+### 六合同与 Continuity Desk（2026-08-07 晚二轮）
+
+- 六份 Minds 集成合同全部有实现或如实标注的授权门（映射表见
+  `docs/CAPABILITY_GAP_MAP.md`）：持久 `MindsPrincipalBinding`（Schema v5
+  追加表，开库校验 digest 与 supersession 链，live 已登记 v1，introduce
+  证据等级如实为 operator_attested）；生成式能力清单补齐输入/输出合同、
+  前置状态、预期记录、幂等与失败恢复并推导正式风险等级；`ProposalEnvelope`
+  即统一意图信封；四裁决策略；三段绑定回执；确定性注意力条目。
+- 人类界面与 Mind 座席读取同一份能力目录（`GET /api/capabilities`）并走同
+  一道 Proposal Gate——桌面每个按钮的用途、风险、是否需确认、将产生的持久
+  记录都来自该目录，不存在第二份手工副本。
+- Continuity Desk 以「现在需要你」卡片流为主面：每张卡说明触发原因（规则@
+  版本，非模型臆测）、涉及记忆与证据来源、动作后果，动作后就地显示回执；
+  AI 座席授权面板展示持久绑定与永不自动完成清单。桌面已对 live 数据完成
+  真实渲染与交互检查（浏览器实测）。
+
 ### 桌面产品面
 
 - `Continuum.app`（薄壳启动器）由模板 + 构建器生成：单占位符强制、zsh 语法

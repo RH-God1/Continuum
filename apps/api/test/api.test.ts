@@ -96,6 +96,32 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(status.liveCallsFromApi).toMatch(/CLI-only/u);
   });
 
+  it('serves the shared capability manifest that also constrains the mind seat', async () => {
+    const manifest = await get('/api/capabilities');
+    expect(manifest.manifestVersion).toBe('continuum.capabilities.v1');
+    expect(manifest.capabilities).toHaveLength(9);
+    const byId = Object.fromEntries(
+      manifest.capabilities.map((entry: any) => [entry.capabilityId, entry]),
+    ) as Record<string, any>;
+    expect(byId['memory.review.approve'].riskLevel).toBe('high');
+    expect(byId['memory.review.approve'].requiresHumanConfirmation).toBe(true);
+    expect(byId['memory.review.approve'].mindMayRequest).toBe(false);
+    expect(byId['simulation.continue'].mindMayRequest).toBe(true);
+    expect(byId['simulation.continue'].riskLevel).toBe('low');
+    expect(byId['source.capture'].riskLevel).toBe('high');
+    expect(byId['attention.emit'].expectedEvents.length).toBeGreaterThan(0);
+    for (const entry of manifest.capabilities) {
+      expect(entry.inputContract.length).toBeGreaterThan(0);
+      expect(entry.prerequisiteState.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('reports the mind seat binding honestly instead of inventing one', async () => {
+    const binding = await get(ws('/binding'));
+    expect(binding.binding).toBeNull();
+    expect(binding.bindingCount).toBe(0);
+  });
+
   it('refuses DNS rebinding, cross-origin requests, and browser-simple mutation media types', async () => {
     const host = new URL(base).host;
     expect(await rawStatus('attacker.example')).toBe(421);
@@ -176,6 +202,8 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     const pending = await get(ws('/pending'));
     expect(pending.pending).toHaveLength(1);
     expect(pending.pending[0].memoryId).toBe(promotedMemoryId);
+    // The desk shows which evidence a candidate rests on.
+    expect(pending.pending[0].evidenceSourceIds).toHaveLength(1);
   });
 
   it('replays an already promoted concept without duplicating authority events', async () => {
@@ -228,9 +256,11 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     );
 
     const memories = await get(ws('/memories'));
-    expect(
-      memories.memories.filter((entry: any) => entry.status === 'active'),
-    ).toHaveLength(1);
+    const active = memories.memories.filter(
+      (entry: any) => entry.status === 'active',
+    );
+    expect(active).toHaveLength(1);
+    expect(active[0].evidenceSourceIds).toHaveLength(1);
   });
 
   it('a second continuation cites the new authority', async () => {

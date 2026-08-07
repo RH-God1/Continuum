@@ -40,13 +40,14 @@ CONTINUUM_MIND_ID=<configured-platform-mind-id> \
 node apps/api/dist/src/main.js
 ```
 
-成功时只监听 `http://127.0.0.1:8787/`。浏览器页面可以：
+成功时只监听 `http://127.0.0.1:8787/`。页面是 Continuity Desk：
 
-- 查看权威记忆、待审候选、模拟、回执和注意力卡片；
-- 运行 Stub Continue Work；
-- 把 Simulation 的某个 Concept 采纳为 `pending_review` 候选；
-- 人工批准／拒绝候选；
-- 扫描、dismiss、snooze 或 acted 注意力项。
+- 「现在需要你」：待审候选与注意力卡片合流，每张卡说明为什么现在出现、
+  涉及哪些记忆与证据、每个按钮做什么（能力、风险、是否需确认、产生哪些
+  持久记录），动作后就地显示回执；
+- 延续工作（模拟空间）：Stub 草稿与采纳（采纳仍回到待审）；
+- 权威记忆（含证据来源）与回执审计轨迹；
+- AI 座席与授权：持久 MindsPrincipalBinding、tenet 摘要与永不自动完成清单。
 
 所有 Mutation 要求同一回环 Origin 和 `application/json`，权威写入继续经过
 Proposal Gate。服务端状态响应不返回数据库或锚点绝对路径。

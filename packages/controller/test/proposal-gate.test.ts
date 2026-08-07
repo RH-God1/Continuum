@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CAPABILITY_REGISTRY,
+  deriveCapabilityRiskLevel,
   CaptureToMemoryController,
   ProposalGate,
   evaluateProposal,
@@ -623,5 +624,34 @@ describe('proposal gate: one codepath for every principal', () => {
     expect(findCapability('attention.emit')?.obligations.rateLimitPerDay).toBe(
       7,
     );
+  });
+});
+
+describe('capability manifest declarations (shared catalogue)', () => {
+  it('every capability declares complete, non-empty manifest fields', () => {
+    for (const capability of CAPABILITY_REGISTRY) {
+      expect(capability.inputContract.length).toBeGreaterThan(8);
+      expect(capability.outputContract.length).toBeGreaterThan(4);
+      expect(capability.prerequisiteState.length).toBeGreaterThan(4);
+      expect(capability.expectedEvents.length).toBeGreaterThanOrEqual(1);
+      expect(capability.idempotencyRule.length).toBeGreaterThan(4);
+      expect(capability.failureRecovery.length).toBeGreaterThan(4);
+    }
+  });
+
+  it('derives the formal risk level from the axes and never stores it', () => {
+    for (const capability of CAPABILITY_REGISTRY) {
+      const risk = deriveCapabilityRiskLevel(capability);
+      if (
+        capability.effectDomain === 'external_egress' ||
+        capability.effectDomain === 'memory_authority' ||
+        capability.reversibility === 'irreversible'
+      ) {
+        expect(risk).toBe('high');
+      } else {
+        expect(['low', 'medium']).toContain(risk);
+      }
+      expect('riskLevel' in capability).toBe(false);
+    }
   });
 });

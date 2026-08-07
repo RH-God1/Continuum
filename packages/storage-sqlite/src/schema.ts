@@ -7,8 +7,15 @@ export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
  * trusted-clock rate-limit consumption, and gives each database an immutable
  * instance identity for the separately stored journal-head anchor. Legacy v3
  * receipt rows remain readable as format 1; new writes require format 2.
+ *
+ * v5 (2026-08-07, continuity desk): purely additive. Persists the standing
+ * MindsPrincipalBinding (mind ↔ workspace ↔ operator, task aliases, the
+ * audited introduce authorization summary, protocol/policy/manifest versions
+ * and the permitted outbound scope) as an append-only, digest-verified
+ * table. No existing row or table changes shape; v4 databases migrate by
+ * table creation alone.
  */
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 4;
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 5;
 
 export const CONTINUUM_SQLITE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS continuum_instance (
@@ -421,6 +428,34 @@ CREATE TRIGGER IF NOT EXISTS attention_events_no_delete
 BEFORE DELETE ON attention_events
 BEGIN
   SELECT RAISE(ABORT, 'attention_events is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS minds_principal_bindings (
+  binding_sequence INTEGER PRIMARY KEY,
+  binding_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  mind_id TEXT NOT NULL,
+  operator_user_id TEXT NOT NULL,
+  binding_version INTEGER NOT NULL CHECK (binding_version > 0),
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (workspace_id, mind_id, binding_version)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS minds_principal_bindings_seat
+  ON minds_principal_bindings (workspace_id, mind_id, binding_version DESC);
+
+CREATE TRIGGER IF NOT EXISTS minds_principal_bindings_no_update
+BEFORE UPDATE ON minds_principal_bindings
+BEGIN
+  SELECT RAISE(ABORT, 'minds_principal_bindings is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS minds_principal_bindings_no_delete
+BEFORE DELETE ON minds_principal_bindings
+BEGIN
+  SELECT RAISE(ABORT, 'minds_principal_bindings is append-only');
 END;
 `;
 

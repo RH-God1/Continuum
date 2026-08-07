@@ -26,3 +26,20 @@ Mind 同时列出的"需要用户提供的东西"（明确信息、交互量、�
 本文件不新增实施范围，只固定"为什么按这个顺序建"的证据链。当前状态以
 `docs/ARCHITECTURE.md`、`docs/STATUS.md` 与真实运行证据为准；任何步骤重排都必须
 先更新此映射。
+
+---
+
+## 六合同 → 实现映射（2026-08-07 Continuity Desk 任务）
+
+所有者提出的六份 Minds 集成合同与本仓库实现的对应关系；名称不同处以语义为准。
+
+| 建议合同 | 实现 | 位置 | 状态 |
+|---|---|---|---|
+| `MindsPrincipalBinding` | `MindsPrincipalBindingSchema` + Schema v5 append-only `minds_principal_bindings`（座席、Workspace、操作者、任务别名、introduce tenet 摘要+哈希+证据等级、协议/策略/清单版本、允许出站范围；开库逐条 digest 与 supersession 链校验） | `contracts/src/minds-binding.ts`、`storage-sqlite`、CLI `binding`、`GET /api/workspaces/:id/binding`、桌面「AI 座席与授权」 | `BUILD_NOW`（已建成，live 已登记 v1） |
+| `ContinuumCapabilityManifest` | 生成式注册表补齐输入/输出合同、前置状态、预期持久记录、幂等、失败恢复、`mind 可否请求`（allowedPrincipals）与推导风险等级；同一份目录驱动策略门、属性测试、生成文档与人类界面按钮自述 | `controller/src/capabilities.ts`、`GET /api/capabilities`、`docs/CAPABILITIES.md` | `BUILD_NOW`（已建成） |
+| `MindIntentProposal` | `ProposalEnvelope`：人类点击、Mind 意图、Worker 发射走同一信封；requestId=幂等键、证据 Memory/Source 引用、CAS 投影游标=预期状态绑定；污点由事实重推导（riskHint 不可洗白）；不确定性/理由在任务级结构化输出（concepts 的尊重/挑战/警告、回答的 uncertainty/unsupportedClaims） | `contracts/src/proposal.ts` + 各 Provider 输出合同 | `BUILD_NOW`（既有实现，本轮补映射说明） |
+| `PolicyDecision` | 四裁决 `ALLOW`(≈READ_ONLY_AUTO)/`CONFIRM_REQUIRED`(≈HUMAN_CONFIRMATION_REQUIRED)/`SIMULATION_ONLY`/`FORBIDDEN`；激活记忆/裁决冲突需 owner_human，出站走 CLI 双同意，改权限/装配 Skill/App/加入 Circle/写外部系统没有任何实现路径（结构性禁止） | `contracts/src/proposal.ts`、`controller/src/policy.ts` | `BUILD_NOW`（既有实现） |
+| `ActionOutcomeReceipt` | `ExecutionReceipt` + `gate_receipts`：提案/决策/执行三段摘要绑定、批准内容哈希（渲染上下文）、附加事件清单、失败/作废结果、执行时游标；「把结果回传给 Alias 的受控反馈」是付费动作，保持授权门后（未建） | `contracts`、`storage-sqlite`、桌面回执区 | `BUILD_NOW` + 反馈回传 `USER_DECISION_REQUIRED`（付费） |
+| `ContinuityAttentionItem` | 注册规则确定性派生（review/conflict、commitment_due、simulation_ready、dangling_interaction），经门发射、预算/TTL/复浮/回流排序；卡片触发事实来自事件与规则；`followup` Alias 的解释生成是付费动作，保持授权门后（未建） | `controller/src/attention-rules.ts` + 桌面「现在需要你」 | `BUILD_NOW` + Mind 解释 `USER_DECISION_REQUIRED`（付费） |
+
+连续性原则核对：检索先于推理（先装配权限过滤的证据投影再调用 Mind）✓；模拟先于权威（Simulation/Draft → 采纳 → 人工审批）✓；错误成为持久反馈（FAILED 审计、失败回执、拒绝理由、supersession 纠正）✓；「明天继续」由事件驱动（无日历调度器；恢复来自未闭合状态/Commitment/事件链，commitment_due 卡）✓；Mind 是持续认知层而非真相库（事件日志唯一权威；原生记忆只被 Probe 观察）✓。

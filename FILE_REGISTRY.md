@@ -317,3 +317,28 @@
 | `BACKUP_POLICY.md` | policy | 本任务变更前基线登记 | CONTINUUM-DESKTOP-LANDING-20260807 | global protocol | restore work | no | owner-approved | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
 | `BACKUP_MANIFEST.md` | registry | 972 文件 + Anchor 基线与完成态恢复记录 | CONTINUUM-DESKTOP-LANDING-20260807 | backup policy | restore work | no | yes | verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
 | `FILE_REGISTRY.md` | registry | 本任务非生成文件增量登记 | CONTINUUM-DESKTOP-LANDING-20260807 | repository | task reports | no | yes | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+
+## CONTINUUM-CONTINUITY-DESK-20260807 增量登记
+
+六合同落地 + Continuity Desk。变更前基线 `CONTINUUM-BASELINE-20260807-212311-b67993d0`；完成态见 `BACKUP_MANIFEST.md`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/contracts/src/minds-binding.ts` | source | MindsPrincipalBinding 合同（证据等级、supersession、别名/范围/版本） | CONTINUUM-CONTINUITY-DESK-20260807 | primitives/proposal | storage/CLI/API | no | yes with tests | live_recorded | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/contracts/src/primitives.ts` | source | 新增 mpb_ 前缀 ID | CONTINUUM-CONTINUITY-DESK-20260807 | zod | contracts | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/contracts/src/index.ts` | source | 导出 minds-binding | CONTINUUM-CONTINUITY-DESK-20260807 | — | consumers | no | yes | active | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/contracts/test/schema-boundaries.test.ts` | test | 绑定合同正负例（证据等级双向绑定等） | CONTINUUM-CONTINUITY-DESK-20260807 | contracts | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/storage-sqlite/src/schema.ts` | source | Schema v5：minds_principal_bindings 追加表 | CONTINUUM-CONTINUITY-DESK-20260807 | — | store | no | yes with tests | live_migrated | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/storage-sqlite/src/store.ts` | source | 绑定记录/读取、开库链校验、status 计数、迁移集 {2,3,4} | CONTINUUM-CONTINUITY-DESK-20260807 | contracts/kernel | controllers/API/CLI | no | yes with tests | live_migrated | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/storage-sqlite/test/principal-tables.test.ts` | test | 绑定链/篡改/迁移 4 项 + 迁移断言随版本常量 | CONTINUUM-CONTINUITY-DESK-20260807 | store | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/controller/src/capabilities.ts` | source | 清单补齐六类声明 + 推导风险 + 清单版本 | CONTINUUM-CONTINUITY-DESK-20260807 | contracts | policy/docs/API/UI | no | yes with tests | gate_verified | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `packages/controller/test/proposal-gate.test.ts` | test | 清单声明完整性 + 风险推导 2 项 | CONTINUUM-CONTINUITY-DESK-20260807 | registry | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `apps/api/src/server.ts` | source | /api/capabilities、/binding、evidenceSourceIds 注入 | CONTINUUM-CONTINUITY-DESK-20260807 | controller/storage | main/web | no | yes with tests | live_verified | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `apps/api/test/api.test.ts` | test | 目录/绑定路由与证据断言 | CONTINUUM-CONTINUITY-DESK-20260807 | API | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `apps/web/index.html` | source | Continuity Desk（合流卡片、按钮自述、就地回执、座席面板） | CONTINUUM-CONTINUITY-DESK-20260807 | 本地 API | browser | no | yes | live_verified | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `scripts/live-minds.ts` | executable | 新增 binding 子命令（本地零消耗；attested/audited 证据判定） | CONTINUUM-CONTINUITY-DESK-20260807 | dist 六包 | operator | no | yes | live_verified | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `scripts/generate-capability-docs.ts` | executable | 渲染新声明与推导风险 | CONTINUUM-CONTINUITY-DESK-20260807 | controller dist | docs:capabilities | no | yes | gate_verified | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `docs/CAPABILITY_GAP_MAP.md` | design | 六合同 → 实现映射与连续性原则核对 | CONTINUUM-CONTINUITY-DESK-20260807 | evidence | reviews | no | evidence-controlled | evidence_aligned | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `docs/ARCHITECTURE.md`、`README.md`、`docs/DEMO.md`、`docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`PROJECT_STRUCTURE.md`、`docs/TEST_REPORT.md` | docs | 状态、Desk、v5、六合同与限制（23–25）对齐 | CONTINUUM-CONTINUITY-DESK-20260807 | evidence | readers | no | evidence-controlled | evidence_aligned | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `docs/STATUS.md`、`docs/CAPABILITIES.md` | generated docs | 收尾再生成 | CONTINUUM-CONTINUITY-DESK-20260807 | check/registry | readers | yes | no | generated | CONTINUUM-BASELINE-20260807-212311-b67993d0 |
+| `data/live/continuum.sqlite` | local authority data | v4→v5 迁移（先隔离演练）；新增 1 条座席绑定记录；权威事件不变 | CONTINUUM-CONTINUITY-DESK-20260807 | storage/anchor | runtime | no | never hand-edit | v5_bound | CONTINUUM-BASELINE-20260807-212311-b67993d0 |

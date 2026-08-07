@@ -19,8 +19,11 @@ import {
 import {
   ATTENTION_PUSH_BUDGET,
   AttentionDeskController,
+  CAPABILITY_MANIFEST_VERSION,
+  CAPABILITY_REGISTRY,
   CaptureToMemoryController,
   ContinueWorkController,
+  deriveCapabilityRiskLevel,
   ProposalGate,
   StubContinuationProvider,
   STUB_PRINCIPAL_SERVICE_ID,
@@ -247,11 +250,57 @@ export const createContinuumApiServer = (
   const nowIso = (): string => new Date().toISOString();
   const freshRequestId = (): string => `req_${randomUUID()}`;
 
+  /** Deduplicated evidence source references for a memory card. */
+  const withEvidence = (memory: MemoryRecord): Record<string, unknown> => ({
+    ...memory,
+    evidenceSourceIds: [
+      ...new Set(
+        store
+          .getEvidenceBindings(memory.memoryId)
+          .map((binding) => binding.sourceEventId),
+      ),
+    ],
+  });
+
   const handle = async (
     method: string,
     pathname: string,
     body: () => Promise<unknown>,
   ): Promise<{ status: number; payload: unknown } | null> => {
+    if (method === 'GET' && pathname === '/api/capabilities') {
+      // The ERP principle made concrete: the human UI reads the SAME
+      // capability catalogue that constrains the Mind seat, and both invoke
+      // the same gate. Buttons describe themselves from here; the formal
+      // risk level is derived by the controller, never caller-supplied.
+      return {
+        status: 200,
+        payload: {
+          manifestVersion: CAPABILITY_MANIFEST_VERSION,
+          note: '人类界面与 Mind 座席读取同一份能力目录并走同一道 Proposal Gate；正式风险等级由注册表推导，调用方 riskHint 不进入决策。',
+          capabilities: CAPABILITY_REGISTRY.map((entry) => ({
+            capabilityId: entry.capabilityId,
+            title: entry.title,
+            summary: entry.summary,
+            riskLevel: deriveCapabilityRiskLevel(entry),
+            effectDomain: entry.effectDomain,
+            reversibility: entry.reversibility,
+            requiresHumanConfirmation:
+              entry.requiredApprover === 'owner_human' ||
+              entry.obligations.requireRenderedContextHash,
+            mindMayRequest: entry.allowedPrincipals.includes('mind'),
+            allowedPrincipals: entry.allowedPrincipals,
+            prerequisiteState: entry.prerequisiteState,
+            expectedEvents: entry.expectedEvents,
+            inputContract: entry.inputContract,
+            outputContract: entry.outputContract,
+            idempotencyRule: entry.idempotencyRule,
+            failureRecovery: entry.failureRecovery,
+            rateLimitPerDay: entry.obligations.rateLimitPerDay,
+            dispatch: entry.dispatch,
+          })),
+        },
+      };
+    }
     if (method === 'GET' && pathname === '/api/status') {
       // databasePath, journalAnchorPath and raw integrity strings are
       // host-filesystem detail; the page needs the health verdict, not the
@@ -284,7 +333,26 @@ export const createContinuumApiServer = (
     if (method === 'GET') {
       switch (rest) {
         case '/memories':
-          return { status: 200, payload: { memories: store.listMemories(workspaceId) } };
+          return {
+            status: 200,
+            payload: {
+              memories: store.listMemories(workspaceId).map(withEvidence),
+            },
+          };
+        case '/binding': {
+          const bindings = store.listMindsPrincipalBindings(workspaceId);
+          const binding =
+            options.mindId === null
+              ? (bindings.at(-1) ?? null)
+              : store.getActiveMindsPrincipalBinding(
+                  workspaceId,
+                  options.mindId,
+                );
+          return {
+            status: 200,
+            payload: { binding, bindingCount: bindings.length },
+          };
+        }
         case '/pending':
           return {
             status: 200,
@@ -297,7 +365,7 @@ export const createContinuumApiServer = (
                     memory.status === 'conflicted',
                 )
                 .map((memory) => ({
-                  ...memory,
+                  ...withEvidence(memory),
                   reviewContextSha256: {
                     APPROVE: reviewPresentationSha256(memory, 'APPROVE'),
                     REJECT: reviewPresentationSha256(memory, 'REJECT'),

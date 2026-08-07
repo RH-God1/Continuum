@@ -18,6 +18,7 @@ import {
   MemoryDomainEventTypeSchema,
   MemoryIdSchema,
   MemoryRecordSchema,
+  MindsPrincipalBindingSchema,
   OperationIdSchema,
   PolicyDecisionSchema,
   PrincipalIdSchema,
@@ -38,6 +39,7 @@ import {
   type GroundedContextReceipt,
   type MemoryConflict,
   type MemoryRecord,
+  type MindsPrincipalBinding,
   type PolicyDecision,
   type ProposalEnvelope,
   type SimulationRecord,
@@ -459,6 +461,7 @@ export interface StoreStatus {
   readonly gateReceiptCount: number;
   readonly simulationCount: number;
   readonly attentionEventCount: number;
+  readonly mindsPrincipalBindingCount: number;
   readonly sqliteVersion: string | null;
   readonly fts5: boolean;
   readonly journalAnchorPath: string | null;
@@ -735,8 +738,10 @@ export class ContinuumSQLiteStore {
     }
     // Released migrations are additive and preserve every authority row:
     // v2 gains the principal-system tables directly in their current shape;
-    // v3 first gains the three nullable/legacy-compatible gate input columns.
-    const migratableFrom = new Set([2, 3]);
+    // v3 first gains the three nullable/legacy-compatible gate input columns;
+    // v4 gains only the minds_principal_bindings table (created by the main
+    // schema below — no dedicated migration script is needed).
+    const migratableFrom = new Set([2, 3, 4]);
     if (
       userVersion !== 0 &&
       userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION &&
@@ -1667,6 +1672,65 @@ export class ContinuumSQLiteStore {
             );
           }
         }
+      }
+      const bindingRows = this.#database
+        .prepare(
+          `SELECT binding_sequence, binding_id, workspace_id, mind_id,
+                  operator_user_id, binding_version, record_json,
+                  record_digest, created_at
+           FROM minds_principal_bindings ORDER BY binding_sequence`,
+        )
+        .all() as SQLiteRow[];
+      let expectedBindingSequence = 1;
+      const latestBindingBySeat = new Map<
+        string,
+        { readonly version: number; readonly bindingId: string }
+      >();
+      for (const row of bindingRows) {
+        const sequence = rowNumber(row, 'binding_sequence');
+        if (sequence !== expectedBindingSequence) {
+          fail(
+            `minds principal binding sequence gap at ${String(expectedBindingSequence)}`,
+          );
+        }
+        expectedBindingSequence += 1;
+        const recordJson = jsonObject(
+          rowString(row, 'record_json'),
+          `minds principal binding ${String(sequence)}`,
+        );
+        if (
+          sha256CanonicalJson(recordJson) !== rowString(row, 'record_digest')
+        ) {
+          fail(`minds principal binding ${String(sequence)} digest mismatch`);
+        }
+        const record = MindsPrincipalBindingSchema.parse(recordJson);
+        if (
+          rowString(row, 'binding_id') !== record.bindingId ||
+          rowString(row, 'workspace_id') !== record.workspaceId ||
+          rowString(row, 'mind_id') !== record.mindId ||
+          rowString(row, 'operator_user_id') !== record.operatorUserId ||
+          rowNumber(row, 'binding_version') !== record.bindingVersion ||
+          rowString(row, 'created_at') !== record.boundAt
+        ) {
+          fail(`minds principal binding ${String(sequence)} index mismatch`);
+        }
+        const seat = `${record.workspaceId}|${record.mindId}`;
+        const previous = latestBindingBySeat.get(seat) ?? null;
+        const expectedVersion = previous === null ? 1 : previous.version + 1;
+        const expectedSupersedes =
+          previous === null ? null : previous.bindingId;
+        if (
+          record.bindingVersion !== expectedVersion ||
+          record.supersedesBindingId !== expectedSupersedes
+        ) {
+          fail(
+            `minds principal binding ${String(sequence)} breaks its seat's supersession chain`,
+          );
+        }
+        latestBindingBySeat.set(seat, {
+          version: record.bindingVersion,
+          bindingId: record.bindingId,
+        });
       }
       const creationCompletions = this.#database
         .prepare(
@@ -3801,6 +3865,97 @@ export class ContinuumSQLiteStore {
     }) as StoredSimulation;
   }
 
+  /**
+   * Append a standing Mind-seat binding (schema v5). Versions per
+   * (workspace, mind) seat are contiguous and each correction names the
+   * binding it supersedes; the same chain is re-verified on every open.
+   */
+  recordMindsPrincipalBinding(rawRecord: unknown): MindsPrincipalBinding {
+    this.#assertWritable();
+    const record = MindsPrincipalBindingSchema.parse(rawRecord);
+    return this.#transaction(() => {
+      const latest = this.#database
+        .prepare(
+          `SELECT binding_id, binding_version FROM minds_principal_bindings
+           WHERE workspace_id = ? AND mind_id = ?
+           ORDER BY binding_version DESC LIMIT 1`,
+        )
+        .get(record.workspaceId, record.mindId) as SQLiteRow | undefined;
+      const expectedVersion =
+        latest === undefined ? 1 : rowNumber(latest, 'binding_version') + 1;
+      const expectedSupersedes =
+        latest === undefined ? null : rowString(latest, 'binding_id');
+      if (record.bindingVersion !== expectedVersion) {
+        fail(
+          `binding version ${String(record.bindingVersion)} does not continue the seat's chain (expected ${String(expectedVersion)})`,
+        );
+      }
+      if (record.supersedesBindingId !== expectedSupersedes) {
+        fail('binding does not supersede the seat’s current binding');
+      }
+      const stored = cloneAndFreezeJson(record) as JsonValue;
+      this.#database
+        .prepare(
+          `INSERT INTO minds_principal_bindings (
+             binding_id, workspace_id, mind_id, operator_user_id,
+             binding_version, record_json, record_digest, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.bindingId,
+          record.workspaceId,
+          record.mindId,
+          record.operatorUserId,
+          record.bindingVersion,
+          canonicalJson(stored),
+          sha256CanonicalJson(stored),
+          record.boundAt,
+        );
+      return record;
+    });
+  }
+
+  getActiveMindsPrincipalBinding(
+    rawWorkspaceId: string,
+    mindId: string,
+  ): MindsPrincipalBinding | null {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const row = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_principal_bindings
+         WHERE workspace_id = ? AND mind_id = ?
+         ORDER BY binding_version DESC LIMIT 1`,
+      )
+      .get(workspaceId, mindId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return cloneAndFreezeJson(
+      MindsPrincipalBindingSchema.parse(
+        jsonObject(rowString(row, 'record_json'), 'minds principal binding'),
+      ),
+    ) as MindsPrincipalBinding;
+  }
+
+  listMindsPrincipalBindings(
+    rawWorkspaceId: string,
+  ): readonly MindsPrincipalBinding[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_principal_bindings
+         WHERE workspace_id = ? ORDER BY binding_sequence`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        MindsPrincipalBindingSchema.parse(
+          jsonObject(rowString(row, 'record_json'), 'minds principal binding'),
+        ),
+      ),
+    ) as readonly MindsPrincipalBinding[];
+  }
+
   listSimulationRecords(rawWorkspaceId: string): readonly SimulationRecord[] {
     this.#assertOpen();
     const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
@@ -4203,6 +4358,7 @@ export class ContinuumSQLiteStore {
     let gateReceiptCount = 0;
     let simulationCount = 0;
     let attentionEventCount = 0;
+    let mindsPrincipalBindingCount = 0;
     let sqliteVersion: string | null = null;
     if (open) {
       const countRow = this.#database
@@ -4224,7 +4380,9 @@ export class ContinuumSQLiteStore {
                AS grounded_receipt_count,
              (SELECT COUNT(*) FROM gate_receipts) AS gate_receipt_count,
              (SELECT COUNT(*) FROM simulation_records) AS simulation_count,
-             (SELECT COUNT(*) FROM attention_events) AS attention_event_count`,
+             (SELECT COUNT(*) FROM attention_events) AS attention_event_count,
+             (SELECT COUNT(*) FROM minds_principal_bindings)
+               AS minds_principal_binding_count`,
         )
         .get() as SQLiteRow;
       mindsAuditCount = rowNumber(auxiliaryRow, 'minds_audit_count');
@@ -4236,6 +4394,10 @@ export class ContinuumSQLiteStore {
       gateReceiptCount = rowNumber(auxiliaryRow, 'gate_receipt_count');
       simulationCount = rowNumber(auxiliaryRow, 'simulation_count');
       attentionEventCount = rowNumber(auxiliaryRow, 'attention_event_count');
+      mindsPrincipalBindingCount = rowNumber(
+        auxiliaryRow,
+        'minds_principal_binding_count',
+      );
       const versionRow = this.#database
         .prepare('SELECT sqlite_version() AS sqlite_version')
         .get() as SQLiteRow;
@@ -4259,6 +4421,7 @@ export class ContinuumSQLiteStore {
       gateReceiptCount,
       simulationCount,
       attentionEventCount,
+      mindsPrincipalBindingCount,
       sqliteVersion,
       fts5: this.#fts5,
       journalAnchorPath: this.#journalAnchorPath,

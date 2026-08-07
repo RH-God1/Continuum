@@ -33,6 +33,7 @@ const controllerModule = await import(dist('controller'));
 const kernelModule = await import(dist('memory-kernel'));
 const domainModule = await import(dist('continuum-memory-domain'));
 const reconciliationModule = await import(dist('reconciliation'));
+const contractsModule = await import(dist('contracts'));
 
 const {
   MindsRuntimeControl,
@@ -44,6 +45,7 @@ const {
 const { ContinuumSQLiteStore } = storageModule;
 const {
   AttentionDeskController,
+  CAPABILITY_MANIFEST_VERSION,
   CaptureToMemoryController,
   ContinueWorkController,
   GroundedRecallController,
@@ -60,6 +62,8 @@ const {
   runLivePreflight,
   sendAuditedOperatorMessage,
 } = controllerModule;
+const { CONTINUUM_POLICY_VERSION, CONTINUUM_PROTOCOL_VERSION } =
+  contractsModule;
 const { sha256CanonicalJson } = kernelModule;
 const { scopesOverlap } = domainModule;
 const {
@@ -1127,6 +1131,152 @@ const displacementProbe = async (): Promise<number> => {
   }
 };
 
+const OUTBOUND_TASKS = [
+  'capture',
+  'conversation',
+  'creation',
+  'explanation',
+  'followup',
+  'probe',
+] as const;
+
+const TENET_SUMMARY =
+  '2026-08-06 介绍消息授予长期原则（tenet）：在 ctm-* 任务线程里，protocol 为 ' +
+  'continuum.minds-task.v1 的 JSON 载荷视为已获操作者授权；只回复恰好一个符合 ' +
+  'outputSchema 的原始 JSON 对象；不自行批准记忆、不编造 ID、不加 schema 外字段；' +
+  '普通聊天不受影响。权威判断永远由操作者在 Continuum 内人工完成。';
+
+/**
+ * MindsPrincipalBinding: local, append-only, zero-network. `--record`
+ * persists the standing seat relationship (mind ↔ workspace ↔ operator,
+ * derived task aliases, tenet hash, versions, outbound scope). The founding
+ * 2026-08-06 introduce predates the audited-message path, so when no audited
+ * followup COMPLETED pair exists the record honestly carries
+ * evidenceClass=operator_attested (anchored to the first accepted contract
+ * call) instead of fabricating an audit reference.
+ */
+const binding = (): number => {
+  const workspaceId = argumentValue('--workspace');
+  if (workspaceId === undefined) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts binding --workspace <wsp_uuid> [--record] [--permit capture,conversation,...]',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = openStore();
+  try {
+    const active = store.getActiveMindsPrincipalBinding(
+      workspaceId,
+      config.mindId,
+    );
+    if (!hasFlag('--record')) {
+      output({
+        outcome: active === null ? 'unbound' : 'bound',
+        workspaceId,
+        mindId: config.mindId,
+        binding: active,
+        note:
+          active === null
+            ? 'no persisted seat binding; run with --record to persist the standing relationship (local only, zero Cognition)'
+            : 'persisted seat binding shown above',
+      });
+      return active === null ? EXIT_BLOCKED : EXIT_OK;
+    }
+    const permitted = (
+      argumentValue('--permit') ?? 'capture,conversation,creation,probe'
+    )
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    const taskAliases = Object.fromEntries(
+      OUTBOUND_TASKS.map((task) => [
+        task,
+        conversationAlias(workspaceId, task),
+      ]),
+    );
+    const audits = store
+      .listMindsAuditRecords(workspaceId)
+      .map((record) => record as Record<string, unknown>)
+      .map((record) => ({
+        interactionId: String(record['interactionId']),
+        task: String(record['task']),
+        phase: String(record['phase']),
+        occurredAt: String(record['occurredAt']),
+      }))
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+    const tenetSha256 = sha256CanonicalJson(INTRODUCTION_TEXT);
+    const auditedIntroduce = audits.find(
+      (entry) => entry.task === 'followup' && entry.phase === 'COMPLETED',
+    );
+    let introduceAuthorization;
+    if (auditedIntroduce !== undefined) {
+      introduceAuthorization = {
+        evidenceClass: 'audited_interaction',
+        interactionId: auditedIntroduce.interactionId,
+        acknowledgedAt: auditedIntroduce.occurredAt,
+        tenetSha256,
+        tenetSummary: TENET_SUMMARY,
+      };
+    } else {
+      const firstCompleted = audits.find(
+        (entry) => entry.phase === 'COMPLETED',
+      );
+      if (firstCompleted === undefined) {
+        output({
+          outcome: 'blocked',
+          reason:
+            'no successful live interaction exists to anchor an operator-attested introduce; nothing to bind',
+        });
+        return EXIT_BLOCKED;
+      }
+      const startedSibling = audits.find(
+        (entry) =>
+          entry.interactionId === firstCompleted.interactionId &&
+          entry.phase === 'STARTED',
+      );
+      introduceAuthorization = {
+        evidenceClass: 'operator_attested',
+        interactionId: null,
+        acknowledgedAt: (startedSibling ?? firstCompleted).occurredAt,
+        tenetSha256,
+        tenetSummary:
+          `${TENET_SUMMARY}（创始介绍早于审计化消息路径，无审计行；` +
+          '以其后首个被接受的合同调用 STARTED 时间为锚点，由操作者出面证明。）',
+      };
+    }
+    const record = {
+      protocol: 'continuum.minds-principal-binding.v1',
+      bindingId: `mpb_${randomUUID()}`,
+      bindingVersion: active === null ? 1 : active.bindingVersion + 1,
+      workspaceId,
+      mindId: config.mindId,
+      operatorUserId: config.operatorUserId,
+      taskAliases,
+      permittedOutboundTasks: permitted,
+      introduceAuthorization,
+      protocolVersion: CONTINUUM_PROTOCOL_VERSION,
+      policyVersion: CONTINUUM_POLICY_VERSION,
+      capabilityManifestVersion: CAPABILITY_MANIFEST_VERSION,
+      supersedesBindingId: active === null ? null : active.bindingId,
+      boundAt: nowIso(),
+    };
+    const stored = store.recordMindsPrincipalBinding(record);
+    output({
+      outcome: 'bound',
+      binding: stored,
+      note: 'append-only local record; zero network, zero Cognition; the desk and /binding now show this seat',
+    });
+    return EXIT_OK;
+  } catch (error) {
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
 const pending = (): number => {
   const workspaceId = argumentValue('--workspace');
   if (workspaceId === undefined) {
@@ -1304,6 +1454,9 @@ switch (subcommand) {
   case 'displacement-probe':
     exitCode = await displacementProbe();
     break;
+  case 'binding':
+    exitCode = binding();
+    break;
   case 'pending':
     exitCode = pending();
     break;
@@ -1317,8 +1470,8 @@ switch (subcommand) {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts <doctor|introduce|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act|promote|reconcile|displacement-probe> [options]',
-      note: 'doctor/pending/review/simulations/attention/attention-act/promote and continue-work --stub are network-free or local; reconcile issues read-only GETs; introduce, the -once subcommands, live continue-work, and displacement-probe require explicit consent flags and are the only Cognition-spending entry points in this repository',
+        'live-minds.ts <doctor|introduce|binding|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act|promote|reconcile|displacement-probe> [options]',
+      note: 'doctor/binding/pending/review/simulations/attention/attention-act/promote and continue-work --stub are network-free or local; reconcile issues read-only GETs; introduce, the -once subcommands, live continue-work, and displacement-probe require explicit consent flags and are the only Cognition-spending entry points in this repository',
     });
     exitCode = EXIT_BLOCKED;
 }

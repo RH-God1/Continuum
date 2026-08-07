@@ -22,6 +22,7 @@ export const UserIdSchema = prefixedUuid('usr');
 export const ServiceIdSchema = prefixedUuid('svc');
 export const PrincipalIdSchema = z.union([UserIdSchema, ServiceIdSchema]);
 export const SimulationIdSchema = prefixedUuid('sim');
+export const MindsBindingIdSchema = prefixedUuid('mpb');
 export const AttentionCardIdSchema = prefixedUuid('atc');
 export const AttentionEventIdSchema = prefixedUuid('ate');
 
