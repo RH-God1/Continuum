@@ -1,4 +1,5 @@
 import {
+  AgencyRecordSchema,
   AttentionCardIdSchema,
   AttentionCardSchema,
   BoundedTextSchema,
@@ -20,7 +21,14 @@ import {
   SimulationRecordSchema,
   UserIdSchema,
   WorkspaceIdSchema,
+  agencyRecordId,
+  agencyRecordKind,
+  type ActionEvent,
+  type AgencyRecord,
+  type ConstraintRecord,
+  type DelegationGrant,
   type ExecutionReceipt,
+  type OutcomeObservation,
   type PolicyDecision,
   type PrincipalBinding,
   type ProjectionCursor,
@@ -37,13 +45,22 @@ import {
   type JsonValue,
 } from '@continuum/memory-kernel';
 import { combineTaint, sourceProvenance } from '@continuum/memory-domain';
+import { resolveConstraints, resolveDelegation } from '@continuum/agency';
 import {
   ContinuumSQLiteStore,
   type AppendMindsAuditInput,
 } from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
-import { findCapability } from './capabilities.js';
+import {
+  ActionAdapterRegistry,
+  type ActionAdapter,
+} from './action-adapters.js';
+import {
+  buildAgencyDeclarationPlan,
+  derivedEdgesForRecord,
+} from './agency-declarations.js';
+import { CAPABILITY_REGISTRY, findCapability } from './capabilities.js';
 import {
   attentionRuleAllowsCardKind,
   findAttentionRule,
@@ -52,7 +69,7 @@ import {
 import { CaptureToMemoryController } from './capture-controller.js';
 import { assembleCreativeSlice } from './creative-slice.js';
 import { deterministicId } from './ids.js';
-import { evaluateProposal } from './policy.js';
+import { evaluateProposal, type PolicyStoredInputs } from './policy.js';
 import {
   SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID,
   buildSimulationPromotionPlan,
@@ -64,6 +81,57 @@ const fail = (message: string): never => {
 
 const unique = (values: readonly string[]): readonly string[] =>
   Object.freeze([...new Set(values)].sort());
+
+/**
+ * Capabilities whose dispatch performs a real effect through an adapter.
+ * They run only through executeAction(), never the synchronous execute()
+ * path — an effect that could be triggered from two entry points would
+ * eventually be triggered from the one with fewer checks.
+ */
+const ADAPTER_BACKED_CAPABILITIES: ReadonlySet<string> = new Set([
+  'export.continuity.brief',
+]);
+
+/** Memory evidence a declaration cites, for taint re-derivation. */
+const agencyEvidenceMemoryIds = (record: AgencyRecord): readonly string[] => {
+  switch (record.protocol) {
+    case 'continuum.intent-record.v1':
+    case 'continuum.constraint-record.v1':
+    case 'continuum.decision-record.v1':
+    case 'continuum.goal-record.v1':
+      return record.evidenceMemoryIds;
+    default:
+      return [];
+  }
+};
+
+/** The record a declaration supersedes, for CAS slice computation. */
+const supersededIdOf = (record: AgencyRecord): string | null => {
+  switch (record.protocol) {
+    case 'continuum.intent-record.v1':
+      return record.supersedesIntentId;
+    case 'continuum.constraint-record.v1':
+      return record.supersedesConstraintId;
+    case 'continuum.decision-record.v1':
+      return record.supersedesDecisionRecordId;
+    default:
+      return null;
+  }
+};
+
+/** The scope a declaration governs, for constraint and delegation matching. */
+const agencyRecordScopePath = (record: AgencyRecord): string => {
+  switch (record.protocol) {
+    case 'continuum.intent-record.v1':
+      return record.scope.scopePath;
+    case 'continuum.constraint-record.v1':
+      return record.scope.scopePath;
+    case 'continuum.delegation-grant.v1':
+      return record.scopePath;
+    default:
+      return '/';
+  }
+};
 
 export const GateReviewRequestSchema = z
   .object({
@@ -243,9 +311,87 @@ export interface GateExecution {
   readonly result: unknown;
 }
 
+type ReceiptFactory = (
+  outcome: ExecutionReceipt['outcome'],
+  detail: string | null,
+  eventIds?: readonly string[],
+) => ExecutionReceipt;
+
+type FinishFactory = (
+  built: ExecutionReceipt,
+  result?: unknown,
+) => GateExecution;
+
+/** Either a terminal (already-receipted) outcome or a verified go-ahead. */
+type GatePreflight =
+  | { readonly terminal: GateExecution }
+  | {
+      readonly terminal: null;
+      readonly proposal: ProposalEnvelope;
+      readonly decision: PolicyDecision;
+      readonly now: string;
+      readonly executionInput: JsonValue;
+      readonly confirmation: GateConfirmation | null;
+      readonly receipt: ReceiptFactory;
+      readonly finish: FinishFactory;
+    };
+
+export const GateAgencyDeclarationRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    record: AgencyRecordSchema,
+    kind: z.enum(['declared', 'updated']),
+    changeSummary: z.string().min(1).max(256).nullable(),
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if ((value.kind === 'updated') !== (value.changeSummary !== null)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'exactly an update carries a change summary',
+      });
+    }
+  });
+
+export const GateActionRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    capabilityId: z.string().min(1).max(128),
+    params: z.record(z.string().max(128), z.unknown()),
+    goalId: z.string().min(1).max(128).nullable(),
+    taskId: z.string().min(1).max(128).nullable(),
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict();
+
+export const GateActionExecutionRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    actionId: z.string().min(1).max(128),
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict();
+
+export type GateAgencyDeclarationRequest = z.infer<
+  typeof GateAgencyDeclarationRequestSchema
+>;
+export type GateActionRequest = z.infer<typeof GateActionRequestSchema>;
+export type GateActionExecutionRequest = z.infer<
+  typeof GateActionExecutionRequestSchema
+>;
+
 export interface ProposalGateOptions {
   readonly store: ContinuumSQLiteStore;
   readonly controller: CaptureToMemoryController;
+  /** Adapters backing local/external effects; absent means no action plane. */
+  readonly adapters?: ActionAdapterRegistry;
 }
 
 /**
@@ -258,10 +404,140 @@ export interface ProposalGateOptions {
 export class ProposalGate {
   readonly #store: ContinuumSQLiteStore;
   readonly #controller: CaptureToMemoryController;
+  readonly #adapters: ActionAdapterRegistry | null;
 
   constructor(options: ProposalGateOptions) {
     this.#store = options.store;
     this.#controller = options.controller;
+    this.#adapters = options.adapters ?? null;
+  }
+
+  /** Capability IDs this gate can actually dispatch right now. */
+  reachableCapabilityIds(): readonly string[] {
+    return [
+      ...CAPABILITY_REGISTRY.filter((entry) => entry.dispatch === 'gate')
+        .map((entry) => entry.capabilityId)
+        .filter(
+          (capabilityId) =>
+            !ADAPTER_BACKED_CAPABILITIES.has(capabilityId) ||
+            this.#adapters?.find(capabilityId) != null,
+        ),
+    ].sort();
+  }
+
+  /**
+   * The stored-state inputs policy weighs beyond the proposal: declared
+   * constraints and (for non-human principals) delegation. Hashing the
+   * exact slice lets execution detect that the governing rules moved
+   * between decide and execute and void the decision instead of acting on
+   * a stale reading of authority.
+   */
+  #storedInputs(
+    proposal: {
+      readonly workspaceId: string;
+      readonly capabilityId: string;
+      readonly principal: PrincipalBinding;
+    },
+    scopePath: string,
+    now: string,
+  ): PolicyStoredInputs {
+    const constraints = this.#store
+      .listAgencyRecords(proposal.workspaceId, { kinds: ['constraint'] })
+      .map((entry) => entry.record)
+      .filter(
+        (record): record is ConstraintRecord =>
+          record.protocol === 'continuum.constraint-record.v1',
+      );
+    const grants = this.#store
+      .listAgencyRecords(proposal.workspaceId, { kinds: ['delegation'] })
+      .map((entry) => entry.record)
+      .filter(
+        (record): record is DelegationGrant =>
+          record.protocol === 'continuum.delegation-grant.v1',
+      );
+    const resolution = resolveConstraints(constraints, {
+      capabilityId: proposal.capabilityId,
+      principalKind: proposal.principal.kind,
+      scopePath,
+    });
+    const usesByGrantId: Record<string, number> = {};
+    for (const receipt of this.#store.listGateReceipts(proposal.workspaceId)) {
+      const grantId = receipt.decision.policyContext?.delegationGrantId ?? null;
+      if (
+        grantId !== null &&
+        (receipt.receipt.outcome === 'executed' ||
+          receipt.receipt.outcome === 'confirmed_executed')
+      ) {
+        usesByGrantId[grantId] = (usesByGrantId[grantId] ?? 0) + 1;
+      }
+    }
+    const delegation = resolveDelegation(grants, {
+      principalId: proposal.principal.principalId,
+      principalKind: proposal.principal.kind,
+      capabilityId: proposal.capabilityId,
+      scopePath,
+      now,
+      usesByGrantId,
+    });
+    return {
+      constraintCap: resolution.cap,
+      appliedConstraintIds: resolution.applied.map(
+        (entry) => entry.constraintId,
+      ),
+      delegation: {
+        granted: delegation.granted,
+        grantId: delegation.grantId,
+        reason: delegation.reason,
+      },
+      sliceSha256: sha256CanonicalJson(
+        cloneAndFreezeJson({
+          constraints: constraints
+            .map((constraint) => ({
+              constraintId: constraint.constraintId,
+              status: constraint.status,
+              scope: constraint.scope,
+              machineCheck: constraint.machineCheck,
+            }))
+            .sort((left, right) =>
+              left.constraintId.localeCompare(right.constraintId),
+            ),
+          grants: grants
+            .map((grant) => ({
+              grantId: grant.grantId,
+              status: grant.status,
+              capabilityIds: grant.capabilityIds,
+              scopePath: grant.scopePath,
+              expiresAt: grant.expiresAt,
+              granteePrincipalId: grant.granteePrincipalId,
+              maxUses: grant.maxUses,
+              used: usesByGrantId[grant.grantId] ?? 0,
+            }))
+            .sort((left, right) => left.grantId.localeCompare(right.grantId)),
+          principalKind: proposal.principal.kind,
+          principalId: proposal.principal.principalId,
+          capabilityId: proposal.capabilityId,
+          scopePath,
+          // Grant expiry is time-dependent, so the slice must move when the
+          // delegation verdict moves; otherwise an expired grant would still
+          // re-derive to the decision that was made while it was live.
+          delegationGranted: delegation.granted,
+        } as unknown as JsonValue) as JsonValue,
+      ),
+    };
+  }
+
+  /**
+   * The scope a proposal governs, for constraint and delegation matching.
+   * Capabilities that name a scope carry it in their input; the rest are
+   * evaluated at the workspace root, which is the conservative reading for
+   * restrictive constraints and the strictest one for permissive grants.
+   */
+  #scopeForProposal(input: JsonValue): string {
+    const record = input as Record<string, unknown>;
+    const scopePath = record['scopePath'];
+    return typeof scopePath === 'string' && scopePath.startsWith('/')
+      ? scopePath
+      : '/';
   }
 
   compileReview(rawRequest: GateReviewRequest): CompiledProposal {
@@ -478,6 +754,116 @@ export class ProposalGate {
     });
   }
 
+  /**
+   * An intent, constraint, decision, plan item, grant, gap, or repair
+   * proposal compiles into the same envelope as everything else. The
+   * committed input binds the full record, so the confirming human's
+   * decision is bound to the exact text that will govern later behaviour.
+   */
+  compileAgencyDeclaration(
+    rawRequest: GateAgencyDeclarationRequest,
+  ): CompiledProposal {
+    const request = GateAgencyDeclarationRequestSchema.parse(rawRequest);
+    if (request.record.workspaceId !== request.workspaceId) {
+      fail('agency declaration crosses the workspace boundary');
+    }
+    const evidenceMemoryIds = agencyEvidenceMemoryIds(request.record);
+    const evidence = this.#continuationEvidence(
+      request.workspaceId,
+      evidenceMemoryIds,
+    );
+    const input = cloneAndFreezeJson({
+      kind: 'agency.declare',
+      requestId: request.requestId,
+      recordKind: agencyRecordKind(request.record),
+      recordId: agencyRecordId(request.record),
+      declarationKind: request.kind,
+      changeSummary: request.changeSummary,
+      record: request.record,
+      scopePath: agencyRecordScopePath(request.record),
+    } as unknown as JsonValue) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId:
+        request.record.protocol === 'continuum.repair-proposal.v1'
+          ? 'agency.repair.propose'
+          : 'agency.declare',
+      input,
+      evidenceMemoryIds,
+      evidence,
+    });
+  }
+
+  /** Requesting a real action: reserves the effect key and authorizes it. */
+  compileActionRequest(rawRequest: GateActionRequest): CompiledProposal {
+    const request = GateActionRequestSchema.parse(rawRequest);
+    const adapter =
+      this.#adapters?.find(request.capabilityId) ??
+      fail(
+        `capability ${request.capabilityId} has no registered execution adapter; it is absent, not merely gated`,
+      );
+    const effectKey = adapter.effectKey({
+      store: this.#store,
+      workspaceId: request.workspaceId,
+      params: request.params,
+      now: request.at,
+    });
+    const actionId = deterministicId('acn', 'continuum.action-request.v1', [
+      request.workspaceId,
+      request.requestId,
+    ]);
+    const input = cloneAndFreezeJson({
+      kind: 'action.request',
+      requestId: request.requestId,
+      actionId,
+      capabilityId: request.capabilityId,
+      params: request.params as unknown as JsonValue,
+      effectKey,
+      goalId: request.goalId,
+      taskId: request.taskId,
+    } as unknown as JsonValue) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'action.request',
+      input,
+      evidenceMemoryIds: [],
+      evidence: { sourceIds: [], taint: combineTaint([]) },
+    });
+  }
+
+  /** Executing an authorized action: attempt, effect, independent verify. */
+  compileActionExecution(
+    rawRequest: GateActionExecutionRequest,
+  ): CompiledProposal {
+    const request = GateActionExecutionRequestSchema.parse(rawRequest);
+    const state =
+      this.#store.getActionState(request.actionId) ??
+      fail(`action ${request.actionId} has not been requested`);
+    if (state.workspaceId !== request.workspaceId) {
+      fail('action execution crosses the workspace boundary');
+    }
+    if (this.#adapters?.find(state.capabilityId) == null) {
+      fail(
+        `capability ${state.capabilityId} has no registered execution adapter`,
+      );
+    }
+    const input = cloneAndFreezeJson({
+      kind: 'action.execute',
+      requestId: request.requestId,
+      actionId: request.actionId,
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber: state.attemptNumber + 1,
+    } as unknown as JsonValue) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: state.capabilityId,
+      input,
+      evidenceMemoryIds: [],
+      evidence: { sourceIds: [], taint: combineTaint([]) },
+    });
+  }
+
   decide(compiled: CompiledProposal, decidedAtIso: string): PolicyDecision {
     const proposal = ProposalEnvelopeSchema.parse(compiled.proposal);
     if (sha256CanonicalJson(compiled.input) !== proposal.inputSha256) {
@@ -489,21 +875,32 @@ export class ProposalGate {
         `proposal taint ${proposal.evidenceTaint} does not re-derive from stored evidence (${rederived})`,
       );
     }
-    return evaluateProposal(proposal, decidedAtIso);
+    return evaluateProposal(
+      proposal,
+      decidedAtIso,
+      this.#storedInputs(
+        proposal,
+        this.#scopeForProposal(compiled.input),
+        decidedAtIso,
+      ),
+    );
   }
 
-  execute(
+  /**
+   * Every validation an execution must pass before any effect is allowed to
+   * happen, in one place. Returns either a terminal GateExecution (already
+   * receipted) or the verified execution context. The async action plane
+   * and the synchronous dispatches share this exact code — a second copy of
+   * these checks is how one path silently becomes weaker than the other.
+   */
+  #preflight(
     compiled: CompiledProposal,
     rawDecision: PolicyDecision,
     options: {
       readonly now: string;
       readonly confirmation: GateConfirmation | null;
-      /** Live-generation side payload; exactly for a mind-provider continuation. */
-      readonly continuation?: {
-        readonly completedAudit: AppendMindsAuditInput | null;
-      };
     },
-  ): GateExecution {
+  ): GatePreflight {
     const proposal = ProposalEnvelopeSchema.parse(compiled.proposal);
     const decision = PolicyDecisionSchema.parse(rawDecision);
     const now = CanonicalTimestampSchema.parse(options.now);
@@ -526,12 +923,42 @@ export class ProposalGate {
     if (decision.proposalSha256 !== sha256CanonicalJson(proposal)) {
       fail('decision does not bind the exact proposal envelope');
     }
-    const rederived = evaluateProposal(proposal, decision.decidedAt);
-    if (sha256CanonicalJson(rederived) !== sha256CanonicalJson(decision)) {
-      fail('decision does not re-derive under the current policy version');
-    }
     if (now < decision.decidedAt) {
       fail('gate execution cannot predate its policy decision');
+    }
+    /**
+     * Re-derive against the CURRENT governing state, not the state that
+     * existed at decide time. A constraint declared, a grant revoked, or a
+     * grant expired in between must void the decision rather than let an
+     * action run under a reading of authority that no longer holds. This is
+     * ordinary operational drift, so it voids (re-derivable) instead of
+     * throwing (corruption).
+     */
+    const currentStoredInputs = this.#storedInputs(
+      proposal,
+      this.#scopeForProposal(executionInput),
+      now,
+    );
+    const rederived = evaluateProposal(
+      proposal,
+      decision.decidedAt,
+      currentStoredInputs,
+    );
+    /**
+     * Drift and forgery are different failures and must stay distinguishable.
+     * A decision whose stored-context slice no longer matches authority is
+     * ordinary drift — it voids, and the caller re-derives. A decision whose
+     * slice DOES match but which still fails to re-derive was altered after
+     * the fact; that is tampering and fails hard.
+     */
+    const governingStateMoved =
+      (decision.policyContext?.sliceSha256 ?? null) !==
+      currentStoredInputs.sliceSha256;
+    if (
+      !governingStateMoved &&
+      sha256CanonicalJson(rederived) !== sha256CanonicalJson(decision)
+    ) {
+      fail('decision does not re-derive under the current policy version');
     }
 
     const receipt = (
@@ -573,26 +1000,42 @@ export class ProposalGate {
     const isSimulationDispatch =
       proposal.capabilityId === 'simulation.continue';
 
+    if (governingStateMoved) {
+      return {
+        terminal: finish(
+          receipt(
+            'void_stale',
+            'the constraints, delegation, or policy governing this proposal changed after the decision; re-derive against current authority',
+          ),
+        ),
+      };
+    }
     if (decision.verdict === 'FORBIDDEN') {
-      return finish(
-        receipt('rejected_forbidden', decision.reasons.at(-1) ?? null),
-      );
+      return {
+        terminal: finish(
+          receipt('rejected_forbidden', decision.reasons.at(-1) ?? null),
+        ),
+      };
     }
     if (decision.verdict === 'SIMULATION_ONLY' && !isSimulationDispatch) {
-      return finish(
-        receipt(
-          'simulated',
-          'verdict permits simulation space only; no simulation dispatch exists for this capability yet',
+      return {
+        terminal: finish(
+          receipt(
+            'simulated',
+            'verdict permits simulation space only; no simulation dispatch exists for this capability yet',
+          ),
         ),
-      );
+      };
     }
     if (now > decision.expiresAt) {
-      return finish(
-        receipt(
-          'void_expired',
-          `decision expired at ${decision.expiresAt}; re-derive the proposal`,
+      return {
+        terminal: finish(
+          receipt(
+            'void_expired',
+            `decision expired at ${decision.expiresAt}; re-derive the proposal`,
+          ),
         ),
-      );
+      };
     }
     let confirmation: GateConfirmation | null = null;
     if (decision.verdict === 'CONFIRM_REQUIRED') {
@@ -627,15 +1070,61 @@ export class ProposalGate {
     if (
       this.#sliceForProposal(proposal, executionInput) !== proposal.sliceSha256
     ) {
+      return {
+        terminal: finish(
+          receipt(
+            'void_stale',
+            'the state slice this proposal reasoned over has advanced; re-derive against the current projection',
+          ),
+        ),
+      };
+    }
+
+    return {
+      terminal: null,
+      proposal,
+      decision,
+      now,
+      executionInput,
+      confirmation,
+      receipt,
+      finish,
+    };
+  }
+
+  execute(
+    compiled: CompiledProposal,
+    rawDecision: PolicyDecision,
+    options: {
+      readonly now: string;
+      readonly confirmation: GateConfirmation | null;
+      /** Live-generation side payload; exactly for a mind-provider continuation. */
+      readonly continuation?: {
+        readonly completedAudit: AppendMindsAuditInput | null;
+      };
+    },
+  ): GateExecution {
+    const preflight = this.#preflight(compiled, rawDecision, options);
+    if (preflight.terminal !== null) return preflight.terminal;
+    const {
+      proposal,
+      decision,
+      now,
+      executionInput,
+      confirmation,
+      receipt,
+      finish,
+    } = preflight;
+
+    if (ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
       return finish(
         receipt(
-          'void_stale',
-          'the state slice this proposal reasoned over has advanced; re-derive against the current projection',
+          'failed',
+          `capability ${proposal.capabilityId} performs a real effect and must run through executeAction()`,
         ),
       );
     }
-
-    if (isSimulationDispatch) {
+    if (proposal.capabilityId === 'simulation.continue') {
       return this.#dispatchSimulation({
         proposal,
         decision,
@@ -644,6 +1133,29 @@ export class ProposalGate {
         receipt,
         finish,
         completedAudit: options.continuation?.completedAudit ?? null,
+      });
+    }
+    if (
+      proposal.capabilityId === 'agency.declare' ||
+      proposal.capabilityId === 'agency.repair.propose'
+    ) {
+      return this.#dispatchAgencyDeclaration({
+        proposal,
+        decision,
+        input: executionInput,
+        confirmation,
+        receipt,
+        finish,
+      });
+    }
+    if (proposal.capabilityId === 'action.request') {
+      return this.#dispatchActionRequest({
+        proposal,
+        decision,
+        input: executionInput,
+        now,
+        receipt,
+        finish,
       });
     }
     if (proposal.capabilityId === 'simulation.promote') {
@@ -695,6 +1207,336 @@ export class ProposalGate {
           error instanceof Error ? error.message.slice(0, 1_024) : 'dispatch failed',
         ),
       );
+    }
+  }
+
+  /**
+   * The async half of the plane. A real effect cannot ride the synchronous
+   * dispatch path, and it must not be wrapped in a database transaction:
+   * there is no distributed atomicity between a filesystem (or a remote
+   * service) and SQLite. So the sequence is deliberate and its honesty
+   * survives a crash at any point:
+   *
+   *   1. record the attempt durably, BEFORE the effect (no receipt yet —
+   *      the receipt is not knowable until settlement);
+   *   2. perform the effect;
+   *   3. read the target back through the adapter's independent verify path;
+   *   4. commit settlement + observation + receipt in one transaction.
+   *
+   * A crash between 1 and 4 leaves a visible 'started' action for
+   * reconciliation, never a silent real-world change. A timeout settles as
+   * completion_unknown, never failed.
+   */
+  async executeAction(
+    compiled: CompiledProposal,
+    rawDecision: PolicyDecision,
+    options: {
+      readonly now: string;
+      readonly confirmation: GateConfirmation | null;
+      /** Settlement timestamp; defaults to `now` when the effect is instant. */
+      readonly settledAt?: string;
+    },
+  ): Promise<GateExecution> {
+    const preflight = this.#preflight(compiled, rawDecision, options);
+    if (preflight.terminal !== null) return preflight.terminal;
+    const { proposal, decision, now, executionInput, receipt, finish } =
+      preflight;
+    const settledAt = CanonicalTimestampSchema.parse(options.settledAt ?? now);
+    const record = executionInput as Record<string, unknown>;
+    const actionId = record['actionId'] as string;
+
+    const state = this.#store.getActionState(actionId);
+    if (state === null) {
+      return finish(receipt('failed', `action ${actionId} is not authorized`));
+    }
+    const adapter = this.#adapters?.find(state.capabilityId) ?? null;
+    if (adapter === null) {
+      return finish(
+        receipt(
+          'failed',
+          `capability ${state.capabilityId} has no registered execution adapter`,
+        ),
+      );
+    }
+
+    const adapterInput = {
+      store: this.#store,
+      workspaceId: proposal.workspaceId,
+      params: (state.request as { params?: Record<string, unknown> }).params ?? {},
+      now,
+    };
+    const attemptNumber = state.attemptNumber + 1;
+    const started: ActionEvent = {
+      protocol: 'continuum.action-event.v1',
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        proposal.proposalId,
+        'started',
+        String(attemptNumber),
+      ]),
+      actionId,
+      workspaceId: proposal.workspaceId,
+      kind: 'started',
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber,
+      request: null,
+      settlement: null,
+      adapterId: adapter.adapterId,
+      proposalId: proposal.proposalId,
+      actorPrincipalId: proposal.principal.principalId,
+      occurredAt: now,
+    };
+
+    let expected: { sha256: string; summary: string };
+    try {
+      expected = adapter.expectedOutcome(adapterInput);
+      // Durable before the effect. If this throws, nothing has happened yet.
+      this.#store.beginActionAttempt(started);
+    } catch (error) {
+      return finish(
+        receipt(
+          'failed',
+          `attempt could not be recorded, so no effect was attempted: ${errorDetail(error)}`,
+        ),
+      );
+    }
+
+    const effect = await runEffect(adapter, adapterInput);
+    const verified = await runVerify(adapter, adapterInput);
+
+    const matches =
+      verified !== null && verified.observedSha256 === expected.sha256;
+    const observation: OutcomeObservation | null =
+      verified === null
+        ? null
+        : {
+            protocol: 'continuum.outcome-observation.v1',
+            observationId: deterministicId(
+              'obs',
+              'continuum.outcome-observation.v1',
+              [proposal.proposalId, String(attemptNumber)],
+            ),
+            actionId,
+            workspaceId: proposal.workspaceId,
+            method: 'read_back',
+            adapterId: adapter.adapterId,
+            matchesExpected: matches,
+            expectedSha256: expected.sha256,
+            observedSha256: verified.observedSha256,
+            observedSummary: verified.observedSummary,
+            detail: verified.detail,
+            observedAt: settledAt,
+          };
+
+    /**
+     * The outcome table. 'unknown' from the adapter stays unknown even when
+     * the read-back matches — a matching read could be a previous attempt's
+     * artifact, and claiming success from it is exactly the double-send
+     * mistake this state exists to prevent. Reconciliation resolves it.
+     */
+    const outcome: 'succeeded' | 'failed' | 'completion_unknown' =
+      effect.disposition === 'unknown'
+        ? 'completion_unknown'
+        : matches
+          ? 'succeeded'
+          : 'failed';
+    const detail =
+      outcome === 'succeeded'
+        ? `${effect.detail}; verified: ${observation?.observedSummary ?? 'n/a'}`
+        : outcome === 'failed'
+          ? `${effect.detail}; read-back did not match the expected outcome (${observation?.observedSummary ?? 'no read-back'})`
+          : `${effect.detail}; completion is unknown and must be reconciled`;
+
+    const settled: ActionEvent = {
+      ...started,
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        proposal.proposalId,
+        'settled',
+        String(attemptNumber),
+      ]),
+      kind: 'settled',
+      settlement: {
+        outcome,
+        detail: detail.slice(0, 8_000),
+        observationId:
+          outcome === 'succeeded' ? (observation?.observationId ?? null) : null,
+        reconciled: false,
+      },
+      occurredAt: settledAt,
+    };
+
+    /**
+     * The receipt records what the GATE did — it dispatched, an attempt was
+     * recorded, and a settlement landed. What happened in the world lives in
+     * the settlement and the action state. Collapsing the two would make a
+     * verified failure indistinguishable from a gate malfunction, and would
+     * leave the settlement uncommitted (the store requires a successful
+     * receipt to pair with), losing the very record that says it failed.
+     */
+    const built = receipt(
+      decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed',
+      `action ${actionId} settled ${outcome}`,
+    );
+    try {
+      this.#store.commitActionTransition({
+        events: [settled],
+        observation: outcome === 'succeeded' ? observation : null,
+        impactEdges: [],
+        proposal,
+        decision,
+        receipt: built,
+        executionInput,
+      });
+      return {
+        receipt: built,
+        result: {
+          actionId,
+          outcome,
+          verified: outcome === 'succeeded',
+          observation,
+        },
+      };
+    } catch (error) {
+      return finish(
+        receipt(
+          'failed',
+          `settlement could not be committed: ${errorDetail(error)}`,
+        ),
+      );
+    }
+  }
+
+  /** Agency declarations: events, derived impact edges, and receipt as one. */
+  #dispatchAgencyDeclaration(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly confirmation: GateConfirmation | null;
+    readonly receipt: ReceiptFactory;
+    readonly finish: FinishFactory;
+  }): GateExecution {
+    const record = parts.input as Record<string, unknown>;
+    const declaration = AgencyRecordSchema.parse(record['record']);
+    try {
+      const plan = buildAgencyDeclarationPlan(
+        this.#store,
+        {
+          requestId: record['requestId'] as string,
+          workspaceId: parts.proposal.workspaceId,
+          record: declaration,
+          kind: record['declarationKind'] as 'declared' | 'updated',
+          changeSummary: (record['changeSummary'] as string | null) ?? null,
+          actorPrincipalId:
+            parts.confirmation?.confirmedBy ??
+            parts.proposal.principal.principalId,
+          at: parts.proposal.createdAt,
+          impactEdges: derivedEdgesForRecord(declaration),
+        },
+        parts.proposal.proposalId,
+      );
+      const built = parts.receipt(
+        parts.decision.verdict === 'CONFIRM_REQUIRED'
+          ? 'confirmed_executed'
+          : 'executed',
+        `${plan.replayed ? 'replayed' : 'declared'} ${agencyRecordKind(declaration)} ${plan.recordId}`,
+      );
+      if (plan.replayed) {
+        return parts.finish(built, { recordId: plan.recordId, replayed: true });
+      }
+      this.#store.commitAgencyTransition({
+        events: plan.events,
+        impactEdges: plan.impactEdges,
+        proposal: parts.proposal,
+        decision: parts.decision,
+        receipt: built,
+        executionInput: parts.input,
+      });
+      return {
+        receipt: built,
+        result: { recordId: plan.recordId, replayed: false },
+      };
+    } catch (error) {
+      return parts.finish(
+        parts.receipt('failed', errorDetail(error)),
+      );
+    }
+  }
+
+  /** Reserving an effect key: request and authorization in one transaction. */
+  #dispatchActionRequest(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly now: string;
+    readonly receipt: ReceiptFactory;
+    readonly finish: FinishFactory;
+  }): GateExecution {
+    const record = parts.input as Record<string, unknown>;
+    const actionId = record['actionId'] as string;
+    const capabilityId = record['capabilityId'] as string;
+    const effectKey = record['effectKey'] as string;
+    const base = {
+      protocol: 'continuum.action-event.v1' as const,
+      actionId,
+      workspaceId: parts.proposal.workspaceId,
+      capabilityId,
+      effectKey,
+      attemptNumber: 1,
+      settlement: null,
+      adapterId: null,
+      proposalId: parts.proposal.proposalId,
+      actorPrincipalId: parts.proposal.principal.principalId,
+      occurredAt: parts.now,
+    };
+    const requested: ActionEvent = {
+      ...base,
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        parts.proposal.proposalId,
+        'requested',
+      ]),
+      kind: 'requested',
+      request: {
+        protocol: 'continuum.action-request.v1',
+        actionId,
+        workspaceId: parts.proposal.workspaceId,
+        capabilityId,
+        params: record['params'] as Record<string, unknown>,
+        effectKey,
+        goalId: (record['goalId'] as string | null) ?? null,
+        taskId: (record['taskId'] as string | null) ?? null,
+        expectedOutcomeSha256: null,
+        requestedByPrincipalId: parts.proposal.principal.principalId,
+        createdAt: parts.proposal.createdAt,
+      },
+    };
+    const authorized: ActionEvent = {
+      ...base,
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        parts.proposal.proposalId,
+        'authorized',
+      ]),
+      kind: 'authorized',
+      request: null,
+    };
+    const built = parts.receipt(
+      parts.decision.verdict === 'CONFIRM_REQUIRED'
+        ? 'confirmed_executed'
+        : 'executed',
+      `action ${actionId} authorized on effect key ${effectKey}`,
+    );
+    try {
+      this.#store.commitActionTransition({
+        events: [requested, authorized],
+        observation: null,
+        impactEdges: [],
+        proposal: parts.proposal,
+        decision: parts.decision,
+        receipt: built,
+        executionInput: parts.input,
+      });
+      return { receipt: built, result: { actionId, effectKey } };
+    } catch (error) {
+      return parts.finish(parts.receipt('failed', errorDetail(error)));
     }
   }
 
@@ -1057,6 +1899,58 @@ export class ProposalGate {
         ) as JsonValue,
       );
     }
+    if (
+      proposal.capabilityId === 'agency.declare' ||
+      proposal.capabilityId === 'agency.repair.propose'
+    ) {
+      // A declaration's slice is the record it targets and the record it
+      // supersedes: unrelated agency traffic must not void it, but a
+      // competing edit of the same declaration must.
+      const recordId = record['recordId'] as string;
+      const declaration = record['record'] as AgencyRecord;
+      const superseded = supersededIdOf(declaration);
+      return sha256CanonicalJson(
+        cloneAndFreezeJson({
+          target: this.#store.getAgencyRecord(recordId),
+          superseded:
+            superseded === null
+              ? null
+              : this.#store.getAgencyRecord(superseded),
+        } as unknown as JsonValue) as JsonValue,
+      );
+    }
+    if (proposal.capabilityId === 'action.request') {
+      // Whether the effect key is free is the whole precondition.
+      const effectKey = record['effectKey'] as string;
+      return sha256CanonicalJson(
+        cloneAndFreezeJson({
+          openOnEffectKey: this.#store
+            .listActionStates(proposal.workspaceId)
+            .filter(
+              (state) =>
+                state.effectKey === effectKey &&
+                state.state !== 'settled_failed' &&
+                state.state !== 'cancelled',
+            )
+            .map((state) => state.actionId),
+        } as unknown as JsonValue) as JsonValue,
+      );
+    }
+    if (ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
+      const state = this.#store.getActionState(record['actionId'] as string);
+      return sha256CanonicalJson(
+        cloneAndFreezeJson(
+          (state === null
+            ? { absent: record['actionId'] }
+            : {
+                state: state.state,
+                attemptNumber: state.attemptNumber,
+                effectKey: state.effectKey,
+                capabilityId: state.capabilityId,
+              }) as unknown as JsonValue,
+        ) as JsonValue,
+      );
+    }
     if (proposal.capabilityId === 'simulation.promote') {
       const simulation = this.#store
         .listSimulationRecords(proposal.workspaceId)
@@ -1247,3 +2141,40 @@ export class ProposalGate {
       : 'system_derived';
   }
 }
+
+const errorDetail = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).slice(0, 1_024);
+
+/**
+ * An adapter that throws is a failed effect; an adapter that reports
+ * 'unknown' is an unresolved one. Both are recorded — neither is allowed to
+ * propagate out of the plane and abort the settlement that documents it.
+ */
+const runEffect = async (
+  adapter: ActionAdapter,
+  input: Parameters<ActionAdapter['execute']>[0],
+): Promise<{ disposition: 'applied' | 'unknown'; detail: string }> => {
+  try {
+    return await adapter.execute(input);
+  } catch (error) {
+    return {
+      disposition: 'unknown',
+      detail: `adapter threw before reporting a disposition: ${errorDetail(error)}`,
+    };
+  }
+};
+
+/**
+ * A verify path that itself fails proves nothing either way, so it yields
+ * null and the settlement cannot claim success.
+ */
+const runVerify = async (
+  adapter: ActionAdapter,
+  input: Parameters<ActionAdapter['verify']>[0],
+): Promise<Awaited<ReturnType<ActionAdapter['verify']>> | null> => {
+  try {
+    return await adapter.verify(input);
+  } catch {
+    return null;
+  }
+};

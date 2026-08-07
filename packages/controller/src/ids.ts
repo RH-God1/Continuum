@@ -1,7 +1,21 @@
 import {
+  ActionEventIdSchema,
+  ActionIdSchema,
+  AgencyEventIdSchema,
   AttentionCardIdSchema,
   AttentionEventIdSchema,
   ConflictIdSchema,
+  ConstraintIdSchema,
+  ContextPackageIdSchema,
+  DecisionRecordIdSchema,
+  DelegationGrantIdSchema,
+  GoalIdSchema,
+  CapabilityGapIdSchema,
+  ImpactEdgeIdSchema,
+  IntentIdSchema,
+  OutcomeObservationIdSchema,
+  PlanTaskIdSchema,
+  RepairProposalIdSchema,
   EventIdSchema,
   GroundedContextReceiptIdSchema,
   MemoryIdSchema,
@@ -18,6 +32,9 @@ import {
 } from '@continuum/memory-kernel';
 
 type DeterministicPrefix =
+  | 'acn'
+  | 'ace'
+  | 'agy'
   | 'atc'
   | 'ate'
   | 'cfl'
@@ -27,11 +44,25 @@ type DeterministicPrefix =
   | 'op'
   | 'pdc'
   | 'prp'
+  | 'cgp'
+  | 'cns'
+  | 'ctx'
+  | 'dcr'
+  | 'dlg'
+  | 'gol'
+  | 'ime'
+  | 'itn'
+  | 'obs'
   | 'req'
+  | 'rpr'
   | 'sim'
-  | 'src';
+  | 'src'
+  | 'tsk';
 
 const ID_SCHEMAS = {
+  acn: ActionIdSchema,
+  ace: ActionEventIdSchema,
+  agy: AgencyEventIdSchema,
   atc: AttentionCardIdSchema,
   ate: AttentionEventIdSchema,
   cfl: ConflictIdSchema,
@@ -41,9 +72,20 @@ const ID_SCHEMAS = {
   op: OperationIdSchema,
   pdc: PolicyDecisionIdSchema,
   prp: ProposalIdSchema,
+  cgp: CapabilityGapIdSchema,
+  cns: ConstraintIdSchema,
+  ctx: ContextPackageIdSchema,
+  dcr: DecisionRecordIdSchema,
+  dlg: DelegationGrantIdSchema,
+  gol: GoalIdSchema,
+  ime: ImpactEdgeIdSchema,
+  itn: IntentIdSchema,
+  obs: OutcomeObservationIdSchema,
   req: RequestIdSchema,
+  rpr: RepairProposalIdSchema,
   sim: SimulationIdSchema,
   src: SourceEventIdSchema,
+  tsk: PlanTaskIdSchema,
 } as const;
 
 export const deterministicId = (

@@ -296,6 +296,109 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     idempotencyRule: '同 requestId 重放；终态卡片拒绝再次操作',
     failureRecovery: '失败不改变卡片状态；重新读取卡片后重试',
   },
+  {
+    capabilityId: 'agency.declare',
+    title: '声明意图／约束／决策／计划／授权',
+    summary:
+      '把 Intent、Constraint、Decision、Goal、Task、Delegation、Gap、Acquisition 声明写入只追加的 agency 日志；纠正表达为 update 或 supersession，永不改写。',
+    effectDomain: 'agency_authority',
+    reversibility: 'compensable',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+    inputContract:
+      'AgencyController.compileDeclaration — { record, kind: declared|updated, changeSummary?, impactEdges? }',
+    outputContract: 'ExecutionReceipt + agency_records 投影中的新／更新记录',
+    prerequisiteState:
+      '声明的记录尚未存在（更新则必须已存在且身份不变）；supersession 必须在同一批次内翻转旧记录；确认哈希等于服务端渲染摘要',
+    expectedEvents: [
+      'agency_events：declared/updated（含完整记录快照）',
+      'impact_edges：声明附带的依赖边',
+      'gate_receipts：confirmed_executed',
+    ],
+    idempotencyRule: '同 requestId 重放返回既有回执；重复声明同一 recordId 失败关闭',
+    failureRecovery:
+      '事件、投影、影响边与成功回执同事务：失败只留失败回执，不留半个声明',
+  },
+  {
+    capabilityId: 'agency.repair.propose',
+    title: '生成修复提案',
+    summary:
+      '在事实、决策或约束被纠正后遍历影响图，生成 RepairProposal；只提出，不自行修改任何下游内容。',
+    effectDomain: 'agency_authority',
+    reversibility: 'reversible',
+    requiredApprover: 'none',
+    allowedPrincipals: ['human', 'service'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ rateLimitPerDay: 32 }),
+    dispatch: 'gate',
+    inputContract:
+      'RepairEngine.proposeRepair — { correctedRef, correctionSummary, maxNodes?, maxDepth? }',
+    outputContract: 'RepairProposal 记录（open）+ 回执；受影响项均附遍历路径',
+    prerequisiteState: '被纠正对象存在于同一 Workspace；影响图可读',
+    expectedEvents: ['agency_events：repair 声明', 'gate_receipts'],
+    idempotencyRule: '同 requestId 重放返回既有提案，不重复遍历',
+    failureRecovery: '失败不产生提案；影响图与被纠正记录均未改变',
+  },
+  {
+    capabilityId: 'action.request',
+    title: '请求真实动作',
+    summary:
+      '把一个带 effectKey 的真实动作请求写入行动平面并授权；同一 effectKey 同时只允许一个未结算动作。',
+    effectDomain: 'agency_authority',
+    reversibility: 'reversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+    inputContract:
+      'ActionPlane.compileRequest — { capabilityId, params, effectKey, goalId?, taskId? }',
+    outputContract: 'ExecutionReceipt + action_state（authorized）',
+    prerequisiteState:
+      '目标能力已注册；effectKey 上没有未结算动作；确认哈希绑定实际展示',
+    expectedEvents: [
+      'action_events：requested + authorized',
+      'gate_receipts：confirmed_executed',
+    ],
+    idempotencyRule: '同 effectKey 的开放动作阻止重复请求；同 requestId 重放既有回执',
+    failureRecovery: '请求与授权同事务；失败零动作状态',
+  },
+  {
+    capabilityId: 'export.continuity.brief',
+    title: '导出连续性简报（真实本机效果）',
+    summary:
+      '把当前 Workspace 的连续性简报写入本机文件；执行后由独立读回路径验证，只有读回一致才记为 VERIFIED_SUCCESS。',
+    effectDomain: 'local_effect',
+    reversibility: 'compensable',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human', 'mind', 'service'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ rateLimitPerDay: 24, notifyOwner: true }),
+    dispatch: 'gate',
+    inputContract:
+      'ActionPlane.compileExecution — { actionId }（动作必须已 authorized）',
+    outputContract:
+      'ExecutionReceipt + action_events（started + settled）+ OutcomeObservation',
+    prerequisiteState:
+      '动作处于 authorized 或 settled_failed（重试）；Mind/service 主体还需持有未过期、范围包含、次数未用尽的 DelegationGrant',
+    expectedEvents: [
+      'action_events：started、settled',
+      'outcome_observations：独立读回结果（与结算同事务）',
+      'rate_limit_consumptions',
+      'gate_receipts',
+    ],
+    idempotencyRule:
+      'effectKey 决定目标文件；同一动作重放读回既有文件；重试递增 attemptNumber',
+    failureRecovery:
+      '写入超时或不确定时结算为 completion_unknown（绝不当作失败），进入 reconciling 由读回决定真实状态；读回不匹配的成功声明被拒绝',
+  },
 ];
 
 const REGISTRY_INDEX = new Map(

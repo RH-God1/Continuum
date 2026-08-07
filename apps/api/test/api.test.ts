@@ -2,7 +2,7 @@ import { request as httpRequest } from 'node:http';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { deterministicId } from '@continuum/controller';
+import { CAPABILITY_REGISTRY, deterministicId } from '@continuum/controller';
 import { sha256CanonicalJson } from '@continuum/memory-kernel';
 
 import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.js';
@@ -99,7 +99,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
   it('serves the shared capability manifest that also constrains the mind seat', async () => {
     const manifest = await get('/api/capabilities');
     expect(manifest.manifestVersion).toBe('continuum.capabilities.v1');
-    expect(manifest.capabilities).toHaveLength(9);
+    expect(manifest.capabilities).toHaveLength(CAPABILITY_REGISTRY.length);
     const byId = Object.fromEntries(
       manifest.capabilities.map((entry: any) => [entry.capabilityId, entry]),
     ) as Record<string, any>;

@@ -5,6 +5,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: {
+      '@continuum/agency': fileURLToPath(
+        new URL('../agency/src/index.ts', import.meta.url),
+      ),
       '@continuum/contracts': fileURLToPath(
         new URL('../contracts/src/index.ts', import.meta.url),
       ),

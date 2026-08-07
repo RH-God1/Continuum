@@ -17,3 +17,5 @@ export * from './proposal-gate.js';
 export * from './sqlite-minds-audit.js';
 export * from './stub-principal.js';
 export * from './types.js';
+export * from './action-adapters.js';
+export * from './agency-declarations.js';

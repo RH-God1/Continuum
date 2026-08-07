@@ -25,6 +25,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@continuum/agency':
+        specifier: workspace:*
+        version: link:../../packages/agency
       '@continuum/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -70,6 +73,9 @@ importers:
 
   packages/controller:
     dependencies:
+      '@continuum/agency':
+        specifier: workspace:*
+        version: link:../agency
       '@continuum/contracts':
         specifier: workspace:*
         version: link:../contracts

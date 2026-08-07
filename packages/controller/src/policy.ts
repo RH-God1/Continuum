@@ -1,8 +1,10 @@
 import {
   CONTINUUM_POLICY_VERSION,
   PolicyDecisionSchema,
+  PolicyStoredContextSchema,
   ProposalEnvelopeSchema,
   type PolicyDecision,
+  type PolicyStoredContext,
   type PolicyVerdict,
   type ProposalEnvelope,
 } from '@continuum/contracts';
@@ -35,14 +37,73 @@ const strictest = (
   VERDICT_SEVERITY[left] >= VERDICT_SEVERITY[right] ? left : right;
 
 /**
+ * Effect domains where a non-human principal needs an explicit delegation
+ * grant. Simulation and attention are excluded by design: simulation space
+ * is already the sandbox that makes autonomous reasoning safe, and a worker
+ * is already pinned to a registered deterministic rule.
+ */
+const DELEGATION_GATED_DOMAINS: ReadonlySet<string> = new Set([
+  'memory_authority',
+  'external_egress',
+  'agency_authority',
+  'local_effect',
+]);
+
+/**
+ * Stored-state inputs the policy weighs beyond the proposal itself. The
+ * gate computes this from authority, hashes the exact slice, and the
+ * decision carries it — so execution can re-derive the identical decision
+ * and void it if the constraint set or grant moved in between.
+ */
+export interface PolicyStoredInputs {
+  /** Applicable constraint caps, already resolved against this proposal. */
+  readonly constraintCap: PolicyVerdict | null;
+  readonly appliedConstraintIds: readonly string[];
+  /** Delegation outcome for non-human principals. */
+  readonly delegation: {
+    readonly granted: boolean;
+    readonly grantId: string | null;
+    readonly reason: string;
+  };
+  /** Hash of the exact stored slice these inputs were derived from. */
+  readonly sliceSha256: string;
+}
+
+/**
+ * A decision made with no stored context at all. Kept explicit rather than
+ * defaulted: a caller that skips constraint resolution should have to say
+ * so, not get an empty set silently.
+ */
+export const emptyStoredInputs = (): PolicyStoredInputs => ({
+  constraintCap: null,
+  appliedConstraintIds: [],
+  delegation: {
+    granted: true,
+    grantId: null,
+    reason: 'no delegation check applies to this proposal',
+  },
+  sliceSha256: sha256CanonicalJson({
+    constraints: [],
+    delegation: null,
+  }),
+});
+
+/**
  * The asymmetric half of ADR-002: contracts are symmetric across principals,
- * policy is not. Pure and deterministic — identical (proposal, decidedAt)
- * always yields the identical decision, so the gate re-derives decisions to
- * verify them instead of trusting callers.
+ * policy is not. Pure and deterministic — identical (proposal, decidedAt,
+ * storedInputs) always yields the identical decision, so the gate re-derives
+ * decisions to verify them instead of trusting callers.
+ *
+ * Composition is one-directional: constraints and delegation can only make
+ * the verdict stricter. A constraint cannot authorise something the base
+ * policy refuses, and a delegation grant cannot lift a human-confirmation
+ * requirement — it only decides whether a non-human principal may propose
+ * at all.
  */
 export const evaluateProposal = (
   rawProposal: ProposalEnvelope,
   decidedAtIso: string,
+  storedInputs: PolicyStoredInputs = emptyStoredInputs(),
 ): PolicyDecision => {
   const proposal = ProposalEnvelopeSchema.parse(rawProposal);
   const decidedAt = CanonicalTimestampSchema.parse(decidedAtIso);
@@ -68,6 +129,34 @@ export const evaluateProposal = (
       `evidence includes external_untrusted content; capability caps at ${capability.taintCap}`,
     );
   }
+  if (
+    proposal.principal.kind !== 'human' &&
+    DELEGATION_GATED_DOMAINS.has(capability.effectDomain)
+  ) {
+    // A grant is required to touch authority or the world — not to think.
+    // Simulation is already the sandbox, and a worker is already bound to
+    // its registered rule; demanding grants there would add ceremony
+    // without adding a boundary.
+    if (!storedInputs.delegation.granted) {
+      verdict = 'FORBIDDEN';
+      reasons.push(`delegation refused: ${storedInputs.delegation.reason}`);
+    } else if (storedInputs.delegation.grantId !== null) {
+      reasons.push(
+        `delegation grant ${storedInputs.delegation.grantId} admits this principal`,
+      );
+    }
+  }
+  if (storedInputs.constraintCap !== null) {
+    verdict = strictest(verdict, storedInputs.constraintCap);
+    reasons.push(
+      `declared constraints (${storedInputs.appliedConstraintIds.join(', ')}) cap this capability at ${storedInputs.constraintCap}`,
+    );
+  }
+  const policyContext: PolicyStoredContext = PolicyStoredContextSchema.parse({
+    sliceSha256: storedInputs.sliceSha256,
+    appliedConstraintIds: [...storedInputs.appliedConstraintIds].sort(),
+    delegationGrantId: storedInputs.delegation.grantId,
+  });
   const expiresAt = new Date(
     Date.parse(decidedAt) + capability.obligations.decisionTtlMs,
   ).toISOString();
@@ -79,6 +168,7 @@ export const evaluateProposal = (
         proposalSha256,
         CONTINUUM_POLICY_VERSION,
         decidedAt,
+        policyContext.sliceSha256,
       ]),
       proposalId: proposal.proposalId,
       proposalSha256,
@@ -89,8 +179,9 @@ export const evaluateProposal = (
         requiredApprover: capability.requiredApprover,
       },
       evidenceTaint: proposal.evidenceTaint,
-      reasons,
+      reasons: reasons.slice(0, 16),
       obligations: capability.obligations,
+      policyContext,
       policyVersion: CONTINUUM_POLICY_VERSION,
       decidedAt,
       expiresAt,

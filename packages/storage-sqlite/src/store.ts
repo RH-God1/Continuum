@@ -2192,11 +2192,16 @@ export class ContinuumSQLiteStore {
             `outcome observation pairs a non-settlement event ${event.actionEventId}`,
           );
         }
-        requireSuccessfulReceipt(
-          event.proposalId,
-          event.workspaceId,
-          `action event ${event.actionEventId}`,
-        );
+        if (event.kind !== 'started') {
+          // A 'started' event is durably written BEFORE its effect runs, so
+          // its receipt cannot exist yet; an interrupted attempt legitimately
+          // leaves one behind. Every other action event is gate-born.
+          requireSuccessfulReceipt(
+            event.proposalId,
+            event.workspaceId,
+            `action event ${event.actionEventId}`,
+          );
+        }
         const nextVerified =
           event.kind === 'settled' &&
           event.settlement?.outcome === 'succeeded' &&
@@ -5186,6 +5191,47 @@ export class ContinuumSQLiteStore {
       }
       this.#insertImpactEdgesInTransaction(edges);
       this.#insertGateReceiptInTransaction(bundle);
+    });
+  }
+
+  /**
+   * Record an attempt BEFORE its effect leaves the process. This is the one
+   * action event that cannot pair with a gate receipt, for the same reason
+   * a Minds STARTED audit cannot: the receipt is only knowable after the
+   * effect settles, and an effect that runs with no durable record of the
+   * attempt is exactly the failure mode this journal exists to prevent. A
+   * crash here leaves a visible 'started' action for reconciliation rather
+   * than a silent real-world change.
+   */
+  beginActionAttempt(rawEvent: ActionEvent): void {
+    this.#assertWritable();
+    const event = ActionEventSchema.parse(rawEvent);
+    if (event.kind !== 'started') {
+      fail('only a started event may be appended ahead of its gate receipt');
+    }
+    this.#transaction(() => {
+      const prior = this.#actionStateRow(event.actionId);
+      const priorState = prior?.state ?? ACTION_ABSENT_STATE;
+      const legalFrom = ACTION_TRANSITIONS['started'] ?? new Set<string>();
+      if (!legalFrom.has(priorState)) {
+        fail(`action attempt cannot leave state ${priorState}`);
+      }
+      const authorized =
+        prior ?? fail('an action attempt requires an authorized action');
+      if (
+        event.effectKey !== authorized.effectKey ||
+        event.capabilityId !== authorized.capabilityId ||
+        event.workspaceId !== authorized.workspaceId
+      ) {
+        fail('an action attempt cannot drift its action identity');
+      }
+      if (event.attemptNumber !== authorized.attemptNumber + 1) {
+        fail(
+          `action attempt expected attempt ${String(authorized.attemptNumber + 1)}, carried ${String(event.attemptNumber)}`,
+        );
+      }
+      this.#insertActionEventInTransaction(event);
+      this.#applyActionProjection(event, null, authorized);
     });
   }
 

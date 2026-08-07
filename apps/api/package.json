@@ -16,6 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@continuum/agency": "workspace:*",
     "@continuum/contracts": "workspace:*",
     "@continuum/controller": "workspace:*",
     "@continuum/memory-kernel": "workspace:*",

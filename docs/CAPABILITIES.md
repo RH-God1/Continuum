@@ -22,6 +22,10 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 | `simulation.promote` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `attention.emit` | low | attention | reversible | none | worker | SIMULATION_ONLY | 15m | 7 | gate |
 | `attention.dismiss` | low | attention | reversible | none | human | — | 15m | — | gate |
+| `agency.declare` | medium | agency_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `agency.repair.propose` | low | agency_authority | reversible | none | human, service | CONFIRM_REQUIRED | 15m | 32 | gate |
+| `action.request` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `export.continuity.brief` | medium | local_effect | compensable | owner_human | human, mind, service | CONFIRM_REQUIRED | 15m | 24 | gate |
 
 ## `memory.review.approve` — 批准候选记忆
 
@@ -148,3 +152,59 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 失败与恢复：失败不改变卡片状态；重新读取卡片后重试
 - 义务：决策 TTL 15 分钟
 - 污点：不敏感（本能力不消费证据内容）
+
+## `agency.declare` — 声明意图／约束／决策／计划／授权
+
+把 Intent、Constraint、Decision、Goal、Task、Delegation、Gap、Acquisition 声明写入只追加的 agency 日志；纠正表达为 update 或 supersession，永不改写。
+
+- 风险等级：medium（由效果域/可逆性/批准者推导）
+- 输入合同：AgencyController.compileDeclaration — { record, kind: declared|updated, changeSummary?, impactEdges? }
+- 输出合同：ExecutionReceipt + agency_records 投影中的新／更新记录
+- 前置状态：声明的记录尚未存在（更新则必须已存在且身份不变）；supersession 必须在同一批次内翻转旧记录；确认哈希等于服务端渲染摘要
+- 预期持久记录：agency_events：declared/updated（含完整记录快照）；impact_edges：声明附带的依赖边；gate_receipts：confirmed_executed
+- 幂等规则：同 requestId 重放返回既有回执；重复声明同一 recordId 失败关闭
+- 失败与恢复：事件、投影、影响边与成功回执同事务：失败只留失败回执，不留半个声明
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `agency.repair.propose` — 生成修复提案
+
+在事实、决策或约束被纠正后遍历影响图，生成 RepairProposal；只提出，不自行修改任何下游内容。
+
+- 风险等级：low（由效果域/可逆性/批准者推导）
+- 输入合同：RepairEngine.proposeRepair — { correctedRef, correctionSummary, maxNodes?, maxDepth? }
+- 输出合同：RepairProposal 记录（open）+ 回执；受影响项均附遍历路径
+- 前置状态：被纠正对象存在于同一 Workspace；影响图可读
+- 预期持久记录：agency_events：repair 声明；gate_receipts
+- 幂等规则：同 requestId 重放返回既有提案，不重复遍历
+- 失败与恢复：失败不产生提案；影响图与被纠正记录均未改变
+- 义务：决策 TTL 15 分钟；每日上限 32
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `action.request` — 请求真实动作
+
+把一个带 effectKey 的真实动作请求写入行动平面并授权；同一 effectKey 同时只允许一个未结算动作。
+
+- 风险等级：medium（由效果域/可逆性/批准者推导）
+- 输入合同：ActionPlane.compileRequest — { capabilityId, params, effectKey, goalId?, taskId? }
+- 输出合同：ExecutionReceipt + action_state（authorized）
+- 前置状态：目标能力已注册；effectKey 上没有未结算动作；确认哈希绑定实际展示
+- 预期持久记录：action_events：requested + authorized；gate_receipts：confirmed_executed
+- 幂等规则：同 effectKey 的开放动作阻止重复请求；同 requestId 重放既有回执
+- 失败与恢复：请求与授权同事务；失败零动作状态
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `export.continuity.brief` — 导出连续性简报（真实本机效果）
+
+把当前 Workspace 的连续性简报写入本机文件；执行后由独立读回路径验证，只有读回一致才记为 VERIFIED_SUCCESS。
+
+- 风险等级：medium（由效果域/可逆性/批准者推导）
+- 输入合同：ActionPlane.compileExecution — { actionId }（动作必须已 authorized）
+- 输出合同：ExecutionReceipt + action_events（started + settled）+ OutcomeObservation
+- 前置状态：动作处于 authorized 或 settled_failed（重试）；Mind/service 主体还需持有未过期、范围包含、次数未用尽的 DelegationGrant
+- 预期持久记录：action_events：started、settled；outcome_observations：独立读回结果（与结算同事务）；rate_limit_consumptions；gate_receipts
+- 幂等规则：effectKey 决定目标文件；同一动作重放读回既有文件；重试递增 attemptNumber
+- 失败与恢复：写入超时或不确定时结算为 completion_unknown（绝不当作失败），进入 reconciling 由读回决定真实状态；读回不匹配的成功声明被拒绝
+- 义务：决策 TTL 15 分钟；每日上限 24；通知所有者
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
