@@ -6,6 +6,7 @@
 
 - 项目根目录：`/Users/r/Documents/ChatGPT/香港黑马`
 - 外部备份根目录：`/Users/r/Backups/Continuum`
+- 当前 Continuity Desk 任务完成态恢复点：`CONTINUUM-COMPLETION-20260807-220749-d2e2cebb`（commit `c1efbfe`、281 项门禁、v5 live 库与座席绑定；准确路径 `/Users/r/Backups/Continuum/Continuum（备份）__20260807-220749__CONTINUUM-CONTINUITY-DESK-20260807__d2e2cebb`）
 - 当前 Continuity Desk 任务变更前基线：`CONTINUUM-BASELINE-20260807-212311-b67993d0`（clean `e7f4083`、Schema v4 live 库与匹配 Anchor；成对重开验证；准确路径 `/Users/r/Backups/Continuum/Continuum（备份）__20260807-212311__CONTINUUM-CONTINUITY-DESK-20260807__b67993d0`）
 - 当前桌面落地任务完成态恢复点：`CONTINUUM-COMPLETION-20260807-205433-895a1c13`（commit `dcfba78`、269 项门禁、桌面 App 与付费 recall 复验后的完整树与匹配 Anchor）
 - 当前完成态准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260807-205433__CONTINUUM-DESKTOP-LANDING-20260807__895a1c13`
