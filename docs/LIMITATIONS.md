@@ -10,9 +10,11 @@
    但没有账户登录、会话、RBAC、CSRF token、TLS、反向代理或远程部署安全模型；
    不得直接暴露到局域网或互联网。
 3. 常驻 Worker 的**扫描逻辑**已实现并有单元证据（`apps/worker/src/scanner.ts`：
-   确定性 pass、latch 停止、最小间隔、错误上报不抛出），但**没有进程管理、
-   服务注册、开机自启、告警或调度守护**：目前仍由 API/CLI 显式触发。任务调度、
-   持久卷、升级编排、部署回滚和灾难恢复尚未实现。
+   确定性 pass、latch 停止、最小间隔、错误上报不抛出），但它**目前没有任何调用方**：
+   没有进程入口、没有 bin、没有被 API 或脚本实例化，因此是 `UNIT_VERIFIED` 的库，
+   不是在运行的 Worker。当前真正被 API/CLI 触发的是
+   `AttentionDeskController.sweep`（另一个包中的另一个组件）。进程管理、服务注册、
+   开机自启、告警、任务调度、持久卷、升级编排、部署回滚和灾难恢复均未实现。
 4. Schema v6 迁移先在真实 live 库的隔离副本上演练，随后于 2026-08-08 在**真实
    live 库**上有人值守地执行并复验：`user_version` 5→6、`quick_check=ok`、
    `authorityIntegrity: verified`、`journalTailAnchor: verified`、8 条权威事件与
@@ -91,26 +93,47 @@
 
 ## 可验证智能体层（2026-08-08 新增）
 
-20. 行动平面目前只注册了**一个**真实适配器（`export.continuity.brief`，本机文件
+26. 行动平面目前只注册了**一个**真实适配器（`export.continuity.brief`，本机文件
     导出，零消耗、零第三方）。它证明的是机制——尝试先于效果、独立读回、
-    `completion_unknown` 诚实、effectKey 幂等、补偿路径——**不是**远程发布、
+    `completion_unknown` 诚实、effectKey 幂等、每日预算、可达的对账（reconcile）
+    ——**不是**远程发布、
     支付或消息发送能力。任何此类能力目前都不存在，会以
     `CapabilityGap(availability: absent)` 表达。
-21. 能力获取流水线止步于 adapter 提案：`AcquisitionCandidate` 可以记录候选与
+27. 能力获取流水线止步于 adapter 提案：`AcquisitionCandidate` 可以记录候选与
     shadow test，但**运行时不会自我扩展能力注册表**。注册表是代码，新增能力必须
     经代码审查与门禁。这是刻意的边界，不是未完成的功能。
-22. 约束的机器可判定部分只有 `verdict_cap`（收紧裁决）与 `declarative_only`
+28. 约束的机器可判定部分只有 `verdict_cap`（收紧裁决）与 `declarative_only`
     （仅陈述、不参与裁决）两种。更细的条件表达式（时间窗、配额、数据类别）尚未
     实现；此类约束目前只能以 `declarative_only` 记录并由人类判读。
-23. 影响图只包含**被显式声明的**边（声明自身推导的证据边、目标→意图、任务→目标、
-    动作→计划）。它不会自动发现代码级或数据级的隐式依赖，因此
+29. 影响图只包含**被显式声明的**边：声明自身推导的证据边（意图/约束/决策→记忆、
+    决策→约束/意图、目标→决策/意图、任务→目标），以及动作请求时记录的
+    动作→任务/目标边。它不会自动发现代码级或数据级的隐式依赖，因此
     `RepairProposal` 的覆盖范围以已登记的边为准，并在截断时显式上报。
-24. `CapabilityReliability` 的 `userCorrections` 目前恒为 0：尚未建立“所有者纠正了
+30. `CapabilityReliability` 的 `userCorrections` 目前恒为 0：尚未建立“所有者纠正了
     某次动作结果”的显式记录通道。该计数器已在契约与计算中就位，但没有数据源，
     因此不应被解读为“没有发生过纠正”。
-25. Context Compiler 的预算裁剪按固定上限执行（意图 32、约束 64、记忆 128 等），
-    被裁剪项以 `budget` 原因登记。它没有相关性排序：超限时保留的是 ID 排序靠前的
-    记录，而不是最相关的记录。
-26. 本轮全部为同一执行主体的实现与自审查，`independent_review: not_performed`。
+31. Context Compiler 的预算裁剪按固定上限执行（意图 32、约束 64、记忆 128 等），
+    被裁剪项以 `budget` 原因登记，`unknowns`／`conflicts`／`excluded` 超限时追加
+    显式的省略提示。它没有相关性排序：超限时保留的是 ID 排序靠前的记录，而不是
+    最相关的记录。
+32. 本轮全部为同一执行主体的实现与自审查，`independent_review: not_performed`。
     真实付费 Minds 路径本轮**未**重新执行；capture／continue-work／introduce 的
     付费腿仍以历史证据为准。
+
+33. `ActionAdapter.compensate` 已声明并在导出器上实现，但**没有任何调用方**，
+    也没有 `compensation_started`／`compensation_settled` 事件的产生路径。
+    存储状态机与可靠性计数器为它预留了位置，执行器不会到达它。补偿因此是
+    `WRITTEN`，不是已验证机制。
+34. `PolicyObligations.notifyOwner` 由多个能力声明为 true 并随决策发布，但
+    **没有任何实现读取它**。与之并列的 `requireRenderedContextHash` 与
+    `rateLimitPerDay` 都被强制执行，这一项目前只是元数据。
+35. `beginActionAttempt` 校验状态合法性、身份与尝试序号，但不校验 `proposalId`
+    确实对应某个提案（此时回执尚不存在，无法校验）。伪造的 `started` 记录会以
+    未结算动作的形式出现，可由 `reconcileAction` 清除，但在此之前会占用其
+    effectKey。
+36. `requireSuccessfulReceipt` 只校验该 proposalId 存在成功回执，不校验该回执
+    对应同一能力。除 `simulation.promote` 外，agency／action／impact 事件没有
+    更强的回执交叉校验。
+37. `agency_records.record_id` 是全局主键且查找不带 Workspace 过滤。跨
+    Workspace 的取代被 `AgencyEventSchema` 的跨界校验拒绝，但同 id 声明会以
+    「内容不同」失败，从而泄露另一 Workspace 中存在该 id。

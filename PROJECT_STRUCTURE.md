@@ -7,8 +7,8 @@
 
 | path | purpose | runtime authority | edit policy |
 |---|---|---|---|
-| `apps/` | 本地产品入口：API、Web 与未来 Worker 进程边界 | API/Web 是本地操作面，不是记忆权威 | 源码可改；`dist/` 为生成产物 |
-| `packages/` | Kernel、合同、领域、存储、Adapter、Controller、Reconciliation | `storage-sqlite` 中的事件日志是权威记录 | 按包 README 与测试修改 |
+| `apps/` | 本地产品入口：API、Web、桌面启动器与 Worker 扫描库 | API/Web 是本地操作面，不是记忆权威 | 源码可改；`dist/` 为生成产物 |
+| `packages/` | Kernel、合同、领域、存储、Adapter、Controller、Agency、Reconciliation | `storage-sqlite` 中的事件日志是权威记录 | 按包 README 与测试修改 |
 | `scripts/` | 根级验证、生成文档、Journal Anchor 操作与唯一 live Minds CLI | 操作入口；本身不是权威数据 | 任何外部效果必须保留显式门禁 |
 | `tests/` | 根级结构／边界／测试清单负向测试 | 无 | 必须由显式 inventory 收录 |
 | `docs/` | 架构、合同、ADR、声明、限制和测试证据 | 文档；生成文档除外 | `STATUS.md`／`CAPABILITIES.md` 禁止手改 |
@@ -41,7 +41,7 @@
 | `apps/api/src/main.ts` | 打开主库和预建锚点，启动 127.0.0.1 API 并服务 Web；SIGTERM/SIGINT 优雅停机释放 SQLite 对 | 本地 SQLite 写入；无 Minds 调用 |
 | `apps/web/index.html` | Continuity Desk：需要你的事按触发原因排队；按钮自述来自 `GET /api/capabilities` 共享能力目录；审批提交动作特定的服务端展示摘要 | 仅调用同源本地 API |
 | `apps/desktop/launcher-template.zsh` | 桌面启动器唯一事实源；构建时替换项目根占位符 | 生成 `Continuum.app`；运行期启动/停止本地 API 并打开浏览器 |
-| `apps/worker/src/scanner.ts` | 有界常驻扫描器：确定性 pass、latch 停止、最小间隔、unref 定时器、错误上报不抛出 | 仅经门写入（注意力发射）；自身不产生外部效果 |
+| `apps/worker/src/scanner.ts` | 有界扫描**库**（尚无调用方与进程入口）：确定性 pass、latch 停止、最小间隔、unref 定时器、错误上报不抛出 | 被调用时仅经门写入（注意力发射）；自身不产生外部效果 |
 | `scripts/check.ts` | 根级结构、边界、测试、类型和构建门禁；步骤无法运行或失败时显式报告 | 无网络；生成包 `dist/` |
 | `scripts/build-desktop-app.ts` | 组装 `Continuum.app`（Info.plist、启动器、zsh/plutil 校验），可安装到指定目录 | 写 `apps/desktop/dist` 与安装目标；仅替换自有标识的旧 Bundle |
 | `scripts/lib/nested-pnpm.ts` | 嵌套 pnpm 调用解析（npm_execpath → corepack → 裸 pnpm） | 无 |
@@ -53,7 +53,7 @@
 
 ## 数据与恢复边界
 
-- `data/live/continuum.sqlite`：Schema v4、本机真实合同证据；不得直接用 sqlite
+- `data/live/continuum.sqlite`：Schema v6（2026-08-08 有人值守迁移并复验）、本机真实合同证据；不得直接用 sqlite
   命令修改业务表。
 - `data/live/live-identity.json`：live Workspace／User／Request 身份、匹配
   Anchor 路径与 API 端口的非秘密记录（桌面启动器的唯一配置来源）；不得放

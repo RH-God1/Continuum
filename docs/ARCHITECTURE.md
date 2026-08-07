@@ -20,7 +20,7 @@ Simulation 或自然语言回答，不拥有记忆批准权。SQLite Append-only
 | `packages/memory-kernel` | REQUIRED | UNIT_VERIFIED | 严格 JSON、Canonical JSON、SHA-256、事件摘要与哈希链 |
 | `packages/contracts` | REQUIRED | UNIT_VERIFIED | Source／Proposal／Memory／Grounding／Simulation／Principal／Receipt 等 Zod 合同 |
 | `packages/continuum-memory-domain` | REQUIRED | UNIT_VERIFIED | 证据绑定、状态机、冲突候选、召回防火墙、诚实和入选规则 |
-| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v4 权威事件、审计／回执、投影、事务、重放、完整性和日志头锚点 |
+| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v6 权威事件、审计／回执、agency／action／observation／impact 日志、投影、事务、重放、完整性和日志头锚点 |
 | `packages/minds-adapter` | FOUNDATIONAL | CONTRACT_VERIFIED | 第一方 HTTP Transport、Alias、隐私出站、预算、回复恢复与严格输出验证 |
 | `packages/controller` | REQUIRED | INTEGRATED | Capture、审阅／裁决、Grounded Recall、Gate、Continue Work、Attention、Promotion、Live Gates |
 | `packages/agency` | REQUIRED | UNIT_VERIFIED | 确定性智能体引擎：约束图、上下文编译、计划推导、授权解析、影响传播、双向可靠性 |

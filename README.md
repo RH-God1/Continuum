@@ -7,15 +7,19 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 
 ## 当前状态
 
-`VERIFIABLE_AGENCY_SLICE_LANDED`（此前状态 `CONTINUITY_DESK_LANDED` 与
+`VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE`（此前状态 `CONTINUITY_DESK_LANDED` 与
 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
+
+本轮刻意**不**使用 `LANDED`：该阶段没有部署验证，行动平面只有一个本机适配器，
+常驻 Worker 尚无进程入口。按 `docs/INVARIANTS.md` 的事实等级，
+`LOCAL_OPERABLE` 是当前证据支持的最高等级。
 
 当前代码已经形成可在本机运行和重启恢复的产品切片：
 
 - 第一方 Memory Kernel：严格 Plain JSON、Canonical JSON、SHA-256、只追加事件链；
 - Zod 合同与 Memory Domain：Source、Proposal、Evidence、Memory、Grounding、
   Simulation、Commitment、Conflict 与 Reconciliation；
-- SQLite Schema v4：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
+- SQLite Schema v6：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
   回执、模拟、注意力事件、可信时钟限速账本、不可变实例身份；
 - 仓库外日志头锚点：真实本地库已绑定到
   `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`，
@@ -66,7 +70,7 @@ Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时
 - `LIVE_CONTRACT_VERIFIED_ONCE`：2026-08-06 曾在用户明确授权下完成一次极小
   范围的真实 Minds capture／审批／grounded recall 闭环；
 - `AGENCY_LOCAL_VERIFIED`：2026-08-08 的可验证智能体层有本机自动化证据——
-  389 项门禁通过，含一次真实本机文件导出并由独立读回路径复验；v5→v6 迁移已先在隔离副本演练、
+  根级门禁全部通过（数量见 `docs/STATUS.md`），含一次真实本机文件导出并由独立读回路径复验；v5→v6 迁移已先在隔离副本演练、
   再在**真实 live 库**上有人值守执行并复验（完整性与锚点 verified，8 条权威事件
   不变）；本轮**没有**发生任何付费 Minds 调用；
 - `LIVE_RECALL_REVERIFIED_POST_FIX`：2026-08-07 晚，在所有者按

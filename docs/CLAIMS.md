@@ -16,7 +16,7 @@
 
 ### 权威记忆与持久化
 
-- SQLite Schema v4 以 `memory_events` 为权威事实；Current、Evidence、Conflict、
+- SQLite Schema v6 以 `memory_events` 为权威事实；Current、Evidence、Conflict、
   FTS5 与 Attention Item 均为可重建投影或派生状态。
 - Capture COMPLETED 审计与 Validated Extraction、Grounded COMPLETED 审计与
   Grounded Receipt 都以单事务提交，并在每次开库时执行双向配对、序列和摘要校验。
@@ -122,11 +122,15 @@
 
 ## 可验证智能体层（2026-08-08）
 
-以下均有本轮自动化证据（389 项门禁通过），证据等级为本机实现与自审查：
+以下均有本轮自动化证据（数量以 `docs/STATUS.md` 为准，本文件不维护第二份计数），
+证据等级为本机实现与自审查：
 
 - **声明层**：意图、约束、决策、目标、任务、授权、修复提案、能力缺口以只追加
-  `agency_events` 存储，投影为 `agency_records`；重复声明命中重放，越权更新与
-  身份改写被拒绝；取代必须与旧记录翻转在同一事务内提交（存储层与门禁层双测）。
+  `agency_events` 存储，投影为 `agency_records`；逐字节相同的重复声明命中重放，
+  同 id 不同内容、越权更新、身份改写与终态复活均被拒绝；取代必须与旧记录翻转在
+  同一事务内提交（存储层与门禁层各有测试）。九种记录中，intent／constraint／
+  goal／task／delegation／repair／gap 有经门禁的端到端证据；decision 有经门禁的
+  API 证据；acquisition 目前只有合同层证据。
 - **约束治理**：约束按 scope／主体／能力前缀匹配，上限以 strictest 组合；被排除
   的约束连同原因（superseded／withdrawn／capability_out_of_scope／
   principal_out_of_scope／scope_disjoint）一并返回。`does_not_override` 使许可
@@ -141,14 +145,21 @@
   独立的 verify 路径读回复验。有以下正负证据：读回一致才记 `settled_succeeded`
   且 `verified: true`；适配器谎报成功而未写入 → `settled_failed` 且不产生观察
   记录；适配器报告 unknown（文件确实已写入）→ `completion_unknown` 并进入未结算
-  队列；适配器抛出 → 仍留下可见 `started` 尝试；同 effectKey 第二次请求被拒。
-- **重开与重放**：含 agency／action／observation／impact 的真实数据库关闭后重开
-  `authorityIntegrity: verified`；`rebuildProjections()` 从日志重建的投影与重建前
-  逐字段相等。
-- **迁移**：v5→v6 先在真实 live 库的隔离副本上演练，随后在**真实 live 库**上
-  有人值守执行并复验：`user_version` 5→6、`quick_check=ok`、完整性与锚点均
-  verified、8 条权威事件／14 条审计／2 条 grounded 回执／1 条座席绑定不变、
-  锚点哈希前后一致。
+  队列；**verify 路径本身不可用 → 同样是 `completion_unknown`**（不是失败，
+  因此 effectKey 不被释放，不会出现重复发送）；适配器抛出 → 仍留下可见 `started`
+  尝试；同 effectKey 第二次请求被拒；超过每日预算后继续调用被账本拒绝；
+  `completion_unknown` 可由 `reconcileAction` 依据真实世界状态结算。
+- **人工确认不可伪造**：四条新增变更路由都要求调用方回显服务端渲染出的展示
+  哈希，不匹配返回 409——服务端不代客户端编造确认哈希。
+- **重开与重放**：含 agency／action／observation／impact 边的真实数据库关闭后重开
+  `authorityIntegrity: verified`（`action-plane.test.ts`「survives a store reopen」
+  在请求时绑定计划从而产生影响边）；崩溃在尝试与结算之间同样可以重开；
+  `rebuildProjections()` 从日志重建的投影与重建前逐字段相等。
+- **迁移**：v5→v6 先在真实 live 库的隔离副本上演练（该副本为一次性目录，未在
+  仓库内留存），随后在**真实 live 库**上有人值守执行并复验：`user_version` 5→6、
+  `quick_check=ok`、完整性与锚点均 verified、8 条权威事件／14 条审计／2 条
+  grounded 回执／1 条座席绑定不变、锚点哈希前后一致。详见
+  `docs/TEST_REPORT.md` §3.3。
 - **端到端 HTTP**：一条测试走完 声明意图 → 声明约束 → 计划 → 请求动作 → 执行
   真实效果 → 读回复验 → 读可靠性 → 生成修复提案 → 读编译后的上下文包。
 - **有界 Worker**：确定性 pass、停止后不再运行（latch）、硬上限、拒绝 <1000ms
@@ -157,6 +168,10 @@
 以下**没有**证据，不得声称：
 
 - 没有远程／第三方动作能力；没有本轮真实付费 Minds 调用；没有生产部署；
-- 没有独立审查（`independent_review: not_performed`）；
+- 没有独立审查（`independent_review: not_performed`）；本轮的对抗性代码审查与
+  文档核查由同一系统内的子智能体执行，属自审查，不是独立第三方审查；
+- 补偿路径（`compensate`）已写入但**无调用方**，属 `WRITTEN`，不是已验证机制；
+- `notifyOwner` 义务被声明但无实现；
+- 常驻 Worker 的扫描器**没有调用方**，是 `UNIT_VERIFIED` 的库而非在运行的进程；
 - 没有在真实 live 数据库上产生任何 agency／action 记录（迁移只创建空表，
   `agencyEventCount` 与 `actionEventCount` 均为 0）。
