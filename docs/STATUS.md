@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-07T19:17:47.260Z
-> git: 6190a44 (dirty working tree) — Fix six high-severity defects found by adversarial review
+> generated_at: 2026-08-07T19:19:11.844Z
+> git: 9466634 — Correct every documentation claim the audit found overstated
 - root gate: **PASS**
 - formal structure paths verified: 203
 - tests: root 21 + packages 379 = **400**
