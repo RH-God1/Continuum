@@ -102,6 +102,19 @@
     <div id="simulations" style="margin-top:12px"></div>
   </section>
 
+  <section id="sec-agency">
+    <h2>治理层（意图 · 约束 · 决策）</h2>
+    <p class="secnote">这些声明决定门禁如何裁决后续动作。纠正表达为新的声明或取代，历史永不改写。</p>
+    <div id="agency"></div>
+  </section>
+
+  <section id="sec-plan">
+    <h2>计划与真实动作</h2>
+    <p class="secnote" id="exp-plan"></p>
+    <div id="plan"></div>
+    <div id="actions" style="margin-top:12px"></div>
+  </section>
+
   <section id="sec-memories">
     <h2>权威记忆</h2>
     <p class="secnote">每一条都经过你的人工审批；下方列出它依赖的证据来源。纠正不改写历史，而是产生新的关联事件。</p>
@@ -187,6 +200,8 @@ async function boot() {
   el("storeline").textContent =
     `事件 ${status.store.eventCount} · 回执 ${status.store.gateReceiptCount} · 完整性 ${status.store.authorityIntegrity} · 能力目录 ${manifest.manifestVersion}`;
   el("exp-sweep").innerHTML = actionExplainer("attention.emit", "从当前状态确定性派生注意力卡片");
+  el("exp-plan").innerHTML = actionExplainer("export.continuity.brief",
+    "真实动作在执行后由独立读回路径复验；读回不一致就不会被记为成功。");
   el("exp-continue").innerHTML = actionExplainer("simulation.continue",
     "让座席在模拟空间起草延续方向；草稿永远不会直接触及权威记忆——采纳后也要先经你的审批。");
   if (!WS) {
@@ -198,15 +213,68 @@ async function boot() {
 }
 
 async function refresh() {
-  const [attention, pending, simulations, memories, receipts, seat] = await Promise.all([
-    api(wsPath("/attention")), api(wsPath("/pending")), api(wsPath("/simulations")),
-    api(wsPath("/memories")), api(wsPath("/receipts")), api(wsPath("/binding")),
-  ]);
+  const [attention, pending, simulations, memories, receipts, seat, agency, plan, actions] =
+    await Promise.all([
+      api(wsPath("/attention")), api(wsPath("/pending")), api(wsPath("/simulations")),
+      api(wsPath("/memories")), api(wsPath("/receipts")), api(wsPath("/binding")),
+      api(wsPath("/agency")), api(wsPath("/plan")), api(wsPath("/actions")),
+    ]);
   renderDesk(pending.pending ?? [], attention);
+  renderAgency(agency);
+  renderPlan(plan, actions);
   renderSimulations(simulations.simulations ?? []);
   renderMemories(memories.memories ?? []);
   renderSeat(seat);
   renderReceipts(receipts.receipts ?? []);
+}
+
+function renderAgency(agency) {
+  const box = el("agency");
+  const groups = [
+    ["意图", agency.intents ?? [], (r) => `${esc(r.title)}：${esc(r.goal)}`,
+      (r) => `允许 ${(r.allowed ?? []).map(esc).join("、") || "—"} · 禁止 ${(r.forbidden ?? []).map(esc).join("、") || "—"} · scope ${esc(r.scope?.scopePath ?? "/")}`],
+    ["约束", agency.constraints ?? [], (r) => esc(r.statement),
+      (r) => `裁决上限 ${r.machineCheck?.kind === "verdict_cap" ? esc(r.machineCheck.cap) : "仅声明（不参与机器裁决）"} · scope ${esc(r.scope?.scopePath ?? "/")}`],
+    ["决策", agency.decisions ?? [], (r) => `${esc(r.question)} → <strong>${esc(r.selectedKey)}</strong>`,
+      (r) => `理由：${esc(r.reason)} · 备选 ${(r.alternatives ?? []).map((a) => esc(a.key)).join("、")}`],
+    ["授权", agency.grants ?? [], (r) => `${esc(r.granteeKind)} ${esc(r.granteePrincipalId)}`,
+      (r) => `能力 ${(r.capabilityIds ?? []).map(esc).join("、")} · 至 ${esc(r.expiresAt)} · scope ${esc(r.scopePath)}`],
+    ["能力缺口", agency.gaps ?? [], (r) => `${esc(r.requiredCapabilityId)}（${esc(r.availability)}）`,
+      (r) => esc(r.detail)],
+  ];
+  const sections = groups
+    .filter(([, rows]) => rows.length > 0)
+    .map(([label, rows, title, sub]) =>
+      `<div class="card"><div class="cardhead">${label}（${rows.length}）</div>` +
+      rows.map((r) => `<div class="row"><div>${title(r)}</div><div class="sub">${sub(r)}</div></div>`).join("") +
+      `</div>`);
+  box.innerHTML = sections.length
+    ? sections.join("")
+    : '<p class="empty">尚未声明任何意图、约束或决策。</p>';
+}
+
+function renderPlan(plan, actions) {
+  const derived = Object.fromEntries((plan.derived ?? []).map((d) => [d.taskId, d]));
+  const tasks = (plan.tasks ?? []).map((task) => {
+    const d = derived[task.taskId] ?? {};
+    const reasons = (d.reasons ?? []).map(esc).join("；");
+    return `<div class="row"><div><strong>${esc(task.title)}</strong> · 记录状态 ${esc(task.status)} · 推导状态 <strong>${esc(d.derivedStatus ?? "?")}</strong></div>` +
+      `<div class="sub">${esc(task.detail)}${reasons ? ` · ${reasons}` : ""}</div></div>`;
+  });
+  const cycles = (plan.cycles ?? []).length
+    ? `<div class="row"><div class="sub">检测到依赖环：${(plan.cycles ?? []).map((c) => esc(c.join(" → "))).join("；")}</div></div>`
+    : "";
+  el("plan").innerHTML = tasks.length
+    ? `<div class="card"><div class="cardhead">计划（${tasks.length}）</div>${tasks.join("")}${cycles}</div>`
+    : '<p class="empty">尚无计划任务。</p>';
+
+  const rows = (actions.actions ?? []).map((a) =>
+    `<div class="row"><div><code>${esc(a.capabilityId)}</code> · 状态 <strong>${esc(a.state)}</strong> · ${a.verified ? "已独立读回复验" : "未取得复验证据"}</div>` +
+    `<div class="sub">effectKey <code>${esc(a.effectKey)}</code> · 尝试 ${a.attemptNumber} 次 · 更新于 ${esc(a.updatedAt)}</div></div>`);
+  const unsettled = (actions.unsettled ?? []).length;
+  el("actions").innerHTML = rows.length
+    ? `<div class="card"><div class="cardhead">真实动作（${rows.length}）${unsettled ? ` · ${unsettled} 项结果待确认` : ""}</div>${rows.join("")}</div>`
+    : '<p class="empty">尚未请求任何真实动作。</p>';
 }
 
 const evidenceLine = (memory) => {

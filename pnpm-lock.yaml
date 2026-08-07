@@ -44,6 +44,24 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
 
+  apps/worker:
+    dependencies:
+      '@continuum/agency':
+        specifier: workspace:*
+        version: link:../../packages/agency
+      '@continuum/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@continuum/controller':
+        specifier: workspace:*
+        version: link:../../packages/controller
+      '@continuum/memory-kernel':
+        specifier: workspace:*
+        version: link:../../packages/memory-kernel
+      '@continuum/storage-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/storage-sqlite
+
   packages/agency:
     dependencies:
       '@continuum/contracts':

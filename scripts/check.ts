@@ -41,6 +41,9 @@ const checks: readonly (readonly [string, readonly string[]])[] = [
   ['pnpm', ['--filter', '@continuum/reconciliation', 'typecheck']],
   ['pnpm', ['--filter', '@continuum/reconciliation', 'test']],
   ['pnpm', ['--filter', '@continuum/reconciliation', 'build']],
+  ['pnpm', ['--filter', '@continuum/worker', 'typecheck']],
+  ['pnpm', ['--filter', '@continuum/worker', 'test']],
+  ['pnpm', ['--filter', '@continuum/worker', 'build']],
   ['pnpm', ['--filter', '@continuum/api', 'typecheck']],
   ['pnpm', ['--filter', '@continuum/api', 'test']],
   ['pnpm', ['--filter', '@continuum/api', 'build']]

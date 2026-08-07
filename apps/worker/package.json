@@ -1,0 +1,25 @@
+{
+  "name": "@continuum/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bounded resident scanner: attention sweeps, reconciliation surfacing, and expiry — all gate-governed",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@continuum/agency": "workspace:*",
+    "@continuum/contracts": "workspace:*",
+    "@continuum/controller": "workspace:*",
+    "@continuum/memory-kernel": "workspace:*",
+    "@continuum/storage-sqlite": "workspace:*"
+  }
+}

@@ -1,0 +1,211 @@
+import {
+  AgencyDeskController,
+  AttentionDeskController,
+  type ProposalGate,
+} from '@continuum/controller';
+import type { PrincipalBinding } from '@continuum/contracts';
+import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
+
+/**
+ * The resident scanner. Its purpose is narrow on purpose: detect changes,
+ * surface what needs attention, and report what is unresolved. It does not
+ * let a Mind run on its own, and it originates no effects — every write it
+ * causes still travels the same gate a human button press does.
+ *
+ * Two design rules earn their keep here:
+ *
+ *   1. Stopping LATCHES. Once stopped, a scanner never runs again, even if
+ *      a timer was already in flight — a teardown that can still publish is
+ *      how a "stopped" process keeps changing state after it was stopped.
+ *   2. Every pass is bounded and reports what it did NOT do. A scan that
+ *      silently drops work reads as "nothing needed doing".
+ */
+
+export interface ScannerOptions {
+  readonly store: ContinuumSQLiteStore;
+  readonly gate: ProposalGate;
+  readonly workspaceIds: readonly string[];
+  readonly operatorPrincipal: PrincipalBinding;
+  /** Injected so tests and replays are deterministic. */
+  readonly clock: () => string;
+  /** Hard bound on passes per run; null means run until stopped. */
+  readonly maxPasses?: number | null;
+}
+
+export interface ScanPassResult {
+  readonly workspaceId: string;
+  readonly at: string;
+  readonly emitted: number;
+  readonly expired: readonly string[];
+  readonly resurfaced: readonly string[];
+  readonly skippedByEmissionCap: number;
+  /** Actions whose real-world state is unresolved; reported, never guessed. */
+  readonly unsettledActions: readonly {
+    readonly actionId: string;
+    readonly capabilityId: string;
+    readonly state: string;
+  }[];
+  /** Capabilities a plan needs that are absent or unreachable. */
+  readonly capabilityGaps: readonly {
+    readonly capabilityId: string;
+    readonly availability: string;
+    readonly taskId: string;
+  }[];
+  readonly blockedTaskIds: readonly string[];
+  readonly errors: readonly string[];
+}
+
+export class ContinuumScanner {
+  readonly #store: ContinuumSQLiteStore;
+  readonly #attention: AttentionDeskController;
+  readonly #agency: AgencyDeskController;
+  readonly #workspaceIds: readonly string[];
+  readonly #operator: PrincipalBinding;
+  readonly #clock: () => string;
+  readonly #maxPasses: number | null;
+  #stopped = false;
+  #passes = 0;
+
+  constructor(options: ScannerOptions) {
+    this.#store = options.store;
+    this.#attention = new AttentionDeskController({
+      store: options.store,
+      gate: options.gate,
+    });
+    this.#agency = new AgencyDeskController({
+      store: options.store,
+      gate: options.gate,
+    });
+    this.#workspaceIds = [...options.workspaceIds];
+    this.#operator = options.operatorPrincipal;
+    this.#clock = options.clock;
+    this.#maxPasses = options.maxPasses ?? null;
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
+  }
+
+  get passes(): number {
+    return this.#passes;
+  }
+
+  /**
+   * Latching stop. Checked before every side effect, so a pass already in
+   * flight cannot publish after the stop was requested.
+   */
+  stop(): void {
+    this.#stopped = true;
+  }
+
+  /** One deterministic pass over every configured workspace. */
+  scanOnce(): readonly ScanPassResult[] {
+    if (this.#stopped) return [];
+    if (this.#maxPasses !== null && this.#passes >= this.#maxPasses) return [];
+    this.#passes += 1;
+    const at = this.#clock();
+    const results: ScanPassResult[] = [];
+    for (const workspaceId of this.#workspaceIds) {
+      if (this.#stopped) break;
+      results.push(this.#scanWorkspace(workspaceId, at));
+    }
+    return Object.freeze(results);
+  }
+
+  #scanWorkspace(workspaceId: string, at: string): ScanPassResult {
+    const errors: string[] = [];
+    let emitted = 0;
+    let expired: readonly string[] = [];
+    let resurfaced: readonly string[] = [];
+    let skippedByEmissionCap = 0;
+
+    // The attention sweep is the only part of a pass that writes, and it
+    // writes exclusively through the gate under a registered rule.
+    if (!this.#stopped) {
+      try {
+        const sweep = this.#attention.sweep(workspaceId, at);
+        emitted = sweep.emitted.length;
+        expired = sweep.expiredCardIds;
+        resurfaced = sweep.resurfacedCardIds;
+        skippedByEmissionCap = sweep.skippedByEmissionCap;
+      } catch (error) {
+        errors.push(
+          `attention sweep failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    let unsettledActions: ScanPassResult['unsettledActions'] = [];
+    try {
+      unsettledActions = this.#store
+        .listUnsettledActions(workspaceId)
+        .map((state) => ({
+          actionId: state.actionId,
+          capabilityId: state.capabilityId,
+          state: state.state,
+        }));
+    } catch (error) {
+      errors.push(
+        `unsettled action scan failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    let capabilityGaps: ScanPassResult['capabilityGaps'] = [];
+    let blockedTaskIds: readonly string[] = [];
+    try {
+      const plan = this.#agency.planState(workspaceId, this.#operator, at);
+      capabilityGaps = plan.gapSeeds.map((seed) => ({
+        capabilityId: seed.requiredCapabilityId,
+        availability: seed.availability,
+        taskId: seed.taskId,
+      }));
+      blockedTaskIds = plan.tasks
+        .filter((task) => task.derivedStatus === 'blocked')
+        .map((task) => task.taskId);
+    } catch (error) {
+      errors.push(
+        `plan scan failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    return {
+      workspaceId,
+      at,
+      emitted,
+      expired,
+      resurfaced,
+      skippedByEmissionCap,
+      unsettledActions,
+      capabilityGaps,
+      blockedTaskIds,
+      errors,
+    };
+  }
+}
+
+/**
+ * Run the scanner on an interval until stopped. The timer is unref'd so a
+ * scanner never keeps a process alive on its own — a resident loop that
+ * outlives its owner is a bug, not a feature.
+ */
+export const runScannerLoop = (
+  scanner: ContinuumScanner,
+  intervalMs: number,
+  onPass: (results: readonly ScanPassResult[]) => void,
+): (() => void) => {
+  if (!Number.isInteger(intervalMs) || intervalMs < 1_000) {
+    throw new Error('the scanner interval must be at least 1000ms');
+  }
+  const timer = setInterval(() => {
+    if (scanner.stopped) {
+      clearInterval(timer);
+      return;
+    }
+    onPass(scanner.scanOnce());
+  }, intervalMs);
+  timer.unref?.();
+  return () => {
+    scanner.stop();
+    clearInterval(timer);
+  };
+};

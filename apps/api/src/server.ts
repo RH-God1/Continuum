@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import {
   createServer,
   type IncomingMessage,
@@ -9,7 +10,9 @@ import {
 import type { AddressInfo } from 'node:net';
 
 import {
+  AgencyRecordSchema,
   CanonicalTimestampSchema,
+  ImpactNodeSchema,
   MemoryScopePathSchema,
   Sha256DigestSchema,
   WorkspaceIdSchema,
@@ -17,12 +20,15 @@ import {
   type PrincipalBinding,
 } from '@continuum/contracts';
 import {
+  ActionAdapterRegistry,
+  AgencyDeskController,
   ATTENTION_PUSH_BUDGET,
   AttentionDeskController,
   CAPABILITY_MANIFEST_VERSION,
   CAPABILITY_REGISTRY,
   CaptureToMemoryController,
   ContinueWorkController,
+  createContinuityBriefExporter,
   deriveCapabilityRiskLevel,
   ProposalGate,
   StubContinuationProvider,
@@ -127,6 +133,43 @@ const ContinueWorkBodySchema = z
   })
   .strict();
 
+const AgencyDeclarationBodySchema = z
+  .object({
+    record: AgencyRecordSchema,
+    kind: z.enum(['declared', 'updated']),
+    changeSummary: z.string().min(1).max(256).nullable(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if ((value.kind === 'updated') !== (value.changeSummary !== null)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'exactly an update carries a change summary',
+      });
+    }
+  });
+
+const ActionRequestBodySchema = z
+  .object({
+    capabilityId: z.string().min(1).max(128),
+    params: z.record(z.string().max(128), z.unknown()),
+    goalId: z.string().min(1).max(128).nullable().default(null),
+    taskId: z.string().min(1).max(128).nullable().default(null),
+  })
+  .strict();
+
+const ActionExecuteBodySchema = z
+  .object({ actionId: z.string().min(1).max(128) })
+  .strict();
+
+const RepairBodySchema = z
+  .object({
+    correctedKind: ImpactNodeSchema.shape.kind,
+    correctedId: z.string().min(1).max(256),
+    correctionSummary: z.string().min(1).max(8_000),
+  })
+  .strict();
+
 const PromoteBodySchema = z
   .object({
     simulationId: z.string(),
@@ -144,6 +187,8 @@ export interface ContinuumApiOptions {
   readonly webIndexPath: string | null;
   /** Platform Mind bound to the mind-seat principal for stub runs. */
   readonly mindId: string | null;
+  /** Where verified exports land; defaults to `exports/` beside the database. */
+  readonly exportRoot?: string;
   readonly allowInMemory?: boolean;
 }
 
@@ -207,8 +252,17 @@ export const createContinuumApiServer = (
     },
     controllerServiceId: CONTROLLER_SERVICE_ID,
   });
-  const gate = new ProposalGate({ store, controller });
+  const exportRoot =
+    options.exportRoot ?? join(dirname(options.databasePath), 'exports');
+  const gate = new ProposalGate({
+    store,
+    controller,
+    adapters: new ActionAdapterRegistry([
+      createContinuityBriefExporter(exportRoot),
+    ]),
+  });
   const desk = new AttentionDeskController({ store, gate });
+  const agencyDesk = new AgencyDeskController({ store, gate });
   const continueWork = new ContinueWorkController({
     store,
     gate,
@@ -382,6 +436,69 @@ export const createContinuumApiServer = (
           };
         case '/receipts':
           return { status: 200, payload: { receipts: store.listGateReceipts(workspaceId) } };
+        case '/agency':
+          return {
+            status: 200,
+            payload: {
+              intents: agencyDesk.intents(workspaceId),
+              constraints: agencyDesk.constraints(workspaceId),
+              decisions: agencyDesk.decisions(workspaceId),
+              goals: agencyDesk.goals(workspaceId),
+              grants: agencyDesk.grants(workspaceId),
+              gaps: agencyDesk.gaps(workspaceId),
+            },
+          };
+        case '/plan': {
+          const plan = agencyDesk.planState(
+            workspaceId,
+            humanPrincipal(workspaceId),
+            nowIso(),
+          );
+          return {
+            status: 200,
+            payload: {
+              tasks: agencyDesk.tasks(workspaceId),
+              derived: plan.tasks,
+              cycles: plan.cycles,
+              gapSeeds: plan.gapSeeds,
+            },
+          };
+        }
+        case '/actions':
+          return {
+            status: 200,
+            payload: {
+              actions: store.listActionStates(workspaceId),
+              unsettled: agencyDesk.unsettledActions(workspaceId),
+            },
+          };
+        case '/reliability':
+          return {
+            status: 200,
+            payload: { capabilities: agencyDesk.reliability(workspaceId, nowIso()) },
+          };
+        case '/impact':
+          return {
+            status: 200,
+            payload: { edges: store.listImpactEdges(workspaceId) },
+          };
+        case '/context': {
+          // The exact verified world-slice a reasoning seat would receive.
+          // Exposed read-only so the owner can see what a Mind would see —
+          // including what was withheld and why.
+          const context = agencyDesk.compileContext({
+            workspaceId,
+            purpose: 'operator inspection of the compiled context slice',
+            scopePath: '/',
+            goalId: null,
+            principal:
+              options.mindId === null
+                ? humanPrincipal(workspaceId)
+                : mindSeatPrincipal(workspaceId),
+            now: nowIso(),
+          });
+          return { status: 200, payload: { context } };
+        }
         case '/attention': {
           const ranked = desk.ranked(workspaceId, nowIso());
           return {
@@ -537,6 +654,158 @@ export const createContinuumApiServer = (
             verdict: decision.verdict,
             receipt: execution.receipt,
             ...(execution.result as Record<string, unknown> | null),
+          },
+        };
+      }
+      case rest === '/agency/declare': {
+        // Declaring an intent, constraint, decision, plan item, or grant.
+        // The confirmation hash covers the exact record text that will
+        // govern later behaviour — not a summary of it.
+        const parsed = AgencyDeclarationBodySchema.parse(await body());
+        const at = nowIso();
+        const compiled = gate.compileAgencyDeclaration({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          record: parsed.record as never,
+          kind: parsed.kind,
+          changeSummary: parsed.changeSummary,
+          principal: humanPrincipal(workspaceId),
+          at,
+        });
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: sha256CanonicalJson({
+              record: parsed.record,
+              kind: parsed.kind,
+            }),
+          },
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            result: execution.result,
+          },
+        };
+      }
+      case rest === '/actions/request': {
+        const parsed = ActionRequestBodySchema.parse(await body());
+        const at = nowIso();
+        const compiled = gate.compileActionRequest({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          capabilityId: parsed.capabilityId,
+          params: parsed.params,
+          goalId: parsed.goalId,
+          taskId: parsed.taskId,
+          principal: humanPrincipal(workspaceId),
+          at,
+        });
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: sha256CanonicalJson({
+              capabilityId: parsed.capabilityId,
+              params: parsed.params,
+            }),
+          },
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            result: execution.result,
+          },
+        };
+      }
+      case rest === '/actions/execute': {
+        // The one route that produces a real effect. It runs the async
+        // plane: attempt recorded, effect, independent read-back, then a
+        // settlement that can only claim success if the read-back agreed.
+        const parsed = ActionExecuteBodySchema.parse(await body());
+        const at = nowIso();
+        const state = store.getActionState(parsed.actionId);
+        if (state === null || state.workspaceId !== workspaceId) {
+          throw new HttpError(404, 'action not found');
+        }
+        const compiled = gate.compileActionExecution({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          actionId: parsed.actionId,
+          principal: humanPrincipal(workspaceId),
+          at,
+        });
+        const decision = gate.decide(compiled, at);
+        const execution = await gate.executeAction(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: sha256CanonicalJson({
+              actionId: parsed.actionId,
+              state: state.state,
+              effectKey: state.effectKey,
+            }),
+          },
+          settledAt: nowIso(),
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            result: execution.result,
+            action: store.getActionState(parsed.actionId),
+          },
+        };
+      }
+      case rest === '/agency/repair': {
+        const parsed = RepairBodySchema.parse(await body());
+        const at = nowIso();
+        const proposal = agencyDesk.buildRepairProposal({
+          workspaceId,
+          correctedRef: { kind: parsed.correctedKind, id: parsed.correctedId },
+          correctionSummary: parsed.correctionSummary,
+          createdBy: options.operatorUserId,
+          at,
+        });
+        const compiled = gate.compileAgencyDeclaration({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          record: proposal as never,
+          kind: 'declared',
+          changeSummary: null,
+          principal: humanPrincipal(workspaceId),
+          at,
+        });
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: sha256CanonicalJson({ proposal }),
+          },
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            proposal,
           },
         };
       }

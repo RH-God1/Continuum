@@ -19,3 +19,4 @@ export * from './stub-principal.js';
 export * from './types.js';
 export * from './action-adapters.js';
 export * from './agency-declarations.js';
+export * from './agency-desk.js';

@@ -237,6 +237,16 @@ export const derivedEdgesForRecord = (
           detail: 'goal derives from this decision',
         });
       }
+      for (const intentId of record.intentIds) {
+        // Without this edge, correcting an intent would not reach the goals
+        // pursuing it — the correction would look contained when it is not.
+        edges.push({
+          from: node,
+          to: { kind: 'intent', id: intentId },
+          edgeKind: 'derived_from',
+          detail: 'goal serves this intent',
+        });
+      }
       break;
     case 'continuum.plan-task.v1':
       edges.push({
