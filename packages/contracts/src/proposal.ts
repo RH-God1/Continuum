@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { PrincipalBindingSchema } from './principal.js';
 import {
   CanonicalTimestampSchema,
+  ConstraintIdSchema,
+  DelegationGrantIdSchema,
   EventIdSchema,
   MemoryIdSchema,
   PolicyDecisionIdSchema,
@@ -99,6 +101,10 @@ export const EffectDomainSchema = z.enum([
   'external_egress',
   'simulation',
   'attention',
+  /** Declarations that govern future agent behaviour (intents, constraints, plans…). */
+  'agency_authority',
+  /** Real effects on this machine outside the database (e.g. file export) — no third party. */
+  'local_effect',
 ]);
 
 export const ReversibilitySchema = z.enum([
@@ -119,9 +125,26 @@ export const PolicyObligationsSchema = z
   .strict();
 
 /**
+ * The stored-state inputs a policy decision weighed beyond the proposal
+ * itself: active constraint verdict caps and (for non-human principals on
+ * gated capabilities) the delegation grant that admitted the proposal.
+ * The slice hash lets execution void a decision when that stored context
+ * moved between decide and execute — the same CAS discipline the gate
+ * applies to projection slices.
+ */
+export const PolicyStoredContextSchema = z
+  .object({
+    sliceSha256: Sha256DigestSchema,
+    appliedConstraintIds: z.array(ConstraintIdSchema).max(64),
+    delegationGrantId: DelegationGrantIdSchema.nullable(),
+  })
+  .strict();
+
+/**
  * Deterministic policy output: same proposal + same policy version + same
- * decidedAt always yields the identical decision, which is what lets the
- * gate re-derive and verify a decision instead of trusting the caller.
+ * decidedAt + same stored policy context always yields the identical
+ * decision, which is what lets the gate re-derive and verify a decision
+ * instead of trusting the caller.
  */
 export const PolicyDecisionSchema = z
   .object({
@@ -144,6 +167,12 @@ export const PolicyDecisionSchema = z
     evidenceTaint: ProvenanceLabelSchema,
     reasons: z.array(z.string().min(1).max(512)).min(1).max(16),
     obligations: PolicyObligationsSchema,
+    /**
+     * Stored-state policy inputs (constraints, delegation). Rows decided
+     * before the agency layer parse as null; every newly derived decision
+     * carries a non-null binding.
+     */
+    policyContext: PolicyStoredContextSchema.nullable().default(null),
     policyVersion: z.literal(CONTINUUM_POLICY_VERSION),
     decidedAt: CanonicalTimestampSchema,
     expiresAt: CanonicalTimestampSchema,
@@ -196,6 +225,7 @@ export type EffectDomain = z.infer<typeof EffectDomainSchema>;
 export type Reversibility = z.infer<typeof ReversibilitySchema>;
 export type RequiredApprover = z.infer<typeof RequiredApproverSchema>;
 export type PolicyObligations = z.infer<typeof PolicyObligationsSchema>;
+export type PolicyStoredContext = z.infer<typeof PolicyStoredContextSchema>;
 export type PolicyDecision = z.infer<typeof PolicyDecisionSchema>;
 export type ExecutionOutcome = z.infer<typeof ExecutionOutcomeSchema>;
 export type ExecutionReceipt = z.infer<typeof ExecutionReceiptSchema>;

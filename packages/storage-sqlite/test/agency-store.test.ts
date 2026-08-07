@@ -1,0 +1,654 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  type ActionEvent,
+  type AgencyEvent,
+  type AgencyRecord,
+  type ExecutionReceipt,
+  type ImpactEdge,
+  type IntentRecord,
+  type OutcomeObservation,
+  type PolicyDecision,
+  type ProposalEnvelope,
+  agencyRecordId,
+  agencyRecordKind,
+} from '@continuum/contracts';
+import { sha256CanonicalJson, type JsonValue } from '@continuum/memory-kernel';
+
+import { ContinuumSQLiteStore } from '../src/index.js';
+
+const TASK_TEMP_ROOT = fileURLToPath(
+  new URL('../../../.agent-tmp/', import.meta.url),
+);
+mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+
+const stores: ContinuumSQLiteStore[] = [];
+const taskDirectories: string[] = [];
+
+const freshDatabasePath = (label: string): string => {
+  const directory = realpathSync(
+    mkdtempSync(join(TASK_TEMP_ROOT, `agency-${label}-`)),
+  );
+  taskDirectories.push(directory);
+  return join(directory, 'continuum.sqlite');
+};
+
+const openStore = (databasePath: string): ContinuumSQLiteStore => {
+  const store = ContinuumSQLiteStore.open({ databasePath });
+  stores.push(store);
+  return store;
+};
+
+afterEach(() => {
+  for (const store of stores.splice(0)) {
+    try {
+      store.close();
+    } catch {
+      // already closed
+    }
+  }
+  for (const directory of taskDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+const WORKSPACE = 'wsp_11111111-1111-4111-8111-111111111111';
+const OWNER = 'usr_55555555-5555-4555-8555-555555555555';
+const EXECUTOR = 'svc_99999999-9999-4999-8999-999999999999';
+const T0 = '2026-08-08T02:00:00.000Z';
+const T1 = '2026-08-08T02:00:01.000Z';
+const T2 = '2026-08-08T02:00:02.000Z';
+const T3 = '2026-08-08T02:00:03.000Z';
+
+let uuidCounter = 0;
+const testUuid = (): string => {
+  uuidCounter += 1;
+  const tail = uuidCounter.toString(16).padStart(12, '0');
+  return `00000000-0000-4000-8000-${tail}`;
+};
+const freshId = (prefix: string): string => `${prefix}_${testUuid()}`;
+
+/**
+ * Hand-built but internally consistent gate bundle: parseGateReceiptBundle
+ * checks id/hash/causality bindings, not live policy, so the storage suite
+ * can mint valid bundles without the controller.
+ */
+const bundleFor = (
+  store: ContinuumSQLiteStore,
+  parts: {
+    capabilityId: string;
+    input: JsonValue;
+    principalKind: 'human' | 'service';
+    verdict?: 'ALLOW' | 'CONFIRM_REQUIRED';
+    outcome?: ExecutionReceipt['outcome'];
+    rateLimitPerDay?: number | null;
+  },
+): {
+  proposal: ProposalEnvelope;
+  decision: PolicyDecision;
+  receipt: ExecutionReceipt;
+  executionInput: JsonValue;
+} => {
+  const head = store.getWorkspaceJournalHead(WORKSPACE);
+  const verdict =
+    parts.verdict ?? (parts.principalKind === 'human' ? 'CONFIRM_REQUIRED' : 'ALLOW');
+  const outcome =
+    parts.outcome ??
+    (verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed');
+  const principalId = parts.principalKind === 'human' ? OWNER : EXECUTOR;
+  const proposal: ProposalEnvelope = {
+    protocol: 'continuum.proposal.v1',
+    proposalId: freshId('prp'),
+    requestId: freshId('req'),
+    workspaceId: WORKSPACE,
+    capabilityId: parts.capabilityId,
+    principal: {
+      protocol: 'continuum.principal-binding.v1',
+      principalId,
+      kind: parts.principalKind,
+      displayName:
+        parts.principalKind === 'human' ? 'Owner' : 'Agency Executor',
+      workspaceId: WORKSPACE,
+      mindId: null,
+      ruleId: null,
+      ruleVersion: null,
+    },
+    inputSha256: sha256CanonicalJson(parts.input),
+    evidenceMemoryIds: [],
+    evidenceSourceIds: [],
+    evidenceTaint: 'user_authored',
+    basedOnProjectionCursor: {
+      workspaceId: WORKSPACE,
+      sequence: head.sequence,
+      digest: head.digest,
+    },
+    sliceSha256: sha256CanonicalJson({ slice: parts.capabilityId }),
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    createdAt: T0,
+  };
+  const decision: PolicyDecision = {
+    protocol: 'continuum.policy-decision.v1',
+    decisionId: freshId('pdc'),
+    proposalId: proposal.proposalId,
+    proposalSha256: sha256CanonicalJson(proposal),
+    verdict,
+    axes: {
+      effectDomain: 'agency_authority',
+      reversibility: 'compensable',
+      requiredApprover:
+        verdict === 'CONFIRM_REQUIRED' ? 'owner_human' : 'none',
+    },
+    evidenceTaint: 'user_authored',
+    reasons: ['storage-suite fixture decision'],
+    obligations: {
+      decisionTtlMs: 900_000,
+      rateLimitPerDay: parts.rateLimitPerDay ?? null,
+      notifyOwner: false,
+      requireRenderedContextHash: false,
+    },
+    policyContext: {
+      sliceSha256: sha256CanonicalJson({ constraints: [] }),
+      appliedConstraintIds: [],
+      delegationGrantId: null,
+    },
+    policyVersion: 'continuum.policy.v1',
+    decidedAt: T1,
+    expiresAt: '2026-08-08T02:15:01.000Z',
+  };
+  const receipt: ExecutionReceipt = {
+    protocol: 'continuum.execution-receipt.v1',
+    proposalId: proposal.proposalId,
+    decisionId: decision.decisionId,
+    outcome,
+    executionInputSha256: proposal.inputSha256,
+    cursorAtExecution: {
+      workspaceId: WORKSPACE,
+      sequence: head.sequence,
+      digest: head.digest,
+    },
+    renderedContextSha256: null,
+    eventIds: [],
+    detail: null,
+    completedAt: T2,
+  };
+  return { proposal, decision, receipt, executionInput: parts.input };
+};
+
+const intentRecord = (
+  overrides: Partial<IntentRecord> = {},
+): IntentRecord => ({
+  protocol: 'continuum.intent-record.v1',
+  intentId: freshId('itn'),
+  workspaceId: WORKSPACE,
+  title: 'Keep exports verifiable',
+  goal: 'Every real-world export is read back and verified before completion is claimed.',
+  scope: { scopePath: '/', objects: [] },
+  allowed: ['local export'],
+  forbidden: ['unverified completion claims'],
+  reason: 'Verification is the product boundary.',
+  evidenceMemoryIds: [],
+  sourceEventId: null,
+  status: 'active',
+  supersedesIntentId: null,
+  declaredBy: OWNER,
+  createdAt: T0,
+  ...overrides,
+});
+
+const agencyEventFor = (
+  record: AgencyRecord,
+  proposalId: string,
+  kind: 'declared' | 'updated',
+  at: string = T2,
+): AgencyEvent => ({
+  protocol: 'continuum.agency-event.v1',
+  agencyEventId: freshId('agy'),
+  workspaceId: WORKSPACE,
+  recordKind: agencyRecordKind(record),
+  recordId: agencyRecordId(record),
+  kind,
+  record,
+  changeSummary: kind === 'updated' ? 'status changed' : null,
+  actorPrincipalId: OWNER,
+  proposalId,
+  occurredAt: at,
+});
+
+const declareIntent = (
+  store: ContinuumSQLiteStore,
+  record: IntentRecord,
+  edges: readonly ImpactEdge[] = [],
+): void => {
+  const bundle = bundleFor(store, {
+    capabilityId: 'intent.declare',
+    input: { kind: 'intent.declare', intentId: record.intentId } as JsonValue,
+    principalKind: 'human',
+  });
+  store.commitAgencyTransition({
+    events: [agencyEventFor(record, bundle.proposal.proposalId, 'declared')],
+    impactEdges: edges.map((edge) => ({
+      ...edge,
+      proposalId: bundle.proposal.proposalId,
+    })),
+    ...bundle,
+  });
+};
+
+const EFFECT_KEY = 'export.continuity-brief:demo:v1';
+
+const actionRequestRecord = (actionId: string) => ({
+  protocol: 'continuum.action-request.v1' as const,
+  actionId,
+  workspaceId: WORKSPACE,
+  capabilityId: 'export.continuity.brief',
+  params: { title: 'demo brief' },
+  effectKey: EFFECT_KEY,
+  goalId: null,
+  taskId: null,
+  expectedOutcomeSha256: null,
+  requestedByPrincipalId: OWNER,
+  createdAt: T0,
+});
+
+const actionEventFor = (
+  actionId: string,
+  kind: ActionEvent['kind'],
+  proposalId: string,
+  overrides: Partial<ActionEvent> = {},
+): ActionEvent => ({
+  protocol: 'continuum.action-event.v1',
+  actionEventId: freshId('ace'),
+  actionId,
+  workspaceId: WORKSPACE,
+  kind,
+  capabilityId: 'export.continuity.brief',
+  effectKey: EFFECT_KEY,
+  attemptNumber: 1,
+  request: kind === 'requested' ? actionRequestRecord(actionId) : null,
+  settlement: null,
+  adapterId: kind === 'requested' || kind === 'authorized' ? null : 'test-adapter',
+  proposalId,
+  actorPrincipalId: kind === 'requested' ? OWNER : EXECUTOR,
+  occurredAt: T2,
+  ...overrides,
+});
+
+const observationFor = (
+  actionId: string,
+  observationId: string,
+  matches: boolean,
+): OutcomeObservation => ({
+  protocol: 'continuum.outcome-observation.v1',
+  observationId,
+  actionId,
+  workspaceId: WORKSPACE,
+  method: 'read_back',
+  adapterId: 'test-adapter',
+  matchesExpected: matches,
+  expectedSha256: sha256CanonicalJson({ expected: true }),
+  observedSha256: sha256CanonicalJson({ expected: matches }),
+  observedSummary: 'independent read-back of the exported artifact',
+  detail: null,
+  observedAt: T3,
+});
+
+const requestAndAuthorize = (
+  store: ContinuumSQLiteStore,
+  actionId: string,
+): void => {
+  const bundle = bundleFor(store, {
+    capabilityId: 'export.continuity.brief',
+    input: { kind: 'action.request', actionId } as JsonValue,
+    principalKind: 'human',
+  });
+  store.commitActionTransition({
+    events: [
+      actionEventFor(actionId, 'requested', bundle.proposal.proposalId),
+      actionEventFor(actionId, 'authorized', bundle.proposal.proposalId),
+    ],
+    observation: null,
+    impactEdges: [],
+    ...bundle,
+  });
+};
+
+const startAction = (store: ContinuumSQLiteStore, actionId: string): void => {
+  const bundle = bundleFor(store, {
+    capabilityId: 'export.continuity.brief',
+    input: { kind: 'action.start', actionId } as JsonValue,
+    principalKind: 'service',
+  });
+  store.commitActionTransition({
+    events: [actionEventFor(actionId, 'started', bundle.proposal.proposalId)],
+    observation: null,
+    impactEdges: [],
+    ...bundle,
+  });
+};
+
+const settleAction = (
+  store: ContinuumSQLiteStore,
+  actionId: string,
+  outcome: 'succeeded' | 'failed' | 'completion_unknown',
+  options: {
+    observationMatches?: boolean;
+    withObservation?: boolean;
+    attemptNumber?: number;
+    reconciled?: boolean;
+  } = {},
+): void => {
+  const withObservation =
+    options.withObservation ?? (outcome === 'succeeded');
+  const observationId = freshId('obs');
+  const bundle = bundleFor(store, {
+    capabilityId: 'action.settle',
+    input: { kind: 'action.settle', actionId, outcome } as JsonValue,
+    principalKind: 'service',
+  });
+  store.commitActionTransition({
+    events: [
+      actionEventFor(actionId, 'settled', bundle.proposal.proposalId, {
+        attemptNumber: options.attemptNumber ?? 1,
+        settlement: {
+          outcome,
+          detail: outcome === 'succeeded' ? null : `settled ${outcome}`,
+          observationId: withObservation ? observationId : null,
+          reconciled: options.reconciled ?? false,
+        },
+      }),
+    ],
+    observation: withObservation
+      ? observationFor(actionId, observationId, options.observationMatches ?? true)
+      : null,
+    impactEdges: [],
+    ...bundle,
+  });
+};
+
+describe('agency journal storage', () => {
+  it('declares, updates, and supersedes records with verified reopen', () => {
+    const databasePath = freshDatabasePath('declare');
+    const store = openStore(databasePath);
+    const first = intentRecord();
+    declareIntent(store, first);
+
+    const stored = store.getAgencyRecord(first.intentId);
+    expect(stored?.status).toBe('active');
+    expect(stored?.recordKind).toBe('intent');
+
+    // Supersession: new record declared + old record flipped in one batch.
+    const second = intentRecord({
+      supersedesIntentId: first.intentId,
+      title: 'Keep exports verifiable (tightened)',
+    });
+    const bundle = bundleFor(store, {
+      capabilityId: 'intent.declare',
+      input: { kind: 'intent.declare', intentId: second.intentId } as JsonValue,
+      principalKind: 'human',
+    });
+    store.commitAgencyTransition({
+      events: [
+        agencyEventFor(second, bundle.proposal.proposalId, 'declared'),
+        agencyEventFor(
+          { ...first, status: 'superseded' },
+          bundle.proposal.proposalId,
+          'updated',
+        ),
+      ],
+      impactEdges: [],
+      ...bundle,
+    });
+    expect(store.getAgencyRecord(first.intentId)?.status).toBe('superseded');
+    expect(store.getAgencyRecord(second.intentId)?.status).toBe('active');
+    expect(
+      store.listAgencyRecords(WORKSPACE, { statuses: ['active'] }),
+    ).toHaveLength(1);
+
+    store.close();
+    const reopened = openStore(databasePath);
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(reopened.status().agencyEventCount).toBe(3);
+  });
+
+  it('rejects double declaration, orphan updates, and identity rewrites', () => {
+    const store = openStore(freshDatabasePath('reject'));
+    const record = intentRecord();
+    declareIntent(store, record);
+
+    expect(() => declareIntent(store, record)).toThrow(/already declared/u);
+
+    const orphan = intentRecord();
+    const orphanBundle = bundleFor(store, {
+      capabilityId: 'intent.declare',
+      input: { kind: 'x' } as JsonValue,
+      principalKind: 'human',
+    });
+    expect(() =>
+      store.commitAgencyTransition({
+        events: [
+          agencyEventFor(orphan, orphanBundle.proposal.proposalId, 'updated'),
+        ],
+        impactEdges: [],
+        ...orphanBundle,
+      }),
+    ).toThrow(/cannot be updated before it is declared/u);
+
+    const rewriteBundle = bundleFor(store, {
+      capabilityId: 'intent.declare',
+      input: { kind: 'y' } as JsonValue,
+      principalKind: 'human',
+    });
+    expect(() =>
+      store.commitAgencyTransition({
+        events: [
+          agencyEventFor(
+            { ...record, createdAt: T1, status: 'withdrawn' },
+            rewriteBundle.proposal.proposalId,
+            'updated',
+          ),
+        ],
+        impactEdges: [],
+        ...rewriteBundle,
+      }),
+    ).toThrow(/creation time/u);
+  });
+
+  it('requires a supersession batch to flip the old record atomically', () => {
+    const store = openStore(freshDatabasePath('supersede'));
+    const first = intentRecord();
+    declareIntent(store, first);
+    const second = intentRecord({ supersedesIntentId: first.intentId });
+    const bundle = bundleFor(store, {
+      capabilityId: 'intent.declare',
+      input: { kind: 'z' } as JsonValue,
+      principalKind: 'human',
+    });
+    expect(() =>
+      store.commitAgencyTransition({
+        events: [agencyEventFor(second, bundle.proposal.proposalId, 'declared')],
+        impactEdges: [],
+        ...bundle,
+      }),
+    ).toThrow(/flip the superseded record in the same transaction/u);
+  });
+
+  it('stores impact edges beside declarations and dedupes identical edges', () => {
+    const store = openStore(freshDatabasePath('edges'));
+    const record = intentRecord();
+    const memoryRef = { kind: 'memory' as const, id: 'mem_00000000-0000-4000-8000-00000000aaaa' };
+    const edge: ImpactEdge = {
+      protocol: 'continuum.impact-edge.v1',
+      impactEdgeId: freshId('ime'),
+      workspaceId: WORKSPACE,
+      from: { kind: 'intent', id: record.intentId },
+      to: memoryRef,
+      edgeKind: 'derived_from',
+      detail: null,
+      proposalId: freshId('prp'),
+      createdAt: T2,
+    };
+    declareIntent(store, record, [edge]);
+    declareIntent(store, intentRecord(), [
+      { ...edge, impactEdgeId: freshId('ime') },
+    ]);
+    const edges = store.listImpactEdges(WORKSPACE, { touching: memoryRef });
+    expect(edges).toHaveLength(1);
+  });
+
+  it('refuses direct UPDATE and DELETE on the agency journal', () => {
+    const databasePath = freshDatabasePath('tamper');
+    const store = openStore(databasePath);
+    declareIntent(store, intentRecord());
+    const raw = new DatabaseSync(databasePath);
+    expect(() =>
+      raw.exec("UPDATE agency_events SET record_kind = 'goal'"),
+    ).toThrow(/append-only/u);
+    expect(() => raw.exec('DELETE FROM agency_events')).toThrow(
+      /append-only/u,
+    );
+    raw.close();
+  });
+});
+
+describe('action lifecycle storage', () => {
+  it('walks request→authorize→start→settle with paired verification', () => {
+    const databasePath = freshDatabasePath('happy');
+    const store = openStore(databasePath);
+    const actionId = freshId('acn');
+    requestAndAuthorize(store, actionId);
+    expect(store.getActionState(actionId)?.state).toBe('authorized');
+
+    startAction(store, actionId);
+    expect(store.getActionState(actionId)?.state).toBe('started');
+    expect(store.listUnsettledActions(WORKSPACE)).toHaveLength(1);
+
+    settleAction(store, actionId, 'succeeded');
+    const settled = store.getActionState(actionId);
+    expect(settled?.state).toBe('settled_succeeded');
+    expect(settled?.verified).toBe(true);
+    expect(store.listOutcomeObservations(actionId)).toHaveLength(1);
+    expect(store.listUnsettledActions(WORKSPACE)).toHaveLength(0);
+
+    store.close();
+    const reopened = openStore(databasePath);
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(reopened.status().actionEventCount).toBe(4);
+    expect(reopened.status().outcomeObservationCount).toBe(1);
+  });
+
+  it('holds one open action per effect key and frees it on conclusive failure', () => {
+    const store = openStore(freshDatabasePath('collision'));
+    const first = freshId('acn');
+    requestAndAuthorize(store, first);
+
+    const second = freshId('acn');
+    expect(() => requestAndAuthorize(store, second)).toThrow(
+      new RegExp(`already held by open action ${first}`, 'u'),
+    );
+
+    startAction(store, first);
+    settleAction(store, first, 'failed', { withObservation: false });
+    expect(store.getActionState(first)?.state).toBe('settled_failed');
+
+    // Conclusive failure released the key: a new action may claim it.
+    requestAndAuthorize(store, second);
+    expect(store.getActionState(second)?.state).toBe('authorized');
+  });
+
+  it('refuses a succeeded settlement without its observation or with a mismatch', () => {
+    const store = openStore(freshDatabasePath('honesty'));
+    const actionId = freshId('acn');
+    requestAndAuthorize(store, actionId);
+    startAction(store, actionId);
+
+    expect(() =>
+      settleAction(store, actionId, 'succeeded', { withObservation: false }),
+    ).toThrow(/succeeded settlement must bind the outcome observation/u);
+    expect(() =>
+      settleAction(store, actionId, 'succeeded', { observationMatches: false }),
+    ).toThrow(/read-back that matches/u);
+    expect(store.getActionState(actionId)?.state).toBe('started');
+  });
+
+  it('supports completion_unknown → reconciling → reconciled settlement', () => {
+    const databasePath = freshDatabasePath('reconcile');
+    const store = openStore(databasePath);
+    const actionId = freshId('acn');
+    requestAndAuthorize(store, actionId);
+    startAction(store, actionId);
+    settleAction(store, actionId, 'completion_unknown', {
+      withObservation: false,
+    });
+    expect(store.getActionState(actionId)?.state).toBe('completion_unknown');
+    expect(store.listUnsettledActions(WORKSPACE)).toHaveLength(1);
+
+    const bundle = bundleFor(store, {
+      capabilityId: 'action.settle',
+      input: { kind: 'action.reconcile', actionId } as JsonValue,
+      principalKind: 'service',
+    });
+    store.commitActionTransition({
+      events: [
+        actionEventFor(actionId, 'reconciling', bundle.proposal.proposalId),
+      ],
+      observation: null,
+      impactEdges: [],
+      ...bundle,
+    });
+    settleAction(store, actionId, 'succeeded', { reconciled: true });
+    const state = store.getActionState(actionId);
+    expect(state?.state).toBe('settled_succeeded');
+    expect(state?.verified).toBe(true);
+
+    store.close();
+    expect(openStore(databasePath).status().mode).toBe('READ_WRITE');
+  });
+
+  it('increments attempts on retry after conclusive failure', () => {
+    const store = openStore(freshDatabasePath('retry'));
+    const actionId = freshId('acn');
+    requestAndAuthorize(store, actionId);
+    startAction(store, actionId);
+    settleAction(store, actionId, 'failed', { withObservation: false });
+
+    const bundle = bundleFor(store, {
+      capabilityId: 'export.continuity.brief',
+      input: { kind: 'action.retry', actionId } as JsonValue,
+      principalKind: 'service',
+    });
+    store.commitActionTransition({
+      events: [
+        actionEventFor(actionId, 'started', bundle.proposal.proposalId, {
+          attemptNumber: 2,
+        }),
+      ],
+      observation: null,
+      impactEdges: [],
+      ...bundle,
+    });
+    expect(store.getActionState(actionId)?.attemptNumber).toBe(2);
+    settleAction(store, actionId, 'succeeded', { attemptNumber: 2 });
+    expect(store.getActionState(actionId)?.verified).toBe(true);
+  });
+
+  it('rebuilds agency and action projections identically from the journals', () => {
+    const store = openStore(freshDatabasePath('rebuild'));
+    declareIntent(store, intentRecord());
+    const actionId = freshId('acn');
+    requestAndAuthorize(store, actionId);
+    startAction(store, actionId);
+    settleAction(store, actionId, 'succeeded');
+
+    const agencyBefore = store.listAgencyRecords(WORKSPACE);
+    const actionBefore = store.getActionState(actionId);
+    store.rebuildProjections();
+    expect(store.listAgencyRecords(WORKSPACE)).toEqual(agencyBefore);
+    expect(store.getActionState(actionId)).toEqual(actionBefore);
+  });
+});

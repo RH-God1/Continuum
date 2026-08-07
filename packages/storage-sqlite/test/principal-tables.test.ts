@@ -876,7 +876,7 @@ describe('minds principal bindings (schema v5)', () => {
     const version = verify
       .prepare('PRAGMA user_version')
       .get() as Record<string, number>;
-    expect(Object.values(version)[0]).toBe(5);
+    expect(Object.values(version)[0]).toBe(CONTINUUM_SQLITE_SCHEMA_VERSION);
     verify.close();
   });
 });

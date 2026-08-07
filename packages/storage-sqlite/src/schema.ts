@@ -14,8 +14,17 @@ export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
  * and the permitted outbound scope) as an append-only, digest-verified
  * table. No existing row or table changes shape; v4 databases migrate by
  * table creation alone.
+ *
+ * v6 (2026-08-08, verifiable agency): purely additive again. Adds the
+ * agency journal (intent/constraint/decision/plan/delegation/repair/gap/
+ * acquisition declarations as full-snapshot events), the action lifecycle
+ * journal with effect-key idempotency and settlement↔observation pairing,
+ * outcome observations (independent read-back verification records), the
+ * impact-edge graph, and two rebuildable projections (agency_records,
+ * action_state). No existing row or table changes shape; v5 databases
+ * migrate by table creation alone.
  */
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 5;
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 6;
 
 export const CONTINUUM_SQLITE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS continuum_instance (
@@ -456,6 +465,184 @@ CREATE TRIGGER IF NOT EXISTS minds_principal_bindings_no_delete
 BEFORE DELETE ON minds_principal_bindings
 BEGIN
   SELECT RAISE(ABORT, 'minds_principal_bindings is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS agency_events (
+  agency_sequence INTEGER PRIMARY KEY,
+  agency_event_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  record_kind TEXT NOT NULL
+    CHECK (record_kind IN ('intent', 'constraint', 'decision', 'goal', 'task',
+                           'delegation', 'repair', 'gap', 'acquisition')),
+  record_id TEXT NOT NULL,
+  event_kind TEXT NOT NULL CHECK (event_kind IN ('declared', 'updated')),
+  proposal_id TEXT NOT NULL,
+  event_json TEXT NOT NULL CHECK (json_valid(event_json)),
+  event_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS agency_events_record
+  ON agency_events (workspace_id, record_kind, record_id, agency_sequence);
+CREATE UNIQUE INDEX IF NOT EXISTS agency_events_declare_once
+  ON agency_events (workspace_id, record_id)
+  WHERE event_kind = 'declared';
+
+CREATE TABLE IF NOT EXISTS agency_records (
+  record_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  record_kind TEXT NOT NULL
+    CHECK (record_kind IN ('intent', 'constraint', 'decision', 'goal', 'task',
+                           'delegation', 'repair', 'gap', 'acquisition')),
+  status TEXT NOT NULL,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  last_agency_event_id TEXT NOT NULL REFERENCES agency_events(agency_event_id),
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS agency_records_kind_status
+  ON agency_records (workspace_id, record_kind, status, record_id);
+
+CREATE TABLE IF NOT EXISTS action_events (
+  action_sequence INTEGER PRIMARY KEY,
+  action_event_id TEXT NOT NULL UNIQUE,
+  action_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_kind TEXT NOT NULL
+    CHECK (event_kind IN ('requested', 'authorized', 'started', 'settled',
+                          'reconciling', 'compensation_started',
+                          'compensation_settled', 'cancelled')),
+  capability_id TEXT NOT NULL,
+  effect_key TEXT NOT NULL,
+  attempt_number INTEGER NOT NULL CHECK (attempt_number >= 1),
+  proposal_id TEXT NOT NULL,
+  event_json TEXT NOT NULL CHECK (json_valid(event_json)),
+  event_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS action_events_action
+  ON action_events (action_id, action_sequence);
+CREATE INDEX IF NOT EXISTS action_events_workspace
+  ON action_events (workspace_id, action_sequence);
+CREATE UNIQUE INDEX IF NOT EXISTS action_events_request_once
+  ON action_events (action_id)
+  WHERE event_kind = 'requested';
+
+CREATE TABLE IF NOT EXISTS outcome_observations (
+  observation_sequence INTEGER PRIMARY KEY,
+  observation_id TEXT NOT NULL UNIQUE,
+  action_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  method TEXT NOT NULL
+    CHECK (method IN ('read_back', 'reconciliation_read', 'operator_attested')),
+  matches_expected INTEGER NOT NULL CHECK (matches_expected IN (0, 1)),
+  settlement_action_event_id TEXT NOT NULL UNIQUE
+    REFERENCES action_events(action_event_id),
+  observation_json TEXT NOT NULL CHECK (json_valid(observation_json)),
+  observation_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS outcome_observations_action
+  ON outcome_observations (action_id, observation_sequence);
+
+CREATE TABLE IF NOT EXISTS action_state (
+  action_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  capability_id TEXT NOT NULL,
+  effect_key TEXT NOT NULL,
+  state TEXT NOT NULL
+    CHECK (state IN ('requested', 'authorized', 'started', 'settled_succeeded',
+                     'settled_failed', 'completion_unknown', 'reconciling',
+                     'compensation_started', 'compensated', 'cancelled')),
+  verified INTEGER NOT NULL CHECK (verified IN (0, 1)),
+  attempt_number INTEGER NOT NULL CHECK (attempt_number >= 0),
+  goal_id TEXT,
+  task_id TEXT,
+  request_json TEXT NOT NULL CHECK (json_valid(request_json)),
+  last_action_event_id TEXT NOT NULL REFERENCES action_events(action_event_id),
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS action_state_workspace
+  ON action_state (workspace_id, state, action_id);
+CREATE UNIQUE INDEX IF NOT EXISTS action_state_open_effect
+  ON action_state (workspace_id, effect_key)
+  WHERE state NOT IN ('settled_failed', 'cancelled');
+
+CREATE TABLE IF NOT EXISTS impact_edges (
+  impact_sequence INTEGER PRIMARY KEY,
+  impact_edge_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  from_kind TEXT NOT NULL
+    CHECK (from_kind IN ('memory', 'source', 'intent', 'constraint', 'decision',
+                         'goal', 'task', 'action', 'simulation', 'external_object')),
+  from_id TEXT NOT NULL,
+  to_kind TEXT NOT NULL
+    CHECK (to_kind IN ('memory', 'source', 'intent', 'constraint', 'decision',
+                       'goal', 'task', 'action', 'simulation', 'external_object')),
+  to_id TEXT NOT NULL,
+  edge_kind TEXT NOT NULL
+    CHECK (edge_kind IN ('depends_on', 'derived_from', 'produced', 'affects')),
+  proposal_id TEXT NOT NULL,
+  edge_json TEXT NOT NULL CHECK (json_valid(edge_json)),
+  edge_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (workspace_id, from_kind, from_id, to_kind, to_id, edge_kind)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS impact_edges_from
+  ON impact_edges (workspace_id, from_kind, from_id);
+CREATE INDEX IF NOT EXISTS impact_edges_to
+  ON impact_edges (workspace_id, to_kind, to_id);
+
+CREATE TRIGGER IF NOT EXISTS agency_events_no_update
+BEFORE UPDATE ON agency_events
+BEGIN
+  SELECT RAISE(ABORT, 'agency_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS agency_events_no_delete
+BEFORE DELETE ON agency_events
+BEGIN
+  SELECT RAISE(ABORT, 'agency_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS action_events_no_update
+BEFORE UPDATE ON action_events
+BEGIN
+  SELECT RAISE(ABORT, 'action_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS action_events_no_delete
+BEFORE DELETE ON action_events
+BEGIN
+  SELECT RAISE(ABORT, 'action_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS outcome_observations_no_update
+BEFORE UPDATE ON outcome_observations
+BEGIN
+  SELECT RAISE(ABORT, 'outcome_observations is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS outcome_observations_no_delete
+BEFORE DELETE ON outcome_observations
+BEGIN
+  SELECT RAISE(ABORT, 'outcome_observations is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS impact_edges_no_update
+BEFORE UPDATE ON impact_edges
+BEGIN
+  SELECT RAISE(ABORT, 'impact_edges is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS impact_edges_no_delete
+BEFORE DELETE ON impact_edges
+BEGIN
+  SELECT RAISE(ABORT, 'impact_edges is append-only');
 END;
 `;
 

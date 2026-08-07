@@ -25,6 +25,21 @@ export const SimulationIdSchema = prefixedUuid('sim');
 export const MindsBindingIdSchema = prefixedUuid('mpb');
 export const AttentionCardIdSchema = prefixedUuid('atc');
 export const AttentionEventIdSchema = prefixedUuid('ate');
+export const IntentIdSchema = prefixedUuid('itn');
+export const ConstraintIdSchema = prefixedUuid('cns');
+export const DecisionRecordIdSchema = prefixedUuid('dcr');
+export const GoalIdSchema = prefixedUuid('gol');
+export const PlanTaskIdSchema = prefixedUuid('tsk');
+export const ActionIdSchema = prefixedUuid('acn');
+export const ActionEventIdSchema = prefixedUuid('ace');
+export const OutcomeObservationIdSchema = prefixedUuid('obs');
+export const ImpactEdgeIdSchema = prefixedUuid('ime');
+export const RepairProposalIdSchema = prefixedUuid('rpr');
+export const CapabilityGapIdSchema = prefixedUuid('cgp');
+export const AcquisitionCandidateIdSchema = prefixedUuid('acq');
+export const DelegationGrantIdSchema = prefixedUuid('dlg');
+export const AgencyEventIdSchema = prefixedUuid('agy');
+export const ContextPackageIdSchema = prefixedUuid('ctx');
 
 /** Registered deterministic worker rule identity (ADR-002). */
 export const RuleIdSchema = z

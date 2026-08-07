@@ -4,6 +4,9 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync, constants } from 'node:sqlite';
 
 import {
+  ActionEventSchema,
+  AgencyEventSchema,
+  AgencyRecordSchema,
   AttentionCardSchema,
   AttentionLifecycleEventSchema,
   CanonicalTimestampSchema,
@@ -18,8 +21,10 @@ import {
   MemoryDomainEventTypeSchema,
   MemoryIdSchema,
   MemoryRecordSchema,
+  ImpactEdgeSchema,
   MindsPrincipalBindingSchema,
   OperationIdSchema,
+  OutcomeObservationSchema,
   PolicyDecisionSchema,
   PrincipalIdSchema,
   ProposalEnvelopeSchema,
@@ -31,15 +36,24 @@ import {
   SourceEventSchema,
   UserIdSchema,
   WorkspaceIdSchema,
+  agencyRecordId,
+  agencyRecordKind,
+  agencyRecordStatus,
+  type ActionEvent,
+  type AgencyEvent,
+  type AgencyRecord,
+  type AgencyRecordKind,
   type AttentionCard,
   type AttentionLifecycleEvent,
   type EvidenceBinding,
   type ExecutionReceipt,
   type GroundedAnswer,
   type GroundedContextReceipt,
+  type ImpactEdge,
   type MemoryConflict,
   type MemoryRecord,
   type MindsPrincipalBinding,
+  type OutcomeObservation,
   type PolicyDecision,
   type ProposalEnvelope,
   type SimulationRecord,
@@ -230,6 +244,79 @@ const attentionEventFromRow = (row: SQLiteRow): AttentionLifecycleEvent =>
     jsonObject(rowString(row, 'payload_json'), 'attention event'),
   );
 
+/**
+ * Which current action states each lifecycle event may legally leave.
+ * 'ABSENT' means the action must not exist yet. An unregistered kind
+ * resolves to the empty set and fails closed, like attention transitions.
+ */
+const ACTION_ABSENT_STATE = 'ABSENT';
+const ACTION_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  requested: new Set([ACTION_ABSENT_STATE]),
+  authorized: new Set(['requested']),
+  started: new Set(['authorized', 'settled_failed']),
+  settled: new Set(['started', 'reconciling']),
+  reconciling: new Set(['completion_unknown']),
+  compensation_started: new Set(['settled_succeeded']),
+  compensation_settled: new Set(['compensation_started']),
+  cancelled: new Set(['requested', 'authorized']),
+};
+
+/** Deterministic next-state derivation; settlement outcome selects the branch. */
+const actionStateAfter = (event: ActionEvent): string => {
+  switch (event.kind) {
+    case 'requested':
+    case 'authorized':
+    case 'started':
+    case 'reconciling':
+    case 'compensation_started':
+    case 'cancelled':
+      return event.kind;
+    case 'settled': {
+      const outcome = event.settlement?.outcome;
+      return outcome === 'succeeded'
+        ? 'settled_succeeded'
+        : outcome === 'failed'
+          ? 'settled_failed'
+          : 'completion_unknown';
+    }
+    case 'compensation_settled': {
+      const outcome = event.settlement?.outcome;
+      // A failed or unknown compensation leaves the original effect
+      // standing: the state returns to settled_succeeded (with the
+      // settlement detail preserved in the journal) rather than
+      // pretending the reversal happened.
+      return outcome === 'succeeded' ? 'compensated' : 'settled_succeeded';
+    }
+  }
+};
+
+const agencyEventFromRow = (row: SQLiteRow): AgencyEvent =>
+  AgencyEventSchema.parse(
+    jsonObject(rowString(row, 'event_json'), 'agency event'),
+  );
+
+const parseAgencyRecord = (raw: JsonValue): AgencyRecord =>
+  AgencyRecordSchema.parse(raw);
+
+/** The record this declaration supersedes, for the kinds that support it. */
+const supersededRecordId = (record: AgencyRecord): string | null => {
+  switch (record.protocol) {
+    case 'continuum.intent-record.v1':
+      return record.supersedesIntentId;
+    case 'continuum.constraint-record.v1':
+      return record.supersedesConstraintId;
+    case 'continuum.decision-record.v1':
+      return record.supersedesDecisionRecordId;
+    default:
+      return null;
+  }
+};
+
+const actionEventFromRow = (row: SQLiteRow): ActionEvent =>
+  ActionEventSchema.parse(
+    jsonObject(rowString(row, 'event_json'), 'action event'),
+  );
+
 export interface StoredSimulation {
   readonly record: SimulationRecord;
   readonly decision: PolicyDecision;
@@ -250,6 +337,29 @@ export interface StoredAttentionItem {
   readonly state: string;
   readonly snoozedUntil: string | null;
   readonly lastAttentionEventId: string;
+  readonly updatedAt: string;
+}
+
+export interface StoredAgencyRecord {
+  readonly record: AgencyRecord;
+  readonly recordKind: AgencyRecordKind;
+  readonly status: string;
+  readonly lastAgencyEventId: string;
+  readonly updatedAt: string;
+}
+
+export interface StoredActionState {
+  readonly actionId: string;
+  readonly workspaceId: string;
+  readonly capabilityId: string;
+  readonly effectKey: string;
+  readonly state: string;
+  readonly verified: boolean;
+  readonly attemptNumber: number;
+  readonly goalId: string | null;
+  readonly taskId: string | null;
+  readonly request: JsonValue;
+  readonly lastActionEventId: string;
   readonly updatedAt: string;
 }
 
@@ -462,6 +572,10 @@ export interface StoreStatus {
   readonly simulationCount: number;
   readonly attentionEventCount: number;
   readonly mindsPrincipalBindingCount: number;
+  readonly agencyEventCount: number;
+  readonly actionEventCount: number;
+  readonly outcomeObservationCount: number;
+  readonly impactEdgeCount: number;
   readonly sqliteVersion: string | null;
   readonly fts5: boolean;
   readonly journalAnchorPath: string | null;
@@ -740,8 +854,10 @@ export class ContinuumSQLiteStore {
     // v2 gains the principal-system tables directly in their current shape;
     // v3 first gains the three nullable/legacy-compatible gate input columns;
     // v4 gains only the minds_principal_bindings table (created by the main
-    // schema below — no dedicated migration script is needed).
-    const migratableFrom = new Set([2, 3, 4]);
+    // schema below — no dedicated migration script is needed);
+    // v5 gains only the six verifiable-agency tables, again by table
+    // creation alone.
+    const migratableFrom = new Set([2, 3, 4, 5]);
     if (
       userVersion !== 0 &&
       userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION &&
@@ -819,6 +935,10 @@ export class ContinuumSQLiteStore {
           'rate_limit_consumptions',
           'attention_events',
           'continuum_instance',
+          'agency_events',
+          'action_events',
+          'outcome_observations',
+          'impact_edges',
         ].includes(
           tableName ?? '',
         ) &&
@@ -1826,6 +1946,415 @@ export class ContinuumSQLiteStore {
             );
           }
         }
+      }
+
+      const requireSuccessfulReceipt = (
+        proposalId: string,
+        workspaceId: string,
+        what: string,
+      ): void => {
+        const paired = this.#database
+          .prepare(
+            `SELECT 1 AS found FROM gate_receipts
+             WHERE proposal_id = ? AND workspace_id = ?
+               AND outcome IN ('executed', 'confirmed_executed')`,
+          )
+          .get(proposalId, workspaceId);
+        if (paired === undefined) {
+          fail(`${what} lacks its gate receipt`);
+        }
+      };
+
+      // v6 agency journal: contiguous, digest-bound, gate-born, declared
+      // before updated, immutable identity preserved, projection-consistent.
+      const agencySnapshots = new Map<
+        string,
+        { record: AgencyRecord; eventId: string; at: string }
+      >();
+      let expectedAgencySequence = 1;
+      for (const row of this.#database
+        .prepare(
+          `SELECT agency_sequence, agency_event_id, workspace_id, record_kind,
+                  record_id, event_kind, proposal_id, event_json, event_digest,
+                  created_at
+           FROM agency_events ORDER BY agency_sequence`,
+        )
+        .all() as SQLiteRow[]) {
+        const sequence = rowNumber(row, 'agency_sequence');
+        if (sequence !== expectedAgencySequence) {
+          fail(`agency event sequence gap at ${String(expectedAgencySequence)}`);
+        }
+        expectedAgencySequence += 1;
+        const payload = jsonObject(
+          rowString(row, 'event_json'),
+          `agency event ${String(sequence)}`,
+        );
+        if (sha256CanonicalJson(payload) !== rowString(row, 'event_digest')) {
+          fail(`agency event ${String(sequence)} digest mismatch`);
+        }
+        const event = AgencyEventSchema.parse(payload);
+        if (
+          rowString(row, 'agency_event_id') !== event.agencyEventId ||
+          rowString(row, 'workspace_id') !== event.workspaceId ||
+          rowString(row, 'record_kind') !== event.recordKind ||
+          rowString(row, 'record_id') !== event.recordId ||
+          rowString(row, 'event_kind') !== event.kind ||
+          rowString(row, 'proposal_id') !== event.proposalId ||
+          rowString(row, 'created_at') !== event.occurredAt
+        ) {
+          fail(`agency event ${String(sequence)} index mismatch`);
+        }
+        if (event.kind === 'declared') {
+          if (agencySnapshots.has(event.recordId)) {
+            fail(`agency record ${event.recordId} declared twice`);
+          }
+        } else {
+          const previous =
+            agencySnapshots.get(event.recordId) ??
+            fail(`agency record ${event.recordId} updated before declaration`);
+          if (
+            previous.record.protocol !== event.record.protocol ||
+            previous.record.createdAt !== event.record.createdAt
+          ) {
+            fail(
+              `agency record ${event.recordId} update rewrites immutable identity`,
+            );
+          }
+        }
+        agencySnapshots.set(event.recordId, {
+          record: event.record,
+          eventId: event.agencyEventId,
+          at: event.occurredAt,
+        });
+        requireSuccessfulReceipt(
+          event.proposalId,
+          event.workspaceId,
+          `agency event ${event.agencyEventId}`,
+        );
+      }
+      const agencyProjectionRows = this.#database
+        .prepare(
+          `SELECT record_id, record_kind, status, record_json,
+                  last_agency_event_id, updated_at
+           FROM agency_records`,
+        )
+        .all() as SQLiteRow[];
+      if (agencyProjectionRows.length !== agencySnapshots.size) {
+        fail('agency projection row count diverges from the journal');
+      }
+      for (const row of agencyProjectionRows) {
+        const recordId = rowString(row, 'record_id');
+        const snapshot =
+          agencySnapshots.get(recordId) ??
+          fail(`agency projection row ${recordId} has no journal support`);
+        if (
+          canonicalJson(
+            jsonObject(
+              rowString(row, 'record_json'),
+              `agency projection ${recordId}`,
+            ),
+          ) !== canonicalJson(snapshot.record as unknown as JsonValue) ||
+          rowString(row, 'record_kind') !== agencyRecordKind(snapshot.record) ||
+          rowString(row, 'status') !== agencyRecordStatus(snapshot.record) ||
+          rowString(row, 'last_agency_event_id') !== snapshot.eventId ||
+          rowString(row, 'updated_at') !== snapshot.at
+        ) {
+          fail(`agency projection row ${recordId} diverges from the journal`);
+        }
+      }
+
+      // Observation pairing map, loaded before the action replay so the
+      // succeeded-settlement direction can be checked in stream order.
+      const observationsBySettlementEvent = new Map<
+        string,
+        { observationId: string; matches: boolean }
+      >();
+      for (const row of this.#database
+        .prepare(
+          `SELECT observation_id, matches_expected, settlement_action_event_id
+           FROM outcome_observations`,
+        )
+        .all() as SQLiteRow[]) {
+        observationsBySettlementEvent.set(
+          rowString(row, 'settlement_action_event_id'),
+          {
+            observationId: rowString(row, 'observation_id'),
+            matches: rowNumber(row, 'matches_expected') === 1,
+          },
+        );
+      }
+
+      // v6 action journal: full state-machine replay with settlement
+      // honesty (succeeded ⇔ matching observation) and projection equality.
+      const actionReplays = new Map<
+        string,
+        {
+          state: string;
+          effectKey: string;
+          capabilityId: string;
+          workspaceId: string;
+          attempt: number;
+          verified: boolean;
+          eventId: string;
+          at: string;
+        }
+      >();
+      let expectedActionSequence = 1;
+      for (const row of this.#database
+        .prepare(
+          `SELECT action_sequence, action_event_id, action_id, workspace_id,
+                  event_kind, capability_id, effect_key, attempt_number,
+                  proposal_id, event_json, event_digest, created_at
+           FROM action_events ORDER BY action_sequence`,
+        )
+        .all() as SQLiteRow[]) {
+        const sequence = rowNumber(row, 'action_sequence');
+        if (sequence !== expectedActionSequence) {
+          fail(`action event sequence gap at ${String(expectedActionSequence)}`);
+        }
+        expectedActionSequence += 1;
+        const payload = jsonObject(
+          rowString(row, 'event_json'),
+          `action event ${String(sequence)}`,
+        );
+        if (sha256CanonicalJson(payload) !== rowString(row, 'event_digest')) {
+          fail(`action event ${String(sequence)} digest mismatch`);
+        }
+        const event = ActionEventSchema.parse(payload);
+        if (
+          rowString(row, 'action_event_id') !== event.actionEventId ||
+          rowString(row, 'action_id') !== event.actionId ||
+          rowString(row, 'workspace_id') !== event.workspaceId ||
+          rowString(row, 'event_kind') !== event.kind ||
+          rowString(row, 'capability_id') !== event.capabilityId ||
+          rowString(row, 'effect_key') !== event.effectKey ||
+          rowNumber(row, 'attempt_number') !== event.attemptNumber ||
+          rowString(row, 'proposal_id') !== event.proposalId ||
+          rowString(row, 'created_at') !== event.occurredAt
+        ) {
+          fail(`action event ${String(sequence)} index mismatch`);
+        }
+        const replay = actionReplays.get(event.actionId) ?? null;
+        const priorState = replay?.state ?? ACTION_ABSENT_STATE;
+        const legalFrom = ACTION_TRANSITIONS[event.kind] ?? new Set<string>();
+        if (!legalFrom.has(priorState)) {
+          fail(
+            `action event ${String(sequence)} (${event.kind}) illegally leaves state ${priorState}`,
+          );
+        }
+        if (replay !== null) {
+          if (
+            event.effectKey !== replay.effectKey ||
+            event.capabilityId !== replay.capabilityId ||
+            event.workspaceId !== replay.workspaceId
+          ) {
+            fail(`action event ${String(sequence)} drifts its action identity`);
+          }
+        }
+        const expectedAttempt =
+          event.kind === 'started'
+            ? (replay?.attempt ?? 0) + 1
+            : event.kind === 'requested' || event.kind === 'authorized'
+              ? 1
+              : Math.max(replay?.attempt ?? 1, 1);
+        if (event.attemptNumber !== expectedAttempt) {
+          fail(
+            `action event ${String(sequence)} attempt ${String(event.attemptNumber)} diverges from replay ${String(expectedAttempt)}`,
+          );
+        }
+        const paired = observationsBySettlementEvent.get(event.actionEventId);
+        if (
+          event.kind === 'settled' ||
+          event.kind === 'compensation_settled'
+        ) {
+          const claimed = event.settlement?.observationId ?? null;
+          if ((claimed !== null) !== (paired !== undefined)) {
+            fail(
+              `action settlement ${event.actionEventId} and its observation disagree about pairing`,
+            );
+          }
+          if (claimed !== null && paired !== undefined) {
+            if (paired.observationId !== claimed) {
+              fail(
+                `action settlement ${event.actionEventId} binds a different observation`,
+              );
+            }
+          }
+          if (event.settlement?.outcome === 'succeeded') {
+            if (paired === undefined || !paired.matches) {
+              fail(
+                `succeeded settlement ${event.actionEventId} lacks a matching outcome observation`,
+              );
+            }
+          }
+        } else if (paired !== undefined) {
+          fail(
+            `outcome observation pairs a non-settlement event ${event.actionEventId}`,
+          );
+        }
+        requireSuccessfulReceipt(
+          event.proposalId,
+          event.workspaceId,
+          `action event ${event.actionEventId}`,
+        );
+        const nextVerified =
+          event.kind === 'settled' &&
+          event.settlement?.outcome === 'succeeded' &&
+          paired?.matches === true
+            ? true
+            : (replay?.verified ?? false);
+        actionReplays.set(event.actionId, {
+          state: actionStateAfter(event),
+          effectKey: event.effectKey,
+          capabilityId: event.capabilityId,
+          workspaceId: event.workspaceId,
+          attempt:
+            event.kind === 'requested' || event.kind === 'authorized'
+              ? (replay?.attempt ?? 0)
+              : event.attemptNumber,
+          verified: nextVerified,
+          eventId: event.actionEventId,
+          at: event.occurredAt,
+        });
+      }
+      const actionProjectionRows = this.#database
+        .prepare(
+          `SELECT action_id, workspace_id, capability_id, effect_key, state,
+                  verified, attempt_number, last_action_event_id, updated_at
+           FROM action_state`,
+        )
+        .all() as SQLiteRow[];
+      if (actionProjectionRows.length !== actionReplays.size) {
+        fail('action projection row count diverges from the journal');
+      }
+      const openEffects = new Set<string>();
+      for (const row of actionProjectionRows) {
+        const actionId = rowString(row, 'action_id');
+        const replay =
+          actionReplays.get(actionId) ??
+          fail(`action projection row ${actionId} has no journal support`);
+        if (
+          rowString(row, 'workspace_id') !== replay.workspaceId ||
+          rowString(row, 'capability_id') !== replay.capabilityId ||
+          rowString(row, 'effect_key') !== replay.effectKey ||
+          rowString(row, 'state') !== replay.state ||
+          (rowNumber(row, 'verified') === 1) !== replay.verified ||
+          rowNumber(row, 'attempt_number') !== replay.attempt ||
+          rowString(row, 'last_action_event_id') !== replay.eventId ||
+          rowString(row, 'updated_at') !== replay.at
+        ) {
+          fail(`action projection row ${actionId} diverges from the journal`);
+        }
+        if (replay.state !== 'settled_failed' && replay.state !== 'cancelled') {
+          const effectIdentity = `${replay.workspaceId} ${replay.effectKey}`;
+          if (openEffects.has(effectIdentity)) {
+            fail(`effect key ${replay.effectKey} is held by two open actions`);
+          }
+          openEffects.add(effectIdentity);
+        }
+      }
+
+      // v6 outcome observations: contiguous, digest-bound, and each one
+      // pairing exactly one settlement of the same action.
+      let expectedObservationSequence = 1;
+      for (const row of this.#database
+        .prepare(
+          `SELECT observation_sequence, observation_id, action_id,
+                  workspace_id, method, matches_expected,
+                  settlement_action_event_id, observation_json,
+                  observation_digest, created_at
+           FROM outcome_observations ORDER BY observation_sequence`,
+        )
+        .all() as SQLiteRow[]) {
+        const sequence = rowNumber(row, 'observation_sequence');
+        if (sequence !== expectedObservationSequence) {
+          fail(
+            `outcome observation sequence gap at ${String(expectedObservationSequence)}`,
+          );
+        }
+        expectedObservationSequence += 1;
+        const payload = jsonObject(
+          rowString(row, 'observation_json'),
+          `outcome observation ${String(sequence)}`,
+        );
+        if (
+          sha256CanonicalJson(payload) !== rowString(row, 'observation_digest')
+        ) {
+          fail(`outcome observation ${String(sequence)} digest mismatch`);
+        }
+        const observation = OutcomeObservationSchema.parse(payload);
+        if (
+          rowString(row, 'observation_id') !== observation.observationId ||
+          rowString(row, 'action_id') !== observation.actionId ||
+          rowString(row, 'workspace_id') !== observation.workspaceId ||
+          rowString(row, 'method') !== observation.method ||
+          (rowNumber(row, 'matches_expected') === 1) !==
+            observation.matchesExpected ||
+          rowString(row, 'created_at') !== observation.observedAt
+        ) {
+          fail(`outcome observation ${String(sequence)} index mismatch`);
+        }
+        const settlementRow = this.#database
+          .prepare(
+            `SELECT action_id, event_kind FROM action_events
+             WHERE action_event_id = ?`,
+          )
+          .get(rowString(row, 'settlement_action_event_id')) as
+          | SQLiteRow
+          | undefined;
+        if (
+          settlementRow === undefined ||
+          rowString(settlementRow, 'action_id') !== observation.actionId ||
+          (rowString(settlementRow, 'event_kind') !== 'settled' &&
+            rowString(settlementRow, 'event_kind') !== 'compensation_settled')
+        ) {
+          fail(
+            `outcome observation ${observation.observationId} does not pair a settlement of its action`,
+          );
+        }
+      }
+
+      // v6 impact edges: contiguous, digest-bound, gate-born.
+      let expectedImpactSequence = 1;
+      for (const row of this.#database
+        .prepare(
+          `SELECT impact_sequence, impact_edge_id, workspace_id, from_kind,
+                  from_id, to_kind, to_id, edge_kind, proposal_id, edge_json,
+                  edge_digest, created_at
+           FROM impact_edges ORDER BY impact_sequence`,
+        )
+        .all() as SQLiteRow[]) {
+        const sequence = rowNumber(row, 'impact_sequence');
+        if (sequence !== expectedImpactSequence) {
+          fail(`impact edge sequence gap at ${String(expectedImpactSequence)}`);
+        }
+        expectedImpactSequence += 1;
+        const payload = jsonObject(
+          rowString(row, 'edge_json'),
+          `impact edge ${String(sequence)}`,
+        );
+        if (sha256CanonicalJson(payload) !== rowString(row, 'edge_digest')) {
+          fail(`impact edge ${String(sequence)} digest mismatch`);
+        }
+        const edge = ImpactEdgeSchema.parse(payload);
+        if (
+          rowString(row, 'impact_edge_id') !== edge.impactEdgeId ||
+          rowString(row, 'workspace_id') !== edge.workspaceId ||
+          rowString(row, 'from_kind') !== edge.from.kind ||
+          rowString(row, 'from_id') !== edge.from.id ||
+          rowString(row, 'to_kind') !== edge.to.kind ||
+          rowString(row, 'to_id') !== edge.to.id ||
+          rowString(row, 'edge_kind') !== edge.edgeKind ||
+          rowString(row, 'proposal_id') !== edge.proposalId ||
+          rowString(row, 'created_at') !== edge.createdAt
+        ) {
+          fail(`impact edge ${String(sequence)} index mismatch`);
+        }
+        requireSuccessfulReceipt(
+          edge.proposalId,
+          edge.workspaceId,
+          `impact edge ${edge.impactEdgeId}`,
+        );
       }
     } catch (error) {
       issues.push(
@@ -3427,6 +3956,42 @@ export class ContinuumSQLiteStore {
       for (const row of this.#attentionEventRows()) {
         this.#applyAttentionProjection(attentionEventFromRow(row));
       }
+      this.#database.exec('DELETE FROM agency_records');
+      for (const row of this.#database
+        .prepare('SELECT event_json FROM agency_events ORDER BY agency_sequence')
+        .all() as SQLiteRow[]) {
+        this.#applyAgencyProjection(agencyEventFromRow(row));
+      }
+      this.#database.exec('DELETE FROM action_state');
+      const rebuiltActions = new Map<string, StoredActionState>();
+      for (const row of this.#database
+        .prepare('SELECT event_json FROM action_events ORDER BY action_sequence')
+        .all() as SQLiteRow[]) {
+        const event = actionEventFromRow(row);
+        const observationRow = this.#database
+          .prepare(
+            `SELECT observation_json FROM outcome_observations
+             WHERE settlement_action_event_id = ?`,
+          )
+          .get(event.actionEventId) as SQLiteRow | undefined;
+        const observation =
+          observationRow === undefined
+            ? null
+            : OutcomeObservationSchema.parse(
+                jsonObject(
+                  rowString(observationRow, 'observation_json'),
+                  'outcome observation',
+                ),
+              );
+        rebuiltActions.set(
+          event.actionId,
+          this.#applyActionProjection(
+            event,
+            observation,
+            rebuiltActions.get(event.actionId) ?? null,
+          ),
+        );
+      }
     });
   }
 
@@ -4348,6 +4913,735 @@ export class ContinuumSQLiteStore {
     ) as readonly AttentionLifecycleEvent[];
   }
 
+  /**
+   * Agency declarations and lifecycle updates land atomically with their
+   * gate receipt: an agency record with no authorising receipt cannot exist
+   * (the open-time verifier enforces the pairing). A supersession is a
+   * two-event batch — the new record declared and the old record updated to
+   * superseded — committed as one unit or not at all.
+   */
+  commitAgencyTransition(input: {
+    readonly events: readonly AgencyEvent[];
+    readonly impactEdges: readonly ImpactEdge[];
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly receipt: ExecutionReceipt;
+    readonly executionInput: JsonValue;
+  }): void {
+    this.#assertWritable();
+    if (input.events.length === 0 || input.events.length > 8) {
+      fail('an agency transition carries between 1 and 8 events');
+    }
+    if (input.impactEdges.length > 64) {
+      fail('an agency transition carries at most 64 impact edges');
+    }
+    const events = input.events.map((event) => AgencyEventSchema.parse(event));
+    const edges = input.impactEdges.map((edge) => ImpactEdgeSchema.parse(edge));
+    const bundle = parseGateReceiptBundle(input);
+    if (
+      bundle.receipt.outcome !== 'executed' &&
+      bundle.receipt.outcome !== 'confirmed_executed'
+    ) {
+      fail('an agency transition requires an executed receipt outcome');
+    }
+    for (const event of events) {
+      if (event.proposalId !== bundle.proposal.proposalId) {
+        fail('agency event is not bound to its proposal');
+      }
+      if (event.workspaceId !== bundle.proposal.workspaceId) {
+        fail('agency event crosses the workspace boundary');
+      }
+    }
+    for (const edge of edges) {
+      if (edge.proposalId !== bundle.proposal.proposalId) {
+        fail('impact edge is not bound to its proposal');
+      }
+      if (edge.workspaceId !== bundle.proposal.workspaceId) {
+        fail('impact edge crosses the workspace boundary');
+      }
+    }
+    const batchIds = new Set(events.map((event) => event.recordId));
+    if (batchIds.size !== events.length) {
+      fail('an agency batch touches each record at most once');
+    }
+    this.#transaction(() => {
+      for (const event of events) {
+        if (event.kind === 'declared') {
+          if (this.#agencyProjectionRow(event.recordId) !== null) {
+            fail(
+              `agency record ${event.recordId} is already declared; corrections are updates or supersessions`,
+            );
+          }
+        } else {
+          const existing =
+            this.#agencyProjectionRow(event.recordId) ??
+            fail(
+              `agency record ${event.recordId} cannot be updated before it is declared`,
+            );
+          const previous = existing.record;
+          if (previous.protocol !== event.record.protocol) {
+            fail('an agency update cannot change the record protocol');
+          }
+          if (previous.workspaceId !== event.record.workspaceId) {
+            fail('an agency update cannot move a record across workspaces');
+          }
+          if (previous.createdAt !== event.record.createdAt) {
+            fail('an agency update cannot rewrite the record creation time');
+          }
+        }
+        const supersededId = supersededRecordId(event.record);
+        if (event.kind === 'declared' && supersededId !== null) {
+          const oldRow =
+            this.#agencyProjectionRow(supersededId) ??
+            fail(`supersession names an undeclared record ${supersededId}`);
+          if (agencyRecordKind(oldRow.record) !== event.recordKind) {
+            fail('supersession must stay within one record kind');
+          }
+          const oldUpdated = events.find(
+            (candidate) =>
+              candidate.recordId === supersededId &&
+              candidate.kind === 'updated' &&
+              agencyRecordStatus(candidate.record) === 'superseded',
+          );
+          if (oldRow.status !== 'superseded' && oldUpdated === undefined) {
+            fail(
+              'a supersession batch must also flip the superseded record in the same transaction',
+            );
+          }
+        }
+        this.#insertAgencyEventInTransaction(event);
+        this.#applyAgencyProjection(event);
+      }
+      this.#insertImpactEdgesInTransaction(edges);
+      this.#insertGateReceiptInTransaction(bundle);
+    });
+  }
+
+  /**
+   * Action lifecycle events land atomically with their gate receipt. The
+   * transactional-executor honesty rules live here: effect keys admit one
+   * open action; a succeeded settlement is inseparable from the outcome
+   * observation that verified it (same transaction, both directions checked
+   * at open); a timeout settles as completion_unknown, never failed.
+   */
+  commitActionTransition(input: {
+    readonly events: readonly ActionEvent[];
+    readonly observation: OutcomeObservation | null;
+    readonly impactEdges: readonly ImpactEdge[];
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly receipt: ExecutionReceipt;
+    readonly executionInput: JsonValue;
+  }): void {
+    this.#assertWritable();
+    if (input.events.length === 0 || input.events.length > 4) {
+      fail('an action transition carries between 1 and 4 events');
+    }
+    if (input.impactEdges.length > 64) {
+      fail('an action transition carries at most 64 impact edges');
+    }
+    const events = input.events.map((event) => ActionEventSchema.parse(event));
+    const observation =
+      input.observation === null
+        ? null
+        : OutcomeObservationSchema.parse(input.observation);
+    const edges = input.impactEdges.map((edge) => ImpactEdgeSchema.parse(edge));
+    const bundle = parseGateReceiptBundle(input);
+    if (
+      bundle.receipt.outcome !== 'executed' &&
+      bundle.receipt.outcome !== 'confirmed_executed'
+    ) {
+      fail('an action transition requires an executed receipt outcome');
+    }
+    const actionId = events[0]!.actionId;
+    for (const event of events) {
+      if (event.proposalId !== bundle.proposal.proposalId) {
+        fail('action event is not bound to its proposal');
+      }
+      if (event.workspaceId !== bundle.proposal.workspaceId) {
+        fail('action event crosses the workspace boundary');
+      }
+      if (event.actionId !== actionId) {
+        fail('an action transition batch stays within one action');
+      }
+    }
+    for (const edge of edges) {
+      if (edge.proposalId !== bundle.proposal.proposalId) {
+        fail('impact edge is not bound to its proposal');
+      }
+      if (edge.workspaceId !== bundle.proposal.workspaceId) {
+        fail('impact edge crosses the workspace boundary');
+      }
+    }
+    const settlements = events.filter(
+      (event) =>
+        event.kind === 'settled' || event.kind === 'compensation_settled',
+    );
+    if (settlements.length > 1) {
+      fail('an action transition carries at most one settlement');
+    }
+    const settlement = settlements[0] ?? null;
+    if (observation !== null) {
+      const pairedSettlement =
+        settlement ??
+        fail('an outcome observation lands only beside its settlement');
+      if (observation.actionId !== actionId) {
+        fail('outcome observation names a different action');
+      }
+      if (observation.workspaceId !== bundle.proposal.workspaceId) {
+        fail('outcome observation crosses the workspace boundary');
+      }
+      if (
+        pairedSettlement.settlement?.observationId !==
+        observation.observationId
+      ) {
+        fail('settlement does not bind the provided outcome observation');
+      }
+    }
+    if (settlement?.settlement?.outcome === 'succeeded') {
+      const verifying =
+        observation ??
+        fail(
+          'a succeeded settlement must commit with its outcome observation in one transaction',
+        );
+      if (!verifying.matchesExpected) {
+        fail(
+          'a succeeded settlement requires a read-back that matches the expected outcome',
+        );
+      }
+    }
+    if (
+      settlement !== null &&
+      settlement.settlement !== null &&
+      settlement.settlement.observationId !== null &&
+      observation === null
+    ) {
+      fail('settlement names an observation that was not provided');
+    }
+    this.#transaction(() => {
+      let currentState = this.#actionStateRow(actionId);
+      for (const event of events) {
+        const priorState = currentState?.state ?? ACTION_ABSENT_STATE;
+        const legalFrom = ACTION_TRANSITIONS[event.kind] ?? new Set<string>();
+        if (!legalFrom.has(priorState)) {
+          fail(
+            `action event ${event.kind} cannot leave state ${priorState}`,
+          );
+        }
+        if (event.kind === 'requested') {
+          const open = this.#openActionByEffectKey(
+            event.workspaceId,
+            event.effectKey,
+          );
+          if (open !== null) {
+            fail(
+              `effect key ${event.effectKey} is already held by open action ${open.actionId}`,
+            );
+          }
+        } else if (currentState !== null) {
+          if (event.effectKey !== currentState.effectKey) {
+            fail('an action cannot change its effect key');
+          }
+          if (event.capabilityId !== currentState.capabilityId) {
+            fail('an action cannot change its capability');
+          }
+        }
+        const expectedAttempt =
+          event.kind === 'started'
+            ? (currentState?.attemptNumber ?? 0) + 1
+            : event.kind === 'requested' || event.kind === 'authorized'
+              ? Math.max(currentState?.attemptNumber ?? 0, 1)
+              : Math.max(currentState?.attemptNumber ?? 1, 1);
+        if (event.attemptNumber !== expectedAttempt) {
+          fail(
+            `action event ${event.kind} expected attempt ${String(expectedAttempt)}, carried ${String(event.attemptNumber)}`,
+          );
+        }
+        this.#insertActionEventInTransaction(event);
+        if (
+          observation !== null &&
+          (event.kind === 'settled' || event.kind === 'compensation_settled')
+        ) {
+          this.#insertOutcomeObservationInTransaction(
+            observation,
+            event.actionEventId,
+          );
+        }
+        currentState = this.#applyActionProjection(
+          event,
+          observation,
+          currentState,
+        );
+      }
+      if (
+        events.some((event) => event.kind === 'started') &&
+        bundle.decision.obligations.rateLimitPerDay !== null
+      ) {
+        this.#consumeRateLimitInTransaction({
+          workspaceId: bundle.proposal.workspaceId,
+          capabilityId: bundle.proposal.capabilityId,
+          proposalId: bundle.proposal.proposalId,
+          cap: bundle.decision.obligations.rateLimitPerDay,
+        });
+      }
+      this.#insertImpactEdgesInTransaction(edges);
+      this.#insertGateReceiptInTransaction(bundle);
+    });
+  }
+
+  listAgencyRecords(
+    rawWorkspaceId: string,
+    options: {
+      readonly kinds?: readonly AgencyRecordKind[];
+      readonly statuses?: readonly string[];
+    } = {},
+  ): readonly StoredAgencyRecord[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT record_id, record_kind, status, record_json,
+                last_agency_event_id, updated_at
+         FROM agency_records WHERE workspace_id = ?
+         ORDER BY record_kind, record_id`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    const kinds = options.kinds === undefined ? null : new Set(options.kinds);
+    const statuses =
+      options.statuses === undefined ? null : new Set(options.statuses);
+    const results: StoredAgencyRecord[] = [];
+    for (const row of rows) {
+      const kind = rowString(row, 'record_kind') as AgencyRecordKind;
+      const status = rowString(row, 'status');
+      if (kinds !== null && !kinds.has(kind)) continue;
+      if (statuses !== null && !statuses.has(status)) continue;
+      results.push({
+        record: parseAgencyRecord(
+          jsonObject(rowString(row, 'record_json'), 'agency record'),
+        ),
+        recordKind: kind,
+        status,
+        lastAgencyEventId: rowString(row, 'last_agency_event_id'),
+        updatedAt: rowString(row, 'updated_at'),
+      });
+    }
+    return cloneAndFreezeJson(results) as readonly StoredAgencyRecord[];
+  }
+
+  getAgencyRecord(recordId: string): StoredAgencyRecord | null {
+    this.#assertOpen();
+    const row = this.#agencyProjectionRow(recordId);
+    if (row === null) return null;
+    return cloneAndFreezeJson(row) as StoredAgencyRecord;
+  }
+
+  listAgencyEvents(rawWorkspaceId: string): readonly AgencyEvent[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT event_json FROM agency_events
+         WHERE workspace_id = ? ORDER BY agency_sequence`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) => agencyEventFromRow(row)),
+    ) as readonly AgencyEvent[];
+  }
+
+  listActionStates(
+    rawWorkspaceId: string,
+    options: { readonly states?: readonly string[] } = {},
+  ): readonly StoredActionState[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT action_id FROM action_state
+         WHERE workspace_id = ? ORDER BY action_id`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    const states =
+      options.states === undefined ? null : new Set(options.states);
+    const results: StoredActionState[] = [];
+    for (const row of rows) {
+      const state = this.#actionStateRow(rowString(row, 'action_id'));
+      if (state === null) continue;
+      if (states !== null && !states.has(state.state)) continue;
+      results.push(state);
+    }
+    return cloneAndFreezeJson(results) as readonly StoredActionState[];
+  }
+
+  getActionState(actionId: string): StoredActionState | null {
+    this.#assertOpen();
+    const row = this.#actionStateRow(actionId);
+    return row === null
+      ? null
+      : (cloneAndFreezeJson(row) as StoredActionState);
+  }
+
+  listActionEvents(rawWorkspaceId: string): readonly ActionEvent[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT event_json FROM action_events
+         WHERE workspace_id = ? ORDER BY action_sequence`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) => actionEventFromRow(row)),
+    ) as readonly ActionEvent[];
+  }
+
+  listOutcomeObservations(actionId: string): readonly OutcomeObservation[] {
+    this.#assertOpen();
+    const rows = this.#database
+      .prepare(
+        `SELECT observation_json FROM outcome_observations
+         WHERE action_id = ? ORDER BY observation_sequence`,
+      )
+      .all(actionId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        OutcomeObservationSchema.parse(
+          jsonObject(rowString(row, 'observation_json'), 'outcome observation'),
+        ),
+      ),
+    ) as readonly OutcomeObservation[];
+  }
+
+  listImpactEdges(
+    rawWorkspaceId: string,
+    options: {
+      readonly touching?: { readonly kind: string; readonly id: string };
+    } = {},
+  ): readonly ImpactEdge[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows =
+      options.touching === undefined
+        ? (this.#database
+            .prepare(
+              `SELECT edge_json FROM impact_edges
+               WHERE workspace_id = ? ORDER BY impact_sequence`,
+            )
+            .all(workspaceId) as SQLiteRow[])
+        : (this.#database
+            .prepare(
+              `SELECT edge_json FROM impact_edges
+               WHERE workspace_id = ?
+                 AND ((from_kind = ? AND from_id = ?)
+                   OR (to_kind = ? AND to_id = ?))
+               ORDER BY impact_sequence`,
+            )
+            .all(
+              workspaceId,
+              options.touching.kind,
+              options.touching.id,
+              options.touching.kind,
+              options.touching.id,
+            ) as SQLiteRow[]);
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        ImpactEdgeSchema.parse(
+          jsonObject(rowString(row, 'edge_json'), 'impact edge'),
+        ),
+      ),
+    ) as readonly ImpactEdge[];
+  }
+
+  /** Actions whose real-world completion is not yet honestly settled. */
+  listUnsettledActions(rawWorkspaceId: string): readonly StoredActionState[] {
+    return this.listActionStates(rawWorkspaceId, {
+      states: ['started', 'completion_unknown', 'reconciling'],
+    });
+  }
+
+  getGateReceiptByProposalId(proposalId: string): StoredGateReceipt | null {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare(
+        `SELECT proposal_json, decision_json, receipt_json,
+                execution_input_json, receipt_format_version
+         FROM gate_receipts WHERE proposal_id = ?
+         ORDER BY receipt_sequence DESC LIMIT 1`,
+      )
+      .get(proposalId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    const formatVersion = rowNumber(row, 'receipt_format_version') as 1 | 2;
+    return cloneAndFreezeJson({
+      proposal: ProposalEnvelopeSchema.parse(
+        jsonObject(rowString(row, 'proposal_json'), 'gate proposal'),
+      ),
+      decision: PolicyDecisionSchema.parse(
+        jsonObject(rowString(row, 'decision_json'), 'gate decision'),
+      ),
+      receipt: ExecutionReceiptSchema.parse(
+        jsonObject(rowString(row, 'receipt_json'), 'gate receipt'),
+      ),
+      executionInput:
+        row['execution_input_json'] === null
+          ? null
+          : jsonObject(
+              rowString(row, 'execution_input_json'),
+              'gate execution input',
+            ),
+      receiptFormatVersion: formatVersion,
+    }) as StoredGateReceipt;
+  }
+
+  #agencyProjectionRow(recordId: string): StoredAgencyRecord | null {
+    const row = this.#database
+      .prepare(
+        `SELECT record_id, record_kind, status, record_json,
+                last_agency_event_id, updated_at
+         FROM agency_records WHERE record_id = ?`,
+      )
+      .get(recordId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return {
+      record: parseAgencyRecord(
+        jsonObject(rowString(row, 'record_json'), 'agency record'),
+      ),
+      recordKind: rowString(row, 'record_kind') as AgencyRecordKind,
+      status: rowString(row, 'status'),
+      lastAgencyEventId: rowString(row, 'last_agency_event_id'),
+      updatedAt: rowString(row, 'updated_at'),
+    };
+  }
+
+  #actionStateRow(actionId: string): StoredActionState | null {
+    const row = this.#database
+      .prepare(
+        `SELECT action_id, workspace_id, capability_id, effect_key, state,
+                verified, attempt_number, goal_id, task_id, request_json,
+                last_action_event_id, updated_at
+         FROM action_state WHERE action_id = ?`,
+      )
+      .get(actionId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return {
+      actionId: rowString(row, 'action_id'),
+      workspaceId: rowString(row, 'workspace_id'),
+      capabilityId: rowString(row, 'capability_id'),
+      effectKey: rowString(row, 'effect_key'),
+      state: rowString(row, 'state'),
+      verified: rowNumber(row, 'verified') === 1,
+      attemptNumber: rowNumber(row, 'attempt_number'),
+      goalId: row['goal_id'] === null ? null : rowString(row, 'goal_id'),
+      taskId: row['task_id'] === null ? null : rowString(row, 'task_id'),
+      request: jsonObject(rowString(row, 'request_json'), 'action request'),
+      lastActionEventId: rowString(row, 'last_action_event_id'),
+      updatedAt: rowString(row, 'updated_at'),
+    };
+  }
+
+  #openActionByEffectKey(
+    workspaceId: string,
+    effectKey: string,
+  ): StoredActionState | null {
+    const row = this.#database
+      .prepare(
+        `SELECT action_id FROM action_state
+         WHERE workspace_id = ? AND effect_key = ?
+           AND state NOT IN ('settled_failed', 'cancelled')`,
+      )
+      .get(workspaceId, effectKey) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return this.#actionStateRow(rowString(row, 'action_id'));
+  }
+
+  #insertAgencyEventInTransaction(event: AgencyEvent): void {
+    this.#database
+      .prepare(
+        `INSERT INTO agency_events (
+           agency_event_id, workspace_id, record_kind, record_id,
+           event_kind, proposal_id, event_json, event_digest, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.agencyEventId,
+        event.workspaceId,
+        event.recordKind,
+        event.recordId,
+        event.kind,
+        event.proposalId,
+        canonicalJson(event as unknown as JsonValue),
+        sha256CanonicalJson(event as unknown as JsonValue),
+        event.occurredAt,
+      );
+  }
+
+  #applyAgencyProjection(event: AgencyEvent): void {
+    this.#database
+      .prepare(
+        `INSERT INTO agency_records (
+           record_id, workspace_id, record_kind, status, record_json,
+           last_agency_event_id, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (record_id) DO UPDATE SET
+           status = excluded.status,
+           record_json = excluded.record_json,
+           last_agency_event_id = excluded.last_agency_event_id,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        event.recordId,
+        event.workspaceId,
+        event.recordKind,
+        agencyRecordStatus(event.record),
+        canonicalJson(event.record as unknown as JsonValue),
+        event.agencyEventId,
+        event.occurredAt,
+      );
+  }
+
+  #insertActionEventInTransaction(event: ActionEvent): void {
+    this.#database
+      .prepare(
+        `INSERT INTO action_events (
+           action_event_id, action_id, workspace_id, event_kind,
+           capability_id, effect_key, attempt_number, proposal_id,
+           event_json, event_digest, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.actionEventId,
+        event.actionId,
+        event.workspaceId,
+        event.kind,
+        event.capabilityId,
+        event.effectKey,
+        event.attemptNumber,
+        event.proposalId,
+        canonicalJson(event as unknown as JsonValue),
+        sha256CanonicalJson(event as unknown as JsonValue),
+        event.occurredAt,
+      );
+  }
+
+  #insertOutcomeObservationInTransaction(
+    observation: OutcomeObservation,
+    settlementActionEventId: string,
+  ): void {
+    this.#database
+      .prepare(
+        `INSERT INTO outcome_observations (
+           observation_id, action_id, workspace_id, method,
+           matches_expected, settlement_action_event_id,
+           observation_json, observation_digest, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        observation.observationId,
+        observation.actionId,
+        observation.workspaceId,
+        observation.method,
+        observation.matchesExpected ? 1 : 0,
+        settlementActionEventId,
+        canonicalJson(observation as unknown as JsonValue),
+        sha256CanonicalJson(observation as unknown as JsonValue),
+        observation.observedAt,
+      );
+  }
+
+  #applyActionProjection(
+    event: ActionEvent,
+    observation: OutcomeObservation | null,
+    prior: StoredActionState | null,
+  ): StoredActionState {
+    const state = actionStateAfter(event);
+    const verified =
+      event.kind === 'settled' &&
+      event.settlement?.outcome === 'succeeded' &&
+      observation?.matchesExpected === true
+        ? true
+        : (prior?.verified ?? false);
+    const request =
+      event.request !== null
+        ? (event.request as unknown as JsonValue)
+        : (prior?.request ?? fail('action projection lost its request'));
+    const goalId =
+      event.request !== null ? event.request.goalId : (prior?.goalId ?? null);
+    const taskId =
+      event.request !== null ? event.request.taskId : (prior?.taskId ?? null);
+    const attemptNumber =
+      event.kind === 'requested' || event.kind === 'authorized'
+        ? (prior?.attemptNumber ?? 0)
+        : event.attemptNumber;
+    this.#database
+      .prepare(
+        `INSERT INTO action_state (
+           action_id, workspace_id, capability_id, effect_key, state,
+           verified, attempt_number, goal_id, task_id, request_json,
+           last_action_event_id, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (action_id) DO UPDATE SET
+           state = excluded.state,
+           verified = excluded.verified,
+           attempt_number = excluded.attempt_number,
+           last_action_event_id = excluded.last_action_event_id,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        event.actionId,
+        event.workspaceId,
+        event.capabilityId,
+        event.effectKey,
+        state,
+        verified ? 1 : 0,
+        attemptNumber,
+        goalId,
+        taskId,
+        canonicalJson(request),
+        event.actionEventId,
+        event.occurredAt,
+      );
+    return {
+      actionId: event.actionId,
+      workspaceId: event.workspaceId,
+      capabilityId: event.capabilityId,
+      effectKey: event.effectKey,
+      state,
+      verified,
+      attemptNumber,
+      goalId,
+      taskId,
+      request,
+      lastActionEventId: event.actionEventId,
+      updatedAt: event.occurredAt,
+    };
+  }
+
+  #insertImpactEdgesInTransaction(edges: readonly ImpactEdge[]): void {
+    if (edges.length === 0) return;
+    const statement = this.#database.prepare(
+      `INSERT INTO impact_edges (
+         impact_edge_id, workspace_id, from_kind, from_id, to_kind, to_id,
+         edge_kind, proposal_id, edge_json, edge_digest, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (workspace_id, from_kind, from_id, to_kind, to_id, edge_kind)
+       DO NOTHING`,
+    );
+    for (const edge of edges) {
+      statement.run(
+        edge.impactEdgeId,
+        edge.workspaceId,
+        edge.from.kind,
+        edge.from.id,
+        edge.to.kind,
+        edge.to.id,
+        edge.edgeKind,
+        edge.proposalId,
+        canonicalJson(edge as unknown as JsonValue),
+        sha256CanonicalJson(edge as unknown as JsonValue),
+        edge.createdAt,
+      );
+    }
+  }
+
   status(): StoreStatus {
     const open = this.#mode !== 'CLOSED' && this.#database.isOpen;
     let eventCount = 0;
@@ -4359,6 +5653,10 @@ export class ContinuumSQLiteStore {
     let simulationCount = 0;
     let attentionEventCount = 0;
     let mindsPrincipalBindingCount = 0;
+    let agencyEventCount = 0;
+    let actionEventCount = 0;
+    let outcomeObservationCount = 0;
+    let impactEdgeCount = 0;
     let sqliteVersion: string | null = null;
     if (open) {
       const countRow = this.#database
@@ -4382,7 +5680,12 @@ export class ContinuumSQLiteStore {
              (SELECT COUNT(*) FROM simulation_records) AS simulation_count,
              (SELECT COUNT(*) FROM attention_events) AS attention_event_count,
              (SELECT COUNT(*) FROM minds_principal_bindings)
-               AS minds_principal_binding_count`,
+               AS minds_principal_binding_count,
+             (SELECT COUNT(*) FROM agency_events) AS agency_event_count,
+             (SELECT COUNT(*) FROM action_events) AS action_event_count,
+             (SELECT COUNT(*) FROM outcome_observations)
+               AS outcome_observation_count,
+             (SELECT COUNT(*) FROM impact_edges) AS impact_edge_count`,
         )
         .get() as SQLiteRow;
       mindsAuditCount = rowNumber(auxiliaryRow, 'minds_audit_count');
@@ -4398,6 +5701,13 @@ export class ContinuumSQLiteStore {
         auxiliaryRow,
         'minds_principal_binding_count',
       );
+      agencyEventCount = rowNumber(auxiliaryRow, 'agency_event_count');
+      actionEventCount = rowNumber(auxiliaryRow, 'action_event_count');
+      outcomeObservationCount = rowNumber(
+        auxiliaryRow,
+        'outcome_observation_count',
+      );
+      impactEdgeCount = rowNumber(auxiliaryRow, 'impact_edge_count');
       const versionRow = this.#database
         .prepare('SELECT sqlite_version() AS sqlite_version')
         .get() as SQLiteRow;
@@ -4422,6 +5732,10 @@ export class ContinuumSQLiteStore {
       simulationCount,
       attentionEventCount,
       mindsPrincipalBindingCount,
+      agencyEventCount,
+      actionEventCount,
+      outcomeObservationCount,
+      impactEdgeCount,
       sqliteVersion,
       fts5: this.#fts5,
       journalAnchorPath: this.#journalAnchorPath,
