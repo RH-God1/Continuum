@@ -624,6 +624,72 @@ describe('reopen and replay', () => {
     expect(reopened.store.getActionState(requested.actionId!)).toEqual(before);
   });
 
+  it('reopens cleanly after a crash between the attempt and its settlement', async () => {
+    // The attempt is written BEFORE the effect and therefore before its
+    // receipt can exist. If the open-time verifier demanded a receipt for
+    // it, an interrupted export would brick the database on next launch —
+    // turning a recoverable incident into an unopenable product.
+    const directory = freshDirectory('crash');
+    const databasePath = join(directory, 'continuum.sqlite');
+    const exportRoot = join(directory, 'exports');
+    mkdirSync(exportRoot, { recursive: true });
+
+    const openHarness = (): Harness => {
+      const store = ContinuumSQLiteStore.open({ databasePath });
+      stores.push(store);
+      const controller = new CaptureToMemoryController({
+        store,
+        extractor: {
+          extract: async () => {
+            throw new Error('no capture');
+          },
+        },
+        controllerServiceId: CONTROLLER_ID,
+      });
+      return {
+        store,
+        exportRoot,
+        gate: new ProposalGate({
+          store,
+          controller,
+          adapters: new ActionAdapterRegistry([
+            createContinuityBriefExporter(exportRoot),
+          ]),
+        }),
+      };
+    };
+
+    const first = openHarness();
+    const requested = requestExport(first, 'brief.md');
+    const actionId = requested.actionId!;
+    // Simulate the crash: record the attempt, then lose the process before
+    // the effect settles.
+    first.store.beginActionAttempt({
+      protocol: 'continuum.action-event.v1',
+      actionEventId: `ace_00000000-0000-4000-8000-${'9'.padStart(12, '0')}`,
+      actionId,
+      workspaceId: WORKSPACE_ID,
+      kind: 'started',
+      capabilityId: 'export.continuity.brief',
+      effectKey: `export.continuity.brief:${WORKSPACE_ID}:brief.md`,
+      attemptNumber: 1,
+      request: null,
+      settlement: null,
+      adapterId: 'continuity-brief-exporter',
+      proposalId: `prp_00000000-0000-4000-8000-${'8'.padStart(12, '0')}`,
+      actorPrincipalId: OWNER_ID,
+      occurredAt: T2,
+    });
+    first.store.close();
+
+    const reopened = openHarness();
+    expect(reopened.store.status().mode).toBe('READ_WRITE');
+    expect(reopened.store.status().authorityIntegrity).toBe('verified');
+    // The interrupted attempt is visible for reconciliation, not silent.
+    expect(reopened.store.getActionState(actionId)?.state).toBe('started');
+    expect(reopened.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(1);
+  });
+
   it('a tampered exported file does not retroactively change the receipt', async () => {
     const h = harness('tamper');
     const requested = requestExport(h, 'brief.md');
