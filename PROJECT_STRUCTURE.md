@@ -1,53 +1,75 @@
-# Continuum 项目结构
+# Continuum Project Structure
 
-> status: step_8_conflict_and_correction_locally_verified
-> authoritative_for: repository layout and directory boundaries
+> updated: 2026-08-07
+> project_root: `/Users/r/Documents/ChatGPT/香港黑马`
 
-## 顶层结构
+## 顶层目录
 
-| 路径 | 用途 | 当前状态 | 可否手工修改 |
+| path | purpose | runtime authority | edit policy |
 |---|---|---|---|
-| `apps/` | 产品运行入口：Web、API、Worker | API 与 Web 演示面已实现（127.0.0.1）；常驻 Worker 形态留待 Step 13 | 是 |
-| `packages/` | 内核、合同、领域、存储、适配、控制器、主体系统 gate 与对账 | Step 1—12 已实现并通过本地门禁（对账含置换本地半环） | 是 |
-| `docs/` | 架构、ADR、记忆模型、抽取证据、声明、限制、测试和演示；`CAPABILITIES.md` 与 `STATUS.md` 为生成投影（勿手改） | 地基文档已建立 | 是（生成文件除外） |
-| `scripts/` | 离线验证、抽取和维护入口 | 边界/结构检查已实现 | 是 |
-| `tests/` | 根级不变量和跨包合同测试 | 边界测试已实现 | 是 |
-| `.agent-tmp/` | 当前任务的被忽略临时空间 | 按任务创建，可再生成 | 禁止放正式实现或用户数据 |
+| `apps/` | 本地产品入口：API、Web 与未来 Worker 进程边界 | API/Web 是本地操作面，不是记忆权威 | 源码可改；`dist/` 为生成产物 |
+| `packages/` | Kernel、合同、领域、存储、Adapter、Controller、Reconciliation | `storage-sqlite` 中的事件日志是权威记录 | 按包 README 与测试修改 |
+| `scripts/` | 根级验证、生成文档、Journal Anchor 操作与唯一 live Minds CLI | 操作入口；本身不是权威数据 | 任何外部效果必须保留显式门禁 |
+| `tests/` | 根级结构／边界／测试清单负向测试 | 无 | 必须由显式 inventory 收录 |
+| `docs/` | 架构、合同、ADR、声明、限制和测试证据 | 文档；生成文档除外 | `STATUS.md`／`CAPABILITIES.md` 禁止手改 |
+| `data/` | 本机运行数据；当前 `data/live/` 保存窄范围真实合同证据 | `continuum.sqlite` 是本地权威数据库 | 禁止手工编辑、覆盖或删除 |
+| `.agent-tmp/` | 可重建的任务临时产物与隔离 rehearsal | 无 | 不进入正式清单、备份或 Git |
+| `.git/` | Continuum 独立版本历史 | 版本证据，不替代数据备份 | 禁止破坏性重写 |
+| `node_modules/` | 包管理器生成依赖 | 无 | 生成产物，不进入备份 |
 
-## 应用
+仓库当前没有 `archive/` 目录。ADR-004 的历史证据束已可恢复地外移到
+`ARCHIVE_MANIFEST.md` 登记的外部位置，不参与运行、构建或验证。
 
-| 路径 | 计划职责 | 当前状态 |
+## Package Map
+
+| package | responsibility | current state |
 |---|---|---|
-| `apps/web/` | 单文件演示页（注意力台/待审/延续/采纳/权威/回执） | `OPERABLE`（由 API 提供） |
-| `apps/api/` | 127.0.0.1 HTTP 面；一切变更经主体门；不能消耗 Cognition | `HTTP_LOOP_VERIFIED` |
-| `apps/worker/` | 常驻调度形态占位；扫描逻辑在 controller，入口在 CLI/API | `DEFERRED_TO_STEP_13` |
+| `packages/memory-kernel` | 严格 JSON、Canonical JSON、SHA-256、事件链 | UNIT_VERIFIED |
+| `packages/contracts` | 跨层 Zod 合同与 branded identifiers | UNIT_VERIFIED |
+| `packages/continuum-memory-domain` | 证据、状态、冲突、Recall／Simulation 规则 | UNIT_VERIFIED |
+| `packages/storage-sqlite` | Schema v4、事件／投影、审计／回执、重放、锚点 | INTEGRATED |
+| `packages/minds-adapter` | 第一方 Minds Transport、降敏错误边界和可验证 Adapter | READONLY_HEALTH_VERIFIED |
+| `packages/controller` | Capture、Gate、Review、Recall、Continue、Attention、Promotion | INTEGRATED |
+| `packages/reconciliation` | 用量与原生记忆置换观测 | UNIT_VERIFIED |
+| `packages/demo-data` | 演示数据边界说明；不得混入 live 数据 | DOCUMENTED_ONLY |
 
-## 包
+## 应用与入口
 
-| 路径 | 计划职责 | 当前状态 |
+| entry | purpose | external effect |
 |---|---|---|
-| `packages/contracts/` | 跨包协议和稳定 Schema | `ZOD_V1_UNIT_VERIFIED` |
-| `packages/memory-kernel/` | 第一方内核：便携 SHA-256、严格规范化 JSON、只追加哈希链事件日志 | `UNIT_VERIFIED`; 持久化由独立 Storage 包承担 |
-| `packages/continuum-memory-domain/` | Continuum 证据、状态、冲突、Capture 深度验证、Recall 规则与 Grounded 诚实/入选/弃答规则 | `DOMAIN_GUARDS_UNIT_VERIFIED_NO_PERSISTENCE` |
-| `packages/minds-adapter/` | 仅服务端的 Minds Builder API 边界（COMPLETED 审计交接制） | `LOCAL_CONTRACT_VERIFIED_NO_LIVE_CALL` |
-| `packages/controller/` | 模型外审批、冲突准入、裁决、Grounded Recall、主体门、Continue Work、注意力台、采纳管线与真实调用门禁 | `STEP_12_SURFACE_VERIFIED` |
-| `packages/storage-sqlite/` | Append-only Event Log、计划式事务追加、冲突准入断言、原子 Capture 完成提交、Replay、只读恢复与 FTS5 派生索引 | `PERSISTENCE_AND_REPLAY_UNIT_VERIFIED` |
-| `packages/reconciliation/` | 置换环路本地半环 + Cognition 用量对账 | `UNIT_VERIFIED`（live 探针受同意门禁） |
-| `packages/demo-data/` | 明确隔离、可重建的合成演示数据 | `NOT_IMPLEMENTED` |
+| `apps/api/src/main.ts` | 打开主库和预建锚点，启动 127.0.0.1 API 并服务 Web；SIGTERM/SIGINT 优雅停机释放 SQLite 对 | 本地 SQLite 写入；无 Minds 调用 |
+| `apps/web/index.html` | 本地审阅、模拟、采纳、注意力与回执 UI；审批提交动作特定的服务端展示摘要 | 仅调用同源本地 API |
+| `apps/desktop/launcher-template.zsh` | 桌面启动器唯一事实源；构建时替换项目根占位符 | 生成 `Continuum.app`；运行期启动/停止本地 API 并打开浏览器 |
+| `apps/worker/README.md` | 未来常驻扫描进程的保留边界 | 当前没有可执行 Worker |
+| `scripts/check.ts` | 根级结构、边界、测试、类型和构建门禁；步骤无法运行或失败时显式报告 | 无网络；生成包 `dist/` |
+| `scripts/build-desktop-app.ts` | 组装 `Continuum.app`（Info.plist、启动器、zsh/plutil 校验），可安装到指定目录 | 写 `apps/desktop/dist` 与安装目标；仅替换自有标识的旧 Bundle |
+| `scripts/lib/nested-pnpm.ts` | 嵌套 pnpm 调用解析（npm_execpath → corepack → 裸 pnpm） | 无 |
+| `scripts/run-root-tests.ts` | 将根级测试发现结果解析为具体文件后运行 Node tests；空目录失败 | 无 |
+| `scripts/journal-anchor.ts` | 本地主库／外部日志头锚点 bootstrap 或 verify | 仅本地 SQLite 文件 |
+| `scripts/live-minds.ts` | 唯一真实 Minds 操作入口；doctor 仅执行清单／详情／余额 GET | doctor 只读；其他命令须经双重同意才可产生 Cognition／记忆出站 |
+| `scripts/generate-status.ts` | 运行完整门禁并生成 `docs/STATUS.md` | 无网络；修改生成文档 |
+| `scripts/generate-capability-docs.ts` | 从 typed registry 生成能力表 | 无网络；修改生成文档 |
 
-## 主要入口与配置
+## 数据与恢复边界
 
-- `package.json`：根命令和 Node/pnpm 约束；
-- `pnpm-workspace.yaml`：工作区边界；
-- `tsconfig.base.json`：后续 TypeScript 包共享的严格选项；
-- `scripts/check.ts`：当前根级验证入口；
-- `scripts/live-minds.ts`：仓库唯一的真实 Minds 入口（只读 doctor 与双重同意的单次调用）；不进入 `pnpm check`，从未执行真实调用；
-- `AGENTS.md`：Continuum 项目级权威补充规范；
-- `FILE_REGISTRY.md`：所有非生成变更文件登记；
-- `BACKUP_POLICY.md` / `BACKUP_MANIFEST.md`：恢复边界和备份索引。
+- `data/live/continuum.sqlite`：Schema v4、本机真实合同证据；不得直接用 sqlite
+  命令修改业务表。
+- `data/live/live-identity.json`：live Workspace／User／Request 身份、匹配
+  Anchor 路径与 API 端口的非秘密记录（桌面启动器的唯一配置来源）；不得放
+  API Key。
+- `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`：
+  同文件系统、仓库外的 Memory Journal Head Anchor；不是第二设备备份。
+- `/Users/r/Backups/Continuum/...`：经 `BACKUP_MANIFEST.md` 登记的外部恢复点。
 
-## 生成文件与数据边界
+停止服务后才能复制数据库。恢复必须先保留失败版本、按 Manifest 校验哈希，再运行
+`pnpm check` 与 `pnpm journal-anchor:verify`。禁止自动删除备份、live 数据或归档。
 
-- `node_modules/`、`dist/`、`coverage/`、`.agent-tmp/` 是可再生成内容，不登记为正式源文件。
-- 当前测试会在 `.agent-tmp/` 生成并清理合成 SQLite 文件；仓库没有正式数据库、真实用户数据、真实 Minds 响应、凭据或部署产物；`dist/` 仅为可再生成的本地构建验证产物。
-- 产品 SQLite 的准确绝对路径仍须由 API/部署层配置，且不得位于临时文件系统；部署前还必须验证重启和重新部署持久性。
+## 生成与登记规则
+
+- `dist/`、`coverage/`、`node_modules/`、`.agent-tmp/` 是生成或临时内容，不登记为
+  正式源文件；
+- 所有新增或修改的非生成正式文件登记在 `FILE_REGISTRY.md`；
+- `docs/STATUS.md` 与 `docs/CAPABILITIES.md` 由脚本生成；
+- 项目级规范在 `AGENTS.md`，全局规范在 `/Users/r/.codex/AGENTS.md`；
+- 当前完整结构清单由 `scripts/verify-project-structure.ts` 使用 Git inventory 与
+  显式关键启动路径验证。

@@ -15,8 +15,9 @@ FORBIDDEN，由 效果域 × 所需批准者 × 可逆性 三条正交轴推导�
 | `source.capture` | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
 | `recall.answer` | external_egress | irreversible | owner_human | human | SIMULATION_ONLY | 15m | — | dedicated-flow |
 | `simulation.continue` | simulation | reversible | none | human, mind | — | 15m | 64 | gate |
-| `attention.emit` | attention | reversible | none | worker | — | 15m | 7 | gate |
-| `attention.dismiss` | attention | reversible | none | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `simulation.promote` | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `attention.emit` | attention | reversible | none | worker | SIMULATION_ONLY | 15m | 7 | gate |
+| `attention.dismiss` | attention | reversible | none | human | — | 15m | — | gate |
 
 ## `memory.review.approve` — 批准候选记忆
 
@@ -60,16 +61,23 @@ Step 10：在模拟空间生成延续草稿；永不触及权威记忆。
 - 义务：决策 TTL 15 分钟；每日上限 64
 - 污点：不敏感（本能力不消费证据内容）
 
+## `simulation.promote` — 采纳模拟概念为候选记忆
+
+Step 12：把一个明确选择的模拟概念送入 evidence_bound → pending_review；不直接取得权威状态。
+
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
 ## `attention.emit` — 发出注意力条目
 
 Step 11：确定性 Worker 按注册规则发出 AttentionItem，受注意力预算约束。
 
 - 义务：决策 TTL 15 分钟；每日上限 7；通知所有者
-- 污点：不敏感（本能力不消费证据内容）
+- 污点：external_untrusted 证据封顶 SIMULATION_ONLY
 
 ## `attention.dismiss` — 处理注意力卡片
 
 Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 
 - 义务：决策 TTL 15 分钟
-- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+- 污点：不敏感（本能力不消费证据内容）

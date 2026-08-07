@@ -163,12 +163,13 @@ function renderPending(items) {
     : items.map((memory) => `<div class="card">
         <span class="pill ${memory.status === "conflicted" ? "bad" : "warn"}">${esc(memory.status)}</span>
         <span class="pill">v${memory.version}</span>
+        <span class="pill">${esc(memory.type)}</span>
         <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
         <div class="body">${esc(memory.canonicalClaim)}</div>
         <div class="meta">scope ${esc(memory.scopePath)} · <code>${esc(memory.memoryId)}</code></div>
         <div class="row">
-          <button class="primary" onclick="review('${memory.memoryId}',${memory.version},'APPROVE')">批准 → Active</button>
-          <button class="danger" onclick="review('${memory.memoryId}',${memory.version},'REJECT')">拒绝</button>
+          <button class="primary" onclick="review('${memory.memoryId}',${memory.version},'APPROVE','${memory.reviewContextSha256.APPROVE}')">批准 → Active</button>
+          <button class="danger" onclick="review('${memory.memoryId}',${memory.version},'REJECT','${memory.reviewContextSha256.REJECT}')">拒绝</button>
         </div>
       </div>`).join("");
 }
@@ -230,10 +231,9 @@ async function snoozeCard(cardId) {
   toast(`已暂缓至 ${until}：${result.outcome}`);
   await refresh();
 }
-async function review(memoryId, expectedVersion, action) {
-  const rendered = { memoryId, expectedVersion, action, renderedAt: "reviewed-in-web-ui" };
+async function review(memoryId, expectedVersion, action, renderedContextSha256) {
   const result = await post(wsPath("/review"), {
-    memoryId, expectedVersion, action, rationale: null, rendered,
+    memoryId, expectedVersion, action, rationale: null, renderedContextSha256,
   });
   toast(`审批 ${action}：${result.outcome}（verdict ${result.verdict}, taint ${result.evidenceTaint}）`);
   await refresh();

@@ -11,6 +11,7 @@ import {
   MemoryScopePathSchema,
   ReconciliationObservationSchema,
   SimulationProposalSchema,
+  SimulationRecordSchema,
   SourceEventSchema,
 } from '../src/index.js';
 import {
@@ -533,6 +534,49 @@ describe('principal system contracts (ADR-002)', () => {
     ).toBe(true);
   });
 
+  it('requires interaction identity for both remote simulation providers', () => {
+    const remotePrincipal = {
+      ...humanPrincipal,
+      kind: 'mind' as const,
+      principalId: IDS.controller,
+      mindId: '11111111-1111-4111-8111-111111111111',
+    };
+    const concept = {
+      protocol: 'continuum.simulation-proposal.v1',
+      title: 'Remote concept',
+      description: 'A remote-provider continuation concept.',
+      respectsMemoryIds: [],
+      challengesMemoryIds: [],
+      constraintWarnings: [],
+      simulation: true,
+    };
+    const record = {
+      protocol: 'continuum.simulation-record.v1',
+      simulationId: 'sim_00000000-0000-4000-8000-000000000001',
+      requestId: IDS.request,
+      proposalId: 'prp_00000000-0000-4000-8000-000000000001',
+      workspaceId: IDS.workspace,
+      provider: 'stateless',
+      principal: remotePrincipal,
+      brief: 'Compare a stateless remote provider.',
+      scopePath: '/',
+      concepts: [concept, concept, concept],
+      interactionId: IDS.interaction,
+      createdAt: TIME,
+    };
+    expect(SimulationRecordSchema.safeParse(record).success).toBe(true);
+    expect(
+      SimulationRecordSchema.safeParse({ ...record, interactionId: null }).success,
+    ).toBe(false);
+    expect(
+      SimulationRecordSchema.safeParse({
+        ...record,
+        provider: 'stub',
+        interactionId: IDS.interaction,
+      }).success,
+    ).toBe(false);
+  });
+
   it('keeps the proposal envelope workspace-coherent and unique in evidence', () => {
     const proposal = {
       protocol: 'continuum.proposal.v1',
@@ -565,6 +609,15 @@ describe('principal system contracts (ADR-002)', () => {
         },
       }).success,
     ).toBe(false);
+    const manyEvidenceIds = Array.from({ length: 33 }, (_, index) =>
+      `mem_00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    );
+    expect(
+      ProposalEnvelopeSchema.safeParse({
+        ...proposal,
+        evidenceMemoryIds: manyEvidenceIds,
+      }).success,
+    ).toBe(true);
     expect(
       ProposalEnvelopeSchema.safeParse({
         ...proposal,

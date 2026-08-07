@@ -1,6 +1,6 @@
 # Continuum Memory Model
 
-> status: V1_CAPTURE_CONFLICT_AND_CORRECTION_LOCALLY_VERIFIED
+> status: V1_AUTHORITY_RECALL_AND_GATE_LOCALLY_VERIFIED
 
 Schema 建立在第一方 Digest/Event Core 之上，位于 `packages/contracts`；模型外状态、证据、冲突和 Recall 规则位于 `packages/continuum-memory-domain`。
 
@@ -45,9 +45,16 @@ Memory，而不是让旧记录回到 Proposed。Simulation 只允许 `proposed` 
 - Scope 使用规范层级路径；`/projects/a` 与 `/projects/ab` 不重叠。
 - Recall 必须同时满足 Active、Human Approved、有效期、Scope、证据完整和完整性通过。
 
-SQLite 已把状态变化持久化为 `memory_events` 只追加权威，并把当前 Memory、Source、Evidence、Conflict 和 FTS5 作为可重建投影。事件追加与投影更新位于同一 `BEGIN IMMEDIATE` 事务；每次打开文件都会验证哈希链并重放全部投影。
+SQLite Schema v4 已把状态变化持久化为 `memory_events` 只追加权威，并把当前
+Memory、Source、Evidence、Conflict 和 FTS5 作为可重建投影。事件追加与投影更新
+位于同一最外层事务；每次打开文件都会验证哈希链并重放全部 Workspace 投影。带
+Anchor 运行时，排序后的全 Workspace Journal Head Vector 同事务写入仓库外锚点。
 
-Step 7 Controller 已把严格 Minds Proposal 与 Invocation Receipt 先验证，再与 COMPLETED 审计在同一事务写入 `validated_extractions`（Step 7.5 原子交接），随后用单个批量事务生成 Proposed、Evidence Bound 和 Pending Review。人工 Approve/Reject 使用 Version CAS 并生成独立事件；Mind 不能提供 ID 或状态，`modelConfidence` 不会进入 MemoryRecord。
+Capture Controller 把严格 Minds Proposal 与 Invocation Receipt 先验证，再与
+COMPLETED 审计在同一事务写入 `validated_extractions`，随后用单个批量事务生成
+Proposed、Evidence Bound 和 Pending Review。人工 Approve/Reject 使用 Version
+CAS，并通过 Proposal Gate 把权威事件与成功 Gate Receipt 同事务提交；Mind 不能
+提供 ID 或状态，`modelConfidence` 不会进入 MemoryRecord。
 
 ## 冲突准入与纠正（Step 8）
 

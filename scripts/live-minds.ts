@@ -2,14 +2,15 @@
  * Live Minds connection entry (server-side, operator-invoked).
  *
  * Subcommands:
- *   doctor        Read-only readiness probe: GETs only, no Cognition spend.
+ *   doctor        Read-only list/get/balance probe: GETs only, no spend.
  *   capture-once  One real capture. Requires --consent-cognition-spend.
  *   recall-once   One real grounded recall. Requires --consent-cognition-spend
  *                 AND --consent-memory-egress (after reviewing the printed
  *                 egress manifest, which names the exact payload hash).
  *
  * Environment (see resolveLiveEnvironment): MINDS_BUILDER_API_KEY,
- * CONTINUUM_MIND_ID, CONTINUUM_DB_PATH, CONTINUUM_OPERATOR_USER_ID,
+ * CONTINUUM_MIND_ID, CONTINUUM_DB_PATH, CONTINUUM_JOURNAL_ANCHOR_PATH,
+ * CONTINUUM_OPERATOR_USER_ID,
  * CONTINUUM_MIN_COGNITION_FLOOR (>0), CONTINUUM_MAX_LIVE_CALLS_PER_DAY.
  *
  * This script is intentionally NOT part of `pnpm check`: it is the only file
@@ -54,10 +55,11 @@ const {
   STUB_PRINCIPAL_SERVICE_ID,
   StubContinuationProvider,
   buildEgressManifest,
+  buildExactEgressManifest,
   resolveLiveEnvironment,
   runLivePreflight,
+  sendAuditedOperatorMessage,
 } = controllerModule;
-const { SimulationPromotionController } = controllerModule;
 const { sha256CanonicalJson } = kernelModule;
 const { scopesOverlap } = domainModule;
 const {
@@ -122,6 +124,11 @@ if (!resolved.ok) {
   process.exit(EXIT_BLOCKED);
 }
 const config = resolved.config;
+const openStore = () =>
+  ContinuumSQLiteStore.open({
+    databasePath: config.databasePath,
+    journalAnchorPath: config.journalAnchorPath,
+  });
 
 const buildAdapter = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
   const client = createMindsClientFromEnvironment(process.env);
@@ -145,7 +152,8 @@ const buildAdapter = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
 };
 
 const doctor = async (): Promise<number> => {
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
+  const healthRequestId = `health_${randomUUID()}`;
   try {
     const status = store.status();
     const preflight = runLivePreflight(
@@ -155,11 +163,29 @@ const doctor = async (): Promise<number> => {
       acknowledgedDangling(),
     );
     const client = createMindsClientFromEnvironment(process.env);
+    const minds = await client.listMinds();
     const mind = await client.getMind(config.mindId);
     const balance = await client.getCognitionBalance(config.mindId);
-    return doctorReport(status, preflight, mind, balance);
+    const balanceAfter = await client.getCognitionBalance(config.mindId);
+    return doctorReport(
+      healthRequestId,
+      status,
+      preflight,
+      minds,
+      mind,
+      balance,
+      balanceAfter,
+    );
   } catch (error) {
-    output(renderFailure(error));
+    const shaped = error as { code?: unknown; status?: unknown };
+    output({
+      provider: 'mind',
+      auth: 'present',
+      requestId: healthRequestId,
+      httpStatus: typeof shaped.status === 'number' ? shaped.status : null,
+      mindsErrorCode:
+        typeof shaped.code === 'string' ? shaped.code : 'readonly_health_failed',
+    });
     return EXIT_FAILED;
   } finally {
     store.close();
@@ -167,54 +193,78 @@ const doctor = async (): Promise<number> => {
 };
 
 const doctorReport = (
+  healthRequestId: string,
   status: ReturnType<InstanceType<typeof ContinuumSQLiteStore>['status']>,
   preflight: ReturnType<typeof runLivePreflight>,
+  minds: readonly { mindId?: unknown }[],
   mind: { mindId?: unknown; isEnabled?: unknown },
   balance: { mindId?: unknown; cognition: number },
+  balanceAfter: { mindId?: unknown; cognition: number },
 ): number => {
   {
+    const listed = minds.some((item) => item.mindId === config.mindId);
     const mindIdMatches = mind.mindId === config.mindId;
     const enabledFieldPresent = 'isEnabled' in mind;
     const enabled = mind.isEnabled === true;
-    const balanceMatches = balance.mindId === config.mindId;
+    const balanceMatches =
+      balance.mindId === config.mindId &&
+      balanceAfter.mindId === config.mindId;
     const aboveFloor = balance.cognition >= config.minimumCognitionBalance;
+    const balanceUnchanged = balance.cognition === balanceAfter.cognition;
     const healthy =
       status.mode === 'READ_WRITE' &&
+      listed &&
       mindIdMatches &&
       enabled &&
       balanceMatches &&
       aboveFloor &&
+      balanceUnchanged &&
       !preflight.blocked;
+    const healthCode =
+      status.mode !== 'READ_WRITE'
+        ? 'local_store_not_writable'
+        : preflight.blocked
+          ? 'local_preflight_blocked'
+          : !listed
+            ? 'configured_mind_not_listed'
+            : !mindIdMatches
+              ? 'configured_mind_mismatch'
+              : !enabledFieldPresent || !enabled
+                ? 'configured_mind_not_enabled'
+                : !balanceMatches
+                  ? 'balance_mind_mismatch'
+                  : !aboveFloor
+                    ? 'balance_below_configured_floor'
+                    : !balanceUnchanged
+                      ? 'balance_changed_during_readonly_probe'
+                      : null;
     output({
-      outcome: healthy ? 'ready' : 'not_ready',
-      store: {
-        mode: status.mode,
-        eventCount: status.eventCount,
-        mindsAuditCount: status.mindsAuditCount,
-        groundedReceiptCount: status.groundedReceiptCount,
-      },
-      mind: {
-        mindIdMatches,
-        enabled,
-        enabledFieldPresent,
-        enabledRemediation: enabled
-          ? null
-          : enabledFieldPresent
-            ? 'The Mind is disabled; enable it in the Minds console or with `minds mind enable`.'
-            : 'The Mind detail payload no longer carries isEnabled; the adapter will fail closed as MIND_DISABLED until this is investigated.',
-      },
-      cognition: {
-        balanceMindIdMatches: balanceMatches,
-        balance: balance.cognition,
-        floor: config.minimumCognitionBalance,
-        aboveFloor,
-        zeroBalanceRemediation:
-          balance.cognition === 0
-            ? 'Balance is exactly 0 as reported by the platform. Payload-shape drift no longer masquerades as 0: the first-party client fails with credits_protocol_drift instead (ADR-003).'
-            : null,
-      },
-      preflight,
-      note: 'doctor issued GET requests only and consumed no Cognition',
+      provider: 'mind',
+      auth: 'present',
+      requestId: healthRequestId,
+      mindId: config.mindId,
+      httpStatus: 200,
+      mindsErrorCode: healthCode,
+      checks: [
+        {
+          operation: 'listMinds',
+          requestId: `${healthRequestId}:listMinds`,
+          httpStatus: 200,
+          mindsErrorCode: null,
+        },
+        {
+          operation: 'getMind',
+          requestId: `${healthRequestId}:getMind`,
+          httpStatus: 200,
+          mindsErrorCode: null,
+        },
+        {
+          operation: 'getCognitionBalance',
+          requestId: `${healthRequestId}:getCognitionBalance`,
+          httpStatus: 200,
+          mindsErrorCode: null,
+        },
+      ],
     });
     return healthy ? EXIT_OK : EXIT_BLOCKED;
   }
@@ -257,7 +307,7 @@ const captureOnce = async (): Promise<number> => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const gate = spendGate(store);
     if (gate !== null) return gate;
@@ -327,7 +377,7 @@ const recallOnce = async (): Promise<number> => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const gate = spendGate(store);
     if (gate !== null) return gate;
@@ -438,36 +488,37 @@ const introduce = async (): Promise<number> => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     output({ introductionToSend: INTRODUCTION_TEXT });
     const gate = spendGate(store);
     if (gate !== null) return gate;
     const client = createMindsClientFromEnvironment(process.env);
-    const alias = conversationAlias(workspaceId, 'capture');
-    const balanceBefore = await client.getCognitionBalance(config.mindId);
-    await client.ensureConversation(alias, config.mindId);
-    const before = await client.getLatestHistoryFingerprint(alias);
-    await client.sendMessage({ alias, messageText: INTRODUCTION_TEXT });
-    const wait = await client.waitForReply({
-      alias,
+    const result = await sendAuditedOperatorMessage({
+      store,
+      client,
+      mindId: config.mindId,
+      workspaceId,
+      messageText: INTRODUCTION_TEXT,
+      minimumCognitionBalance: config.minimumCognitionBalance,
       timeoutMs: 180_000,
-      sentMessageText: INTRODUCTION_TEXT,
-      ...(before === undefined ? {} : { afterFingerprint: before }),
+      interactionIdFactory: () => `min_${randomUUID()}`,
+      now: nowIso,
     });
     const balanceAfter = await client.getCognitionBalance(config.mindId);
     output({
-      outcome: wait.timedOut ? 'sent_no_reply_before_timeout' : 'acknowledged',
-      alias,
-      mindReply: wait.timedOut ? null : (wait.reply.messageText ?? null),
+      outcome: 'acknowledged',
+      interactionId: result.interactionId,
+      alias: result.alias,
+      mindReply: result.replyText,
       cognition: {
-        before: balanceBefore.cognition,
+        before: result.cognitionBalanceBefore,
         after: balanceAfter.cognition,
-        delta: balanceBefore.cognition - balanceAfter.cognition,
+        delta: result.cognitionBalanceBefore - balanceAfter.cognition,
       },
-      note: 'this onboarding message is an operator message outside the structured-task audit; it is disclosed in MINDS_PROTOCOL.md',
+      note: 'operator onboarding is durably audited as a followup interaction and consumes the same completed-call allowance as every other live message',
     });
-    return wait.timedOut ? EXIT_FAILED : EXIT_OK;
+    return EXIT_OK;
   } catch (error) {
     output(renderFailure(error));
     return EXIT_FAILED;
@@ -495,7 +546,7 @@ const continueWork = async (): Promise<number> => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const controller = new CaptureToMemoryController({
       store,
@@ -530,19 +581,11 @@ const continueWork = async (): Promise<number> => {
         built.adapter,
         async (context: { workspaceId: string; activeMemories: readonly { memoryId: string; subject: string; canonicalClaim: string }[]; rejectedMemories: readonly { memoryId: string }[] }) => {
           output({
-            egressManifest: {
-              task: 'creation',
-              workspaceId: context.workspaceId,
-              payloadSha256: sha256CanonicalJson(context),
-              activeMemories: context.activeMemories.map((memory) => ({
-                memoryId: memory.memoryId,
-                subject: memory.subject,
-                canonicalClaim: memory.canonicalClaim,
-              })),
-              rejectedMemoryIds: context.rejectedMemories.map(
-                (memory) => memory.memoryId,
-              ),
-            },
+            egressManifest: buildExactEgressManifest(
+              'creation',
+              context.workspaceId,
+              context,
+            ),
           });
           if (!hasFlag('--consent-memory-egress')) {
             throw new ConsentRequiredError(
@@ -636,7 +679,7 @@ const simulations = (): number => {
     output({ outcome: 'usage', usage: 'live-minds.ts simulations --workspace <wsp_uuid>' });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const records = store.listSimulationRecords(workspaceId);
     output({
@@ -693,7 +736,7 @@ const attention = (): number => {
     output({ outcome: 'usage', usage: 'live-minds.ts attention --workspace <wsp_uuid> [--no-sweep]' });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const desk = buildDesk(store);
     const at = nowIso();
@@ -762,7 +805,7 @@ const attentionAct = (): number => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const desk = buildDesk(store);
     const item = store.getAttentionItem(cardId);
@@ -836,25 +879,76 @@ const promote = (): number => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
-    const promotion = new SimulationPromotionController({
+    const controller = new CaptureToMemoryController({
       store,
+      extractor: {
+        async extract(): Promise<never> {
+          throw new Error('promotion never extracts');
+        },
+      },
       controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
     });
-    const result = promotion.promote({
+    const gate = new ProposalGate({ store, controller });
+    const simulation = store
+      .listSimulationRecords(workspaceId)
+      .find((record: { simulationId: string }) => record.simulationId === simulationId);
+    if (simulation === undefined) {
+      output({ outcome: 'not_found', simulationId });
+      return EXIT_BLOCKED;
+    }
+    const at = nowIso();
+    const compiled = gate.compileSimulationPromotion({
       requestId: freshRequestId(),
       workspaceId,
       simulationId,
       conceptIndex: Number(conceptRaw) - 1,
-      promotedBy: config.operatorUserId,
-      at: nowIso(),
+      principal: {
+        protocol: 'continuum.principal-binding.v1',
+        principalId: config.operatorUserId,
+        kind: 'human',
+        displayName: 'operator',
+        workspaceId,
+        mindId: null,
+        ruleId: null,
+        ruleVersion: null,
+      },
+      at,
     });
+    const decision = gate.decide(compiled, at);
+    const execution = gate.execute(compiled, decision, {
+      now: at,
+      confirmation: {
+        confirmedBy: config.operatorUserId,
+        confirmedAt: at,
+        renderedContextSha256: sha256CanonicalJson({
+          simulation,
+          conceptIndex: Number(conceptRaw) - 1,
+        }),
+      },
+    });
+    const result = execution.result as {
+      replayed: boolean;
+      memoryId: string;
+      memoryStatus: string;
+      sourceEventId: string;
+    } | null;
+    if (result === null) {
+      output({
+        outcome: execution.receipt.outcome,
+        detail: execution.receipt.detail,
+        proposalId: execution.receipt.proposalId,
+      });
+      return EXIT_FAILED;
+    }
     output({
       outcome: result.replayed ? 'replayed' : 'promoted',
       memoryId: result.memoryId,
       memoryStatus: result.memoryStatus,
       sourceEventId: result.sourceEventId,
+      proposalId: execution.receipt.proposalId,
+      gateOutcome: execution.receipt.outcome,
       next: `review with: live-minds.ts review --memory ${result.memoryId} --version 3 --approve`,
     });
     return EXIT_OK;
@@ -877,7 +971,7 @@ const reconcile = async (): Promise<number> => {
     output({ outcome: 'usage', usage: 'live-minds.ts reconcile --workspace <wsp_uuid>' });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const client = createMindsClientFromEnvironment(process.env);
     const windowStart = windowStartIso();
@@ -892,8 +986,9 @@ const reconcile = async (): Promise<number> => {
         endTime: windowEnd,
       });
     } catch (error) {
+      const shaped = error as { code?: unknown };
       usageUnavailableReason =
-        error instanceof Error ? error.message.slice(0, 200) : 'unavailable';
+        typeof shaped.code === 'string' ? shaped.code : 'unavailable';
     }
     const audits = store
       .listMindsAuditRecords(workspaceId)
@@ -949,7 +1044,7 @@ const displacementProbe = async (): Promise<number> => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const scope = argumentValue('--scope') ?? '/';
     const memories = store.listMemories(workspaceId);
@@ -1038,7 +1133,7 @@ const pending = (): number => {
     output({ outcome: 'usage', usage: 'live-minds.ts pending --workspace <wsp_uuid>' });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const items = store
       .listMemories(workspaceId)
@@ -1092,7 +1187,7 @@ const review = (): number => {
     });
     return EXIT_BLOCKED;
   }
-  const store = ContinuumSQLiteStore.open({ databasePath: config.databasePath });
+  const store = openStore();
   try {
     const memory = store.getMemory(memoryId);
     if (memory === null) {
@@ -1140,11 +1235,12 @@ const review = (): number => {
       at,
     });
     const decision = gate.decide(compiled, at);
+    const executionAt = nowIso();
     const execution = gate.execute(compiled, decision, {
-      now: nowIso(),
+      now: executionAt,
       confirmation: {
         confirmedBy: config.operatorUserId,
-        confirmedAt: nowIso(),
+        confirmedAt: executionAt,
         renderedContextSha256: sha256CanonicalJson(rendered),
       },
     });

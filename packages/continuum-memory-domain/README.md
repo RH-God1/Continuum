@@ -2,7 +2,7 @@
 
 在模型之外执行 Continuum 的证据、状态、冲突候选和 Recall 规则；它不修改抽取内核来迎合 UI。
 
-当前状态：`UNIT_VERIFIED_NO_PERSISTENCE`。
+当前状态：`UNIT_VERIFIED`；持久化由下层 SQLite 包负责。
 
 已实现：
 
@@ -15,5 +15,6 @@
 - Supersession 不改写旧 Claim；Simulation 只能保持 Proposed 或被拒绝；
 - 层级 Scope Conflict 候选和 Recall Eligibility 解释。
 
-当前 11 个测试通过。并发事务、双记录原子 Supersession、持久化 Replay 与只读
-Recovery 属于下一层 SQLite Store，不能由本包的内存测试冒充。
+测试还覆盖 Recall 的 Workspace 隔离与 Evidence Workspace 一致性。精确数量以
+`docs/STATUS.md` 为准。并发事务、双记录原子 Supersession、持久化 Replay 与只读
+Recovery 属于下一层 SQLite Store，不能由本包的纯领域测试冒充。

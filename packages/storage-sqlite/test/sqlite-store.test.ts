@@ -47,7 +47,12 @@ const taskDirectories: string[] = [];
 
 const openStore = (
   databasePath: string,
-  options: { allowInMemory?: boolean; timeoutMs?: number } = {},
+  options: {
+    allowInMemory?: boolean;
+    timeoutMs?: number;
+    journalAnchorPath?: string;
+    allowJournalAnchorBootstrap?: boolean;
+  } = {},
 ): ContinuumSQLiteStore => {
   const store = ContinuumSQLiteStore.open({ databasePath, ...options });
   stores.push(store);
@@ -326,6 +331,60 @@ describe('SQLite authority bootstrap and identity', () => {
     foreignDatabase.close();
     expect(() => ContinuumSQLiteStore.open({ databasePath: foreignPath })).toThrow(
       /different product/u,
+    );
+  });
+
+  it('requires explicit external-anchor bootstrap and detects a valid journal tail being removed', () => {
+    const databasePath = join(taskDirectory(), 'continuum.sqlite');
+    const anchorPath = join(taskDirectory(), 'continuum-anchor.sqlite');
+    expect(() =>
+      ContinuumSQLiteStore.open({ databasePath, journalAnchorPath: anchorPath }),
+    ).toThrow(/bootstrap must be explicit/u);
+
+    const store = openStore(databasePath, {
+      journalAnchorPath: anchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    expect(store.status()).toMatchObject({
+      mode: 'READ_WRITE',
+      journalAnchorPath: anchorPath,
+      journalTailAnchor: 'verified',
+    });
+    seedProposed(store);
+    store.close();
+
+    const anchored = new DatabaseSync(anchorPath, { readOnly: true });
+    const checkpointCount = anchored
+      .prepare(
+        'SELECT COUNT(*) AS count FROM anchor_checkpoints',
+      )
+      .get() as { count: number };
+    expect(checkpointCount.count).toBeGreaterThan(1);
+    anchored.close();
+
+    const verified = openStore(databasePath, { journalAnchorPath: anchorPath });
+    expect(verified.status().journalTailAnchor).toBe('verified');
+    verified.close();
+
+    // The remaining prefix is internally valid: only the external head vector
+    // can prove that its complete second event was removed.
+    const raw = new DatabaseSync(databasePath, { defensive: false });
+    raw.exec(`
+      PRAGMA foreign_keys = OFF;
+      DROP TRIGGER memory_events_no_delete;
+      DELETE FROM memory_events
+      WHERE global_sequence = (SELECT MAX(global_sequence) FROM memory_events);
+    `);
+    raw.close();
+
+    const damaged = openStore(databasePath, { journalAnchorPath: anchorPath });
+    expect(damaged.status()).toMatchObject({
+      mode: 'READ_ONLY_INTEGRITY_FAILURE',
+      authorityIntegrity: 'failed',
+      journalTailAnchor: 'failed',
+    });
+    expect(damaged.status().issues.join('\n')).toMatch(
+      /external journal anchor does not match/u,
     );
   });
 });

@@ -124,7 +124,7 @@ export const SimulationRecordSchema = z
     brief: BoundedTextSchema,
     scopePath: MemoryScopePathSchema,
     concepts: z.array(SimulationProposalSchema).length(3),
-    /** Minds invocation that generated this batch; exactly for live providers. */
+    /** Remote invocation that generated this batch; exactly for remote providers. */
     interactionId: InteractionIdSchema.nullable(),
     createdAt: CanonicalTimestampSchema,
   })
@@ -136,8 +136,10 @@ export const SimulationRecordSchema = z
     if (value.principal.workspaceId !== value.workspaceId) {
       issue('simulation principal crosses the workspace boundary');
     }
-    if ((value.provider === 'mind') !== (value.interactionId !== null)) {
-      issue('exactly the mind provider binds a Minds interactionId');
+    const remoteProvider =
+      value.provider === 'mind' || value.provider === 'stateless';
+    if (remoteProvider !== (value.interactionId !== null)) {
+      issue('exactly a remote provider binds an interactionId');
     }
   });
 

@@ -1,7 +1,8 @@
 # Continuum File Registry
 
-> task: CONTINUUM-CORE-BUILD-20260805
+> current_task: CONTINUUM-AUDIT-REMEDIATION-20260806
 > generated: false
+> completion_backup: CONTINUUM-BASELINE-20260807-004516-72e5f7f6
 > severance_note: ADR-004（2026-08-06）全面切断——原以前身命名的内核包更名为 `packages/memory-kernel`；全部来源证据与对照验证器已整束外移出仓库（archive_id `SEV-BUNDLE-20260806`，绝对路径与校验见 `ARCHIVE_MANIFEST.md`），仓库工作树不再含任何前身名称文件，不参与任何验证或运行时。
 
 `backup_reference` 指向首次核心修改前逐文件验证的外部基线。该恢复点位于
@@ -157,3 +158,162 @@
 | `packages/controller/test/capture-to-memory.test.ts` | test | Step 7 闭环、Adapter 集成、攻击面、幂等、原子和重启测试 | CONTINUUM-STEP-9-GROUNDED-RECALL-20260806 | all Step 7 packages | Vitest | no | yes | 15_tests_passed | CONTINUUM-BASELINE-20260805-163818-f64be252 |
 | `docs/adr/ADR-004-total-severance.md` | doc | 全面切断裁定：第一方内核身份、名字门禁、冻结线格式豁免、证据归档 | CONTINUUM-SEVERANCE-20260806 | — | 全项目 | no | yes | authoritative | git f6acb73 起点 |
 | `ARCHIVE_MANIFEST.md` | registry | 归档登记：切断证据的原路径、新路径与恢复方式 | CONTINUUM-SEVERANCE-20260806 | — | owner | no | yes | active | git f6acb73 起点 |
+
+## CONTINUUM-AUDIT-REMEDIATION-20260806 变更登记
+
+本节是本轮增量登记；上表保留文件首次建立时的历史记录。共同恢复点为
+`CONTINUUM-BASELINE-20260806-224334-2294d79f`，共同验证状态为
+`LOCAL_GATE_PASSED`（最终数量以生成的 `docs/STATUS.md` 为准）。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `.gitignore` | config | 保留 `data/README.md`，继续忽略 live 数据 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Git | Git/tools | no | yes | local_gate_passed | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `README.md` | guide | 当前能力、事实等级、Schema v4 与验证入口 | CONTINUUM-AUDIT-REMEDIATION-20260806 | implementation/docs | users/developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `PROJECT_STRUCTURE.md` | map | 当前目录、入口、数据与恢复边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | repository | all work | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `FILE_REGISTRY.md` | registry | 本轮非生成文件增量登记 | CONTINUUM-AUDIT-REMEDIATION-20260806 | repository | task reports | no | yes | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `BACKUP_POLICY.md` | policy | 当前恢复点、v4 Anchor 与成对恢复规则 | CONTINUUM-AUDIT-REMEDIATION-20260806 | global protocol | high-risk work | no | owner-approved | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `BACKUP_MANIFEST.md` | registry | 本轮变更前验证快照与后续恢复登记 | CONTINUUM-AUDIT-REMEDIATION-20260806 | backup policy | restore work | no | yes | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `data/README.md` | index | live 数据、凭据、复制与恢复边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | backup policy | operators | no | yes | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/ARCHITECTURE.md` | architecture | 当前组件、数据流、Gate、v4 与 API 信任边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | implementation | reviewers/developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/CLAIMS.md` | evidence | 当前可证与不可证声明 | CONTINUUM-AUDIT-REMEDIATION-20260806 | tests/runtime | reports | no | evidence-controlled | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/LIMITATIONS.md` | evidence | 原子性、Anchor、API、Minds 与部署残余 | CONTINUUM-AUDIT-REMEDIATION-20260806 | self-review | reports | no | evidence-controlled | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/INVARIANTS.md` | policy | 三段 Gate、原子回执、Workspace、规则 Worker 和 Anchor 不变量 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/storage/controller | implementation/tests | no | owner-approved | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/TEST_REPORT.md` | evidence | 250 项门禁、真实库 v4 迁移与未测范围 | CONTINUUM-AUDIT-REMEDIATION-20260806 | live test output | reports | no | evidence-controlled | current | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/DEMO.md` | guide | 本地 API/Web、配置、Anchor 与停止边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | apps/api, apps/web | operator | no | yes | local_operable | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/MINDS_PROTOCOL.md` | protocol | 当前传输、Alias、Audited Introduce、同意与历史 live 证据 | CONTINUUM-AUDIT-REMEDIATION-20260806 | adapter/controller | live CLI/reviewers | no | evidence-controlled | offline_reverified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/README.md` | index | 根级脚本、外部效果与操作说明 | CONTINUUM-AUDIT-REMEDIATION-20260806 | scripts | developers/operators | no | yes | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `package.json` | config | 显式 root tests 与 Journal Anchor 命令 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Node/pnpm | operator/CI | no | yes | local_gate_passed | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/run-root-tests.ts` | executable | 执行显式根级测试 inventory | CONTINUUM-AUDIT-REMEDIATION-20260806 | test inventory, Node test | pnpm test/check | no | yes with tests | new_unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/lib/test-inventory.ts` | source | 根级测试唯一清单与漏登记检测 | CONTINUUM-AUDIT-REMEDIATION-20260806 | filesystem | root test runner/structure | no | yes with tests | new_unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `tests/test-inventory.test.ts` | test | Inventory 漏测失败关闭回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | test inventory | root test runner | no | yes | new_passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/journal-anchor.ts` | executable | v4 外部 Journal Head Anchor bootstrap／verify | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage dist, SQLite | operator | no | yes | new_live_db_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/check.ts` | executable | 使用显式 root test runner 的根级编排 | CONTINUUM-AUDIT-REMEDIATION-20260806 | pnpm/scripts | pnpm check | no | yes | local_gate_passed | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/generate-status.ts` | generator | 读取 `formal_paths_checked` 并生成当前状态 | CONTINUUM-AUDIT-REMEDIATION-20260806 | pnpm check/git | status:generate | no | yes | corrected | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/verify-project-structure.ts` | executable | Git inventory、167 正式路径、21 关键启动路径 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Git/filesystem | pnpm check | no | yes | hardened | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/lib/repository-boundary.ts` | source | 嵌套 package 本地依赖与文件名边界解析 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Git/filesystem | boundary verifier/tests | no | yes with tests | hardened | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `tests/repository-boundary.test.ts` | test | 嵌套 `file:`／`link:` 与边界负向回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | boundary lib | root tests | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/live-minds.ts` | executable | Anchor 必需配置、审计 introduce、因果时间与精确同意 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller/storage/adapter dist | operator | no | yes | offline_verified_not_live_retested | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/memory-kernel/src/digest.ts` | source | 未配对 surrogate 拒绝与确定性对象键序 | CONTINUUM-AUDIT-REMEDIATION-20260806 | sha256 | all hashed records | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/memory-kernel/src/sha256.ts` | source | 一次性字节复制，避免可变视图污染摘要 | CONTINUUM-AUDIT-REMEDIATION-20260806 | typed arrays | digest/events | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/memory-kernel/tsconfig.json` | config | 第一方内核源码别名 | CONTINUUM-AUDIT-REMEDIATION-20260806 | TypeScript | typecheck | no | yes | boundary_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/memory-kernel/vitest.config.ts` | config | 第一方内核测试别名 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Vitest | package tests | no | yes | boundary_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/contracts/src/proposal.ts` | source | Proposal／Decision／Execution 精确输入与确认绑定合同 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Zod/principal | Gate/storage | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/contracts/src/continuity.ts` | source | Simulation Provider 来源与引用上限收紧 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Zod/primitives | controller/storage | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/contracts/test/schema-boundaries.test.ts` | test | 输入绑定、上限和恶意形状边界回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/continuum-memory-domain/src/evidence.ts` | source | Evidence Workspace 一致性 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/kernel | controller | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/continuum-memory-domain/src/recall.ts` | source | Recall Eligibility 强制 Workspace | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts | grounded recall | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/continuum-memory-domain/test/domain-invariants.test.ts` | test | 跨 Workspace Recall/Evidence 回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | memory domain | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/storage-sqlite/src/schema.ts` | source | Schema v4：rate ledger、instance identity 与迁移 | CONTINUUM-AUDIT-REMEDIATION-20260806 | node:sqlite | store open | no | yes with migration review | live_db_migrated | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/storage-sqlite/src/store.ts` | source | Savepoint、原子 authority receipt、Workspace 重放、Anchor、可信限速与完整性 | CONTINUUM-AUDIT-REMEDIATION-20260806 | schema/kernel/domain | controllers/apps/scripts | no | yes with tests | integrated_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/storage-sqlite/test/sqlite-store.test.ts` | test | Anchor、尾部截断、迁移、事务和查询回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/storage-sqlite/test/principal-tables.test.ts` | test | v4 Gate／Simulation／Attention／Rate／Anchor 表合同 | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage/contracts | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/minds-adapter/src/port.ts` | source | Transport caller AbortSignal 合同 | CONTINUUM-AUDIT-REMEDIATION-20260806 | TypeScript | adapter/http client | no | yes with tests | contract_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/minds-adapter/src/http-client.ts` | source | Signal 传播、错误归一化与回复判定 | CONTINUUM-AUDIT-REMEDIATION-20260806 | fetch/port | adapter/live CLI | no | yes with tests | contract_verified_offline | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/minds-adapter/src/adapter.ts` | source | Prompt echo 拒绝、历史水位线与取消传播 | CONTINUUM-AUDIT-REMEDIATION-20260806 | port/control/contracts | controllers | no | yes with tests | contract_verified_offline | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/minds-adapter/test/minds-adapter.test.ts` | test | echo、AbortSignal 与恢复归因回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | adapter double | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/capabilities.ts` | source | Attention 污点敏感与持久限速能力声明 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts | policy/docs/tests | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/policy.ts` | source | Provider／Evidence 污点封顶策略 | CONTINUUM-AUDIT-REMEDIATION-20260806 | capabilities/contracts | Proposal Gate | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/proposal-gate.ts` | source | 三段精确绑定、因果校验、污点重推导、原子权威 dispatch | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage/policy/controllers | API/CLI | no | yes with tests | integrated_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/attention-rules.ts` | source | 注册 Attention 规则与确定性 Card 派生 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/kernel | attention desk/gate | no | yes with tests | new_unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/attention-desk.ts` | source | 规则限定发射、handled 去重、污点和持久预算 | CONTINUUM-AUDIT-REMEDIATION-20260806 | gate/storage/rules | API/CLI | no | yes with tests | integrated_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/audited-operator-message.ts` | source | Introduce STARTED／COMPLETED／FAILED 审计与每日上限 | CONTINUUM-AUDIT-REMEDIATION-20260806 | adapter/storage/live gates | live CLI | no | yes with tests | new_unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/continue-work.ts` | source | Workspace 重放、Provider taint 与 Simulation 原子提交 | CONTINUUM-AUDIT-REMEDIATION-20260806 | gate/storage/providers | API/CLI | no | yes with tests | integrated_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/grounded-recall.ts` | source | Workspace 严格召回与 receipt 绑定 | CONTINUUM-AUDIT-REMEDIATION-20260806 | domain/storage/provider | CLI | no | yes with tests | integrated_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/live-gates.ts` | source | 精确 egress manifest 与可信限速预检 | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage/kernel | live CLI | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/promote-simulation.ts` | source | Gate 驱动、Workspace 绑定与四事件原子采纳 | CONTINUUM-AUDIT-REMEDIATION-20260806 | gate/storage/domain | API/CLI | no | yes with tests | integrated_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/src/index.ts` | source | 新规则与 audited operator message 公共出口 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller modules | apps/scripts/tests | no | yes | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/test/proposal-gate.test.ts` | test | 输入漂移、时间、确认、污点与原子回滚回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller/storage | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/test/attention-desk.test.ts` | test | 规则 Card、handled、预算与远程污点回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | attention controller | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/test/continue-work.test.ts` | test | Workspace 重放、Provider 与限速回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | continue controller | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/test/grounded-recall.test.ts` | test | 外 Workspace 排除与精确 egress 回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | grounded controller | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/test/audited-operator-message.test.ts` | test | Introduce 审计、失败、Abort 与每日上限 | CONTINUUM-AUDIT-REMEDIATION-20260806 | audited operator message | Vitest | no | yes | new_passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `apps/api/src/main.ts` | source | API 必需 Journal Anchor 配置 | CONTINUUM-AUDIT-REMEDIATION-20260806 | server/storage | operator | no | yes | local_operable | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `apps/api/src/server.ts` | source | Host／Origin／JSON 防护、状态降敏、服务端确认哈希、nil Mind 拒绝 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller/storage/http | main/tests/web | no | yes with tests | local_operable | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `apps/api/test/api.test.ts` | test | 回环 Host／Origin／media type 与完整本地用户环路 | CONTINUUM-AUDIT-REMEDIATION-20260806 | API/temp store | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `apps/web/index.html` | source | 展示服务端确认摘要与真实能力边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | local API | browser | no | yes | local_operable | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/README.md` | index | 七个实现包、demo-data 与应用现状 | CONTINUUM-AUDIT-REMEDIATION-20260806 | package map | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/contracts/README.md` | index | Gate 绑定等当前合同范围 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/continuum-memory-domain/README.md` | index | Workspace 证据与 Recall 领域边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | domain/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/memory-kernel/README.md` | index | 未配对 surrogate 等严格 JSON 边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | kernel/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/minds-adapter/README.md` | index | 六 Alias、echo、signal 与 live 证据等级 | CONTINUUM-AUDIT-REMEDIATION-20260806 | adapter/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/storage-sqlite/README.md` | index | Schema v4、原子提交、Rate Ledger 与 Anchor | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage/tests | developers/operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/controller/README.md` | index | 当前 Controller、Gate 与未完成部署边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `apps/api/README.md` | index | Host／Origin／JSON、Anchor 与本地启动边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | API/tests | operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `apps/web/README.md` | index | 同源本地 Web 与服务端确认摘要 | CONTINUUM-AUDIT-REMEDIATION-20260806 | web/API | users | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `apps/worker/README.md` | index | 规则逻辑已本地验证、常驻进程未实现 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller | future worker | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/CAPABILITY_GAP_MAP.md` | roadmap evidence | 七项缺口到当前已建／后置能力的事实映射 | CONTINUUM-AUDIT-REMEDIATION-20260806 | architecture/runtime | roadmap reviews | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/MEMORY_MODEL.md` | design | Schema v4、Gate 原子审阅与 Journal Head 边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/domain/storage | developers/reviewers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `scripts/lib/sqlite-verification-snapshot.ts` | source | 用 SQLite backup API 为 verify 建立一致副本，源文件只读 | CONTINUUM-AUDIT-REMEDIATION-20260806 | node:sqlite, .agent-tmp | journal-anchor CLI | no | yes with tests | new_unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `tests/sqlite-verification-snapshot.test.ts` | test | 一致副本逻辑内容、源字节不变与清理回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | snapshot helper, node:sqlite | root tests | no | yes | new_passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+
+## CONTINUUM-MINDS-READONLY-GATE-20260807 变更登记
+
+本节只登记相对变更前恢复点由本任务新增或修改的文件；接管时已经存在的其余脏树
+修改仍归属于上一节，不冒充本任务新写。共同恢复点为
+`CONTINUUM-BASELINE-20260807-181408-04d70b67`；完成态恢复点为
+`CONTINUUM-COMPLETION-20260807-184110-ade61882`，共同状态为
+`MINDS_READONLY_GATE_PASSED_AWAITING_CONTINUATION_APPROVAL`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `README.md` | guide | 当前 GET-only 真实证据与 continuation 批准边界 | CONTINUUM-MINDS-READONLY-GATE-20260807 | runtime/tests/docs | users/developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `PROJECT_STRUCTURE.md` | map | Adapter 健康面、Web 审阅绑定与 live script 副作用 | CONTINUUM-MINDS-READONLY-GATE-20260807 | repository | all work | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `FILE_REGISTRY.md` | registry | 本任务非生成文件增量登记 | CONTINUUM-MINDS-READONLY-GATE-20260807 | repository | task reports | no | yes | active | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `BACKUP_POLICY.md` | policy | 登记本任务变更前恢复点 | CONTINUUM-MINDS-READONLY-GATE-20260807 | global protocol | restore work | no | owner-approved | active | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `BACKUP_MANIFEST.md` | registry | 941 文件与配对 Anchor 的已验证恢复记录 | CONTINUUM-MINDS-READONLY-GATE-20260807 | backup policy | restore work | no | yes | verified | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `docs/TEST_REPORT.md` | evidence | 254 项门禁、真实库重开与只读集成结果 | CONTINUUM-MINDS-READONLY-GATE-20260807 | current test output | reports | no | evidence-controlled | current | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `docs/LIMITATIONS.md` | evidence | 官方探测部分失败、付费未复验和日志边界 | CONTINUUM-MINDS-READONLY-GATE-20260807 | current evidence | reports | no | evidence-controlled | active | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `docs/STATUS.md` | generated doc | 最终 `status:generate` 的 254 项机器投影 | CONTINUUM-MINDS-READONLY-GATE-20260807 | check output | readers | yes | no | generated | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `packages/minds-adapter/README.md` | index | 只读清单、错误降敏与 echo 语义 | CONTINUUM-MINDS-READONLY-GATE-20260807 | adapter/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `packages/minds-adapter/src/http-client.ts` | source | `listMinds`、有界错误码和 raw response／cause 丢弃 | CONTINUUM-MINDS-READONLY-GATE-20260807 | fetch/port | adapter/live CLI | no | yes with tests | readonly_live_verified | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `packages/minds-adapter/src/adapter.ts` | source | 固定错误分类／消息且不保留上游 cause | CONTINUUM-MINDS-READONLY-GATE-20260807 | port/control/contracts | controllers | no | yes with tests | contract_verified | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `packages/minds-adapter/test/http-client.test.ts` | test | 清单协议、缺失身份失败关闭和反射认证材料不留存 | CONTINUUM-MINDS-READONLY-GATE-20260807 | scripted fetch | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `packages/minds-adapter/test/minds-adapter.test.ts` | test | 完整／逐 Concept 回显、合法标题复用、错误对象降敏 | CONTINUUM-MINDS-READONLY-GATE-20260807 | adapter doubles | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `scripts/README.md` | index | doctor GET-only 行为与安全输出合同 | CONTINUUM-MINDS-READONLY-GATE-20260807 | live script | operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `scripts/live-minds.ts` | executable | Adapter 清单／详情／双余额只读健康检查和降敏输出 | CONTINUUM-MINDS-READONLY-GATE-20260807 | adapter/storage/controller dist | operator | no | yes | readonly_live_verified | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `apps/api/README.md` | index | action-specific Web 展示摘要绑定 | CONTINUUM-MINDS-READONLY-GATE-20260807 | API/tests | operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `apps/api/src/server.ts` | source | 由真实显示字段和动作签发并重验 review 摘要 | CONTINUUM-MINDS-READONLY-GATE-20260807 | controller/storage/http | main/tests/web | no | yes with tests | local_operable | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `apps/api/test/api.test.ts` | test | 伪造、动作不匹配和精确回执摘要回归 | CONTINUUM-MINDS-READONLY-GATE-20260807 | API/temp store | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `apps/web/README.md` | index | 实际显示字段与服务端摘要关系 | CONTINUUM-MINDS-READONLY-GATE-20260807 | web/API | users | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `apps/web/index.html` | source | 显示 type 并提交所选动作对应的服务端摘要 | CONTINUUM-MINDS-READONLY-GATE-20260807 | local API | browser | no | yes | local_operable | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `data/live/continuum.sqlite` | local authority data | 正常 Store 重开后派生投影重建；九个权威／追加表与变更前副本逐表相同 | CONTINUUM-MINDS-READONLY-GATE-20260807 | storage/Anchor | local runtime | no | never hand-edit | authority_unchanged_projection_rebuilt | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+
+## CONTINUUM-DESKTOP-LANDING-20260807 增量登记
+
+桌面落地任务：check 门禁 corepack 环境修复（D1）、`/api/status` 锚点路径泄露
+修复（D2）、幂等 GET 连接级单次重试、桌面启动器与 `Continuum.app` 打包、
+授权范围内的第二次窄范围付费 recall 复验。变更前基线
+`CONTINUUM-BASELINE-20260807-195549-7fb07f2d`；完成态见 `BACKUP_MANIFEST.md`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `scripts/lib/nested-pnpm.ts` | source | 嵌套 pnpm 调用解析（npm_execpath → corepack → 裸 pnpm） | CONTINUUM-DESKTOP-LANDING-20260807 | node:fs/path | check.ts / generate-status.ts | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `tests/nested-pnpm.test.ts` | test | 解析顺序与非可执行拒绝的 6 项回归 | CONTINUUM-DESKTOP-LANDING-20260807 | nested-pnpm lib | node --test | no | yes | passing | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `scripts/check.ts` | executable | 门禁步骤显式失败报告 + 嵌套 pnpm/node 解析 | CONTINUUM-DESKTOP-LANDING-20260807 | nested-pnpm lib | pnpm check | no | yes | gate_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `scripts/generate-status.ts` | executable | 门禁无法运行时拒绝生成 STATUS 投影 | CONTINUUM-DESKTOP-LANDING-20260807 | nested-pnpm lib | pnpm status:generate | no | yes | gate_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `scripts/verify-project-structure.ts` | executable | 关键启动路径补充桌面启动器/构建器/解析库 | CONTINUUM-DESKTOP-LANDING-20260807 | git inventory | pnpm check | no | yes | gate_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `scripts/lib/repository-boundary.ts` | source | 运行时/切断扫描扩展 `.zsh`/`.sh` 文本 | CONTINUUM-DESKTOP-LANDING-20260807 | node:fs | verify:boundary | no | yes with tests | gate_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `package.json` | config | 根脚本改用 corepack pnpm；新增 desktop:build/install | CONTINUUM-DESKTOP-LANDING-20260807 | corepack/Node 24 | pnpm | no | yes | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `apps/desktop/README.md` | index | 桌面启动器目录边界、行为、钩子与测试说明 | CONTINUUM-DESKTOP-LANDING-20260807 | launcher/builder | developers/operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `apps/desktop/launcher-template.zsh` | source | 启动器唯一事实源（Node 解析、身份读取、启动/打开/停止、失败关闭） | CONTINUUM-DESKTOP-LANDING-20260807 | live-identity.json / api dist | Continuum.app | no | yes with tests | e2e_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `scripts/build-desktop-app.ts` | executable | 组装/校验/安装 Continuum.app；仅替换自有标识 Bundle | CONTINUUM-DESKTOP-LANDING-20260807 | launcher template / identity | desktop:build/install | no | yes with tests | e2e_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `tests/desktop-launcher.test.ts` | test | Bundle 组装、dry-run、失败关闭与替换边界 6 项 | CONTINUUM-DESKTOP-LANDING-20260807 | builder/template | node --test | no | yes | passing | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `apps/api/src/main.ts` | source | SIGTERM/SIGINT 守卫式优雅停机（launcher 停止路径） | CONTINUUM-DESKTOP-LANDING-20260807 | server.js | operator/launcher | no | yes with tests | e2e_verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `apps/api/src/server.ts` | source | 状态响应剥离锚点路径（D2）；stop 关闭空闲连接 | CONTINUUM-DESKTOP-LANDING-20260807 | controller/storage | main/tests/web | no | yes with tests | live_reverified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `apps/api/test/api.test.ts` | test | 状态响应双路径键缺失断言（D2 回归） | CONTINUUM-DESKTOP-LANDING-20260807 | API/temp store | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `packages/minds-adapter/src/http-client.ts` | source | 幂等 GET 连接级单次重试；POST 明确排除 | CONTINUUM-DESKTOP-LANDING-20260807 | fetch/port | adapter/live CLI | no | yes with tests | live_reverified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `packages/minds-adapter/test/http-client.test.ts` | test | GET 重试/POST 零重试/abort 不重试 3 项新回归 | CONTINUUM-DESKTOP-LANDING-20260807 | scripted fetch | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `data/live/live-identity.json` | local identity data | 增补 journalAnchorPath 与 apiPort（非秘密；启动器唯一配置源） | CONTINUUM-DESKTOP-LANDING-20260807 | live pair | launcher/live CLI | no | task-audited updates only | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `.gitignore` |（继承）config | data/* 忽略但保留 data/README.md（继承自上任务，未再修改） | CONTINUUM-MINDS-READONLY-GATE-20260807 | Git | Git/tools | no | yes | active | CONTINUUM-BASELINE-20260807-181408-04d70b67 |
+| `README.md` | guide | 状态 DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED；桌面入口与复验边界 | CONTINUUM-DESKTOP-LANDING-20260807 | docs | users/developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `PROJECT_STRUCTURE.md` | map | 桌面启动器/构建器/解析库条目与身份记录说明 | CONTINUUM-DESKTOP-LANDING-20260807 | repository | all work | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `docs/ARCHITECTURE.md` | design | apps/desktop 组件行与启动器/GET 重试边界 | CONTINUUM-DESKTOP-LANDING-20260807 | components | reviews | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `docs/MINDS_PROTOCOL.md` | contract | 连接级重试语义（GET 单次/POST 禁止） | CONTINUUM-DESKTOP-LANDING-20260807 | transport | reviews | no | evidence-controlled | evidence_aligned | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `docs/CLAIMS.md` | evidence | 桌面产品面声明与第二次付费闭环证据边界 | CONTINUUM-DESKTOP-LANDING-20260807 | current evidence | reports | no | evidence-controlled | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `docs/LIMITATIONS.md` | evidence | 复验腿边界、平台边缘重置、未签名 App 限制 | CONTINUUM-DESKTOP-LANDING-20260807 | current evidence | reports | no | evidence-controlled | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `docs/DEMO.md` | guide | 桌面启动方式 | CONTINUUM-DESKTOP-LANDING-20260807 | desktop app | users | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `docs/TEST_REPORT.md` | evidence | 269 项门禁、D1/D2、桌面 E2E、doctor/recall 付费复验全证据 | CONTINUUM-DESKTOP-LANDING-20260807 | real runs | reports | no | evidence-controlled | current | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `docs/STATUS.md` | generated doc | 收尾 status:generate 的机器投影 | CONTINUUM-DESKTOP-LANDING-20260807 | check output | readers | yes | no | generated | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `BACKUP_POLICY.md` | policy | 本任务变更前基线登记 | CONTINUUM-DESKTOP-LANDING-20260807 | global protocol | restore work | no | owner-approved | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `BACKUP_MANIFEST.md` | registry | 972 文件 + Anchor 基线与完成态恢复记录 | CONTINUUM-DESKTOP-LANDING-20260807 | backup policy | restore work | no | yes | verified | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |
+| `FILE_REGISTRY.md` | registry | 本任务非生成文件增量登记 | CONTINUUM-DESKTOP-LANDING-20260807 | repository | task reports | no | yes | active | CONTINUUM-BASELINE-20260807-195549-7fb07f2d |

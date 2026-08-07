@@ -1,6 +1,6 @@
 # @continuum/worker
 
-注意力 Worker 的**规则与执行逻辑已实现并上线**，位于
+注意力 Worker 的**规则与执行逻辑已实现并完成本地接线验证**，位于
 `packages/controller/src/attention-desk.ts`（注册规则、门发射、预算、TTL、
 复浮），当前由两个入口触发：CLI `live-minds.ts attention`（运行一次确定性
 扫描）与 API `POST /api/workspaces/:ws/attention/sweep`。

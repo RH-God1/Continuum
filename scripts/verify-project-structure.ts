@@ -1,155 +1,84 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-export const requiredProjectPaths = [
+/**
+ * Small, stable boot set. The complete expected file inventory comes from
+ * Git's index, which means every newly landed file is protected without a
+ * second hand-maintained path list drifting behind the repository.
+ */
+export const criticalProjectPaths = Object.freeze([
   'AGENTS.md',
   'BACKUP_MANIFEST.md',
   'BACKUP_POLICY.md',
-  'CLAUDE.md',
   'FILE_REGISTRY.md',
   'PROJECT_STRUCTURE.md',
   'README.md',
-  'apps/api/README.md',
-  'apps/api/package.json',
-  'apps/api/src/index.ts',
-  'apps/api/src/main.ts',
-  'apps/api/src/server.ts',
-  'apps/api/test/api.test.ts',
-  'apps/api/tsconfig.build.json',
-  'apps/api/tsconfig.json',
-  'apps/api/vitest.config.ts',
-  'apps/web/README.md',
-  'apps/web/index.html',
-  'apps/worker/README.md',
-  'docs/ARCHITECTURE.md',
-  'docs/CAPABILITY_GAP_MAP.md',
-  'docs/CLAIMS.md',
-  'docs/DEMO.md',
-  'docs/INVARIANTS.md',
-  'docs/LIMITATIONS.md',
-  'docs/MEMORY_MODEL.md',
-  'docs/MINDS_PROTOCOL.md',
-  'docs/TEST_REPORT.md',
-  'ARCHIVE_MANIFEST.md',
-  'docs/adr/ADR-002-principal-system.md',
-  'docs/adr/ADR-003-licensing-first-party-transport.md',
-  'docs/adr/ADR-004-total-severance.md',
-  'docs/CAPABILITIES.md',
-  'docs/STATUS.md',
-  'packages/continuum-memory-domain/README.md',
-  'packages/continuum-memory-domain/package.json',
-  'packages/continuum-memory-domain/src/conflicts.ts',
-  'packages/continuum-memory-domain/src/evidence.ts',
-  'packages/continuum-memory-domain/src/grounded.ts',
-  'packages/continuum-memory-domain/src/index.ts',
-  'packages/continuum-memory-domain/src/proposal-validation.ts',
-  'packages/continuum-memory-domain/src/recall.ts',
-  'packages/continuum-memory-domain/src/state-machine.ts',
-  'packages/continuum-memory-domain/src/taint.ts',
-  'packages/continuum-memory-domain/test/domain-invariants.test.ts',
-  'packages/contracts/README.md',
-  'packages/contracts/package.json',
-  'packages/contracts/src/continuity.ts',
-  'packages/contracts/src/principal.ts',
-  'packages/contracts/src/proposal.ts',
-  'packages/contracts/src/grounding.ts',
-  'packages/contracts/src/index.ts',
-  'packages/contracts/src/memory.ts',
-  'packages/contracts/src/primitives.ts',
-  'packages/contracts/src/source.ts',
-  'packages/contracts/test/schema-boundaries.test.ts',
-  'packages/controller/README.md',
-  'packages/controller/package.json',
-  'packages/controller/src/capture-controller.ts',
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'apps/desktop/launcher-template.zsh',
+  'scripts/build-desktop-app.ts',
+  'scripts/check.ts',
+  'scripts/lib/nested-pnpm.ts',
+  'scripts/lib/repository-boundary.ts',
+  'scripts/lib/test-inventory.ts',
+  'scripts/run-root-tests.ts',
+  'scripts/verify-project-structure.ts',
+  'scripts/verify-repository-boundary.ts',
+  'tests/repository-boundary.test.ts',
+  'tests/test-inventory.test.ts',
   'packages/controller/src/capabilities.ts',
-  'packages/controller/src/policy.ts',
   'packages/controller/src/proposal-gate.ts',
-  'packages/controller/src/grounded-recall.ts',
-  'packages/controller/src/ids.ts',
-  'packages/controller/src/index.ts',
-  'packages/controller/src/attention-desk.ts',
-  'packages/controller/src/continue-work.ts',
-  'packages/controller/src/creative-slice.ts',
-  'packages/controller/src/live-gates.ts',
-  'packages/controller/src/minds-capture.ts',
-  'packages/controller/src/minds-creative.ts',
-  'packages/controller/src/minds-grounded.ts',
-  'packages/controller/src/sqlite-minds-audit.ts',
-  'packages/controller/src/stub-principal.ts',
-  'packages/controller/src/types.ts',
-  'packages/controller/test/attention-desk.test.ts',
-  'packages/controller/test/capture-to-memory.test.ts',
-  'packages/controller/test/continue-work.test.ts',
-  'packages/controller/test/grounded-recall.test.ts',
-  'packages/controller/test/proposal-gate.test.ts',
-  'packages/controller/tsconfig.build.json',
-  'packages/controller/tsconfig.json',
-  'packages/controller/vitest.config.ts',
-  'packages/demo-data/README.md',
-  'packages/memory-kernel/README.md',
-  'packages/memory-kernel/package.json',
-  'packages/memory-kernel/src/digest.ts',
-  'packages/memory-kernel/src/event-journal.ts',
-  'packages/memory-kernel/src/index.ts',
-  'packages/memory-kernel/src/sha256.ts',
-  'packages/memory-kernel/test/digest-contract.test.ts',
-  'packages/memory-kernel/test/event-journal.test.ts',
-  'packages/memory-kernel/test/sha256.test.ts',
-  'packages/minds-adapter/README.md',
-  'packages/minds-adapter/package.json',
-  'packages/minds-adapter/src/adapter.ts',
-  'packages/minds-adapter/src/audit.ts',
-  'packages/minds-adapter/src/control.ts',
-  'packages/minds-adapter/src/index.ts',
-  'packages/minds-adapter/src/json.ts',
-  'packages/minds-adapter/src/http-client.ts',
-  'packages/minds-adapter/src/port.ts',
-  'packages/minds-adapter/src/types.ts',
-  'packages/minds-adapter/test/http-client.test.ts',
-  'packages/minds-adapter/test/minds-adapter.test.ts',
-  'packages/minds-adapter/tsconfig.build.json',
-  'packages/minds-adapter/tsconfig.json',
-  'packages/minds-adapter/vitest.config.ts',
-  'packages/reconciliation/README.md',
-  'packages/reconciliation/package.json',
-  'packages/reconciliation/src/index.ts',
-  'packages/reconciliation/src/recall-reconciliation.ts',
-  'packages/reconciliation/src/usage-reconciliation.ts',
-  'packages/reconciliation/test/reconciliation.test.ts',
-  'packages/reconciliation/tsconfig.build.json',
-  'packages/reconciliation/tsconfig.json',
-  'packages/reconciliation/vitest.config.ts',
-  'packages/storage-sqlite/README.md',
-  'packages/storage-sqlite/package.json',
-  'packages/storage-sqlite/src/domain-event.ts',
-  'packages/storage-sqlite/src/index.ts',
   'packages/storage-sqlite/src/schema.ts',
   'packages/storage-sqlite/src/store.ts',
-  'packages/storage-sqlite/test/principal-tables.test.ts',
-  'packages/storage-sqlite/test/sqlite-store.test.ts',
-  'packages/storage-sqlite/tsconfig.build.json',
-  'packages/storage-sqlite/tsconfig.json',
-  'packages/storage-sqlite/vitest.config.ts',
-  'package.json',
-  'pnpm-workspace.yaml',
-  'scripts/README.md',
-  'scripts/live-minds.ts',
-  'scripts/generate-capability-docs.ts',
-  'scripts/generate-status.ts',
-  'tests/README.md',
-  'tsconfig.base.json'
-] as const;
+]);
 
-const missing = requiredProjectPaths.filter(
-  (path) => !existsSync(resolve(projectRoot, path))
+export const gitFormalInventory = (root: string): readonly string[] => {
+  const result = spawnSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    { cwd: root, encoding: 'utf8', shell: false },
+  );
+  if (result.status !== 0) {
+    throw new Error('cannot resolve the formal file inventory from Git');
+  }
+  return Object.freeze(
+    result.stdout
+      .split('\0')
+      .filter((path) => path.length > 0)
+      .sort(),
+  );
+};
+
+let inventory: readonly string[] = [];
+let inventoryError: string | null = null;
+try {
+  inventory = gitFormalInventory(projectRoot);
+} catch (error) {
+  inventoryError = error instanceof Error ? error.message : String(error);
+}
+const expected = Object.freeze(
+  [...new Set([...inventory, ...criticalProjectPaths])].sort(),
 );
+const missing = expected.filter((path) => !existsSync(resolve(projectRoot, path)));
 
 if (realpathSync(projectRoot) !== projectRoot) {
   console.error(
-    JSON.stringify({ outcome: 'failed', reason: 'PROJECT_ROOT_NOT_CANONICAL' })
+    JSON.stringify({ outcome: 'failed', reason: 'PROJECT_ROOT_NOT_CANONICAL' }),
+  );
+  process.exitCode = 1;
+} else if (inventoryError !== null) {
+  console.error(
+    JSON.stringify({ outcome: 'failed', reason: inventoryError }, null, 2),
+  );
+  process.exitCode = 1;
+} else if (inventory.length === 0) {
+  console.error(
+    JSON.stringify({ outcome: 'failed', reason: 'FORMAL_INVENTORY_EMPTY' }),
   );
   process.exitCode = 1;
 } else if (missing.length > 0) {
@@ -161,10 +90,13 @@ if (realpathSync(projectRoot) !== projectRoot) {
       {
         outcome: 'passed',
         project_root: projectRoot,
-        required_paths_checked: requiredProjectPaths.length
+        formal_paths_checked: expected.length,
+        inventory_source: 'git index plus untracked non-ignored files',
+        critical_boot_paths_checked: criticalProjectPaths.length,
+        repository_relative_root: relative(projectRoot, projectRoot) || '.',
       },
       null,
-      2
-    )
+      2,
+    ),
   );
 }

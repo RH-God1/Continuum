@@ -259,7 +259,10 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
     expect(record.concepts[0]!.respectsMemoryIds).toContain(harness.memoryId);
     expect(record.concepts.every((concept) => concept.simulation)).toBe(true);
 
-    const stored = harness.store.getSimulationByRequestId(record.requestId);
+    const stored = harness.store.getSimulationByRequestId(
+      record.workspaceId,
+      record.requestId,
+    );
     expect(stored?.record.simulationId).toBe(record.simulationId);
     expect(stored?.receipt.outcome).toBe('simulated');
     const status = harness.store.status();
@@ -367,7 +370,12 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
       confirmation: null,
     });
     expect(execution.receipt.outcome).toBe('void_stale');
-    expect(harness.store.getSimulationByRequestId(prefixedId('req', 2_001))).toBeNull();
+    expect(
+      harness.store.getSimulationByRequestId(
+        WORKSPACE_ID,
+        prefixedId('req', 2_001),
+      ),
+    ).toBeNull();
     harness.store.close();
   });
 
@@ -595,9 +603,13 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
       );
       expect(result.receipt.outcome).toBe('simulated');
     }
-    const overCap = await harness.continueWork.continueWork(
-      continuationRequest('mind', 4_900),
-    );
+    // The caller backdates every semantic timestamp by years. Enforcement is
+    // bound to the store's trusted host clock, so this cannot open a new
+    // caller-chosen window.
+    const overCap = await harness.continueWork.continueWork({
+      ...continuationRequest('mind', 4_900),
+      at: '2020-01-01T00:00:00.000Z',
+    });
     expect(overCap.receipt.outcome).toBe('failed');
     expect(overCap.receipt.detail).toMatch(/rate limit/u);
     expect(harness.store.status().simulationCount).toBe(64);
@@ -618,7 +630,10 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
     const reopened = ContinuumSQLiteStore.open({ databasePath });
     expect(reopened.status().mode).toBe('READ_WRITE');
     expect(
-      reopened.getSimulationByRequestId(request.requestId)?.record.simulationId,
+      reopened.getSimulationByRequestId(
+        request.workspaceId,
+        request.requestId,
+      )?.record.simulationId,
     ).toBe(result.record?.simulationId);
     reopened.close();
 
@@ -633,7 +648,11 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
     expect(
       tampered
         .status()
-        .issues.some((issue) => issue.includes('lacks its dispatching gate receipt')),
+        .issues.some(
+          (issue) =>
+            issue.includes('lacks its dispatching gate receipt') ||
+            issue.includes('lacks its successful gate receipt'),
+        ),
     ).toBe(true);
     tampered.close();
   });

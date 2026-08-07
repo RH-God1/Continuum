@@ -75,8 +75,9 @@ const DISPATCHED_OUTCOMES = new Set<ExecutionReceipt['outcome']>([
  * Step 10 loop: assemble the creative slice → generate (any provider) →
  * re-verify citations locally → compile the generic proposal envelope →
  * deterministic policy decision → gate execution into simulation space.
- * requestId is the idempotency key: replays return the stored batch, and a
- * lost race adopts the winner's committed result instead of double-spending.
+ * (workspaceId, requestId) is the idempotency key: replays return only the
+ * same workspace's stored batch, and a lost race adopts that winner instead
+ * of double-spending or disclosing another workspace's result.
  */
 export class ContinueWorkController {
   readonly #store: ContinuumSQLiteStore;
@@ -93,7 +94,7 @@ export class ContinueWorkController {
     rawRequest: ContinueWorkRequest,
   ): Promise<ContinueWorkResult> {
     const request = ContinueWorkRequestSchema.parse(rawRequest);
-    const replayed = this.#replay(request.requestId);
+    const replayed = this.#replay(request.workspaceId, request.requestId);
     if (replayed !== null) return replayed;
 
     const slice = assembleCreativeSlice(
@@ -144,7 +145,7 @@ export class ContinueWorkController {
       continuation: { completedAudit: draft.completedAudit },
     });
     if (execution.receipt.outcome === 'failed') {
-      const raced = this.#replay(request.requestId);
+      const raced = this.#replay(request.workspaceId, request.requestId);
       if (raced !== null) return raced;
     }
     return Object.freeze({
@@ -157,8 +158,8 @@ export class ContinueWorkController {
     });
   }
 
-  #replay(requestId: string): ContinueWorkResult | null {
-    const stored = this.#store.getSimulationByRequestId(requestId);
+  #replay(workspaceId: string, requestId: string): ContinueWorkResult | null {
+    const stored = this.#store.getSimulationByRequestId(workspaceId, requestId);
     if (stored === null) return null;
     return Object.freeze({
       replayed: true,

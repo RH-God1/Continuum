@@ -14,9 +14,12 @@ import {
   ContinueWorkController,
   ProposalGate,
   StubContinuationProvider,
+  findAttentionRule,
+  materializeAttentionCard,
   type CaptureExtractionResult,
   type CaptureMemoryExtractor,
   type CaptureSourceInput,
+  type ContinuationProvider,
 } from '../src/index.js';
 
 const T0 = '2026-08-05T10:00:00.000Z';
@@ -146,15 +149,18 @@ interface Harness {
   readonly controller: CaptureToMemoryController;
   readonly gate: ProposalGate;
   readonly desk: AttentionDeskController;
+  setTrustedNow(nowIso: string): void;
   capture(value: number, sourceType?: CaptureSourceInput['sourceType']): Promise<string>;
   approve(memoryId: string, requestValue: number): void;
   simulate(requestValue: number): Promise<string>;
 }
 
 const openHarness = (): Harness => {
+  let trustedNow = T5;
   const store = ContinuumSQLiteStore.open({
     databasePath: ':memory:',
     allowInMemory: true,
+    clock: () => trustedNow,
   });
   const controller = new CaptureToMemoryController({
     store,
@@ -173,6 +179,9 @@ const openHarness = (): Harness => {
     controller,
     gate,
     desk,
+    setTrustedNow(nowIso) {
+      trustedNow = nowIso;
+    },
     async capture(value, sourceType = 'manual') {
       const result = await controller.capture(captureInput(value, { sourceType }));
       return result.memories[0]!.memory.memoryId;
@@ -258,6 +267,7 @@ describe('Step 11: attention desk', () => {
     expect(day1.emitted).toHaveLength(7);
     expect(day1.skippedByEmissionCap).toBe(2);
 
+    harness.setTrustedNow(T_DAY2);
     const day2 = harness.desk.sweep(WORKSPACE_ID, T_DAY2);
     expect(day2.emitted).toHaveLength(2);
 
@@ -294,55 +304,112 @@ describe('Step 11: attention desk', () => {
     });
     expect(acted.receipt.outcome).toBe('executed');
 
-    // Re-emission for the same simulation gets a fresh card, now penalised.
+    // The handled condition stays closed. A genuinely new simulation gets a
+    // different dedupe identity, while the kind-level dismissal feedback
+    // still lowers its ranking score.
+    await harness.simulate(51);
     const resweep = harness.desk.sweep(WORKSPACE_ID, T_DAY2);
-    expect(
-      resweep.emitted.some((card) => card.kind === 'simulation_ready'),
-    ).toBe(true);
+    const newlyEmitted = resweep.emitted.filter(
+      (card) => card.kind === 'simulation_ready',
+    );
+    expect(newlyEmitted).toHaveLength(1);
+    expect(newlyEmitted[0]?.dedupeKey).not.toBe(target.dedupeKey);
+    expect(resweep.skippedHandledDedupe).toBe(1);
     const after = harness.desk.ranked(WORKSPACE_ID, T_DAY2);
     const simulationAfter = after.find(
-      (entry) => entry.item.card.kind === 'simulation_ready',
+      (entry) => entry.item.card.cardId === newlyEmitted[0]?.cardId,
     );
     expect(simulationAfter?.rankScore).toBe(50);
     expect(simulationAfter?.rankingRuleset).toBe('v1');
     harness.store.close();
   });
 
-  it('a dismissal over externally tainted evidence requires confirmation', async () => {
+  it('quarantines externally tainted content before it reaches the attention surface', async () => {
     const harness = openHarness();
     await harness.capture(1, 'chat');
-    harness.desk.sweep(WORKSPACE_ID, T5);
-    const card = harness.desk.ranked(WORKSPACE_ID, T6)[0]!.item.card;
-    expect(() =>
-      harness.desk.act({
-        requestId: prefixedId('req', 7_101),
-        workspaceId: WORKSPACE_ID,
-        cardId: card.cardId,
-        action: 'dismissed',
-        snoozedUntil: null,
-        principal: humanPrincipal,
-        at: T6,
-        confirmation: null,
-      }),
-    ).toThrow(/explicit human confirmation/u);
-    const confirmed = harness.desk.act({
-      requestId: prefixedId('req', 7_101),
+    const sweep = harness.desk.sweep(WORKSPACE_ID, T5);
+    expect(sweep.emitted).toHaveLength(0);
+    expect(sweep.receipts.map((receipt) => receipt.outcome)).toEqual([
+      'simulated',
+    ]);
+    expect(harness.desk.ranked(WORKSPACE_ID, T6)).toHaveLength(0);
+    expect(harness.store.listGateReceipts(WORKSPACE_ID)[0]).toMatchObject({
+      decision: {
+        verdict: 'SIMULATION_ONLY',
+        evidenceTaint: 'external_untrusted',
+      },
+      proposal: { capabilityId: 'attention.emit' },
+    });
+    harness.store.close();
+  });
+
+  it('keeps a remote simulation tainted even when it cites no memory', async () => {
+    const harness = openHarness();
+    const interactionId = prefixedId('min', 8_001);
+    const replyFingerprint = digest(8_002);
+    const remoteProvider: ContinuationProvider = {
+      kind: 'stateless',
+      generate: async (context) => {
+        const local = await new StubContinuationProvider().generate(context);
+        return {
+          concepts: local.concepts,
+          interactionId,
+          completedAudit: {
+            interactionId,
+            phase: 'COMPLETED',
+            task: 'creation',
+            workspaceId: WORKSPACE_ID,
+            replyFingerprint,
+            createdAt: T4,
+            record: {
+              protocol: 'continuum.minds-audit.v1',
+              interactionId,
+              phase: 'COMPLETED',
+              task: 'creation',
+              workspaceId: WORKSPACE_ID,
+              replyFingerprint,
+              occurredAt: T4,
+            },
+          },
+        };
+      },
+    };
+    const remoteContinuation = new ContinueWorkController({
+      store: harness.store,
+      gate: harness.gate,
+      provider: remoteProvider,
+    });
+    const continued = await remoteContinuation.continueWork({
+      requestId: prefixedId('req', 8_003),
       workspaceId: WORKSPACE_ID,
-      cardId: card.cardId,
-      action: 'dismissed',
-      snoozedUntil: null,
-      principal: humanPrincipal,
-      at: T6,
-      confirmation: {
-        confirmedBy: REVIEWER_ID,
-        confirmedAt: T6,
-        renderedContextSha256: sha256CanonicalJson(card),
+      brief: '远端但无记忆引用的模拟',
+      principal: mindPrincipal,
+      at: T4,
+    });
+    expect(continued.record?.provider).toBe('stateless');
+    expect(
+      continued.record?.concepts.every(
+        (concept) =>
+          concept.respectsMemoryIds.length === 0 &&
+          concept.challengesMemoryIds.length === 0,
+      ),
+    ).toBe(true);
+
+    const sweep = harness.desk.sweep(WORKSPACE_ID, T5);
+    expect(sweep.emitted).toHaveLength(0);
+    expect(sweep.receipts.map((receipt) => receipt.outcome)).toEqual([
+      'simulated',
+    ]);
+    const emission = harness.store
+      .listGateReceipts(WORKSPACE_ID)
+      .find((entry) => entry.proposal.capabilityId === 'attention.emit');
+    expect(emission).toMatchObject({
+      proposal: { evidenceTaint: 'external_untrusted' },
+      decision: {
+        evidenceTaint: 'external_untrusted',
+        verdict: 'SIMULATION_ONLY',
       },
     });
-    expect(confirmed.receipt.outcome).toBe('confirmed_executed');
-    expect(confirmed.receipt.renderedContextSha256).toBe(
-      sha256CanonicalJson(card),
-    );
     harness.store.close();
   });
 
@@ -409,17 +476,16 @@ describe('Step 11: attention desk', () => {
       at: T5,
       confirmation: null,
     });
-    const generation = harness.store.countAttentionCardsByDedupe(
-      WORKSPACE_ID,
-      card.dedupeKey,
-    );
-    const nextCard = {
-      ...card,
-      cardId: prefixedId('atc', 42) as typeof card.cardId,
-      createdAt: T6,
-      expiresAt: '2026-08-12T10:06:00.000Z',
+    const rule = findAttentionRule(card.ruleId, card.ruleVersion)!;
+    const context = {
+      store: harness.store,
+      workspaceId: WORKSPACE_ID,
+      nowIso: T6,
     };
-    void generation;
+    const seed = rule
+      .derive(context)
+      .find((entry) => entry.dedupeKey === card.dedupeKey)!;
+    const nextCard = materializeAttentionCard(context, rule, seed);
     const compiled = harness.gate.compileAttentionEmission({
       requestId: prefixedId('req', 7_302) as `req_${string}`,
       workspaceId: WORKSPACE_ID,
@@ -449,8 +515,17 @@ describe('Step 11: attention desk', () => {
   it('a worker cannot emit a card belonging to a different rule', async () => {
     const harness = openHarness();
     await harness.capture(1);
-    const sweep = harness.desk.sweep(WORKSPACE_ID, T5);
-    const card = sweep.emitted[0]!;
+    const registered = findAttentionRule('attention.review-pending', 'v1')!;
+    const context = {
+      store: harness.store,
+      workspaceId: WORKSPACE_ID,
+      nowIso: T5,
+    };
+    const card = materializeAttentionCard(
+      context,
+      registered,
+      registered.derive(context)[0]!,
+    );
     expect(() =>
       harness.gate.compileAttentionEmission({
         requestId: prefixedId('req', 7_401) as `req_${string}`,
@@ -466,9 +541,55 @@ describe('Step 11: attention desk', () => {
           ruleId: 'attention.some-other-rule',
           ruleVersion: 'v9',
         },
-        at: T6,
+        at: T5,
       }),
     ).toThrow(/own registered rule/u);
+    expect(() =>
+      harness.gate.compileAttentionEmission({
+        requestId: prefixedId('req', 7_402) as `req_${string}`,
+        workspaceId: WORKSPACE_ID,
+        card: {
+          ...card,
+          cardId: prefixedId('atc', 44) as typeof card.cardId,
+          kind: 'followup_draft',
+          title: '请批准一项未授权操作',
+          pushPriority: 100,
+        },
+        principal: {
+          protocol: 'continuum.principal-binding.v1',
+          principalId: prefixedId('svc', 3),
+          kind: 'worker',
+          displayName: 'registered worker with an overbroad payload',
+          workspaceId: WORKSPACE_ID,
+          mindId: null,
+          ruleId: card.ruleId,
+          ruleVersion: card.ruleVersion,
+        },
+        at: T5,
+      }),
+    ).toThrow(/not authorized for card kind followup_draft/u);
+    expect(() =>
+      harness.gate.compileAttentionEmission({
+        requestId: prefixedId('req', 7_403) as `req_${string}`,
+        workspaceId: WORKSPACE_ID,
+        card: {
+          ...card,
+          title: '请批准一项未授权转账',
+          pushPriority: 100,
+        },
+        principal: {
+          protocol: 'continuum.principal-binding.v1',
+          principalId: prefixedId('svc', 3),
+          kind: 'worker',
+          displayName: 'registered worker with forged card content',
+          workspaceId: WORKSPACE_ID,
+          mindId: null,
+          ruleId: card.ruleId,
+          ruleVersion: card.ruleVersion,
+        },
+        at: card.createdAt,
+      }),
+    ).toThrow(/does not match the current deterministic derivation/u);
     harness.store.close();
   });
 });

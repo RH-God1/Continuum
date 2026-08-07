@@ -11,15 +11,17 @@ import type { AddressInfo } from 'node:net';
 import {
   CanonicalTimestampSchema,
   MemoryScopePathSchema,
+  Sha256DigestSchema,
   WorkspaceIdSchema,
+  type MemoryRecord,
   type PrincipalBinding,
 } from '@continuum/contracts';
 import {
+  ATTENTION_PUSH_BUDGET,
   AttentionDeskController,
   CaptureToMemoryController,
   ContinueWorkController,
   ProposalGate,
-  SimulationPromotionController,
   StubContinuationProvider,
   STUB_PRINCIPAL_SERVICE_ID,
 } from '@continuum/controller';
@@ -30,14 +32,81 @@ import { z } from 'zod';
 const CONTROLLER_SERVICE_ID = 'svc_00000000-0000-4000-8000-000000000101';
 const MAX_BODY_BYTES = 1_048_576;
 
+/**
+ * The loopback binding alone is NOT a boundary against the operator's own
+ * browser: any page they visit can post to 127.0.0.1, and a DNS-rebinding
+ * page can make its own origin resolve here. Two request-level checks close
+ * that gap, both required because either alone is insufficient:
+ *
+ * - Host must be a literal loopback authority. Rebinding attacks arrive with
+ *   the attacker's hostname in Host, so an allowlist here defeats them even
+ *   though the TCP connection is genuinely local.
+ * - Cross-origin mutations are refused. A simple form/`text/plain` POST is
+ *   CORS-safelisted and triggers no preflight, so the browser sends it
+ *   without asking us; we must reject it ourselves on the Origin header.
+ */
+const hostIsLoopback = (host: string | undefined): boolean => {
+  if (host === undefined || host.length === 0) return false;
+  // Parse the whole authority instead of accepting a loopback-looking prefix
+  // such as "[::1].attacker.example". A port, when present, is decimal and
+  // within the TCP range.
+  const match = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::([0-9]{1,5}))?$/iu.exec(
+    host,
+  );
+  if (match === null) return false;
+  const port = match[1];
+  return port === undefined || Number(port) <= 65_535;
+};
+
+const originIsSameLoopbackOrigin = (
+  origin: string | undefined,
+  host: string | undefined,
+): boolean => {
+  if (origin === undefined || origin === 'null') return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  // This server is plain HTTP. HTTPS with the same host/port is still a
+  // different origin and must not authorize a state-changing request.
+  if (parsed.protocol !== 'http:') return false;
+  if (!hostIsLoopback(parsed.host)) return false;
+  return host !== undefined && parsed.host.toLowerCase() === host.toLowerCase();
+};
+
+type ReviewAction = 'APPROVE' | 'REJECT';
+
+/** Exact fields rendered by apps/web, plus the action printed on its button. */
+const reviewPresentation = (
+  memory: MemoryRecord,
+  action: ReviewAction,
+): Readonly<Record<string, unknown>> =>
+  Object.freeze({
+    protocol: 'continuum.review-presentation.v1',
+    memoryId: memory.memoryId,
+    version: memory.version,
+    status: memory.status,
+    type: memory.type,
+    subject: memory.subject,
+    canonicalClaim: memory.canonicalClaim,
+    scopePath: memory.scopePath,
+    action,
+  });
+
+const reviewPresentationSha256 = (
+  memory: MemoryRecord,
+  action: ReviewAction,
+) => sha256CanonicalJson(reviewPresentation(memory, action));
+
 const ReviewBodySchema = z
   .object({
     memoryId: z.string(),
     expectedVersion: z.number().int().positive(),
     action: z.enum(['APPROVE', 'REJECT']),
     rationale: z.string().min(1).max(8_000).nullable().default(null),
-    /** The exact payload the UI rendered; hashed into the receipt. */
-    rendered: z.unknown(),
+    renderedContextSha256: Sha256DigestSchema,
   })
   .strict();
 
@@ -64,6 +133,8 @@ const PromoteBodySchema = z
 
 export interface ContinuumApiOptions {
   readonly databasePath: string;
+  /** Pre-bootstrapped external authority-head anchor; required by main.ts. */
+  readonly journalAnchorPath?: string;
   readonly operatorUserId: string;
   readonly defaultWorkspaceId: string | null;
   /** Absolute path of the static demo page; null serves API only. */
@@ -108,11 +179,11 @@ const readBody = async (request: IncomingMessage): Promise<unknown> => {
 
 /**
  * Localhost-only HTTP surface for the demo (Step 12). Binding is forced to
- * 127.0.0.1 — that binding is the demo's trust boundary; multi-writer or
- * remote deployment is explicitly Step 13 territory (LIMITATIONS 14). Every
- * mutation travels the same proposal gate as the CLI, and live Minds calls
- * are deliberately unreachable from here: the only spending entry points
- * stay behind the CLI consent flags.
+ * 127.0.0.1 and every request must also pass the Host/Origin/media-type
+ * boundary above; multi-writer or remote deployment is explicitly outside
+ * this surface. Every mutation travels the same proposal gate as the CLI,
+ * and live Minds calls are deliberately unreachable from here: the only
+ * spending entry points stay behind the CLI consent flags.
  */
 export const createContinuumApiServer = (
   options: ContinuumApiOptions,
@@ -120,6 +191,9 @@ export const createContinuumApiServer = (
   const store = ContinuumSQLiteStore.open({
     databasePath: options.databasePath,
     ...(options.allowInMemory === true ? { allowInMemory: true } : {}),
+    ...(options.journalAnchorPath === undefined
+      ? {}
+      : { journalAnchorPath: options.journalAnchorPath }),
   });
   const controller = new CaptureToMemoryController({
     store,
@@ -137,11 +211,6 @@ export const createContinuumApiServer = (
     gate,
     provider: new StubContinuationProvider(),
   });
-  const promotion = new SimulationPromotionController({
-    store,
-    controllerServiceId: CONTROLLER_SERVICE_ID,
-  });
-
   const humanPrincipal = (workspaceId: string): PrincipalBinding => ({
     protocol: 'continuum.principal-binding.v1',
     principalId: options.operatorUserId as PrincipalBinding['principalId'],
@@ -153,16 +222,27 @@ export const createContinuumApiServer = (
     ruleVersion: null,
   });
 
-  const mindSeatPrincipal = (workspaceId: string): PrincipalBinding => ({
-    protocol: 'continuum.principal-binding.v1',
-    principalId: STUB_PRINCIPAL_SERVICE_ID as PrincipalBinding['principalId'],
-    kind: 'mind',
-    displayName: '常驻 Mind（stub 演练）',
-    workspaceId: workspaceId as PrincipalBinding['workspaceId'],
-    mindId: options.mindId ?? '00000000-0000-4000-8000-000000000000',
-    ruleId: null,
-    ruleVersion: null,
-  });
+  const mindSeatPrincipal = (workspaceId: string): PrincipalBinding => {
+    if (options.mindId === null) {
+      // A nil-shaped placeholder would validate and then sit forever inside
+      // append-only simulation_records and gate_receipts as a Mind identity
+      // that does not exist. Refuse the route instead of fabricating one.
+      throw new HttpError(
+        503,
+        'CONTINUUM_MIND_ID is not configured; the mind-seat principal cannot be bound and continuations are unavailable',
+      );
+    }
+    return {
+      protocol: 'continuum.principal-binding.v1',
+      principalId: STUB_PRINCIPAL_SERVICE_ID as PrincipalBinding['principalId'],
+      kind: 'mind',
+      displayName: '常驻 Mind（stub 演练）',
+      workspaceId: workspaceId as PrincipalBinding['workspaceId'],
+      mindId: options.mindId,
+      ruleId: null,
+      ruleVersion: null,
+    };
+  };
 
   const nowIso = (): string => new Date().toISOString();
   const freshRequestId = (): string => `req_${randomUUID()}`;
@@ -173,12 +253,21 @@ export const createContinuumApiServer = (
     body: () => Promise<unknown>,
   ): Promise<{ status: number; payload: unknown } | null> => {
     if (method === 'GET' && pathname === '/api/status') {
+      // databasePath, journalAnchorPath and raw integrity strings are
+      // host-filesystem detail; the page needs the health verdict, not the
+      // operator's paths (ARCHITECTURE §6).
+      const {
+        databasePath: _path,
+        journalAnchorPath: _anchorPath,
+        issues,
+        ...storeStatus
+      } = store.status();
       return {
         status: 200,
         payload: {
-          store: store.status(),
+          store: { ...storeStatus, issueCount: issues.length },
           defaultWorkspaceId: options.defaultWorkspaceId,
-          pushBudget: 7,
+          pushBudget: ATTENTION_PUSH_BUDGET,
           liveCallsFromApi: 'never; Cognition-spending entry points are CLI-only with explicit consent flags',
         },
       };
@@ -206,7 +295,14 @@ export const createContinuumApiServer = (
                   (memory) =>
                     memory.status === 'pending_review' ||
                     memory.status === 'conflicted',
-                ),
+                )
+                .map((memory) => ({
+                  ...memory,
+                  reviewContextSha256: {
+                    APPROVE: reviewPresentationSha256(memory, 'APPROVE'),
+                    REJECT: reviewPresentationSha256(memory, 'REJECT'),
+                  },
+                })),
             },
           };
         case '/conflicts':
@@ -242,6 +338,25 @@ export const createContinuumApiServer = (
       case rest === '/review': {
         const parsed = ReviewBodySchema.parse(await body());
         const at = nowIso();
+        // "What was on screen when the human approved" (INVARIANTS 25) must be
+        // answerable from the receipt, so the hash covers the record THIS
+        // server read and served — never a caller-supplied blob, which would
+        // let any client (including our own page, which used to send a
+        // placeholder) certify a screen that was never rendered.
+        const rendered = store.getMemory(parsed.memoryId);
+        if (rendered === null || rendered.workspaceId !== workspaceId) {
+          throw new HttpError(404, 'memory not found');
+        }
+        const expectedRenderedContextSha256 = reviewPresentationSha256(
+          rendered,
+          parsed.action,
+        );
+        if (parsed.renderedContextSha256 !== expectedRenderedContextSha256) {
+          throw new HttpError(
+            409,
+            'review presentation is stale or does not match the selected action',
+          );
+        }
         const compiled = gate.compileReview({
           requestId: freshRequestId() as `req_${string}`,
           workspaceId,
@@ -258,7 +373,7 @@ export const createContinuumApiServer = (
           confirmation: {
             confirmedBy: options.operatorUserId as `usr_${string}`,
             confirmedAt: at,
-            renderedContextSha256: sha256CanonicalJson(parsed.rendered),
+            renderedContextSha256: expectedRenderedContextSha256,
           },
         });
         return {
@@ -320,15 +435,42 @@ export const createContinuumApiServer = (
       }
       case rest === '/promote': {
         const parsed = PromoteBodySchema.parse(await body());
-        const result = promotion.promote({
+        const at = nowIso();
+        const rendered = store
+          .listSimulationRecords(workspaceId)
+          .find((record) => record.simulationId === parsed.simulationId);
+        if (rendered === undefined) {
+          throw new HttpError(404, 'simulation not found');
+        }
+        const compiled = gate.compileSimulationPromotion({
           requestId: freshRequestId() as `req_${string}`,
           workspaceId,
           simulationId: parsed.simulationId as `sim_${string}`,
           conceptIndex: parsed.conceptIndex,
-          promotedBy: options.operatorUserId as `usr_${string}`,
-          at: nowIso(),
+          principal: humanPrincipal(workspaceId),
+          at,
         });
-        return { status: 200, payload: result };
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: sha256CanonicalJson({
+              simulation: rendered,
+              conceptIndex: parsed.conceptIndex,
+            }),
+          },
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            ...(execution.result as Record<string, unknown> | null),
+          },
+        };
       }
       default:
         return null;
@@ -358,6 +500,43 @@ export const createContinuumApiServer = (
       response.end(encoded);
     };
     try {
+      const method = request.method ?? 'GET';
+      const host = request.headers.host;
+      if (!hostIsLoopback(host)) {
+        // A non-loopback Host on a loopback socket is the signature of DNS
+        // rebinding: refuse before any handler reads state.
+        send(421, {
+          error: 'host_not_loopback',
+          detail:
+            'Continuum only answers requests addressed to a loopback host authority',
+        });
+        return;
+      }
+      const origin = request.headers.origin;
+      if (
+        origin !== undefined &&
+        !originIsSameLoopbackOrigin(origin, host)
+      ) {
+        send(403, {
+          error: 'cross_origin_refused',
+          detail: 'requests carrying a foreign Origin are refused',
+        });
+        return;
+      }
+      if (method !== 'GET' && method !== 'HEAD') {
+        const contentType = request.headers['content-type'] ?? '';
+        // Only application/json is accepted for mutations. The CORS-safelisted
+        // types (text/plain, form-urlencoded, multipart) are exactly what a
+        // cross-site form can send without a preflight.
+        const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase();
+        if (mediaType !== 'application/json') {
+          send(415, {
+            error: 'unsupported_media_type',
+            detail: 'mutations must be sent as application/json',
+          });
+          return;
+        }
+      }
       if (
         webIndex !== null &&
         request.method === 'GET' &&
@@ -371,7 +550,7 @@ export const createContinuumApiServer = (
         return;
       }
       const result = await handle(
-        request.method ?? 'GET',
+        method,
         url.pathname,
         () => readBody(request),
       );
@@ -414,6 +593,9 @@ export const createContinuumApiServer = (
           if (error) reject(error);
           else resolve();
         });
+        // Idle keep-alive sockets from the operator's browser must not hold
+        // the close callback (and therefore the Store) open indefinitely.
+        server.closeIdleConnections();
       }),
   };
 };

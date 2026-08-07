@@ -13,6 +13,11 @@ import type {
   ProposalEnvelope,
   SimulationRecord,
 } from '@continuum/contracts';
+import {
+  canonicalJson,
+  sha256CanonicalJson,
+  type JsonValue,
+} from '@continuum/memory-kernel';
 
 import { ContinuumSQLiteStore } from '../src/index.js';
 
@@ -26,6 +31,7 @@ const digest = (value: number): `sha256:${string}` =>
   `sha256:${value.toString(16).padStart(64, '0')}`;
 
 const WORKSPACE_ID = prefixedId('wsp', 1);
+const T0 = '2026-08-05T10:00:00.000Z';
 const T1 = '2026-08-05T10:01:00.000Z';
 const T2 = '2026-08-05T10:02:00.000Z';
 const T3 = '2026-08-05T10:03:00.000Z';
@@ -44,17 +50,22 @@ const principal = {
 
 const bundle = (
   value: number,
+  workspaceId = WORKSPACE_ID,
+  requestValue = value,
+  rateLimitPerDay = 64,
 ): {
   proposal: ProposalEnvelope;
   decision: PolicyDecision;
   receipt: ExecutionReceipt;
   record: SimulationRecord;
+  executionInput: JsonValue;
 } => {
   const proposalId = prefixedId('prp', value);
   const decisionId = prefixedId('pdc', value);
-  const requestId = prefixedId('req', value);
+  const requestId = prefixedId('req', requestValue);
+  const scopedPrincipal = { ...principal, workspaceId };
   const cursor = {
-    workspaceId: WORKSPACE_ID,
+    workspaceId,
     sequence: 1,
     digest: digest(1),
   };
@@ -67,51 +78,64 @@ const bundle = (
     constraintWarnings: [],
     simulation: true as const,
   }));
+  const executionInput = {
+    kind: 'simulation.continue',
+    requestId,
+    brief: '延续任务简报',
+    scopePath: '/',
+    provider: 'stub',
+    interactionId: null,
+    concepts,
+  } as const;
+  const proposal = {
+    protocol: 'continuum.proposal.v1',
+    proposalId,
+    requestId,
+    workspaceId,
+    capabilityId: 'simulation.continue',
+    principal: scopedPrincipal,
+    inputSha256: sha256CanonicalJson(executionInput),
+    evidenceMemoryIds: [],
+    evidenceSourceIds: [],
+    evidenceTaint: 'user_authored',
+    basedOnProjectionCursor: cursor,
+    sliceSha256: digest(value + 1),
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    createdAt: T1,
+  } as ProposalEnvelope;
+  const decision = {
+    protocol: 'continuum.policy-decision.v1',
+    decisionId,
+    proposalId,
+    proposalSha256: sha256CanonicalJson(proposal),
+    verdict: 'SIMULATION_ONLY',
+    axes: {
+      effectDomain: 'simulation',
+      reversibility: 'reversible',
+      requiredApprover: 'none',
+    },
+    evidenceTaint: 'user_authored',
+    reasons: ['a mind may act autonomously only in simulation space'],
+    obligations: {
+      decisionTtlMs: 900_000,
+      rateLimitPerDay,
+      notifyOwner: false,
+      requireRenderedContextHash: false,
+    },
+    policyVersion: 'continuum.policy.v1',
+    decidedAt: T1,
+    expiresAt: T2,
+  } as PolicyDecision;
   return {
-    proposal: {
-      protocol: 'continuum.proposal.v1',
-      proposalId,
-      requestId,
-      workspaceId: WORKSPACE_ID,
-      capabilityId: 'simulation.continue',
-      principal,
-      inputSha256: digest(value),
-      evidenceMemoryIds: [],
-      evidenceSourceIds: [],
-      evidenceTaint: 'user_authored',
-      basedOnProjectionCursor: cursor,
-      sliceSha256: digest(value + 1),
-      protocolVersion: 'continuum.protocol.v1',
-      policyVersion: 'continuum.policy.v1',
-      createdAt: T1,
-    } as ProposalEnvelope,
-    decision: {
-      protocol: 'continuum.policy-decision.v1',
-      decisionId,
-      proposalId,
-      verdict: 'SIMULATION_ONLY',
-      axes: {
-        effectDomain: 'simulation',
-        reversibility: 'reversible',
-        requiredApprover: 'none',
-      },
-      evidenceTaint: 'user_authored',
-      reasons: ['a mind may act autonomously only in simulation space'],
-      obligations: {
-        decisionTtlMs: 900_000,
-        rateLimitPerDay: 64,
-        notifyOwner: false,
-        requireRenderedContextHash: false,
-      },
-      policyVersion: 'continuum.policy.v1',
-      decidedAt: T1,
-      expiresAt: T2,
-    } as PolicyDecision,
+    proposal,
+    decision,
     receipt: {
       protocol: 'continuum.execution-receipt.v1',
       proposalId,
       decisionId,
       outcome: 'simulated',
+      executionInputSha256: sha256CanonicalJson(executionInput),
       cursorAtExecution: cursor,
       renderedContextSha256: null,
       eventIds: [],
@@ -123,15 +147,16 @@ const bundle = (
       simulationId: prefixedId('sim', value),
       requestId,
       proposalId,
-      workspaceId: WORKSPACE_ID,
+      workspaceId,
       provider: 'stub',
-      principal,
+      principal: scopedPrincipal,
       brief: '延续任务简报',
       scopePath: '/',
       concepts,
       interactionId: null,
       createdAt: T2,
     } as SimulationRecord,
+    executionInput,
   };
 };
 
@@ -173,6 +198,97 @@ const lifecycleEvent = (
     ...payload,
   }) as AttentionLifecycleEvent;
 
+const commitEmission = (
+  store: ContinuumSQLiteStore,
+  value: number,
+  emitted: AttentionCard,
+): void => {
+  const proposalId = prefixedId('prp', 10_000 + value);
+  const decisionId = prefixedId('pdc', 10_000 + value);
+  const event = lifecycleEvent(value, 'emitted', emitted.cardId, {
+    card: emitted,
+    actorPrincipalId: prefixedId('svc', 3),
+    proposalId,
+  });
+  const cursor = {
+    workspaceId: WORKSPACE_ID,
+    sequence: 0,
+    digest: digest(0),
+  };
+  const executionInput = {
+    kind: 'attention.emit',
+    requestId: prefixedId('req', 10_000 + value),
+    card: emitted,
+  } as const;
+  const proposal = {
+    protocol: 'continuum.proposal.v1',
+    proposalId,
+    requestId: prefixedId('req', 10_000 + value),
+    workspaceId: WORKSPACE_ID,
+    capabilityId: 'attention.emit',
+    principal: {
+      protocol: 'continuum.principal-binding.v1',
+      principalId: prefixedId('svc', 3),
+      kind: 'worker',
+      displayName: 'attention worker',
+      workspaceId: WORKSPACE_ID,
+      mindId: null,
+      ruleId: emitted.ruleId,
+      ruleVersion: emitted.ruleVersion,
+    },
+    inputSha256: sha256CanonicalJson(executionInput),
+    evidenceMemoryIds: [],
+    evidenceSourceIds: [],
+    evidenceTaint: 'system_derived',
+    basedOnProjectionCursor: cursor,
+    sliceSha256: digest(20_000 + value),
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    createdAt: T1,
+  } as ProposalEnvelope;
+  const decision = {
+    protocol: 'continuum.policy-decision.v1',
+    decisionId,
+    proposalId,
+    proposalSha256: sha256CanonicalJson(proposal),
+    verdict: 'ALLOW',
+    axes: {
+      effectDomain: 'attention',
+      reversibility: 'reversible',
+      requiredApprover: 'none',
+    },
+    evidenceTaint: 'system_derived',
+    reasons: ['registered worker attention emission'],
+    obligations: {
+      decisionTtlMs: 900_000,
+      rateLimitPerDay: 7,
+      notifyOwner: true,
+      requireRenderedContextHash: false,
+    },
+    policyVersion: 'continuum.policy.v1',
+    decidedAt: T1,
+    expiresAt: T_TTL,
+  } as PolicyDecision;
+  store.commitAttentionTransition({
+    events: [event],
+    proposal,
+    decision,
+    receipt: {
+      protocol: 'continuum.execution-receipt.v1',
+      proposalId,
+      decisionId,
+      outcome: 'executed',
+      executionInputSha256: sha256CanonicalJson(executionInput),
+      cursorAtExecution: cursor,
+      renderedContextSha256: null,
+      eventIds: [],
+      detail: `attention ${emitted.cardId}`,
+      completedAt: T2,
+    } as ExecutionReceipt,
+    executionInput,
+  });
+};
+
 const memoryStore = (): ContinuumSQLiteStore =>
   ContinuumSQLiteStore.open({ databasePath: ':memory:', allowInMemory: true });
 
@@ -183,25 +299,101 @@ afterEach(() => {
   }
 });
 
-describe('principal-system tables (schema v3)', () => {
+describe('principal-system tables (schema v4)', () => {
+  it('refuses receipts whose outcome, taint, workspace, or time cannot follow from the bound decision', () => {
+    const store = memoryStore();
+    const fixture = bundle(1);
+    expect(() =>
+      store.appendGateReceipt({
+        ...fixture,
+        receipt: { ...fixture.receipt, outcome: 'executed' },
+      }),
+    ).toThrow(/impossible for verdict SIMULATION_ONLY/u);
+    expect(() =>
+      store.appendGateReceipt({
+        ...fixture,
+        decision: {
+          ...fixture.decision,
+          evidenceTaint: 'external_untrusted',
+          proposalSha256: sha256CanonicalJson(fixture.proposal),
+        },
+      }),
+    ).toThrow(/crosses its proposal evidence/u);
+    expect(() =>
+      store.appendGateReceipt({
+        ...fixture,
+        receipt: {
+          ...fixture.receipt,
+          cursorAtExecution: {
+            ...fixture.receipt.cursorAtExecution,
+            workspaceId: prefixedId('wsp', 2),
+          },
+        },
+      }),
+    ).toThrow(/crosses its proposal evidence or workspace/u);
+    expect(() =>
+      store.appendGateReceipt({
+        ...fixture,
+        receipt: { ...fixture.receipt, completedAt: T0 },
+      }),
+    ).toThrow(/non-causal timestamp order/u);
+    store.close();
+  });
+
   it('commits simulation record and gate receipt atomically and replays by requestId', () => {
     const store = memoryStore();
     const fixture = bundle(1);
-    store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
-    const stored = store.getSimulationByRequestId(fixture.record.requestId);
+    store.commitSimulationRecord({ ...fixture, completedAudit: null });
+    const stored = store.getSimulationByRequestId(
+      fixture.record.workspaceId,
+      fixture.record.requestId,
+    );
     expect(stored?.record.simulationId).toBe(fixture.record.simulationId);
     expect(stored?.receipt.outcome).toBe('simulated');
     expect(store.status().simulationCount).toBe(1);
     expect(store.status().gateReceiptCount).toBe(1);
+    const trail = store.listGateReceipts(WORKSPACE_ID);
+    expect(trail[0]?.receiptFormatVersion).toBe(2);
+    expect(trail[0]?.executionInput).toEqual(fixture.executionInput);
+    expect(trail[0]?.decision.proposalSha256).toBe(
+      sha256CanonicalJson(fixture.proposal),
+    );
+    expect(trail[0]?.receipt.executionInputSha256).toBe(
+      sha256CanonicalJson(fixture.executionInput),
+    );
+    store.close();
+  });
+
+  it('scopes continuation request idempotency to its workspace', () => {
+    const store = memoryStore();
+    const otherWorkspace = prefixedId('wsp', 2);
+    const first = bundle(1, WORKSPACE_ID, 77);
+    const second = bundle(2, otherWorkspace, 77);
+    store.commitSimulationRecord({
+      ...first,
+      completedAudit: null,
+    });
+    store.commitSimulationRecord({
+      ...second,
+      completedAudit: null,
+    });
+    expect(
+      store.getSimulationByRequestId(WORKSPACE_ID, first.record.requestId)
+        ?.record.simulationId,
+    ).toBe(first.record.simulationId);
+    expect(
+      store.getSimulationByRequestId(otherWorkspace, second.record.requestId)
+        ?.record.simulationId,
+    ).toBe(second.record.simulationId);
     store.close();
   });
 
   it('refuses a duplicate requestId and a live record without its audit', () => {
     const store = memoryStore();
     const fixture = bundle(1);
-    store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
+    store.commitSimulationRecord({ ...fixture, completedAudit: null });
     expect(() =>
-      store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null }),
+      store.commitSimulationRecord({ ...fixture, completedAudit: null }),
     ).toThrow(/UNIQUE/u);
     const live = bundle(2);
     expect(() =>
@@ -213,29 +405,93 @@ describe('principal-system tables (schema v3)', () => {
           interactionId: prefixedId('min', 2),
         } as SimulationRecord,
         completedAudit: null,
-        dailyCap: null,
       }),
     ).toThrow(/atomically with its COMPLETED creation audit/u);
     store.close();
   });
 
+  it('reopens a provider-mind simulation with its interaction index verified', () => {
+    mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+    const root = mkdtempSync(join(TASK_TEMP_ROOT, 'provider-mind-reopen-'));
+    tempRoots.push(root);
+    const databasePath = join(root, 'continuum.sqlite');
+    const store = ContinuumSQLiteStore.open({ databasePath });
+    const base = bundle(21);
+    const interactionId = prefixedId('min', 21);
+    const executionInput = {
+      ...(base.executionInput as Record<string, JsonValue>),
+      provider: 'mind',
+      interactionId,
+    } as JsonValue;
+    const proposal = {
+      ...base.proposal,
+      inputSha256: sha256CanonicalJson(executionInput),
+    } as ProposalEnvelope;
+    const decision = {
+      ...base.decision,
+      proposalSha256: sha256CanonicalJson(proposal),
+    } as PolicyDecision;
+    const receipt = {
+      ...base.receipt,
+      executionInputSha256: sha256CanonicalJson(executionInput),
+    } as ExecutionReceipt;
+    const record = {
+      ...base.record,
+      provider: 'mind',
+      interactionId,
+    } as SimulationRecord;
+    const replyFingerprint = digest(21_021);
+    store.commitSimulationRecord({
+      record,
+      proposal,
+      decision,
+      receipt,
+      executionInput,
+      completedAudit: {
+        interactionId,
+        phase: 'COMPLETED',
+        task: 'creation',
+        workspaceId: WORKSPACE_ID,
+        replyFingerprint,
+        createdAt: T2,
+        record: {
+          protocol: 'continuum.minds-audit.v1',
+          interactionId,
+          phase: 'COMPLETED',
+          task: 'creation',
+          workspaceId: WORKSPACE_ID,
+          replyFingerprint,
+          occurredAt: T2,
+        },
+      },
+    });
+    store.close();
+
+    const reopened = ContinuumSQLiteStore.open({ databasePath });
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(
+      reopened.getSimulationByRequestId(
+        record.workspaceId,
+        record.requestId,
+      )?.record.interactionId,
+    ).toBe(interactionId);
+    reopened.close();
+  });
+
   it('enforces the daily cap inside the commit transaction', () => {
     const store = memoryStore();
     store.commitSimulationRecord({
-      ...bundle(1),
+      ...bundle(1, WORKSPACE_ID, 1, 2),
       completedAudit: null,
-      dailyCap: { cap: 2, sinceIso: T1 },
     });
     store.commitSimulationRecord({
-      ...bundle(2),
+      ...bundle(2, WORKSPACE_ID, 2, 2),
       completedAudit: null,
-      dailyCap: { cap: 2, sinceIso: T1 },
     });
     expect(() =>
       store.commitSimulationRecord({
-        ...bundle(3),
+        ...bundle(3, WORKSPACE_ID, 3, 2),
         completedAudit: null,
-        dailyCap: { cap: 2, sinceIso: T1 },
       }),
     ).toThrow(/daily rate limit \(2\) reached/u);
     expect(store.status().simulationCount).toBe(2);
@@ -249,7 +505,7 @@ describe('principal-system tables (schema v3)', () => {
     const databasePath = join(root, 'continuum.sqlite');
     const store = ContinuumSQLiteStore.open({ databasePath });
     const fixture = bundle(1);
-    store.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
+    store.commitSimulationRecord({ ...fixture, completedAudit: null });
     store.close();
     const raw = new DatabaseSync(databasePath);
     expect(() => raw.exec('DELETE FROM simulation_records')).toThrow(
@@ -265,9 +521,7 @@ describe('principal-system tables (schema v3)', () => {
   it('drives the attention card lifecycle as events with legality enforced', () => {
     const store = memoryStore();
     const emitted = card(1);
-    store.appendAttentionEvents([
-      lifecycleEvent(1, 'emitted', emitted.cardId, { card: emitted, actorPrincipalId: prefixedId('svc', 3) }),
-    ]);
+    commitEmission(store, 1, emitted);
     let items = store.listAttentionItems(WORKSPACE_ID);
     expect(items).toHaveLength(1);
     expect(items[0]?.state).toBe('active');
@@ -301,21 +555,13 @@ describe('principal-system tables (schema v3)', () => {
   it('one open card per dedupe key; re-emission allowed after terminal state', () => {
     const store = memoryStore();
     const first = card(1);
-    store.appendAttentionEvents([
-      lifecycleEvent(1, 'emitted', first.cardId, { card: first, actorPrincipalId: prefixedId('svc', 3) }),
-    ]);
+    commitEmission(store, 1, first);
     const duplicate = card(2, { dedupeKey: first.dedupeKey });
-    expect(() =>
-      store.appendAttentionEvents([
-        lifecycleEvent(2, 'emitted', duplicate.cardId, { card: duplicate, actorPrincipalId: prefixedId('svc', 3) }),
-      ]),
-    ).toThrow(/UNIQUE/u);
+    expect(() => commitEmission(store, 2, duplicate)).toThrow(/UNIQUE/u);
     store.appendAttentionEvents([
       lifecycleEvent(3, 'dismissed', first.cardId),
     ]);
-    store.appendAttentionEvents([
-      lifecycleEvent(4, 'emitted', duplicate.cardId, { card: duplicate, actorPrincipalId: prefixedId('svc', 3) }),
-    ]);
+    commitEmission(store, 4, duplicate);
     expect(
       store.listAttentionItems(WORKSPACE_ID, { states: ['active'] }),
     ).toHaveLength(1);
@@ -325,8 +571,8 @@ describe('principal-system tables (schema v3)', () => {
   it('rebuilds the attention projection from events alone', () => {
     const store = memoryStore();
     const emitted = card(1);
+    commitEmission(store, 1, emitted);
     store.appendAttentionEvents([
-      lifecycleEvent(1, 'emitted', emitted.cardId, { card: emitted, actorPrincipalId: prefixedId('svc', 3) }),
       lifecycleEvent(2, 'snoozed', emitted.cardId, { snoozedUntil: T_TTL }),
     ]);
     store.rebuildProjections();
@@ -337,7 +583,7 @@ describe('principal-system tables (schema v3)', () => {
     store.close();
   });
 
-  it('migrates a v2 database additively and keeps it verified', () => {
+  it('migrates a v2 database directly to v4 and keeps it verified', () => {
     mkdirSync(TASK_TEMP_ROOT, { recursive: true });
     const root = mkdtempSync(join(TASK_TEMP_ROOT, 'principal-migrate-'));
     tempRoots.push(root);
@@ -350,6 +596,7 @@ describe('principal-system tables (schema v3)', () => {
     for (const table of [
       'attention_items',
       'attention_events',
+      'rate_limit_consumptions',
       'simulation_records',
       'gate_receipts',
     ]) {
@@ -361,7 +608,7 @@ describe('principal-system tables (schema v3)', () => {
     const migrated = ContinuumSQLiteStore.open({ databasePath });
     expect(migrated.status().mode).toBe('READ_WRITE');
     const fixture = bundle(1);
-    migrated.commitSimulationRecord({ ...fixture, completedAudit: null, dailyCap: null });
+    migrated.commitSimulationRecord({ ...fixture, completedAudit: null });
     expect(migrated.status().simulationCount).toBe(1);
     migrated.close();
 
@@ -369,8 +616,95 @@ describe('principal-system tables (schema v3)', () => {
     const version = verify
       .prepare('PRAGMA user_version')
       .get() as { user_version: number };
-    expect(version.user_version).toBe(3);
+    expect(version.user_version).toBe(4);
     verify.close();
+  });
+
+  it('migrates authentic v3 gate rows as immutable legacy format and requires format 2 afterwards', () => {
+    mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+    const root = mkdtempSync(join(TASK_TEMP_ROOT, 'principal-v3-to-v4-'));
+    tempRoots.push(root);
+    const databasePath = join(root, 'continuum.sqlite');
+    const seeded = ContinuumSQLiteStore.open({ databasePath });
+    seeded.close();
+
+    const fixture = bundle(1);
+    const { proposalSha256: _proposalBinding, ...legacyDecision } =
+      fixture.decision;
+    const { executionInputSha256: _inputBinding, ...legacyReceipt } = {
+      ...fixture.receipt,
+      outcome: 'failed' as const,
+      detail: 'legacy v3 failed dispatch',
+    };
+    const raw = new DatabaseSync(databasePath);
+    raw.exec('DROP TABLE gate_receipts');
+    raw.exec(`
+      CREATE TABLE gate_receipts (
+        receipt_sequence INTEGER PRIMARY KEY,
+        proposal_id TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        capability_id TEXT NOT NULL,
+        principal_kind TEXT NOT NULL,
+        principal_id TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        proposal_json TEXT NOT NULL CHECK (json_valid(proposal_json)),
+        proposal_digest TEXT NOT NULL,
+        decision_json TEXT NOT NULL CHECK (json_valid(decision_json)),
+        decision_digest TEXT NOT NULL,
+        receipt_json TEXT NOT NULL CHECK (json_valid(receipt_json)),
+        receipt_digest TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      ) STRICT
+    `);
+    raw
+      .prepare(
+        `INSERT INTO gate_receipts (
+          proposal_id, request_id, workspace_id, capability_id,
+          principal_kind, principal_id, verdict, outcome,
+          proposal_json, proposal_digest, decision_json, decision_digest,
+          receipt_json, receipt_digest, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        fixture.proposal.proposalId,
+        fixture.proposal.requestId,
+        fixture.proposal.workspaceId,
+        fixture.proposal.capabilityId,
+        fixture.proposal.principal.kind,
+        fixture.proposal.principal.principalId,
+        legacyDecision.verdict,
+        legacyReceipt.outcome,
+        canonicalJson(fixture.proposal as unknown as JsonValue),
+        sha256CanonicalJson(fixture.proposal),
+        canonicalJson(legacyDecision as unknown as JsonValue),
+        sha256CanonicalJson(legacyDecision),
+        canonicalJson(legacyReceipt as unknown as JsonValue),
+        sha256CanonicalJson(legacyReceipt),
+        legacyReceipt.completedAt,
+      );
+    raw.exec('PRAGMA user_version = 3');
+    raw.close();
+
+    const migrated = ContinuumSQLiteStore.open({ databasePath });
+    expect(migrated.status().mode).toBe('READ_WRITE');
+    const legacy = migrated.listGateReceipts(WORKSPACE_ID);
+    expect(legacy[0]).toMatchObject({
+      receiptFormatVersion: 1,
+      executionInput: null,
+      decision: { proposalSha256: null },
+      receipt: { executionInputSha256: null },
+    });
+    migrated.commitSimulationRecord({
+      ...bundle(2),
+      completedAudit: null,
+    });
+    expect(migrated.listGateReceipts(WORKSPACE_ID)[1]).toMatchObject({
+      receiptFormatVersion: 2,
+      executionInput: bundle(2).executionInput,
+    });
+    migrated.close();
   });
 
   it('still refuses databases older than the released migration path', () => {

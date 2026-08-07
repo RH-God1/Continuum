@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   resolve: {
     alias: {
-      '@personal-brain/platform-crypto': fileURLToPath(
+      '@continuum/platform-crypto': fileURLToPath(
         new URL('./vendor/platform-crypto/src/index.ts', import.meta.url),
       ),
     },

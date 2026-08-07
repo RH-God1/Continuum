@@ -29,9 +29,30 @@ export const MINDS_API_BASE_URL = 'https://api.build.hellominds.ai';
 export const BUILDER_API_KEY_ENV = 'MINDS_BUILDER_API_KEY';
 export const BUILDER_API_KEY_HEADER = 'X-Api-Key';
 
+export interface BuilderMindSummary {
+  readonly mindId: string;
+  readonly isEnabled?: boolean;
+}
+
 /** Observed vendor retry cadence, kept so live behaviour does not change. */
 const POST_CONFLICT_RETRY_DELAYS_MS = [200, 400, 800] as const;
 const GET_BAD_GATEWAY_RETRY_DELAYS_MS = [300, 600] as const;
+/**
+ * Per-attempt ceiling for every plain JSON request. Without it a stalled
+ * middlebox pins the one non-idempotent, Cognition-spending POST for as long
+ * as undici's defaults allow, beyond the adapter's own reply deadline and
+ * outside the operator's abort signal. The SSE leg has its own deadline.
+ */
+const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * One bounded same-request retry for idempotent GETs whose fetch itself
+ * rejects (connection reset before or during the response). Observed live
+ * 2026-08-07: the platform edge answered health-check GETs with immediate
+ * ECONNRESET for minutes at a time while other processes reached the same
+ * host. POST legs are deliberately excluded — a reset after the platform
+ * accepted a message could double-send and double-spend.
+ */
+const GET_CONNECTION_RETRY_DELAY_MS = 250;
 const HISTORY_PAGE_SIZE = 200;
 const REPLY_POLL_INTERVAL_MS = 2_000;
 const INTERNAL_MESSAGE_SUBJECT = '#moca#';
@@ -52,28 +73,63 @@ export class MindsApiError extends Error {
   }
 }
 
+const SAFE_ERROR_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
+
+const safeErrorCode = (value: unknown): string | undefined =>
+  typeof value === 'string' && SAFE_ERROR_CODE.test(value)
+    ? value
+    : undefined;
+
+/**
+ * Upstream bodies are untrusted and may reflect request headers. We extract
+ * only a tightly bounded machine code; raw messages, bodies and headers are
+ * never retained in the Error object or its stack.
+ */
 const errorFromResponse = (status: number, rawBody: string): MindsApiError => {
   let body: Record<string, unknown> = {};
   if (rawBody.length > 0) {
     try {
-      body = JSON.parse(rawBody) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(rawBody);
+      body =
+        typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : {};
     } catch {
-      body = { message: rawBody.slice(0, 500) };
+      body = {};
     }
   }
   let code = 'http_error';
-  let message = `HTTP ${String(status)}`;
   const errorField = body['error'];
   if (typeof errorField === 'object' && errorField !== null) {
-    const shaped = errorField as { type?: unknown; subType?: unknown; message?: unknown };
-    if (typeof shaped.type === 'string') code = shaped.type;
-    else if (typeof shaped.subType === 'string') code = shaped.subType;
-    if (typeof shaped.message === 'string') message = shaped.message;
-  } else if (typeof errorField === 'string') {
-    code = errorField;
+    const shaped = errorField as { type?: unknown; subType?: unknown };
+    code = safeErrorCode(shaped.type) ?? safeErrorCode(shaped.subType) ?? code;
+  } else {
+    code = safeErrorCode(errorField) ?? code;
   }
-  if (typeof body['message'] === 'string') message = body['message'];
-  return new MindsApiError({ status, code, message });
+  return new MindsApiError({
+    status,
+    code,
+    message: `Minds request failed with HTTP ${String(status)}`,
+  });
+};
+
+const humanIdFromBuilderApiKey = (builderApiKey: string): string | undefined => {
+  const parts = builderApiKey.split('.');
+  if (parts.length !== 3 || parts[1] === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(
+      Buffer.from(parts[1], 'base64url').toString('utf8'),
+    );
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return undefined;
+    }
+    const humanId = (parsed as Record<string, unknown>)['humanId'];
+    return typeof humanId === 'string' && humanId.length > 0
+      ? humanId
+      : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 const assertServerRuntime = (): void => {
@@ -228,6 +284,47 @@ export class HttpMindsClient implements MindsClientPort {
     this.#now = options.now ?? (() => Date.now());
   }
 
+  async listMinds(signal?: AbortSignal): Promise<readonly BuilderMindSummary[]> {
+    const humanId = humanIdFromBuilderApiKey(this.#builderApiKey);
+    if (humanId === undefined) {
+      throw new MindsApiError({
+        status: 400,
+        code: 'missing_human_id',
+        message: 'Minds account identity is unavailable from the configured credential',
+      });
+    }
+    const raw = await this.#requestJson({
+      path: `/v1/humans/${encodeURIComponent(humanId)}/minds`,
+      retryBadGateway: true,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (!Array.isArray(raw)) {
+      throw new MindsApiError({
+        status: 200,
+        code: 'protocol_shape',
+        message:
+          'Minds list violated the documented protocol shape (expected a JSON array)',
+      });
+    }
+    return raw.map((item) => {
+      const record = asRecord(item, '/v1/humans/{humanId}/minds row');
+      const mindId = record['mindId'];
+      if (typeof mindId !== 'string' || mindId.length === 0) {
+        throw new MindsApiError({
+          status: 200,
+          code: 'protocol_shape',
+          message: 'Minds list row is missing mindId',
+        });
+      }
+      return {
+        mindId,
+        ...(typeof record['isEnabled'] === 'boolean'
+          ? { isEnabled: record['isEnabled'] }
+          : {}),
+      };
+    });
+  }
+
   async getMind(
     mindId: string,
     signal?: AbortSignal,
@@ -247,14 +344,27 @@ export class HttpMindsClient implements MindsClientPort {
     mindId: string,
     signal?: AbortSignal,
   ): Promise<{ readonly mindId: string; readonly cognition: number }> {
-    const raw = asRecord(
-      await this.#requestJson({
-        path: `/v1/minds/${encodeURIComponent(mindId)}/credits`,
-        retryBadGateway: true,
-        ...(signal === undefined ? {} : { signal }),
-      }),
-      '/v1/minds/{mindId}/credits',
-    );
+    const rawPayload = await this.#requestJson({
+      path: `/v1/minds/${encodeURIComponent(mindId)}/credits`,
+      retryBadGateway: true,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (
+      typeof rawPayload !== 'object' ||
+      rawPayload === null ||
+      Array.isArray(rawPayload)
+    ) {
+      // Non-object drift is still /credits drift: one contract clause, one
+      // error code, so callers keying on credits_protocol_drift see every
+      // shape violation of this endpoint.
+      throw new MindsApiError({
+        status: 200,
+        code: 'credits_protocol_drift',
+        message:
+          'Minds /credits protocol drift: payload is not a JSON object',
+      });
+    }
+    const raw = rawPayload as Record<string, unknown>;
     const swarm = raw['swarm'];
     if (typeof swarm !== 'number' || !Number.isFinite(swarm)) {
       // The vendor client silently coerced this drift to a balance of 0;
@@ -276,12 +386,14 @@ export class HttpMindsClient implements MindsClientPort {
   async ensureConversation(
     alias: string,
     mindId: string,
+    signal?: AbortSignal,
   ): Promise<MindsConversation> {
     try {
       const created = await this.#requestJson({
         path: '/v1/messaging/conversation',
         method: 'POST',
         body: { alias, mindId },
+        ...(signal === undefined ? {} : { signal }),
       });
       return asConversation(created, '/v1/messaging/conversation');
     } catch (error) {
@@ -295,6 +407,7 @@ export class HttpMindsClient implements MindsClientPort {
         await this.#requestJson({
           path: `/v1/messaging/conversations/${encodeURIComponent(alias)}`,
           retryBadGateway: true,
+          ...(signal === undefined ? {} : { signal }),
         }),
         '/v1/messaging/conversations/{alias}',
       );
@@ -317,6 +430,10 @@ export class HttpMindsClient implements MindsClientPort {
     alias: string,
     signal?: AbortSignal,
   ): Promise<string | undefined> {
+    // Live /histories returns rows newest-first (MINDS_PROTOCOL deviation 2)
+    // while the retired vendor helper assumed oldest-first and returned the
+    // OLDEST row's fingerprint. This scan is order-agnostic: the watermark is
+    // the maximum fingerprint over every row seen, whichever way pages sort.
     let after: string | undefined;
     let latest: string | undefined;
     for (;;) {
@@ -326,8 +443,24 @@ export class HttpMindsClient implements MindsClientPort {
         ...(signal === undefined ? {} : { signal }),
       });
       if (page.length === 0) break;
-      latest = page[page.length - 1]?.fingerprint;
-      if (page.length < HISTORY_PAGE_SIZE || latest === undefined) break;
+      let advanced = false;
+      for (const row of page) {
+        const fingerprint =
+          typeof row.fingerprint === 'string' && row.fingerprint.length > 0
+            ? row.fingerprint
+            : undefined;
+        if (
+          fingerprint !== undefined &&
+          (latest === undefined || fingerprint > latest)
+        ) {
+          latest = fingerprint;
+          advanced = true;
+        }
+      }
+      if (page.length < HISTORY_PAGE_SIZE) break;
+      // Without a strictly advancing watermark another page request would
+      // loop forever on the same rows.
+      if (!advanced || latest === undefined) break;
       after = latest;
     }
     return latest;
@@ -336,6 +469,7 @@ export class HttpMindsClient implements MindsClientPort {
   async sendMessage(input: {
     readonly alias: string;
     readonly messageText: string;
+    readonly signal?: AbortSignal;
   }): Promise<Readonly<Record<string, unknown>>> {
     const raw = asRecord(
       await this.#requestJson({
@@ -343,6 +477,7 @@ export class HttpMindsClient implements MindsClientPort {
         method: 'POST',
         body: { alias: input.alias, messageText: input.messageText },
         retryConflict: true,
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
       }),
       '/v1/messaging/message',
     );
@@ -375,10 +510,13 @@ export class HttpMindsClient implements MindsClientPort {
     const streamed = await this.#waitOnEventStream(input, context, remaining);
     if (streamed !== null) return streamed;
 
-    let historyPasses = 0;
-    while (remaining() > 0 || historyPasses === 0) {
+    // The contract requires at least one history pass that STARTS strictly
+    // after the deadline: a reply landing in the final sub-interval window
+    // must still be adopted. The loop polls while budget remains, then runs
+    // exactly one post-deadline pass and gives up.
+    for (;;) {
       if (input.signal?.aborted === true) return { timedOut: true };
-      historyPasses += 1;
+      const startedAfterDeadline = remaining() <= 0;
       const history = await this.getHistory(input.alias, {
         limit: 50,
         ...(input.afterFingerprint === undefined
@@ -391,10 +529,11 @@ export class HttpMindsClient implements MindsClientPort {
           return { timedOut: false, reply: row };
         }
       }
-      if (remaining() <= 0) break;
-      await this.#sleep(Math.min(REPLY_POLL_INTERVAL_MS, remaining()));
+      if (startedAfterDeadline) return { timedOut: true };
+      if (remaining() > 0) {
+        await this.#sleep(Math.min(REPLY_POLL_INTERVAL_MS, remaining()));
+      }
     }
-    return { timedOut: true };
   }
 
   /**
@@ -502,6 +641,10 @@ export class HttpMindsClient implements MindsClientPort {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
+        // SSE permits CRLF line endings; normalising keeps the '\n\n' frame
+        // scan correct even when separators arrive as '\r\n\r\n' or split
+        // across chunks.
+        buffer = buffer.replace(/\r\n/gu, '\n');
         let separatorIndex: number;
         while ((separatorIndex = buffer.indexOf('\n\n')) >= 0) {
           const frame = buffer.slice(0, separatorIndex);
@@ -556,31 +699,67 @@ export class HttpMindsClient implements MindsClientPort {
           : [];
 
     let lastError: MindsApiError | undefined;
+    let getConnectionRetryUsed = false;
     for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
       let response: Response;
+      const attemptTimeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      const attemptSignal =
+        request.signal === undefined
+          ? attemptTimeout
+          : AbortSignal.any([request.signal, attemptTimeout]);
       try {
         response = await this.#fetchImpl(url.toString(), {
           method,
           headers,
           ...(body === undefined ? {} : { body }),
-          ...(request.signal === undefined ? {} : { signal: request.signal }),
+          signal: attemptSignal,
         });
       } catch (error) {
+        const aborted =
+          request.signal?.aborted === true ||
+          (error instanceof Error &&
+            (error.name === 'AbortError' || /aborted/iu.test(error.message)));
+        if (!aborted && method === 'GET' && !getConnectionRetryUsed) {
+          getConnectionRetryUsed = true;
+          await this.#sleep(GET_CONNECTION_RETRY_DELAY_MS);
+          // Re-run the same attempt slot with a fresh timeout signal.
+          attempt -= 1;
+          continue;
+        }
         throw new MindsApiError({
           status: 0,
-          code: 'network_error',
-          message: `Network error: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          code: aborted ? 'aborted' : 'network_error',
+          message: aborted
+            ? 'Minds request was aborted'
+            : 'Minds network request failed',
         });
       }
+      // A connection dropped mid-body must stay inside the typed taxonomy:
+      // raw undici rejections here would bypass both retry classification
+      // and the UPSTREAM/NETWORK error mapping upstream.
       if (response.ok) {
         if (response.status === 204) return undefined;
         const contentType = response.headers.get('content-type') ?? '';
-        if (contentType.includes('application/json')) return response.json();
-        return response.text();
+        try {
+          if (contentType.includes('application/json')) {
+            return await response.json();
+          }
+          return await response.text();
+        } catch {
+          throw new MindsApiError({
+            status: 0,
+            code: 'network_error',
+            message: 'Minds response body could not be read',
+          });
+        }
       }
-      lastError = errorFromResponse(response.status, await response.text());
+      let errorBody: string;
+      try {
+        errorBody = await response.text();
+      } catch {
+        errorBody = '';
+      }
+      lastError = errorFromResponse(response.status, errorBody);
       const retriable =
         (response.status === 409 && request.retryConflict === true) ||
         (response.status === 502 && request.retryBadGateway === true);

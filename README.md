@@ -1,30 +1,93 @@
 # Continuum
 
-Continuum 是一个完全独立的连续性记忆产品（ADR-004：与任何前身项目零关系）。第一方 `memory-kernel`（摘要、严格 JSON、只追加事件日志）、合同、控制器、SQLite 事件权威、Minds Adapter、API、Worker 与 Web UI 共同组成完整产品。
+Continuum 是一个完全独立的连续性记忆产品。它以模型外、只追加的 SQLite
+事件日志作为记忆权威，以严格合同、人工审批、证据绑定和可验证回执约束
+Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关系；
+`verify:boundary` 在机器门禁中强制该边界。
 
 ## 当前状态
 
-`STEP_9_VERIFIED_AND_LIVE_MINDS_CONTRACT_VERIFIED_ONCE`
+`DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED`
 
-当前完成独立仓库地基、可移植 SHA-256、严格 JSON／确定性 Canonical JSON／最小事件内核、Continuum Zod 合同、模型外记忆状态机、SQLite 只追加权威事件（Schema v3：主体系统持久化——gate 回执、模拟记录、注意力事件）、第一方 Minds HTTP 传输（ADR-003，依赖树零 UNLICENSED 第三方代码）、服务端 Minds Adapter（六任务 Alias）、Capture-to-Memory Controller、Step 7.5 原子完成交接、Step 8 冲突/纠正编排、Step 9 Grounded Recall、ADR-002 主体系统（泛主体 Proposal 信封、污点封顶策略、CAS+过期 gate、生成式能力清单）、Step 10 Continue Work（stub 主体全环路已在真实数据库验证，live 生成受双同意门禁）、Step 11 注意力台（注册规则 Worker、推送硬预算 7、TTL/复浮、驳回反馈排序 v1）、Step 12 本地采纳管线 + 127.0.0.1 API/Web 演示面 + 用量对账 + 置换环路本地半环。仓库自 Step 9.5 起进入 git 历史。测试与路径计数以生成的 docs/STATUS.md 为准（手写计数必然漂移）。
+当前代码已经形成可在本机运行和重启恢复的产品切片：
 
-Source、Proposal、Memory、Evidence、Grounding、Simulation、Commitment 与 Reconciliation 合同已建立。已验证链路为 Source Capture → Minds 合同输出（深度验证前移）→ 原子 COMPLETED+Extraction 提交 → Proposed → Evidence Bound → Pending Review → 审批冲突准入 → Active / Conflicted → 人工裁决（KEEP / SUPERSEDE / MERGE / SPLIT，人工纠正落为 `manual` Source 的完整证据链）→ Grounded Recall（Nonce 绑定、防火墙、原子回执、重放与弃答）→ 精确重试与进程重启恢复。"完成审计已存而结果丢失"的窗口对 capture 与 conversation 均已结构性关闭并在每次打开时校验。2026-08-06 经用户授权完成首次真实 Minds 合同闭环（introduce 授权握手 → capture → 人工审批 → grounded recall → 重放 → 重开配对校验，常驻 Mind）；范围仍是单 Mind/单 Workspace/单记忆，真实生产规模未验证。Continue Work、主动跟进、对账、API、Worker、Web UI、部署和演示仍未实现，不能据此声称完整产品已可运行、Minds 已在线或已部署。
+- 第一方 Memory Kernel：严格 Plain JSON、Canonical JSON、SHA-256、只追加事件链；
+- Zod 合同与 Memory Domain：Source、Proposal、Evidence、Memory、Grounding、
+  Simulation、Commitment、Conflict 与 Reconciliation；
+- SQLite Schema v4：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
+  回执、模拟、注意力事件、可信时钟限速账本、不可变实例身份；
+- 仓库外日志头锚点：真实本地库已绑定到
+  `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`，
+  每次最外层权威事务与锚点在同一 SQLite 事务边界内推进；
+- Controller：Capture-to-Memory、人工审阅、冲突裁决、Grounded Recall、
+  Continue Work、注意力台、本地采纳、真实调用门禁；
+- 第一方 Minds HTTP Transport 与 Adapter：严格协议解析、只读 Mind 清单／详情／
+  余额健康检查、出站批准、预算与 Kill Switch、AbortSignal 传播、历史水位线、
+  回声防误归因以及错误对象降敏；
+- 127.0.0.1 API 与无外部依赖 Web 演示面：Host/Origin/JSON 媒体类型防护，
+  所有权威写入仍经过 Proposal Gate；状态响应不含数据库／锚点绝对路径；
+- 用量与原生记忆置换对账的本地半环；
+- 桌面启动器 `Continuum.app`（`apps/desktop` + `scripts/build-desktop-app.ts`）：
+  指向规范仓库的薄壳，从非秘密身份记录读取配置，启动／打开／优雅停止本地
+  产品面；不接触 API Key，不复制仓库或数据库。
 
-## 不变量
+本轮修复后，Gate 会把 Proposal、Decision、Execution 的精确输入摘要相互绑定，
+执行时重新推导证据污点；审阅／冲突的权威事件与成功回执在同一事务提交；
+Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时覆盖召回、重放、
+延续和采纳。当前测试数量和结构路径以机器生成的 `docs/STATUS.md` 为准。
 
-- Continuum 与任何前身项目零关系（ADR-004）：运行时代码、脚本与测试中不得出现被切断前身的名字，由 `verify:boundary` 强制。
-- 不使用 Git Submodule、符号链接或任何仓库外本地路径依赖。
-- 所有抽取必须可追溯到不可变 Commit 和文件 SHA-256。
-- 模型输出只能提出记忆候选，不能自行批准权威记忆。
-- 权威历史采用只追加事件；派生索引可以重建但不能取代事件日志。
+## 能力边界
 
-## 当前可运行检查
+以下结论必须严格区分：
+
+- `OPERABLE_LOCAL_SLICE`：本地 API/Web、SQLite 重放、stub Continue Work 和人工
+  审阅路径可运行并有集成测试；桌面启动器完成真实启动→探测→优雅停止循环；
+- `LIVE_CONTRACT_VERIFIED_ONCE`：2026-08-06 曾在用户明确授权下完成一次极小
+  范围的真实 Minds capture／审批／grounded recall 闭环；
+- `LIVE_RECALL_REVERIFIED_POST_FIX`：2026-08-07 晚，在所有者按
+  doctor→consent 顺序的明确授权下，修复后的发送路径完成第二次窄范围付费
+  闭环（单次 grounded recall）：出站清单以当轮 payload SHA-256 绑定双同意，
+  Mind 引用恰好一条注入记忆并如实标注未覆盖部分，回执与审计在库内 2/2
+  配对，锚点复验通过，约消耗 2.90 Cognition；capture／continue-work／
+  introduce 的付费路径未在本轮重发；
+- `NOT_DEPLOYED`：没有生产部署、持久卷、远程认证、多进程写入或发布证据；
+- `INDEPENDENT_REVIEW_NOT_PERFORMED`：本轮是同一执行主体的实现与自审查，
+  不是第三方安全或发布认证。
+
+2026-08-07 白天曾执行 GET-only 复验（官方清单成功、官方 doctor 构建服务探测
+未通过、Adapter 三项只读全部成功）。晚间桌面落地任务另发现并修复：纯
+corepack 环境下门禁静默死亡（嵌套 pnpm ENOENT 且 spawn 错误未上报）与
+`/api/status` 泄露锚点绝对路径两项缺陷；并观测到平台边缘间歇 `ECONNRESET`，
+Transport 为幂等 GET 增加单次有界连接重试（POST 明确排除以防重复计费）。
+认证材料始终未进入仓库、数据库或应用输出。常驻 Worker 调度形态、followup
+的 live 生成以及生产部署仍未实现。
+
+## 验证入口
 
 ```bash
-pnpm check
+corepack pnpm check
+corepack pnpm status:generate
+corepack pnpm docs:capabilities
 ```
 
-它检查仓库结构、Git 根身份、跨仓库依赖边界、抽取文件字节身份、根级负向测试、Kernel 原测试、类型检查和构建。后续每个 Package 必须接入这个入口。
+桌面应用构建与安装（薄壳启动器，详见 `apps/desktop/README.md`）：
+
+```bash
+corepack pnpm desktop:build
+corepack pnpm desktop:install   # 复制到 ~/Desktop/Continuum.app
+```
+
+`pnpm check` 依次验证结构清单、Git／仓库边界、根级负向测试，以及每个实现包的
+类型检查、测试和构建。根级 runner 先把 `tests/*.test.ts` 发现结果解析为具体文件
+列表，空目录失败关闭，不把可能零匹配的 shell 通配符当成成功。
+
+真实数据库的锚点只读复验：
+
+```bash
+CONTINUUM_DB_PATH=/absolute/path/to/continuum.sqlite \
+CONTINUUM_JOURNAL_ANCHOR_PATH=/absolute/path/to/continuum-anchor.sqlite \
+pnpm journal-anchor:verify
+```
 
 ## 阅读顺序
 
@@ -33,6 +96,7 @@ pnpm check
 3. `docs/ARCHITECTURE.md`
 4. `docs/INVARIANTS.md`
 5. `docs/adr/ADR-004-total-severance.md`
-7. `docs/MINDS_PROTOCOL.md`
-8. `docs/CLAIMS.md`
-9. `docs/LIMITATIONS.md`
+6. `docs/MINDS_PROTOCOL.md`
+7. `docs/CLAIMS.md`
+8. `docs/LIMITATIONS.md`
+9. `docs/TEST_REPORT.md`

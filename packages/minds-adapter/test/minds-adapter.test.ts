@@ -135,6 +135,8 @@ class FakeMindsPort implements MindsClientPort {
   failure: unknown = null;
   readonly calls: string[] = [];
   sentPrompt: string | null = null;
+  ensureConversationSignal: AbortSignal | undefined;
+  sendMessageSignal: AbortSignal | undefined;
   #historyCalls = 0;
 
   async getMind(mindId: string) {
@@ -149,9 +151,14 @@ class FakeMindsPort implements MindsClientPort {
     return { mindId, cognition: this.cognition };
   }
 
-  async ensureConversation(alias: string, mindId: string) {
+  async ensureConversation(
+    alias: string,
+    mindId: string,
+    signal?: AbortSignal,
+  ) {
     this.calls.push('ensureConversation');
     this.#maybeFail();
+    this.ensureConversationSignal = signal;
     return { conversationId: 'conversation-1', alias, mindId };
   }
 
@@ -161,10 +168,15 @@ class FakeMindsPort implements MindsClientPort {
     return 'fp-before';
   }
 
-  async sendMessage(input: { readonly alias: string; readonly messageText: string }) {
+  async sendMessage(input: {
+    readonly alias: string;
+    readonly messageText: string;
+    readonly signal?: AbortSignal;
+  }) {
     this.calls.push('sendMessage');
     this.#maybeFail();
     this.sentPrompt = input.messageText;
+    this.sendMessageSignal = input.signal;
     return { accepted: true };
   }
 
@@ -289,6 +301,48 @@ describe('Minds protocol foundations', () => {
       createMindsClientFromEnvironment({ MINDS_BUILDER_API_KEY: '  \n' }),
     ).toThrow(/MINDS_BUILDER_API_KEY is not configured/u);
   });
+
+  it('does not retain raw upstream causes or reflected auth material in adapter errors', async () => {
+    const secretSentinel = 'test-only-secret-sentinel';
+    const port = new FakeMindsPort();
+    port.failure = new Error(`X-Api-Key: ${secretSentinel}`);
+    const { adapter } = harness(port);
+    let failure!: MindsAdapterError;
+    try {
+      await adapter.extractMemory(source, authorization('capture', source));
+      throw new Error('expected adapter call to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(MindsAdapterError);
+      failure = error as MindsAdapterError;
+    }
+    expect(failure.code).toBe('UPSTREAM');
+    const inspectable = [
+      failure.message,
+      failure.stack ?? '',
+      ...Object.getOwnPropertyNames(failure),
+    ].join('\n');
+    expect(inspectable).not.toContain(secretSentinel);
+    expect(inspectable).not.toContain('X-Api-Key');
+    expect('cause' in failure).toBe(false);
+
+    const localSecretSentinel = 'test-only-local-secret-sentinel';
+    const killed = harness(new FakeMindsPort());
+    killed.control.disable(localSecretSentinel);
+    let killedFailure!: MindsAdapterError;
+    try {
+      await killed.adapter.extractMemory(
+        source,
+        authorization('capture', source),
+      );
+      throw new Error('expected disabled adapter call to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(MindsAdapterError);
+      killedFailure = error as MindsAdapterError;
+    }
+    expect(killedFailure.code).toBe('KILL_SWITCH');
+    expect(killedFailure.message).not.toContain(localSecretSentinel);
+    expect(killedFailure.stack ?? '').not.toContain(localSecretSentinel);
+  });
 });
 
 describe('extractMemory delivery and fail-closed gates', () => {
@@ -337,6 +391,18 @@ describe('extractMemory delivery and fail-closed gates', () => {
     expect(
       canonicalJson([...audit.records(), result.completedAudit]),
     ).not.toContain(source.rawText);
+  });
+
+  it('propagates the caller abort signal across conversation creation and the spending send', async () => {
+    const port = new FakeMindsPort();
+    const { adapter } = harness(port);
+    const abort = new AbortController();
+    await adapter.extractMemory(source, {
+      ...authorization('capture', source),
+      signal: abort.signal,
+    });
+    expect(port.ensureConversationSignal).toBe(abort.signal);
+    expect(port.sendMessageSignal).toBe(abort.signal);
   });
 
   it('recovers a valid reply from history after wait timeout', async () => {
@@ -713,6 +779,123 @@ describe('all approved Minds task contracts', () => {
     );
     expect(abstained.value.usedMemoryIds).toEqual([]);
     expect(abstained.value.uncertainty).toBe('high');
+  });
+
+  it('rejects replies that echo the embedded format example, wholly or per concept', async () => {
+    // Live 2026-08-06: the real Mind returned correctExample verbatim for a
+    // creation task and it sailed through schema + citation checks.
+    const creative: CreativeContext = {
+      workspaceId: WORKSPACE_ID,
+      brief: 'Create three event-poster directions.',
+      activeMemories: [active],
+      rejectedMemories: [],
+      unresolvedConflicts: [],
+    };
+    const exampleConcepts = [1, 2, 3].map((index) => ({
+      protocol: 'continuum.simulation-proposal.v1',
+      title: `Concept ${String(index)}`,
+      description: 'A hypothetical direction that does not modify authority.',
+      respectsMemoryIds: [MEMORY_ID],
+      challengesMemoryIds: [],
+      constraintWarnings: [],
+      simulation: true,
+    }));
+
+    const wholeEchoPort = new FakeMindsPort();
+    wholeEchoPort.waitReply = {
+      fingerprint: 'fp-echo-whole',
+      messageText: canonicalJson({
+        protocol: 'continuum.simulation-list.v1',
+        concepts: exampleConcepts,
+      }),
+      senderType: 0,
+      senderId: MIND_ID,
+    };
+    const wholeEcho = harness(wholeEchoPort);
+    await expectAdapterCode(
+      wholeEcho.adapter.continueCreativeWork(
+        creative,
+        authorization('creation', creative),
+      ),
+      'PROTOCOL_INVALID',
+    );
+    expect(wholeEcho.audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+      'FAILED',
+    ]);
+
+    const partialEchoPort = new FakeMindsPort();
+    partialEchoPort.waitReply = {
+      fingerprint: 'fp-echo-partial',
+      messageText: canonicalJson({
+        protocol: 'continuum.simulation-list.v1',
+        concepts: [
+          exampleConcepts[0],
+          {
+            ...exampleConcepts[1],
+            title: 'Real direction',
+            description: 'Ship the demo storyboard tonight.',
+          },
+          {
+            ...exampleConcepts[2],
+            title: 'Another real direction',
+            description: 'Cut the walkthrough to ninety seconds.',
+          },
+        ],
+      }),
+      senderType: 0,
+      senderId: MIND_ID,
+    };
+    const partialEcho = harness(partialEchoPort);
+    await expectAdapterCode(
+      partialEcho.adapter.continueCreativeWork(
+        creative,
+        authorization('creation', creative),
+      ),
+      'PROTOCOL_INVALID',
+    );
+    expect(partialEcho.audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+      'FAILED',
+    ]);
+
+    // Title reuse alone stays legal: the guard demands title AND description
+    // both match an example item before calling it an echo.
+    const titleReusePort = new FakeMindsPort();
+    titleReusePort.waitReply = {
+      fingerprint: 'fp-title-reuse',
+      messageText: canonicalJson({
+        protocol: 'continuum.simulation-list.v1',
+        concepts: [
+          {
+            ...exampleConcepts[0],
+            description: 'Storyboard the demo around the verified-memory loop.',
+          },
+          {
+            ...exampleConcepts[1],
+            title: 'Variation',
+            description: 'Reframe the pitch around receipts.',
+          },
+          {
+            ...exampleConcepts[2],
+            title: 'Smallest step',
+            description: 'Record the sixty-second capture demo.',
+          },
+        ],
+      }),
+      senderType: 0,
+      senderId: MIND_ID,
+    };
+    const titleReuse = harness(titleReusePort);
+    const accepted = await titleReuse.adapter.continueCreativeWork(
+      creative,
+      authorization('creation', creative),
+    );
+    expect(accepted.value).toHaveLength(3);
+    expect(accepted.completedAudit.phase).toBe('COMPLETED');
+    expect(titleReuse.audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+    ]);
   });
 
   it('supports conflict explanation, exactly three simulations, follow-up, and isolated probe', async () => {

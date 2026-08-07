@@ -8,6 +8,7 @@ import {
   auditRepositoryBoundary,
   containsForbiddenSourceReference,
   containsSeveredName,
+  pathContainsSeveredName,
   localDependencyEscapesRepository
 } from '../scripts/lib/repository-boundary.ts';
 
@@ -36,6 +37,12 @@ test('detects the severed predecessor name in any casing', () => {
   assert.equal(containsSeveredName('continuum memory kernel'), false);
 });
 
+test('detects the severed predecessor name in file and directory paths', () => {
+  assert.equal(pathContainsSeveredName(`packages/${severedName}/index.ts`), true);
+  assert.equal(pathContainsSeveredName(`docs/${severedName.toUpperCase()}.md`), true);
+  assert.equal(pathContainsSeveredName('packages/memory-kernel/index.ts'), false);
+});
+
 test('exempts exactly the sanctioned frozen wire literal and nothing more', () => {
   assert.equal(containsSeveredName(SANCTIONED_FROZEN_WIRE_LITERAL), false);
   assert.equal(
@@ -54,4 +61,21 @@ test('allows workspace dependencies but rejects file dependencies escaping the r
   assert.equal(localDependencyEscapesRepository(projectRoot, 'workspace:*'), false);
   assert.equal(localDependencyEscapesRepository(projectRoot, 'file:packages/contracts'), false);
   assert.equal(localDependencyEscapesRepository(projectRoot, 'link:../outside'), true);
+  const nestedPackage = resolve(projectRoot, 'packages/example');
+  assert.equal(
+    localDependencyEscapesRepository(
+      projectRoot,
+      'file:../contracts',
+      nestedPackage
+    ),
+    false
+  );
+  assert.equal(
+    localDependencyEscapesRepository(
+      projectRoot,
+      'file:../../../outside',
+      nestedPackage
+    ),
+    true
+  );
 });

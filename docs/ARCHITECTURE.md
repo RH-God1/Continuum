@@ -1,57 +1,150 @@
-# Continuum 架构
+# Continuum Architecture
 
-> status: target_architecture_with_step_9_grounded_recall_verified
+> status: LOCAL_OPERABLE_SLICE_AUDIT_REMEDIATED
+> updated: 2026-08-06
 
-## 产品边界
+## 1. 产品边界
 
-Continuum 是完全独立的 Web 产品（ADR-004：零前身关系）。Minds Adapter 已建立服务端合同边界，用于自然语言理解、生成和原生连续性；Continuum Controller 始终位于模型之外，负责验证、审批、冲突处理、来源约束和状态转换。
+Continuum 负责把来源、生成建议、证据、人工决定、权威记忆、召回上下文和操作回执
+组成可重放、可审计的本地连续性系统。Minds 或任意生成 Provider 只产生 Proposal、
+Simulation 或自然语言回答，不拥有记忆批准权。SQLite Append-only Memory Event Log
+是权威记录；投影、FTS5、缓存、Web 页面和 Minds 原生记忆都不是权威来源。
+
+本仓库是独立产品边界。正式文件不得以路径、链接、Submodule、`file:`／`link:`
+依赖或运行时读取到达任何外部仓库。
+
+## 2. 组件与当前状态
+
+| component | class | status | responsibility |
+|---|---|---|---|
+| `packages/memory-kernel` | REQUIRED | UNIT_VERIFIED | 严格 JSON、Canonical JSON、SHA-256、事件摘要与哈希链 |
+| `packages/contracts` | REQUIRED | UNIT_VERIFIED | Source／Proposal／Memory／Grounding／Simulation／Principal／Receipt 等 Zod 合同 |
+| `packages/continuum-memory-domain` | REQUIRED | UNIT_VERIFIED | 证据绑定、状态机、冲突候选、召回防火墙、诚实和入选规则 |
+| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v4 权威事件、审计／回执、投影、事务、重放、完整性和日志头锚点 |
+| `packages/minds-adapter` | FOUNDATIONAL | CONTRACT_VERIFIED | 第一方 HTTP Transport、Alias、隐私出站、预算、回复恢复与严格输出验证 |
+| `packages/controller` | REQUIRED | INTEGRATED | Capture、审阅／裁决、Grounded Recall、Gate、Continue Work、Attention、Promotion、Live Gates |
+| `packages/reconciliation` | FOUNDATIONAL | UNIT_VERIFIED | 用量对账与原生记忆置换观测的本地半环 |
+| `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；不提供 Cognition 消耗接口；信号驱动优雅停机 |
+| `apps/web` | REQUIRED | LOCAL_OPERABLE | 无外部依赖的本地操作与演示页面 |
+| `apps/desktop` | REQUIRED（桌面落地目标） | LOCAL_OPERABLE | `Continuum.app` 薄壳启动器：读取非秘密身份记录，启动/打开/停止本地面；不读秘密、不复制数据 |
+| `apps/worker` | DEFERRED | NOT_IMPLEMENTED | 未来常驻规则调度；当前规则逻辑由 Controller／CLI 显式触发 |
+| deployment/operations | REQUIRED_FOR_PRODUCTION | NOT_IMPLEMENTED | 认证、服务管理、持久卷、监控、告警、升级、回滚 |
+
+## 3. 权威数据流
+
+### Capture-to-Memory
 
 ```text
-Continuum Web
-    |
-Continuum API
-    |
-Continuum Controller ---- Worker
-    |              |
-    |              +---- Minds Adapter (server-only, local contract verified)
-    |
-    +---- Continuum Memory Domain
-              |
-              +---- Memory Kernel (digest + event core verified)
-              |
-              +---- SQLite Event Store / Replay / FTS5 (unit verified)
+SourceEvent
+  -> 出站清单与明确同意
+  -> Minds/Provider Proposal
+  -> Adapter 深度验证（ID、Quote、UTF-16 Offset、去重、禁止 Simulation）
+  -> 原子 COMPLETED Audit + Validated Extraction
+  -> Memory Proposed
+  -> Evidence Bound
+  -> Pending Review
+  -> Human Gate Decision
+  -> Active / Rejected / Conflicted
+  -> Conflict Resolution（KEEP / SUPERSEDE / MERGE / SPLIT）
 ```
 
-## 组件状态
+模型不能直接生成 Active。纠正写成新的 manual Source 和关联事件，不改写历史事件。
 
-| 组件 | 分类 | 当前状态 | 说明 |
-|---|---|---|---|
-| 仓库身份与边界验证 | `FOUNDATIONAL` | `UNIT_VERIFIED` | 独立 Git 根、无外部依赖、无被切断前身名字（ADR-004）；根级负向/正向测试通过 |
-| Extraction Audit | `REQUIRED` | `PHASE_2_DIGEST_EVENT_VERIFIED` | 候选已分类；DX-001—DX-003 已按各自策略验证 |
-| Memory Kernel | `REQUIRED` | `EVENT_CORE_UNIT_VERIFIED` | 第一方 SHA-256 与严格 JSON；确定性摘要、Append/Replay/Restore 已验证；持久化由独立 Storage 包承担 |
-| Contracts | `REQUIRED` | `UNIT_VERIFIED` | Zod v1：来源、候选、记忆、证据、审批、Grounding、Simulation、Commitment、Reconciliation |
-| Continuum Memory Domain | `REQUIRED` | `UNIT_VERIFIED` | 证据入口、状态机、CAS、Simulation 隔离、冲突候选、Recall Firewall（含 evidence_overflow）、单点诚实规则、Nonce/规范弃答与字节预算入选策略 |
-| SQLite Storage/Replay | `REQUIRED` | `UNIT_VERIFIED` | Node 内置 SQLite（Schema v2）；只追加事件权威、事务／批量原子投影、计划式事务内追加（planDomainEvents）、冲突准入断言、原子 Capture/Grounded 完成提交、本地弃答回执、打开时审计-提取与审计-回执双向配对校验、单事务 Grounded 快照读、FTS5、重放、篡改只读、冷复制恢复 |
-| Minds Adapter | `REQUIRED` | `LOCAL_CONTRACT_VERIFIED` | 服务端、出站批准、预算/Kill Switch、SSE/History Recovery、Capture 深度输出验证、Grounded Nonce 回显与诚实规则（HONESTY_VIOLATION 保留 replySha256）；六任务 Alias（conversation 专属 recall，explanation 独立）；COMPLETED 审计交接而非自持久化；尚无 Live Test |
-| Principal Gate（capabilities/policy/proposal-gate） | `REQUIRED` | `UNIT_VERIFIED` | ADR-002：泛主体信封唯一入口；确定性策略（画像×轴×污点）、决策重推导、TTL 过期、CAS 切片新鲜度、回执；操作者 CLI 已走同一代码路径 |
-| Controller | `REQUIRED` | `STEP_12_SURFACE_VERIFIED` | Capture、证据绑定、审批冲突准入、冲突集裁决、人工纠正来源链、Grounded Recall、真实调用门禁、主体 Proposal 门（回执持久化+CAS+过期+污点）、Continue Work（stub/live Provider）、注意力台（规则 Worker/预算/排序）、本地采纳管线 |
-| Live 入口（scripts/live-minds.ts） | `FOUNDATIONAL` | `LIVE_CONTRACT_VERIFIED_ONCE` | 2026-08-06 真实闭环一次（introduce 握手→capture→人工审批→recall→重放）；review 子命令经 Principal Gate 编译执行；门禁逻辑离线测试，脚本不入 pnpm check |
-| Reconciliation | `REQUIRED` | `PENDING` | 只能观察外部行为，不宣称控制 Minds 内部记忆 |
-| API/Worker/Web | `REQUIRED` | `PENDING` | 底层合同成立后实施 |
-| Deployment | `REQUIRED` | `PENDING` | 必须验证持久卷、重启和重新部署 |
+### Grounded Recall
 
-## 信任边界
+```text
+Workspace + Scope + Question + Request ID
+  -> 单事务权威快照
+  -> Recall Firewall 与确定性字节预算
+  -> Context Nonce + 精确 Egress Manifest
+  -> 本地弃答，或 Minds 回答
+  -> Adapter + Controller 双层 Nonce／引用／诚实复验
+  -> 原子 COMPLETED Audit + Grounded Receipt
+  -> 精确重放
+```
 
-1. 用户输入和 Minds 输出均为不可信输入。
-2. Memory Proposal 不等于批准后的 Memory。
-3. 来源 Quote 必须绑定真实 SourceEvent，不能由模型改写后继续冒充原文。
-4. confidence 只描述模型自评，不授予批准权。
-5. FTS5、缓存和当前状态投影是派生物；损坏后必须能从事件日志重建。
-6. Continuum 不拥有或直接管理 Minds 的底层原生记忆数据库。
-7. 没有真实合同测试和部署回执时，不得声称 Minds 或生产环境可用。
+Workspace 不匹配的记忆既不能入选，也不能让另一个 Workspace 命中重放。
 
-## 运行生命周期（目标）
+### Continue Work 与 Simulation Promotion
 
-配置检查 → SQLite 完整性检查 → 事件重放 → API/Worker 启动 → Capture → Proposal → 验证/审批 → Append Event → 派生索引更新 → Grounded Recall/Continue Work → 审计 → 停止 → 重启重放。
+```text
+Creative Slice
+  -> Stub / Mind / Stateless Provider
+  -> 本地引用和 Provider Taint 复验
+  -> Proposal Gate
+  -> append-only Simulation Record + Gate Receipt
+  -> 人工选择 concept
+  -> Promotion Gate
+  -> 原子 manual Source + Proposed + Evidence Bound + Pending Review
+```
 
-当前完成仓库级门禁、确定性摘要、事件核心、Zod 合同、领域守卫、SQLite 本地权威层、Minds 本地合同适配器、Step 7 Capture、Step 7.5 原子完成交接、Step 8 冲突/纠正编排与 Step 9 Grounded Recall（冻结顺序第 10 项）。已验证的持久路径是 Source Capture → 严格 Proposal/Receipt → 原子 COMPLETED+Extraction 提交 → Evidence → Pending Review → 审批冲突准入 → Active / Conflicted → 人工冲突裁决（KEEP/SUPERSEDE/MERGE/SPLIT，含人工纠正来源链）→ Grounded Recall（单事务快照 → 防火墙 → 入选 → Nonce 绑定回答 → 原子审计+回执 → 重放/弃答）→ Restart Replay；测试没有发出 Minds 网络请求。Step 10—12 已实现：Continue Work（stub 全环路真实库验证）、注意力台、127.0.0.1 API/Web 演示面、本地采纳管线、用量对账与置换环路本地半环。尚未实现：followup 的 live 生成、常驻 Worker 调度、部署生命周期（Step 13）。
+Promotion 是“采用为待审候选”，不是把生成内容直接批准为权威。
+
+## 4. Principal Gate
+
+Gate 的三个阶段具有独立且相互绑定的摘要：
+
+1. `compile` 把 Capability、Principal、Workspace、目标、证据和精确输入编译为
+   Proposal；
+2. `decide` 从注册表、污点、批准者、可逆性、TTL 和持久限速重新推导决定；
+3. `execute` 重新读取事实、重算污点、验证 Proposal／Decision／Execution 输入摘要、
+   时间因果、确认人、渲染上下文哈希与 CAS 新鲜度，再执行明确 dispatch。
+
+审阅／冲突的权威事件批和成功 Gate Receipt 位于同一最外层 SQLite 事务；嵌套存储
+操作使用 Savepoint。Simulation、Attention、Promotion 与 Introduce 也使用相应的
+原子存储组合，不允许“效果成功、成功回执丢失”。失败回执独立追加并保留原因摘要。
+
+规则 Worker 不是任意写入主体。`attention.emit` 必须由已注册的 ruleId／version
+确定性推导完全相同的 Card；规则内容或版本漂移会作废执行。
+
+## 5. SQLite v4、重放与外部日志头锚点
+
+主库保存：
+
+- `memory_events`：权威记忆事件链；
+- Current／Evidence／Conflict／FTS5：从事件重建的投影；
+- `mind_audit_events`、`grounded_receipts`、`gate_receipts`、
+  `simulation_records`、`attention_events`：追加证据；
+- `rate_limit_consumptions`：可信时钟每日预算账本；
+- `continuum_instance`：不可变数据库实例身份。
+
+打开数据库时先做 Schema、摘要、序列、配对、投影与全 Workspace Replay 校验；失败
+进入 `READ_ONLY_INTEGRITY_FAILURE`。带锚点运行时，主库使用 rollback journal，
+通过 ATTACH 把主库事务与仓库外锚点更新组合为同文件系统原子提交。锚点保存排序后的
+Workspace Head Vector、摘要和只追加 Checkpoint。首次 bootstrap 必须显式声明已经有
+验证过的恢复基线；以后缺锚、实例不匹配、Head 倒退或向量不符都失败关闭。
+
+该设计只声称保护 Memory Journal Head，不声称覆盖全部辅助表或抵抗能同时替换两个
+文件的管理员。跨设备恢复依赖 `BACKUP_MANIFEST.md` 中的验证快照。
+
+## 6. API 与外部效果边界
+
+API 强制绑定 `127.0.0.1`。完整 Host 必须是 `127.0.0.1`、`localhost` 或 `[::1]`
+及合法端口；Mutation 还要求同源 HTTP Origin 和 `application/json`。状态响应不暴露
+绝对数据库／锚点路径、完整错误原因或凭据。Web 的确认摘要由服务端渲染事实计算，
+客户端不能自行声明已确认另一个操作。
+
+API 不读取 Minds Key，也没有真实 Minds 调用路由。唯一网络调用入口是
+`scripts/live-minds.ts`，需要显式 Cognition 同意；涉及记忆出站时还需绑定精确
+Payload SHA-256 的第二份同意。
+
+桌面启动器 `Continuum.app` 继承同一边界：它只启动上述无消耗 API 面并打开
+浏览器；拒绝停止端口上非 Continuum API 的进程；Store 完整性非 verified 时
+先警告再打开。Transport 对幂等 GET 允许单次有界连接级重试；POST 一律不做
+连接级重试（重置后的重试可能重复发送与重复计费）。
+
+## 7. 启动与恢复顺序
+
+```text
+解析绝对配置
+  -> 确认数据库与锚点身份
+  -> Schema migration（仅受支持版本）
+  -> 内部完整性与逐 Workspace Replay
+  -> 外部 Journal Head Verify
+  -> API/CLI 接受操作
+  -> 停止并关闭 SQLite
+  -> 重开时重复全部验证
+```
+
+生产部署、远程认证、常驻 Worker、多写入者协调和灾难恢复仍是后续阶段，不能从本地
+切片推断为已完成。

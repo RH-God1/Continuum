@@ -31,6 +31,7 @@ export interface MindsClientPort {
   ensureConversation(
     alias: string,
     mindId: string,
+    signal?: AbortSignal,
   ): Promise<MindsConversation>;
 
   getLatestHistoryFingerprint(
@@ -41,6 +42,7 @@ export interface MindsClientPort {
   sendMessage(input: {
     readonly alias: string;
     readonly messageText: string;
+    readonly signal?: AbortSignal;
   }): Promise<Readonly<Record<string, unknown>>>;
 
   waitForReply(input: {

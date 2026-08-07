@@ -130,6 +130,20 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     dispatch: 'gate',
   },
   {
+    capabilityId: 'simulation.promote',
+    title: '采纳模拟概念为候选记忆',
+    summary:
+      'Step 12：把一个明确选择的模拟概念送入 evidence_bound → pending_review；不直接取得权威状态。',
+    effectDomain: 'memory_authority',
+    reversibility: 'compensable',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+  },
+  {
     capabilityId: 'attention.emit',
     title: '发出注意力条目',
     summary: 'Step 11：确定性 Worker 按注册规则发出 AttentionItem，受注意力预算约束。',
@@ -137,8 +151,10 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     reversibility: 'reversible',
     requiredApprover: 'none',
     allowedPrincipals: ['worker'],
-    taintSensitive: false,
-    taintCap: 'CONFIRM_REQUIRED',
+    // Card title/body can render memory-derived text on a pushed surface.
+    // External-untrusted evidence therefore cannot be auto-emitted.
+    taintSensitive: true,
+    taintCap: 'SIMULATION_ONLY',
     obligations: obligations({ rateLimitPerDay: 7, notifyOwner: true }),
     dispatch: 'gate',
   },
@@ -150,7 +166,9 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     reversibility: 'reversible',
     requiredApprover: 'none',
     allowedPrincipals: ['human'],
-    taintSensitive: true,
+    // Closing/snoozing a card does not let its content gain authority or a
+    // wider surface. The dangerous direction is emission, not user escape.
+    taintSensitive: false,
     taintCap: 'CONFIRM_REQUIRED',
     obligations: obligations(),
     dispatch: 'gate',

@@ -4,6 +4,7 @@ import { PrincipalBindingSchema } from './principal.js';
 import {
   CanonicalTimestampSchema,
   EventIdSchema,
+  MemoryIdSchema,
   PolicyDecisionIdSchema,
   ProposalIdSchema,
   RequestIdSchema,
@@ -11,7 +12,6 @@ import {
   SourceEventIdSchema,
   WorkspaceIdSchema,
 } from './primitives.js';
-import { uniqueMemoryIds } from './memory.js';
 import { ProvenanceLabelSchema } from './source.js';
 
 export const CONTINUUM_PROTOCOL_VERSION = 'continuum.protocol.v1' as const;
@@ -30,6 +30,21 @@ export const ProjectionCursorSchema = z
   })
   .strict();
 
+// A creative slice carries at most 128 active + 64 rejected memories. The
+// envelope must be able to bind every valid citation returned from that slice
+// instead of failing only after a paid provider reply has been received.
+const uniqueProposalEvidenceMemoryIds = z
+  .array(MemoryIdSchema)
+  .max(192)
+  .superRefine((values, context) => {
+    if (new Set(values).size !== values.length) {
+      context.addIssue({
+        code: 'custom',
+        message: 'proposal evidence memory IDs must be unique',
+      });
+    }
+  });
+
 /**
  * The one envelope every principal submits (ADR-002). A button click in the
  * human UI compiles to exactly this; so does a Mind intent and a worker
@@ -45,8 +60,8 @@ export const ProposalEnvelopeSchema = z
     capabilityId: CapabilityIdSchema,
     principal: PrincipalBindingSchema,
     inputSha256: Sha256DigestSchema,
-    evidenceMemoryIds: uniqueMemoryIds,
-    evidenceSourceIds: z.array(SourceEventIdSchema).max(32),
+    evidenceMemoryIds: uniqueProposalEvidenceMemoryIds,
+    evidenceSourceIds: z.array(SourceEventIdSchema).max(1_024),
     evidenceTaint: ProvenanceLabelSchema,
     basedOnProjectionCursor: ProjectionCursorSchema,
     sliceSha256: Sha256DigestSchema,
@@ -113,6 +128,11 @@ export const PolicyDecisionSchema = z
     protocol: z.literal('continuum.policy-decision.v1'),
     decisionId: PolicyDecisionIdSchema,
     proposalId: ProposalIdSchema,
+    /**
+     * Full ProposalEnvelope digest weighed by policy. Legacy v3 rows parse as
+     * null; every newly derived decision must carry a non-null binding.
+     */
+    proposalSha256: Sha256DigestSchema.nullable().default(null),
     verdict: PolicyVerdictSchema,
     axes: z
       .object({
@@ -155,6 +175,11 @@ export const ExecutionReceiptSchema = z
     proposalId: ProposalIdSchema,
     decisionId: PolicyDecisionIdSchema,
     outcome: ExecutionOutcomeSchema,
+    /**
+     * Digest of the exact execution input persisted beside this receipt.
+     * Legacy v3 rows parse as null; new Gate executions always bind it.
+     */
+    executionInputSha256: Sha256DigestSchema.nullable().default(null),
     cursorAtExecution: ProjectionCursorSchema,
     /** What was on screen when a human confirmed; obligation-gated. */
     renderedContextSha256: Sha256DigestSchema.nullable(),

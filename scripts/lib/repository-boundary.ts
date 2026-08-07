@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { extname, join, relative, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export interface BoundaryViolation {
@@ -41,11 +41,13 @@ const runtimeTextExtensions = new Set([
   '.mjs',
   '.mts',
   '.scss',
+  '.sh',
   '.sql',
   '.ts',
   '.tsx',
   '.yaml',
-  '.yml'
+  '.yml',
+  '.zsh'
 ]);
 const severanceTextExtensions = new Set([
   ...runtimeTextExtensions,
@@ -102,15 +104,24 @@ export function containsSeveredName(text: string): boolean {
   );
 }
 
+/** Filenames have no wire-format exemption: every path component is live metadata. */
+export function pathContainsSeveredName(path: string): boolean {
+  return SEVERED_NAME_PATTERN.test(path);
+}
+
 export function localDependencyEscapesRepository(
   repositoryRoot: string,
-  dependency: string
+  dependency: string,
+  dependencyBase: string = repositoryRoot
 ): boolean {
   if (!dependency.startsWith('file:') && !dependency.startsWith('link:')) {
     return false;
   }
   const target = dependency.slice(dependency.indexOf(':') + 1);
-  const resolved = resolve(repositoryRoot, target);
+  // npm file:/link: specs are relative to the package.json that declares
+  // them, not to the monorepo root. Resolve from that package directory or a
+  // nested package can be falsely rejected (or, worse, an escape misread).
+  const resolved = resolve(dependencyBase, target);
   const rel = relative(repositoryRoot, resolved);
   return rel.startsWith('..') || resolve(repositoryRoot) === resolved;
 }
@@ -137,7 +148,11 @@ function packageDependencyViolations(
     )) {
       if (
         typeof value === 'string' &&
-        localDependencyEscapesRepository(repositoryRoot, value)
+        localDependencyEscapesRepository(
+          repositoryRoot,
+          value,
+          dirname(packagePath)
+        )
       ) {
         violations.push({
           code: 'EXTERNAL_LOCAL_DEPENDENCY',
@@ -185,6 +200,14 @@ export function auditRepositoryBoundary(
   const allFiles = walkFiles(root);
   for (const path of allFiles) {
     const rel = relative(root, path);
+    if (pathContainsSeveredName(rel)) {
+      violations.push({
+        code: 'SEVERED_NAME_PRESENT',
+        path: rel,
+        detail:
+          'ADR-004: a live file or directory name contains the severed predecessor name'
+      });
+    }
     const stat = lstatSync(path);
     if (stat.isSymbolicLink()) {
       violations.push({

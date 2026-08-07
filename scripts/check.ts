@@ -2,11 +2,21 @@ import { dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { resolveNestedPnpm } from './lib/nested-pnpm.ts';
+import { requireNodeTestFiles } from './lib/test-inventory.ts';
+
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+let rootTests: readonly string[];
+try {
+  rootTests = requireNodeTestFiles(resolve(projectRoot, 'tests'));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
 const checks: readonly (readonly [string, readonly string[]])[] = [
   ['node', ['scripts/verify-project-structure.ts']],
   ['node', ['scripts/verify-repository-boundary.ts']],
-  ['node', ['--test', 'tests/*.test.ts']],
+  ['node', ['--test', ...rootTests]],
   ['pnpm', ['--filter', '@continuum/memory-kernel', 'typecheck']],
   ['pnpm', ['--filter', '@continuum/memory-kernel', 'test']],
   ['pnpm', ['--filter', '@continuum/memory-kernel', 'build']],
@@ -33,14 +43,55 @@ const checks: readonly (readonly [string, readonly string[]])[] = [
   ['pnpm', ['--filter', '@continuum/api', 'build']]
 ];
 
+const nestedPnpm = resolveNestedPnpm(process.env, process.execPath);
+
 for (const [command, args] of checks) {
-  const result = spawnSync(command, args, {
+  // 'pnpm' steps must not bet on a global pnpm (see lib/nested-pnpm.ts);
+  // 'node' steps reuse the exact binary already running this gate.
+  const [argv0, argv]: readonly [string, readonly string[]] =
+    command === 'pnpm'
+      ? [nestedPnpm.command, [...nestedPnpm.leadingArgs, ...args]]
+      : command === 'node'
+        ? [process.execPath, args]
+        : [command, args];
+  const result = spawnSync(argv0, [...argv], {
     cwd: projectRoot,
     encoding: 'utf8',
     stdio: 'inherit',
     shell: false
   });
+  if (result.error !== undefined) {
+    // A spawn error has no exit status; reporting nothing here is how the
+    // gate once died silently. A check that cannot run is a failing check.
+    console.error(
+      JSON.stringify(
+        {
+          outcome: 'check_step_could_not_run',
+          step: [command, ...args].join(' '),
+          resolvedCommand: [argv0, ...argv].join(' '),
+          pnpmResolution: nestedPnpm.source,
+          error: result.error.message
+        },
+        null,
+        2
+      )
+    );
+    process.exitCode = 1;
+    break;
+  }
   if (result.status !== 0) {
+    console.error(
+      JSON.stringify(
+        {
+          outcome: 'check_step_failed',
+          step: [command, ...args].join(' '),
+          exitCode: result.status,
+          signal: result.signal ?? null
+        },
+        null,
+        2
+      )
+    );
     process.exitCode = result.status ?? 1;
     break;
   }

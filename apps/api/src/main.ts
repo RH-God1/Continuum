@@ -10,12 +10,21 @@ import { createContinuumApiServer } from './server.js';
  * cannot spend). Serves the demo page from apps/web/index.html.
  */
 const databasePath = process.env['CONTINUUM_DB_PATH'];
+const journalAnchorPath = process.env['CONTINUUM_JOURNAL_ANCHOR_PATH'];
 const operatorUserId = process.env['CONTINUUM_OPERATOR_USER_ID'];
-if (databasePath === undefined || operatorUserId === undefined) {
+if (
+  databasePath === undefined ||
+  journalAnchorPath === undefined ||
+  operatorUserId === undefined
+) {
   console.error(
     JSON.stringify({
       outcome: 'not_configured',
-      required: ['CONTINUUM_DB_PATH', 'CONTINUUM_OPERATOR_USER_ID'],
+      required: [
+        'CONTINUUM_DB_PATH',
+        'CONTINUUM_JOURNAL_ANCHOR_PATH',
+        'CONTINUUM_OPERATOR_USER_ID',
+      ],
       optional: ['CONTINUUM_WORKSPACE_ID', 'CONTINUUM_MIND_ID', 'CONTINUUM_API_PORT'],
     }),
   );
@@ -29,6 +38,7 @@ const webIndexPath = resolve(
 
 const api = createContinuumApiServer({
   databasePath,
+  journalAnchorPath,
   operatorUserId,
   defaultWorkspaceId: process.env['CONTINUUM_WORKSPACE_ID'] ?? null,
   mindId: process.env['CONTINUUM_MIND_ID'] ?? null,
@@ -46,6 +56,25 @@ api
         note: 'loopback-only; Cognition-spending entry points remain CLI-only',
       }),
     );
+    // The desktop launcher (and Ctrl-C) stop this surface with a signal; the
+    // SQLite pair must be released through Store.close, not process death.
+    // A second signal — or a stop that stalls past 10s — force-exits; SQLite's
+    // rollback journal keeps that path safe, it is just not the clean one.
+    let stopping = false;
+    const shutdown = (signal: NodeJS.Signals): void => {
+      if (stopping) {
+        process.exit(130);
+      }
+      stopping = true;
+      console.log(JSON.stringify({ outcome: 'stopping', signal }));
+      setTimeout(() => process.exit(0), 10_000).unref();
+      api
+        .stop()
+        .then(() => process.exit(0))
+        .catch(() => process.exit(1));
+    };
+    process.on('SIGTERM', shutdown);
+    process.on('SIGINT', shutdown);
   })
   .catch((error: unknown) => {
     console.error(

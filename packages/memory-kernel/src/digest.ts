@@ -112,21 +112,41 @@ const compareUtf16CodeUnits = (left: string, right: string): number => {
   return left < right ? -1 : 1;
 };
 
-const canonicalize = (value: JsonValue): JsonValue => {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
-        .map(([key, entry]) => [key, canonicalize(entry)]),
-    );
+/**
+ * Serialization is emitted directly instead of sorting keys into a fresh
+ * object and handing it to JSON.stringify. That older shape looked correct
+ * but did not implement the declared rule: JavaScript objects keep
+ * integer-like keys in ascending numeric order ahead of every other key, so
+ * `{'10':a,'2':b}` re-serialized as `2` before `10` while the UTF-16
+ * code-unit order is `'10' < '2'`. A second implementation written from
+ * INVARIANTS 10 would then compute a different digest for the same event and
+ * read the journal as corrupt. Emitting the string ourselves means the
+ * declared order is the actual order for every key shape.
+ */
+const canonicalJsonString = (value: JsonValue): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJsonString).join(',')}]`;
   }
-  return value;
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, JsonValue>;
+    const keys = Object.keys(record).sort(compareUtf16CodeUnits);
+    return `{${keys
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalJsonString(
+            record[key] as JsonValue,
+          )}`,
+      )
+      .join(',')}}`;
+  }
+  // Scalars: JSON.stringify's number/string formatting is spec-fixed, and it
+  // escapes lone surrogates, so the output is always well-formed UTF-8.
+  return JSON.stringify(value);
 };
 
 export const canonicalJson = (value: unknown): string => {
   assertPlainJsonData(value);
-  return JSON.stringify(canonicalize(value as JsonValue));
+  return canonicalJsonString(value as JsonValue);
 };
 
 export const sha256CanonicalJson = (value: unknown): Sha256Digest =>

@@ -14,6 +14,7 @@ import {
   ProposalEnvelopeSchema,
   RequestIdSchema,
   Sha256DigestSchema,
+  SimulationIdSchema,
   SimulationProposalSchema,
   SimulationProviderSchema,
   SimulationRecordSchema,
@@ -43,10 +44,19 @@ import {
 import { z } from 'zod';
 
 import { findCapability } from './capabilities.js';
+import {
+  attentionRuleAllowsCardKind,
+  findAttentionRule,
+  materializeAttentionCard,
+} from './attention-rules.js';
 import { CaptureToMemoryController } from './capture-controller.js';
 import { assembleCreativeSlice } from './creative-slice.js';
 import { deterministicId } from './ids.js';
 import { evaluateProposal } from './policy.js';
+import {
+  SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID,
+  buildSimulationPromotionPlan,
+} from './promote-simulation.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -54,9 +64,6 @@ const fail = (message: string): never => {
 
 const unique = (values: readonly string[]): readonly string[] =>
   Object.freeze([...new Set(values)].sort());
-
-const dayBefore = (nowIso: string): string =>
-  new Date(Date.parse(nowIso) - 24 * 60 * 60 * 1_000).toISOString();
 
 export const GateReviewRequestSchema = z
   .object({
@@ -112,13 +119,26 @@ export const GateContinuationRequestSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    if ((value.provider === 'mind') !== (value.interactionId !== null)) {
+    const remoteProvider =
+      value.provider === 'mind' || value.provider === 'stateless';
+    if (remoteProvider !== (value.interactionId !== null)) {
       context.addIssue({
         code: 'custom',
-        message: 'exactly the mind provider binds a Minds interactionId',
+        message: 'exactly a remote provider binds an interactionId',
       });
     }
   });
+
+export const GateSimulationPromotionRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    simulationId: SimulationIdSchema,
+    conceptIndex: z.number().int().min(0).max(2),
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict();
 
 export const GateAttentionEmissionRequestSchema = z
   .object({
@@ -135,6 +155,23 @@ export const GateAttentionEmissionRequestSchema = z
     };
     if (value.card.workspaceId !== value.workspaceId) {
       issue('attention card crosses the workspace boundary');
+    }
+    const registered = findAttentionRule(
+      value.card.ruleId,
+      value.card.ruleVersion,
+    );
+    if (registered === null) {
+      issue('attention card names an unregistered rule identity');
+    } else if (
+      !attentionRuleAllowsCardKind(
+        value.card.ruleId,
+        value.card.ruleVersion,
+        value.card.kind,
+      )
+    ) {
+      issue(
+        `attention rule ${value.card.ruleId}@${value.card.ruleVersion} is not authorized for card kind ${value.card.kind}`,
+      );
     }
     if (
       value.principal.kind === 'worker' &&
@@ -175,6 +212,9 @@ export type GateReviewRequest = z.infer<typeof GateReviewRequestSchema>;
 export type GateResolutionRequest = z.infer<typeof GateResolutionRequestSchema>;
 export type GateContinuationRequest = z.infer<
   typeof GateContinuationRequestSchema
+>;
+export type GateSimulationPromotionRequest = z.infer<
+  typeof GateSimulationPromotionRequestSchema
 >;
 export type GateAttentionEmissionRequest = z.infer<
   typeof GateAttentionEmissionRequestSchema
@@ -309,15 +349,92 @@ export class ProposalGate {
     });
   }
 
+  /** Step 12: adopting one simulation concept is an authority-affecting gate action. */
+  compileSimulationPromotion(
+    rawRequest: GateSimulationPromotionRequest,
+  ): CompiledProposal {
+    const request = GateSimulationPromotionRequestSchema.parse(rawRequest);
+    const simulation = this.#store
+      .listSimulationRecords(request.workspaceId)
+      .find((record) => record.simulationId === request.simulationId);
+    if (simulation === undefined) {
+      return fail('promotion names an absent or cross-workspace simulation');
+    }
+    const concept = simulation.concepts[request.conceptIndex];
+    if (concept === undefined) {
+      return fail('promotion names an absent concept index');
+    }
+    const evidenceMemoryIds = unique([
+      ...concept.respectsMemoryIds,
+      ...concept.challengesMemoryIds,
+    ]);
+    const storedEvidence = this.#continuationEvidence(
+      request.workspaceId,
+      evidenceMemoryIds,
+    );
+    const evidence = {
+      sourceIds: storedEvidence.sourceIds,
+      taint:
+        simulation.provider === 'mind' || simulation.provider === 'stateless'
+          ? ('external_untrusted' as const)
+          : storedEvidence.taint,
+    };
+    const input = cloneAndFreezeJson({
+      kind: 'simulation.promote',
+      requestId: request.requestId,
+      simulationId: request.simulationId,
+      conceptIndex: request.conceptIndex,
+    }) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'simulation.promote',
+      input,
+      evidenceMemoryIds,
+      evidence,
+    });
+  }
+
   /** Step 11: a worker emission compiles into the same envelope. */
   compileAttentionEmission(
     rawRequest: GateAttentionEmissionRequest,
   ): CompiledProposal {
     const request = GateAttentionEmissionRequestSchema.parse(rawRequest);
+    const rule = findAttentionRule(
+      request.card.ruleId,
+      request.card.ruleVersion,
+    );
+    if (rule === null) {
+      return fail('attention card names an unregistered rule identity');
+    }
+    const context = {
+      store: this.#store,
+      workspaceId: request.workspaceId,
+      nowIso: request.at,
+    };
+    const matchingSeeds = rule
+      .derive(context)
+      .filter((seed) => seed.dedupeKey === request.card.dedupeKey);
+    if (
+      matchingSeeds.length !== 1 ||
+      sha256CanonicalJson(
+        materializeAttentionCard(context, rule, matchingSeeds[0]!),
+      ) !== sha256CanonicalJson(request.card)
+    ) {
+      return fail(
+        `attention card does not match the current deterministic derivation for ${rule.ruleId}@${rule.ruleVersion}`,
+      );
+    }
     const evidence = this.#continuationEvidence(
       request.workspaceId,
       request.card.relatedMemoryIds,
     );
+    const attentionTaint = combineTaint([
+      evidence.taint,
+      this.#simulationRecordTaint(
+        request.workspaceId,
+        request.card.relatedSimulationId,
+      ),
+    ]);
     const input = cloneAndFreezeJson({
       kind: 'attention.emit',
       requestId: request.requestId,
@@ -328,7 +445,7 @@ export class ProposalGate {
       capabilityId: 'attention.emit',
       input,
       evidenceMemoryIds: request.card.relatedMemoryIds,
-      evidence,
+      evidence: { sourceIds: evidence.sourceIds, taint: attentionTaint },
     });
   }
 
@@ -366,7 +483,7 @@ export class ProposalGate {
     if (sha256CanonicalJson(compiled.input) !== proposal.inputSha256) {
       fail('proposal input does not match its committed input hash');
     }
-    const rederived = this.#currentTaint(proposal);
+    const rederived = this.#currentTaint(proposal, compiled.input);
     if (rederived !== proposal.evidenceTaint) {
       fail(
         `proposal taint ${proposal.evidenceTaint} does not re-derive from stored evidence (${rederived})`,
@@ -390,12 +507,31 @@ export class ProposalGate {
     const proposal = ProposalEnvelopeSchema.parse(compiled.proposal);
     const decision = PolicyDecisionSchema.parse(rawDecision);
     const now = CanonicalTimestampSchema.parse(options.now);
+    const executionInput = cloneAndFreezeJson(compiled.input) as JsonValue;
+    const executionInputSha256 = sha256CanonicalJson(executionInput);
+    if (executionInputSha256 !== proposal.inputSha256) {
+      fail(
+        'execution input does not match the input hash committed by the proposal',
+      );
+    }
+    const currentTaint = this.#currentTaint(proposal, executionInput);
+    if (currentTaint !== proposal.evidenceTaint) {
+      fail(
+        `execution taint ${proposal.evidenceTaint} does not re-derive from stored evidence (${currentTaint})`,
+      );
+    }
     if (decision.proposalId !== proposal.proposalId) {
       fail('decision does not belong to this proposal');
+    }
+    if (decision.proposalSha256 !== sha256CanonicalJson(proposal)) {
+      fail('decision does not bind the exact proposal envelope');
     }
     const rederived = evaluateProposal(proposal, decision.decidedAt);
     if (sha256CanonicalJson(rederived) !== sha256CanonicalJson(decision)) {
       fail('decision does not re-derive under the current policy version');
+    }
+    if (now < decision.decidedAt) {
+      fail('gate execution cannot predate its policy decision');
     }
 
     const receipt = (
@@ -408,6 +544,7 @@ export class ProposalGate {
         proposalId: proposal.proposalId,
         decisionId: decision.decisionId,
         outcome,
+        executionInputSha256,
         cursorAtExecution: this.#cursor(proposal.workspaceId),
         renderedContextSha256:
           options.confirmation?.renderedContextSha256 ?? null,
@@ -424,7 +561,12 @@ export class ProposalGate {
       built: ExecutionReceipt,
       result: unknown = null,
     ): GateExecution => {
-      this.#store.appendGateReceipt({ proposal, decision, receipt: built });
+      this.#store.appendGateReceipt({
+        proposal,
+        decision,
+        receipt: built,
+        executionInput,
+      });
       return { receipt: built, result };
     };
 
@@ -459,6 +601,20 @@ export class ProposalGate {
       }
       confirmation = GateConfirmationSchema.parse(options.confirmation);
       if (
+        confirmation.confirmedAt < decision.decidedAt ||
+        confirmation.confirmedAt > now
+      ) {
+        fail(
+          'human confirmation must occur at or after the decision and no later than execution',
+        );
+      }
+      if (
+        proposal.principal.kind === 'human' &&
+        confirmation.confirmedBy !== proposal.principal.principalId
+      ) {
+        fail('human confirmation does not match the proposing principal');
+      }
+      if (
         decision.obligations.requireRenderedContextHash &&
         confirmation.renderedContextSha256 === null
       ) {
@@ -469,7 +625,7 @@ export class ProposalGate {
     }
 
     if (
-      this.#sliceForProposal(proposal, compiled.input) !== proposal.sliceSha256
+      this.#sliceForProposal(proposal, executionInput) !== proposal.sliceSha256
     ) {
       return finish(
         receipt(
@@ -483,11 +639,21 @@ export class ProposalGate {
       return this.#dispatchSimulation({
         proposal,
         decision,
-        input: compiled.input,
+        input: executionInput,
         now,
         receipt,
         finish,
         completedAudit: options.continuation?.completedAudit ?? null,
+      });
+    }
+    if (proposal.capabilityId === 'simulation.promote') {
+      return this.#dispatchSimulationPromotion({
+        proposal,
+        decision,
+        input: executionInput,
+        confirmation,
+        receipt,
+        finish,
       });
     }
     if (
@@ -497,7 +663,7 @@ export class ProposalGate {
       return this.#dispatchAttention({
         proposal,
         decision,
-        input: compiled.input,
+        input: executionInput,
         now,
         confirmation,
         receipt,
@@ -505,23 +671,23 @@ export class ProposalGate {
       });
     }
 
-    const cursorBefore = this.#cursor(proposal.workspaceId);
     try {
-      const result = this.#dispatch(proposal, compiled.input, confirmation);
-      const eventIds = this.#store
-        .readEvents(proposal.workspaceId)
-        .filter((event) => event.sequence > cursorBefore.sequence)
-        .map((event) => event.event_id);
-      return finish(
-        receipt(
-          decision.verdict === 'CONFIRM_REQUIRED'
-            ? 'confirmed_executed'
-            : 'executed',
-          null,
-          eventIds,
-        ),
-        result,
-      );
+      const committed = this.#store.commitAuthorityMutationWithGateReceipt({
+        proposal,
+        decision,
+        executionInput,
+        execute: () =>
+          this.#dispatch(proposal, executionInput, confirmation),
+        buildReceipt: (eventIds) =>
+          receipt(
+            decision.verdict === 'CONFIRM_REQUIRED'
+              ? 'confirmed_executed'
+              : 'executed',
+            null,
+            eventIds,
+          ),
+      });
+      return { receipt: committed.receipt, result: committed.result };
     } catch (error) {
       return finish(
         receipt(
@@ -556,7 +722,6 @@ export class ProposalGate {
   }): GateExecution {
     const { proposal, decision, input, now } = parts;
     const record_ = input as Record<string, unknown>;
-    const cap = decision.obligations.rateLimitPerDay;
     const outcome: ExecutionReceipt['outcome'] =
       decision.verdict === 'SIMULATION_ONLY'
         ? 'simulated'
@@ -587,10 +752,8 @@ export class ProposalGate {
         proposal,
         decision,
         receipt: built,
+        executionInput: input,
         completedAudit: parts.completedAudit,
-        // Enforced inside the commit transaction: a concurrent commit cannot
-        // slip past a count taken outside it.
-        dailyCap: cap === null ? null : { cap, sinceIso: dayBefore(now) },
       });
       return { receipt: built, result: record };
     } catch (error) {
@@ -635,14 +798,6 @@ export class ProposalGate {
       [proposal.proposalId],
     );
     let event: AttentionLifecycleEvent;
-    const emissionCap =
-      proposal.capabilityId === 'attention.emit' &&
-      decision.obligations.rateLimitPerDay !== null
-        ? {
-            cap: decision.obligations.rateLimitPerDay,
-            sinceIso: dayBefore(now),
-          }
-        : null;
     if (proposal.capabilityId === 'attention.emit') {
       const card = AttentionCardSchema.parse(record['card']);
       event = {
@@ -683,7 +838,7 @@ export class ProposalGate {
         proposal,
         decision,
         receipt: built,
-        emissionCap,
+        executionInput: input,
       });
       return { receipt: built, result: event };
     } catch (error) {
@@ -693,6 +848,70 @@ export class ProposalGate {
           error instanceof Error
             ? error.message.slice(0, 1_024)
             : 'attention commit failed',
+        ),
+      );
+    }
+  }
+
+  /** Promotion authority events and their receipt land in one transaction. */
+  #dispatchSimulationPromotion(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly confirmation: GateConfirmation | null;
+    readonly receipt: (
+      outcome: ExecutionReceipt['outcome'],
+      detail: string | null,
+      eventIds?: readonly string[],
+    ) => ExecutionReceipt;
+    readonly finish: (
+      built: ExecutionReceipt,
+      result?: unknown,
+    ) => GateExecution;
+  }): GateExecution {
+    if (parts.confirmation === null) {
+      return fail('simulation promotion dispatch requires confirmation');
+    }
+    const record = parts.input as Record<string, unknown>;
+    try {
+      const plan = buildSimulationPromotionPlan(
+        {
+          store: this.#store,
+          controllerServiceId: SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID,
+        },
+        {
+          requestId: record['requestId'] as string,
+          workspaceId: parts.proposal.workspaceId,
+          simulationId: record['simulationId'] as string,
+          conceptIndex: record['conceptIndex'] as number,
+          promotedBy: parts.confirmation.confirmedBy,
+          at: parts.confirmation.confirmedAt,
+        },
+      );
+      const eventIds = plan.events.map((event) => event.eventId);
+      const built = parts.receipt(
+        'confirmed_executed',
+        `${plan.result.replayed ? 'replayed promotion' : 'promoted'} ${plan.result.memoryId}`,
+        eventIds,
+      );
+      if (plan.events.length === 0) {
+        return parts.finish(built, plan.result);
+      }
+      this.#store.commitDomainEventsWithGateReceipt({
+        events: plan.events,
+        proposal: parts.proposal,
+        decision: parts.decision,
+        receipt: built,
+        executionInput: parts.input,
+      });
+      return { receipt: built, result: plan.result };
+    } catch (error) {
+      return parts.finish(
+        parts.receipt(
+          'failed',
+          error instanceof Error
+            ? error.message.slice(0, 1_024)
+            : 'simulation promotion failed',
         ),
       );
     }
@@ -838,6 +1057,21 @@ export class ProposalGate {
         ) as JsonValue,
       );
     }
+    if (proposal.capabilityId === 'simulation.promote') {
+      const simulation = this.#store
+        .listSimulationRecords(proposal.workspaceId)
+        .find((entry) => entry.simulationId === record['simulationId']);
+      return sha256CanonicalJson(
+        cloneAndFreezeJson(
+          (simulation === undefined
+            ? { absent: record['simulationId'] }
+            : {
+                simulation,
+                conceptIndex: record['conceptIndex'],
+              }) as unknown as JsonValue,
+        ) as JsonValue,
+      );
+    }
     return this.#sliceForMemory(
       proposal.capabilityId,
       record['memoryId'] as string,
@@ -961,13 +1195,55 @@ export class ProposalGate {
     return [...sources.values()];
   }
 
-  #currentTaint(proposal: ProposalEnvelope): ProvenanceLabel {
+  #currentTaint(
+    proposal: ProposalEnvelope,
+    input: JsonValue,
+  ): ProvenanceLabel {
     const sources = proposal.evidenceSourceIds
       .map((sourceEventId) => this.#store.getSource(sourceEventId))
       .filter((source): source is SourceEvent => source !== null);
     if (sources.length !== proposal.evidenceSourceIds.length) {
       fail('proposal cites evidence sources that are absent from authority');
     }
-    return combineTaint(sources.map((source) => sourceProvenance(source)));
+    const sourceTaint = combineTaint(
+      sources.map((source) => sourceProvenance(source)),
+    );
+    if (proposal.capabilityId === 'attention.emit') {
+      const card = (input as Record<string, unknown>)['card'] as AttentionCard;
+      return combineTaint([
+        sourceTaint,
+        this.#simulationRecordTaint(
+          proposal.workspaceId,
+          card.relatedSimulationId,
+        ),
+      ]);
+    }
+    if (proposal.capabilityId !== 'simulation.promote') return sourceTaint;
+    const record = input as Record<string, unknown>;
+    const simulation = this.#store
+      .listSimulationRecords(proposal.workspaceId)
+      .find((entry) => entry.simulationId === record['simulationId']);
+    if (simulation === undefined) {
+      return fail('promotion taint cannot re-derive an absent simulation');
+    }
+    return simulation.provider === 'mind' || simulation.provider === 'stateless'
+      ? 'external_untrusted'
+      : sourceTaint;
+  }
+
+  #simulationRecordTaint(
+    workspaceId: string,
+    simulationId: string | null,
+  ): ProvenanceLabel {
+    if (simulationId === null) return 'system_derived';
+    const simulation = this.#store
+      .listSimulationRecords(workspaceId)
+      .find((entry) => entry.simulationId === simulationId);
+    if (simulation === undefined) {
+      return fail('attention card cites an absent or cross-workspace simulation');
+    }
+    return simulation.provider === 'mind' || simulation.provider === 'stateless'
+      ? 'external_untrusted'
+      : 'system_derived';
   }
 }

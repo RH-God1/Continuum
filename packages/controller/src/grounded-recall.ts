@@ -395,6 +395,7 @@ export class GroundedRecallController {
 
     const eligibilityOptions = {
       now: input.askedAt,
+      workspaceId: input.workspaceId,
       scopePath,
       integrityVerified: snapshot.integrityVerified,
       evidenceCompleteMemoryIds: evidenceComplete,

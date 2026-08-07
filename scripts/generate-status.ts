@@ -8,18 +8,37 @@ import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { resolveNestedPnpm } from './lib/nested-pnpm.ts';
+
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const git = (args: readonly string[]): string =>
   spawnSync('git', [...args], { cwd: projectRoot, encoding: 'utf8' })
     .stdout.trim();
 
-const check = spawnSync('pnpm', ['check'], {
-  cwd: projectRoot,
-  encoding: 'utf8',
-  shell: false,
-  maxBuffer: 64 * 1024 * 1024,
-});
+const nestedPnpm = resolveNestedPnpm(process.env, process.execPath);
+const check = spawnSync(
+  nestedPnpm.command,
+  [...nestedPnpm.leadingArgs, 'check'],
+  {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    shell: false,
+    maxBuffer: 64 * 1024 * 1024,
+  },
+);
+if (check.error !== undefined) {
+  // Never generate a STATUS projection from a gate that could not even run.
+  console.error(
+    JSON.stringify({
+      outcome: 'status_generation_blocked',
+      reason: 'pnpm check could not be spawned',
+      pnpmResolution: nestedPnpm.source,
+      error: check.error.message,
+    }),
+  );
+  process.exit(1);
+}
 const combined = `${check.stdout ?? ''}\n${check.stderr ?? ''}`;
 
 const vitestCounts = [...combined.matchAll(/Tests\s+(\d+) passed \((\d+)\)/gu)]
@@ -29,7 +48,7 @@ const nodeTestPass = [...combined.matchAll(/^\s*ℹ pass (\d+)$/gmu)].map(
 );
 const rootTests = nodeTestPass[0] ?? 0;
 const packageTests = vitestCounts.reduce((sum, value) => sum + value, 0);
-const paths = /"required_paths_checked": (\d+)/u.exec(combined)?.[1] ?? '?';
+const paths = /"formal_paths_checked": (\d+)/u.exec(combined)?.[1] ?? '?';
 const failedVisible = /failed/u.test(combined) && check.status !== 0;
 
 const generatedAt = new Date().toISOString();
@@ -46,7 +65,7 @@ const lines = [
   `> git: ${head}${dirty ? ' (dirty working tree)' : ''} — ${headSubject}`,
   '',
   `- root gate: **${status}**`,
-  `- structure paths verified: ${paths}`,
+  `- formal structure paths verified: ${paths}`,
   `- tests: root ${String(rootTests)} + packages ${String(packageTests)} = **${String(rootTests + packageTests)}**`,
   `- package suites: ${vitestCounts.map(String).join(' + ')}`,
   failedVisible ? '- ⚠️ failures present — see the check output' : '',

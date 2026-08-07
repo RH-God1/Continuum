@@ -1,22 +1,74 @@
 # Continuum 当前限制
 
-1. 已按 ADR-004 关闭（2026-08-06 所有者裁定全面切断）：历史来源证据的完整性缺口随证据整体归档而失去效力；`packages/memory-kernel` 为第一方代码，不存在需要对照的上游。
-2. 已按 ADR-004 关闭：不存在抽取验证范围问题——没有抽取通道。
-3. 当前已完成严格 JSON、确定性 Canonical JSON、Event Envelope／Append／Replay／Restore，以及 SQLite Persistence、事务、投影重建与损坏只读门禁；尚未做真实突然断电、网络文件系统或跨进程高负载耐久测试。
-4. 已按 ADR-004 关闭：所有者裁定全面切断后，内核代码即第一方代码，许可问题不复存在（ADR-003 的所有者授权记录随之被 ADR-004 吸收）。
-5. 外部备份根目录已配置为 `/Users/r/Backups/Continuum`，变更前基线已逐文件验证；SQLite 已完成 checkpoint 后冷文件复制和隔离重开验证，但这不是生产数据库备份策略或断电恢复证明。
-6. Contracts、Memory Domain、SQLite、本地 Minds Adapter 合同、Step 7 Capture-to-Memory、Step 7.5 原子完成交接、Step 8 冲突／纠正、Step 9 Grounded Recall Controller、Step 10 Continue Work（stub 主体全环路已在真实数据库上验证；live Mind 生成路径已接线并受双同意门禁，尚未真实执行）、Step 11 注意力台（真实数据库上已发射并排序）、Step 12 API/Web（127.0.0.1 演示面，集成测试经纯 HTTP 走完整环路）、本地采纳管线、用量对账与置换环路本地半环均已实现。未实现：主动跟进（followup 草稿的 live 生成）、常驻 Worker 调度形态、部署（Step 13）。
-7. 2026-08-06 已完成一次完整的真实平台合同验证（doctor → introduce 握手 → capture → 人工审批 → grounded recall → 重放 → 重开配对校验），但范围极窄：单 Mind、单 Workspace、单条记忆、单人操作。未覆盖：并发、多记忆大上下文、SSE 长连接中断恢复、401/429 真实路径、平台输出长期漂移。实测新增残余：平台计费异步入账（余额在无新回复时仍会下降，单回复扣减实测 0.000016—0.695 不等，Mind 自述 runway 与 `/credits` 单位不可换算，对账属 Step 12）；回复延迟 ~90—200 秒；超时后才到达的有效回复不被后续调用收养（水位线防误归因的代价），重新提问是新的消耗；传输层偶发瞬断 `network_error`。`/credits` 载荷形状漂移在第一方传输层（ADR-003）抛出 `credits_protocol_drift` 类型化错误而非静默强制为 0；正的 Cognition 地板仍保留为纵深防御。首次连接还确认：持久 Mind 会人格化拒绝未经引荐的合同载荷，`introduce` 握手（操作者授权 + Mind 侧 tenet）是协议的正式前置步骤，且该 tenet 的持续有效性依赖 Mind native memory，Continuum 无法本地证明——探针属 Step 12。
-8. 部署目标与持久卷未选择；本地文件重启已验证，但部署重启和重新部署持久性未验证。
-9. `independent_review: not_performed`。
-10. 初始依赖安装中 `esbuild` 安装脚本触发过 npm 回退；日志无法证明该次回退没有网络访问。较早的无 `node_modules` 离线 frozen install 发生在 Minds SDK 加入前；此后 SDK 已于 2026-08-06 整体移除（ADR-003），当前锁文件只在现有安装／缓存状态下通过 `--offline --frozen-lockfile`，尚无当前依赖的空 Store 重装证据。
-11. 已解决（2026-08-06，ADR-003）：原官方 SDK `@animocabrands/minds-client-lib@0.1.3`（npm 元数据 `UNLICENSED`）已从依赖树整体移除，替换为第一方 HTTP 传输 `packages/minds-adapter/src/http-client.ts`。仓库与锁文件中不再引用任何 `UNLICENSED` 第三方代码；线协议事实经本地审计提取，实现未复制厂商源码。残余：付费路径在新传输层上的真实再闭环随下一次授权的真实调用完成（只读路径已由 doctor 复验）。
-12. Step 7.5 已把 Minds 完成审计与 Validated Extraction 并入同一事务，并在每次打开数据库时双向校验配对；"审计已存而结果丢失"不再可能。诚实残余：回复产生后、原子提交前进程终止只留下悬空 STARTED，重试会再次消耗 Cognition——远端计费无法进入本地事务，且官方 `sendMessage` 无幂等键；平台侧用量对账属于 Step 12。
-13. Step 8 冲突守卫已接入审批路径并由存储层断言强制。仍存的裁决边界：若冲突检测之后又有同 Key 的新记录被激活，SUPERSEDE/MERGE/SPLIT 裁决会失败关闭并要求先处理对方（尚无环内自动重检测）；SPLIT_SCOPE 当前限定冲突集内恰有一条仍活跃记录；`active → retracted` 尚无 Controller 入口；冲突裁决没有 UI，只有编程接口。
-14. SQLite 并发写采用 `BEGIN IMMEDIATE` + 5 秒忙等待，冲突时直接报错而不重试；当前定位是单进程产品内核，多写入方部署形态须由 API 层（Step 13）另行设计并验证。
-15. Grounded Recall 的共享线程残余：同一 Workspace 的全部 recall 共用一条 `conversation` 会话线程，历史轮次注入的上下文对 Mind 的原生连续性可见；回执的 `contextSha256` 只证明本轮注入内容，线程位置以 `aliasHistoryFingerprintBefore` 记录。Nonce 回显绑定回复与请求，但不能阻止 Mind 从旧轮次改写措辞；漂移观测属于 Step 12 对账。
-16. Grounded 回执的删除留痕边界：中间回执被删除会被序列连续性发现，`mind`/`mind_abstention` 回执被删除会被反向配对发现；但最后一张 `local_abstention` 回执被物理删除后没有独立留痕（与审计表的末行相同）。回执删除本身已被触发器与 Authorizer 双重禁止。
-17. 重放路径返回持久化答案并以 `replayed` + 过期记忆注记标注；同一 requestId 永远得到同一答案（含弃答），询问新鲜状态必须换新 requestId。竞态下先提交者获胜，落败调用的 COMPLETED 不入库（留下悬挂 STARTED，与限制 12 相同的诚实残余，适用于 conversation 任务）。
-18. Controller 拒绝 Provider 结果（越界引用等）时以 FAILED `CONTROLLER_REJECTED` 记账并保留 `replySha256`；该拒绝不写回执，重试将再次消耗 Cognition。引用支持度（蕴含关系）本地不可验证，只验证成员资格与自洽性；诚实规则只约束低引用高置信一侧，过度引用不可本地检出，已通过示例去引导化缓解。
-19. Step 12 残余：(a) 平台 `cognition/usage` 端点对当前参数形状返回 Bad Request（live 实测 2026-08-06）；对账报告把平台半边标记为不可用并给出原因，本地半边（按任务完成数、悬空 STARTED、余额观察）不受影响。参数形状的线上探索是纯读操作，留待下次 live 会话。(b) 置换环路的 live 半环（真实探针 → 分类 → 纠正简报 → 复测 → 轮换）已接线于 `displacement-probe` 并受消耗同意门禁，尚未真实执行；分类器 v1 只做规范化逐字包含判定，蕴含关系本地不可判定（判不了即 UNTESTABLE）。观测记录当前随命令输出，不落库；持久化随首次真实执行决定形态。(c) API 面是 127.0.0.1 单进程演示边界：无认证层（回环绑定即边界）、与 CLI 并发写靠 BEGIN IMMEDIATE 5 秒忙等；多写入方部署是 Step 13。(d) live 三主体实验（stub / stateless / 持久 Mind 同题对比）与 stateless 对照臂仍未执行，等待所有者授权真实消耗。
-20. Schema v3（2026-08-06，主体系统持久化）：gate_receipts／simulation_records／attention_events 追加不可改，attention_items 为可重建投影；v2→v3 迁移为纯增量，迁移前 live 数据库文件级备份 `22aeb545` 已登记。诚实残余：(a) 审阅／裁决路径的 gate 回执在权威效果提交之后单独追加——两者之间进程终止会留下"有事件、无回执"的窗口（权威真相始终在事件日志；开库校验不要求审阅回执配对）；模拟路径无此窗口（记录+回执+审计同事务）。(b) 延续提案的 CAS 切片覆盖整个创作切片（Scope 内 active+rejected+未决冲突），切片任何移动都会 `void_stale` 作废整批草稿——stub 重生成免费，live 重生成是新的 Cognition 消耗。(c) live 三主体实验与 stateless 对照臂尚未执行（等待所有者授权真实消耗）。
+> updated: 2026-08-07（桌面落地任务收尾）
+> rule: 已实现能力、历史一次性 live 证据和仍待验证范围分别陈述
+
+1. 当前是单机、单写入者优先的 SQLite 产品切片。写事务使用
+   `BEGIN IMMEDIATE` 与 5 秒 busy timeout；没有跨进程压力、网络文件系统或高并发
+   部署证据。
+2. API 只适用于本机演示。它在回环监听之外验证 Host、Origin 和 JSON 媒体类型，
+   但没有账户登录、会话、RBAC、CSRF token、TLS、反向代理或远程部署安全模型；
+   不得直接暴露到局域网或互联网。
+3. 常驻 Worker 进程、任务调度、告警、服务管理、持久卷、升级编排、部署回滚和
+   灾难恢复尚未实现。`apps/worker/` 当前只有边界说明，不是可运行 Worker。
+4. Schema v4 迁移与重开已在真实本地库完成；此前还在隔离副本上演练过 v3→v4。
+   这不等同突然断电、磁盘写缓存失效、文件系统损坏或部署重新挂载测试。
+5. 日志头锚点为了让主库事务和锚点推进原子化，必须位于主库目录之外但与主库在
+   同一文件系统。它保护全 Workspace 的 Memory Journal Head 向量，不能独立发现
+   所有辅助表最后一行被离线删除，也不是第二设备备份。外部已验证快照仍是恢复来源。
+6. SQLite 和锚点文件的 append-only 由数据库触发器、Authorizer、开库校验和外部
+   Head 对比共同防护；拥有文件系统写权限的攻击者仍可能同时替换主库与锚点。
+   真正的抗管理员篡改需要用户另行决定远程 WORM／签名／硬件信任根。
+7. Capture／Grounded 完成对及审阅／冲突事件与成功 Gate Receipt 已原子化；但
+   Minds 网络调用与本地事务不可能共享原子提交。远端回复产生后、本地提交前崩溃
+   会留下 STARTED，重试可能产生新的 Cognition 消耗。
+8. 官方发送接口没有 Continuum 可用的幂等键。第一方 Transport 仍按已审计协议对
+   HTTP 409 执行有限重试；若平台在歧义响应前已接受消息，理论上可能重复发送或
+   重复计费。没有当前 live 证据足以安全改变该协议行为，因此该风险保持公开。
+9. 历史指纹水位线依赖平台指纹中固定宽度时间前缀的已观察排序性质。回声守卫能
+   拒绝 prompt 自身和旧回复，但无法把共享会话的自然语言历史变成密码学消息关联。
+   超时后迟到的有效回复不会被后续请求收养，重新提问会产生新消耗。
+10. Grounded Recall 在同一 Workspace 复用 `conversation` 线程。Nonce 与回执绑定
+    当前请求和上下文，但 Mind 仍可看到旧轮次；本地只能验证引用成员资格、自洽性和
+    诚实字段，不能证明被引记忆语义上蕴含每个回答断言。
+11. Gate 的精确输入、确认和执行绑定阻止本地参数替换；它不把外部 Provider 输出
+    升格为权威。Simulation Promotion 是人工采纳的新 manual Source，随后仍停在
+    `pending_review`，需要另一轮人工审阅。
+12. `attention.emit` 只接受注册规则确定性卡片并受可信时钟每日 7 次上限；当前没有
+    常驻调度器。远程 Provider 派生的注意力保持 `external_untrusted` 并限制在
+    `SIMULATION_ONLY`，不会推送到权威注意力面。
+13. `followup` 的真实生成、真实 stateless 对照臂和置换探针 live 半环均未执行。
+    Reconciliation 分类器 v1 主要做规范化逐字包含判断；蕴含关系无法本地确定时
+    返回 `UNTESTABLE`。
+14. 2026-08-06 完成首次极小范围真实合同闭环；2026-08-07 白天完成 GET-only
+    复验；2026-08-07 晚在所有者明确授权下完成第二次窄范围付费闭环——单次
+    grounded recall 经修复后的发送路径成功（清单哈希绑定双同意、诚实字段、
+    回执配对、锚点复验）。该复验只覆盖 conversation 一条腿：capture、
+    continue-work、displacement-probe 与 introduce 的付费路径仍未在修复后
+    重发；真实 401／429、长 SSE 中断、多记忆大上下文、并发与长期协议漂移
+    仍无付费 live 证据。
+15. 平台 usage 参数形状在历史 live 检查中返回 Bad Request；本地对账仍可报告已完成
+    任务、悬空 STARTED 和余额观察，但不能把平台异步计费精确归因到每个请求。
+16. 当前依赖在现有安装／缓存环境通过构建与测试；没有针对当前完整锁文件执行全新
+    空 pnpm Store 的离线安装证明。
+17. 真实本地库保存的是单用户窄范围证据，不能当成生产数据规模、隐私评估或多租户
+    隔离证明。没有复制任何外部项目数据；认证材料只由操作者批准的受控启动边界注入
+    服务端进程，未被读取、记录、写入仓库或输出。
+18. `independent_review: not_performed`。本轮审查与修复由同一执行主体完成，不冒充
+    独立安全审计、发布批准或生产认证。
+19. 正常可写 Store 启动会从权威事件重建派生投影，因此即使权威事件不变，FTS5 的
+    物理页布局也可能变化；不能用整个 SQLite 文件哈希代替 Journal Head 语义校验。
+    专用 `journal-anchor:verify` 已改在一致性临时副本上重建，保证源主库／锚点字节
+    不变，但这不改变正常运行时的重放设计。
+20. Adapter 和 live CLI 已把上游错误降为固定分类、数字状态与非秘密标识符；原始
+    响应消息、请求配置和 Error cause 不进入可记录错误对象。该结论覆盖当前第一方
+    调用路径，不替代进程级日志平台、崩溃收集器或未来新增 Transport 的独立审计。
+21. 2026-08-07 晚观测到平台边缘对同一主机间歇返回连接重置（`ECONNRESET`），
+    数分钟内可连续命中。Transport 已为幂等 GET 增加单次有界重试；连续两次
+    重置仍会如实失败（当晚 reconcile 首次尝试即如此，重试后成功）。POST 一律
+    不做连接级重试，避免重复发送与重复计费；该边缘不稳定性无法本地修复。
+22. `Continuum.app` 是未签名、未公证的本机启动器：仅在本机 Finder 可直接
+    使用；带隔离属性传播到其他机器会被 Gatekeeper 拦截。启动器把仓库绝对
+    路径固化在构建产物内，仓库移动后需 `corepack pnpm desktop:build` 重建；
+    其余配置每次启动都从 `data/live/live-identity.json` 现读。没有开机自启、
+    菜单栏常驻或多实例管理——这是刻意保持的小而可控形态。

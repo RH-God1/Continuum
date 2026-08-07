@@ -4,7 +4,9 @@ import {
 } from '@continuum/contracts';
 import {
   canonicalJson,
+  cloneAndFreezeJson,
   sha256CanonicalJson,
+  type JsonValue,
 } from '@continuum/memory-kernel';
 import type {
   ContinuumSQLiteStore,
@@ -24,6 +26,7 @@ const MIND_ID_SCHEMA = z.string().uuid();
 export interface LiveEnvironmentConfig {
   readonly mindId: string;
   readonly databasePath: string;
+  readonly journalAnchorPath: string;
   readonly operatorUserId: string;
   readonly minimumCognitionBalance: number;
   readonly maxCompletedCallsPerDay: number;
@@ -53,6 +56,15 @@ export const resolveLiveEnvironment = (
   if (databasePath === undefined || !databasePath.startsWith('/')) {
     problems.push(
       'CONTINUUM_DB_PATH must be an absolute path to the Continuum SQLite database (it must not live in a temporary filesystem)',
+    );
+  }
+  const journalAnchorPath = environment['CONTINUUM_JOURNAL_ANCHOR_PATH'];
+  if (
+    journalAnchorPath === undefined ||
+    !journalAnchorPath.startsWith('/')
+  ) {
+    problems.push(
+      'CONTINUUM_JOURNAL_ANCHOR_PATH must be an absolute path to the separately stored, already-bootstrapped journal anchor database',
     );
   }
   const operatorUserId = environment['CONTINUUM_OPERATOR_USER_ID'];
@@ -86,6 +98,7 @@ export const resolveLiveEnvironment = (
     config: Object.freeze({
       mindId: mindId as string,
       databasePath: databasePath as string,
+      journalAnchorPath: journalAnchorPath as string,
       operatorUserId: operatorUserId as string,
       minimumCognitionBalance: floor,
       maxCompletedCallsPerDay: cap,
@@ -149,13 +162,58 @@ export const runLivePreflight = (
 };
 
 export interface EgressManifest {
+  readonly protocol: 'continuum.egress-manifest.v1';
+  readonly task: string;
   readonly workspaceId: string;
+  readonly topLevelFields: readonly string[];
   readonly memoryCount: number;
   readonly memoryIds: readonly string[];
   readonly conflictCount: number;
   readonly utf8Bytes: number;
   readonly payloadSha256: string;
+  /** Exact bytes-as-data covered by the hash and presented for consent. */
+  readonly payload: JsonValue;
 }
+
+export const buildExactEgressManifest = (
+  task: string,
+  workspaceId: string,
+  rawPayload: unknown,
+): EgressManifest => {
+  const payload = cloneAndFreezeJson(rawPayload) as JsonValue;
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('egress payload must be a JSON object');
+  }
+  const record = payload as Record<string, JsonValue>;
+  if (record['workspaceId'] !== workspaceId) {
+    throw new Error('egress payload crosses the declared workspace boundary');
+  }
+  const activeMemories = Array.isArray(record['activeMemories'])
+    ? record['activeMemories']
+    : [];
+  const unresolvedConflicts = Array.isArray(record['unresolvedConflicts'])
+    ? record['unresolvedConflicts']
+    : [];
+  const memoryIds = activeMemories
+    .map((entry) =>
+      entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+        ? (entry as Record<string, JsonValue>)['memoryId']
+        : null,
+    )
+    .filter((entry): entry is string => typeof entry === 'string');
+  return Object.freeze({
+    protocol: 'continuum.egress-manifest.v1' as const,
+    task,
+    workspaceId,
+    topLevelFields: Object.freeze(Object.keys(record).sort()),
+    memoryCount: activeMemories.length,
+    memoryIds: Object.freeze(memoryIds),
+    conflictCount: unresolvedConflicts.length,
+    utf8Bytes: new TextEncoder().encode(canonicalJson(payload)).byteLength,
+    payloadSha256: sha256CanonicalJson(payload),
+    payload,
+  });
+};
 
 /**
  * What `--consent-memory-egress` acknowledges: the exact payload hash the
@@ -165,11 +223,4 @@ export interface EgressManifest {
 export const buildEgressManifest = (
   context: GroundedMemoryContext,
 ): EgressManifest =>
-  Object.freeze({
-    workspaceId: context.workspaceId,
-    memoryCount: context.activeMemories.length,
-    memoryIds: context.activeMemories.map((entry) => entry.memoryId),
-    conflictCount: context.unresolvedConflicts.length,
-    utf8Bytes: new TextEncoder().encode(canonicalJson(context)).byteLength,
-    payloadSha256: sha256CanonicalJson(context),
-  });
+  buildExactEgressManifest('conversation', context.workspaceId, context);

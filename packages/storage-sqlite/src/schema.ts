@@ -1,13 +1,22 @@
 export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
 /**
- * v3 (2026-08-06, Steps 10–11): adds the principal-system persistence —
- * gate_receipts, simulation_records, attention_events (all append-only) and
- * the rebuildable attention_items projection. The v2→v3 migration is purely
- * additive; every v2 table and row is untouched.
+ * v4 (2026-08-06, audit remediation): every new gate receipt persists the
+ * exact execution input and binds both decision→proposal and receipt→input.
+ * It also scopes continuation request idempotency by workspace, aligns the
+ * stored interaction contract with both remote providers, adds durable
+ * trusted-clock rate-limit consumption, and gives each database an immutable
+ * instance identity for the separately stored journal-head anchor. Legacy v3
+ * receipt rows remain readable as format 1; new writes require format 2.
  */
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 3;
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 4;
 
 export const CONTINUUM_SQLITE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS continuum_instance (
+  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+  instance_id TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS memory_events (
   global_sequence INTEGER PRIMARY KEY,
   workspace_id TEXT NOT NULL,
@@ -184,6 +193,18 @@ BEGIN
   SELECT RAISE(ABORT, 'memory_events is append-only');
 END;
 
+CREATE TRIGGER IF NOT EXISTS continuum_instance_no_update
+BEFORE UPDATE ON continuum_instance
+BEGIN
+  SELECT RAISE(ABORT, 'continuum_instance is immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS continuum_instance_no_delete
+BEFORE DELETE ON continuum_instance
+BEGIN
+  SELECT RAISE(ABORT, 'continuum_instance is immutable');
+END;
+
 CREATE TRIGGER IF NOT EXISTS memory_events_no_delete
 BEFORE DELETE ON memory_events
 BEGIN
@@ -240,13 +261,23 @@ CREATE TABLE IF NOT EXISTS gate_receipts (
   outcome TEXT NOT NULL
     CHECK (outcome IN ('executed', 'confirmed_executed', 'simulated',
                        'rejected_forbidden', 'void_stale', 'void_expired', 'failed')),
+  receipt_format_version INTEGER NOT NULL CHECK (receipt_format_version IN (1, 2)),
+  execution_input_json TEXT CHECK (
+    execution_input_json IS NULL OR json_valid(execution_input_json)
+  ),
+  execution_input_digest TEXT,
   proposal_json TEXT NOT NULL CHECK (json_valid(proposal_json)),
   proposal_digest TEXT NOT NULL,
   decision_json TEXT NOT NULL CHECK (json_valid(decision_json)),
   decision_digest TEXT NOT NULL,
   receipt_json TEXT NOT NULL CHECK (json_valid(receipt_json)),
   receipt_digest TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  CHECK (
+    (receipt_format_version = 1 AND execution_input_json IS NULL AND execution_input_digest IS NULL)
+    OR
+    (receipt_format_version = 2 AND execution_input_json IS NOT NULL AND execution_input_digest IS NOT NULL)
+  )
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS gate_receipts_workspace
@@ -257,7 +288,7 @@ CREATE INDEX IF NOT EXISTS gate_receipts_proposal
 CREATE TABLE IF NOT EXISTS simulation_records (
   simulation_sequence INTEGER PRIMARY KEY,
   simulation_id TEXT NOT NULL UNIQUE,
-  request_id TEXT NOT NULL UNIQUE,
+  request_id TEXT NOT NULL,
   proposal_id TEXT NOT NULL,
   workspace_id TEXT NOT NULL,
   provider TEXT NOT NULL CHECK (provider IN ('stub', 'mind', 'human', 'stateless')),
@@ -268,7 +299,8 @@ CREATE TABLE IF NOT EXISTS simulation_records (
   record_json TEXT NOT NULL CHECK (json_valid(record_json)),
   record_digest TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  CHECK ((provider = 'mind') = (interaction_id IS NOT NULL))
+  UNIQUE (workspace_id, request_id),
+  CHECK ((provider IN ('mind', 'stateless')) = (interaction_id IS NOT NULL))
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS simulation_records_workspace
@@ -276,6 +308,18 @@ CREATE INDEX IF NOT EXISTS simulation_records_workspace
 CREATE UNIQUE INDEX IF NOT EXISTS simulation_records_interaction
   ON simulation_records (interaction_id)
   WHERE interaction_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS rate_limit_consumptions (
+  consumption_sequence INTEGER PRIMARY KEY,
+  proposal_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  capability_id TEXT NOT NULL,
+  consumed_at TEXT NOT NULL,
+  consumption_digest TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS rate_limit_consumptions_window
+  ON rate_limit_consumptions (workspace_id, capability_id, consumed_at);
 
 CREATE TABLE IF NOT EXISTS attention_events (
   attention_sequence INTEGER PRIMARY KEY,
@@ -334,6 +378,15 @@ BEGIN
   SELECT RAISE(ABORT, 'gate_receipts is append-only');
 END;
 
+CREATE TRIGGER IF NOT EXISTS gate_receipts_require_current_format
+BEFORE INSERT ON gate_receipts
+WHEN NEW.receipt_format_version <> 2
+  OR NEW.execution_input_json IS NULL
+  OR NEW.execution_input_digest IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'new gate receipts require format 2 with exact execution input');
+END;
+
 CREATE TRIGGER IF NOT EXISTS simulation_records_no_update
 BEFORE UPDATE ON simulation_records
 BEGIN
@@ -344,6 +397,18 @@ CREATE TRIGGER IF NOT EXISTS simulation_records_no_delete
 BEFORE DELETE ON simulation_records
 BEGIN
   SELECT RAISE(ABORT, 'simulation_records is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS rate_limit_consumptions_no_update
+BEFORE UPDATE ON rate_limit_consumptions
+BEGIN
+  SELECT RAISE(ABORT, 'rate_limit_consumptions is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS rate_limit_consumptions_no_delete
+BEFORE DELETE ON rate_limit_consumptions
+BEGIN
+  SELECT RAISE(ABORT, 'rate_limit_consumptions is append-only');
 END;
 
 CREATE TRIGGER IF NOT EXISTS attention_events_no_update
@@ -357,4 +422,58 @@ BEFORE DELETE ON attention_events
 BEGIN
   SELECT RAISE(ABORT, 'attention_events is append-only');
 END;
+`;
+
+/**
+ * Exact preserving v3→v4 migration. Gate rows become immutable legacy format
+ * 1. The simulation authority table is copied in sequence order so the old
+ * global request-id constraint can become workspace-scoped without changing
+ * any record bytes or sequence identities. Current triggers and indexes are
+ * installed afterwards by CONTINUUM_SQLITE_SCHEMA.
+ */
+export const CONTINUUM_SQLITE_V3_TO_V4 = `
+BEGIN IMMEDIATE;
+ALTER TABLE gate_receipts
+  ADD COLUMN receipt_format_version INTEGER NOT NULL DEFAULT 1
+  CHECK (receipt_format_version IN (1, 2));
+ALTER TABLE gate_receipts
+  ADD COLUMN execution_input_json TEXT;
+ALTER TABLE gate_receipts
+  ADD COLUMN execution_input_digest TEXT;
+
+DROP TRIGGER IF EXISTS simulation_records_no_update;
+DROP TRIGGER IF EXISTS simulation_records_no_delete;
+DROP INDEX IF EXISTS simulation_records_workspace;
+DROP INDEX IF EXISTS simulation_records_interaction;
+ALTER TABLE simulation_records RENAME TO simulation_records_v3;
+CREATE TABLE simulation_records (
+  simulation_sequence INTEGER PRIMARY KEY,
+  simulation_id TEXT NOT NULL UNIQUE,
+  request_id TEXT NOT NULL,
+  proposal_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  provider TEXT NOT NULL CHECK (provider IN ('stub', 'mind', 'human', 'stateless')),
+  principal_kind TEXT NOT NULL,
+  principal_id TEXT NOT NULL,
+  brief_sha256 TEXT NOT NULL,
+  interaction_id TEXT,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (workspace_id, request_id),
+  CHECK ((provider IN ('mind', 'stateless')) = (interaction_id IS NOT NULL))
+) STRICT;
+INSERT INTO simulation_records (
+  simulation_sequence, simulation_id, request_id, proposal_id, workspace_id,
+  provider, principal_kind, principal_id, brief_sha256, interaction_id,
+  record_json, record_digest, created_at
+)
+SELECT
+  simulation_sequence, simulation_id, request_id, proposal_id, workspace_id,
+  provider, principal_kind, principal_id, brief_sha256, interaction_id,
+  record_json, record_digest, created_at
+FROM simulation_records_v3
+ORDER BY simulation_sequence;
+DROP TABLE simulation_records_v3;
+COMMIT;
 `;

@@ -1,41 +1,105 @@
 # Continuum Claims
 
 > updated: 2026-08-06
+> evidence class: local implementation and self-review unless explicitly marked live
 
 ## 当前有证据支持
 
-- Continuum 拥有独立 Git 根。
-- ADR-004（2026-08-06 所有者裁定）：Continuum 与任何前身项目零关系；`packages/memory-kernel` 为第一方代码，历史来源证据整体归档于 `archive/2026-08-06-severance/`，不参与任何验证。
-- Continuum 权威 Canonical JSON 使用不依赖 Locale/ICU 的 UTF-16 代码单元排序，严格 Plain JSON 守卫在任何哈希前拒绝敌意形状。
-- 最小内存事件核心已通过 Append、Hash Chain、Payload/Event Digest、Operation/Event ID 冲突、Snapshot Restore、Replay、非确定性检测、冻结和篡改拒绝测试。
-- Contracts 已提供可导入的 Zod v1 Schema（含 Conflict Resolution Outcome 交叉约束、Context Nonce、自绑定 Grounded Context Receipt 与来源三态），18/18 边界测试通过。
-- Memory Domain 已提供证据专用入口、状态机、冲突候选、Capture 深度提案验证、Recall Firewall（含 evidence_overflow）、单点诚实规则、确定性 Nonce/规范弃答与字节预算入选策略，14/14 测试通过。
-- SQLite Store（Schema v2）已提供文件型只追加事件权威、单事件／批量事务内派生投影、计划式事务内追加（planDomainEvents）、每次追加事务末尾的冲突准入断言、原子 Capture 完成提交、原子 Grounded 完成提交与本地弃答回执、打开时的审计-提取与审计-回执双向配对校验（含回执序列连续性与规范弃答重算）、单事务 Grounded 快照读、FTS5 Active-only 索引、逐 Workspace 重放、篡改只读模式，20/20 测试通过。
-- 已验证完整本地持久路径：Source Capture → 原子 COMPLETED+Extraction 提交 → Evidence Binding → Pending Review → 审批冲突准入 → Active / Conflicted → 人工冲突裁决 → 关闭 → 重开 Replay。
-- 已验证投影全删可重建、旧事件字节改变可检测、Writer Lock 无半写入、陈旧并发审批只有一条成功、checkpoint 后冷文件副本可恢复，以及配对破坏（缺提取或缺完成审计）在重开时失败关闭。
-- Step 7.5 原子交接已实现并验证：Adapter 不再自行持久化 COMPLETED，改由 Controller 与 Validated Extraction 单事务提交；"完成审计已存而结果丢失"的窗口结构性关闭；崩溃模拟测试证明提交后恢复不需要第二次 Minds 调用。
-- Minds Adapter 已实现官方 SDK 隔离、五类 Alias、隐私出站批准、预算／禁用／Kill Switch、SSE/History Recovery、严格 JSON/ID 验证、Capture 深度输出验证（Quote/Offset/去重/Simulation 前移为 FAILED）与完成审计交接；16/16 本地合同测试通过，没有真实 Minds 调用。
-- Step 8 冲突与纠正已实现并验证：审批冲突准入（含多冲突集与检测后新增 Active 的失败关闭）、KEEP_EXISTING / SUPERSEDE_EXISTING / MERGE_INTO_NEW / SPLIT_SCOPE 四种人工裁决、人工纠正作为 `manual` SourceEvent 的完整证据链、supersession 回链与重启重放；Controller 22/22 测试通过。
-- 存储层冲突准入不变量（不变量 9）在每次事件追加事务内强制执行，绕过 Controller 的直接追加同样会被回滚；该断言有专门的负向测试。
-- Step 9 Grounded Recall 已实现并本地验证：请求身份幂等（workspace/question/scope 漂移失败关闭）、Nonce 回显绑定、单事务快照装配、Recall Firewall 过滤与排除直方图、确定性 scope-深度入选与自声明截断、字节预算不足失败关闭、本地弃答零调用零消耗、Mind 弃答三态来源、conversation 审计-回执同事务提交与按 interactionId 的打开时双向配对、Controller 独立复验（越界引用记 FAILED CONTROLLER_REJECTED）、重放处置标注与过期记忆注记、完整性失败先拒绝后装配；Controller 35/35 测试通过（含 Step 7/7.5/8 回归）。
-- 真实调用门禁已离线验证：环境解析失败关闭（含 Cognition 地板必须为正的 SDK 形状漂移防护）、悬挂 STARTED 必须逐一确认、以审计表为准的持久化每日上限、出站清单绑定精确 payloadSha256；`scripts/live-minds.ts` 提供只读 doctor 与双重同意的 capture-once/recall-once，本回合未发出任何真实调用。
-- 当前根级 7、Kernel 27、Contracts 18、Domain 14、Storage 20、Minds Adapter 16、Controller 35，共 137/137 通过；六个实现包的类型检查、构建和 5 文件抽取门禁通过（115 个结构路径）。
-- 构建产物（dist，无 Vitest 别名）已通过 Step 8 端到端烟雾：capture → approve → conflicted → SUPERSEDE → 重开重放，13 个事件、配对校验 verified，退出码 0。
-- 构建产物已另通过 Step 9 端到端烟雾：capture → approve → grounded answer → 关闭重开（配对校验 verified）→ 同请求重放（零 Provider 调用）→ 界外 scope 本地弃答（零 Provider 调用），2 张回执、退出码 0。
-- 官方 Minds 文档（Documentation / API Reference / Changelog / Client Library / CLI / Building Skills / Circles / Account Setup）已于 2026-08-06 全量复读；SDK 固定版本 0.1.3 仍为 Changelog 最新（2026-07-19），协议记录已更新。
-- 2026-08-06 经用户明确授权完成首次真实平台合同验证：常驻 Mind 上 doctor 就绪断言、introduce 授权握手（Mind 确认记录 tenet）、capture 成功（Quote/UTF-16 Offset 逐字正确）、本地人工审批激活、grounded recall 成功（Nonce 逐字回显、单一引用、`partial` 不确定度并主动申报 `unsupportedClaims`）、同 requestId 重放 `replayed` 零消耗、重开数据库全部配对校验通过。真实回执与审计对保存于 live 数据库并已冷备份。（常驻 Mind 的平台显示名恰与被切断前身同名，属所有者的平台命名，与本仓库无代码或来源关系。）
-- 首次连接实测发现并当日修复三个真实缺陷：平台 HTML 传输框架（`<p>`/`<pre>`/实体）导致合法 JSON 被拒；`/histories` 实际最新在前且 SDK 水位线助手共享错误假设，导致静默 Mind 情形下把上一轮回复误归因给新 Prompt（已改为本地最大指纹水位线 + 严格新于水位线才接受）；`doctor` 异常路径曾裸打印错误堆栈（已统一固定字段渲染）。各有离线回归测试。
-- 环境类缺陷一并修复：跨行 shell 导出的 API Key 尾随换行会破坏 HTTP Header，客户端构造已 trim。
-- 较早阶段曾在独立临时 Git 根、无 `node_modules` 的环境中完成 frozen lockfile 离线安装；该结果早于官方 Minds SDK 依赖加入，不能冒充当前锁文件的干净环境复测。
-- 构建后的 SHA-256 出口已用 4 个额外向量与 Node `crypto` 做差分并通过。
+### 仓库与确定性基础
+
+- Continuum 有独立 Git 根，ADR-004 的全面切断由结构和边界门禁强制；正式代码、
+  配置、脚本和测试不依赖任何仓库外项目路径。
+- Memory Kernel 在哈希前拒绝非 Plain JSON、未配对代理项、非有限数值及其他敌意
+  形状；Canonical JSON 的对象键使用确定性的 UTF-16 代码单元顺序。
+- 事件信封、操作幂等、事件／载荷摘要、哈希链、重放、快照恢复、冻结和篡改拒绝
+  均有自动化正负测试。
+
+### 权威记忆与持久化
+
+- SQLite Schema v4 以 `memory_events` 为权威事实；Current、Evidence、Conflict、
+  FTS5 与 Attention Item 均为可重建投影或派生状态。
+- Capture COMPLETED 审计与 Validated Extraction、Grounded COMPLETED 审计与
+  Grounded Receipt 都以单事务提交，并在每次开库时执行双向配对、序列和摘要校验。
+- 审阅与冲突裁决通过 Gate 执行；其权威事件批和成功 Gate Receipt 现在也位于同一
+  最外层事务。回执构建或写入失败会回滚对应权威事件。
+- v4 为数据库分配不可变实例身份，并以仓库外、同文件系统的独立 SQLite 文件保存
+  全 Workspace 日志头向量。真实本地库已从 v3 迁移到 v4，锚点 bootstrap 与独立
+  reopen verify 均返回 `authorityIntegrity: verified` 和 `journalTailAnchor: verified`。
+- 锚点能检测已锚定 Memory Journal 尾部删除或回退；它不是所有辅助表、文件系统或
+  远程备份的通用防篡改证明。
+- `journal-anchor:verify` 用 SQLite backup API 创建主库／锚点的一致性临时副本，
+  Store 的 Projection 重建只作用于副本；真实源文件以只读方式打开，并有源 SHA-256
+  前后不变的根级回归和真实库证据。
+
+### Principal Gate 与控制器
+
+- Proposal、Policy Decision、Execution 三段分别绑定提案输入、决策输入和执行输入
+  摘要；Workspace、Principal、Capability、时间顺序、TTL、确认人和渲染上下文
+  都在执行前重新验证。
+- 证据污点不信任调用方标签，执行时由持久化记忆证据和 Provider 来源重新推导。
+  远程 `mind`／`stateless` 模拟即使没有引用记忆，也保持
+  `external_untrusted`，只能进入 Simulation。
+- 可信时钟每日限速写入只追加 `rate_limit_consumptions`；重启或伪造客户端时间
+  不能重置预算。
+- Continue Work 重放按 Workspace 隔离；Grounded Recall、采纳和 Legacy
+  Memory 身份同样验证 Workspace，不会把其他 Workspace 的记录作为候选或缓存命中。
+- Worker 发出的 Attention Card 必须与注册规则、规则版本、确定性推导内容完全一致；
+  任意卡片注入失败关闭。handled／dismissed／snoozed／acted 生命周期有持久去重。
+- Simulation Promotion 先经 Gate，再原子追加 manual Source、Memory Proposed、
+  Evidence Bound、Pending Review 四个事件；它不会直接创建 Active 权威记忆。
+- `introduce` 操作有 STARTED／COMPLETED／FAILED 审计和持久每日上限；仍需要明确
+  Cognition 消耗同意，远端 tenet 的持续有效性不能由本地证明。
+
+### 传输与本地产品面
+
+- 第一方 Minds Transport 固定官方服务地址，严格解析 HTML 包装的单一 JSON，
+  传播调用者 AbortSignal，并用本地最大历史指纹水位线与当前 prompt 回声守卫降低
+  旧回复或自发历史项误归因风险。
+- API 强制监听 `127.0.0.1`，并额外验证完整 Host、同源 Origin 和
+  `application/json` 媒体类型；跨站简单表单、DNS rebinding 形态、Host 前缀伪装、
+  非 JSON mutation 均有负向测试。
+- API 不暴露付费 Minds 路径；未配置真实 Mind ID 时拒绝 Continue Work，避免把
+  虚构的 nil Mind 身份写入只追加记录。
+- Root test inventory 把 `tests/*.test.ts` 发现结果解析成具体文件并在空目录时失败；
+  结构门禁使用 Git inventory，边界扫描覆盖嵌套 package 的 `file:`／`link:`
+  依赖解析和正式文件名。
+- 当前本地总门禁结果和逐包数量由 `docs/STATUS.md` 从真实 `pnpm check` 输出生成，
+  本文件不维护第二份易漂移计数。
+
+### 桌面产品面
+
+- `Continuum.app`（薄壳启动器）由模板 + 构建器生成：单占位符强制、zsh 语法
+  与 plist lint 校验、仅替换自有标识 Bundle、不含任何秘密访问；根级测试覆盖
+  组装、dry-run 解析、缺构建失败关闭与替换边界。
+- 真实端到端已执行：安装 Bundle 启动真实 API（双 integrity verified）、
+  运行面 Host/Origin/媒体类型防护真实拒绝（421/403/415）、SIGTERM 优雅停机
+  释放 SQLite 对、停机后锚点复验通过、重装后重复循环通过。
+- 门禁在纯 corepack 环境（无独立 pnpm）可运行：嵌套 pnpm 解析与逐步失败
+  报告有根级回归；`STATUS.md` 生成在门禁无法运行时拒绝产出投影。
+
+### 历史与当前真实平台证据
+
+- 2026-08-06，用户明确授权下曾完成一次单 Mind、单 Workspace、单记忆、单人操作
+  的真实链路：doctor → introduce → capture → 人工审批 → grounded recall →
+  同 requestId 重放 → 重开配对校验。
+- 2026-08-07 晚，用户按 doctor→consent 顺序明确授权后，修复后的发送路径完成
+  第二次窄范围付费闭环（单次 grounded recall）：出站清单以当轮 payload
+  SHA-256 绑定双同意；Mind 引用恰好一条注入记忆、如实标注未覆盖部分；
+  回执与审计 2/2 配对；锚点复验通过；约消耗 2.90 Cognition。该证据覆盖
+  conversation 腿，不外推到 capture／continue-work／introduce 的付费路径。
 
 ## 当前不能声称
 
-- 内核覆盖面大于实际：当前只包含摘要、严格 JSON 与最小事件核心；
-- 操作系统断电耐久性、部署持久卷、跨进程压力或 Schema Migration 已验证（Schema v1→v2 无迁移路径，v1 库直接失败关闭——预发布状态下不存在已部署库）；
-- 冲突裁决或 Grounded Recall 已有用户界面；当前只有 Controller 编程接口；
-- Minds Live 已在生产规模验证：目前只有单 Mind、单 Workspace、单记忆、单人的一次完整闭环；并发、多记忆大上下文、SSE 中断恢复、真实 401/429、长期漂移均未覆盖；
-- 引用支持度（被引记忆是否真的蕴含回答内容）可被本地验证；本地只能验证成员资格、Nonce 回显与自洽性；
-- API、Worker、Web UI 已可运行；
-- SQLite 数据已通过部署重启／重新部署恢复；
-- Continuum 已部署、生产就绪或通过独立审查。
+- Continuum 已生产部署、达到多用户／多租户／多进程规模或通过生产持久卷恢复；
+- 仓库外日志头锚点等同远程 WORM、硬件信任根或覆盖所有辅助表的完整防回滚系统；
+- 本地能够证明被引用记忆在语义上蕴含生成回答，或能够读取、修改和证明删除
+  Minds 的原生记忆；
+- 网络发送与本地 SQLite 提交具有分布式原子性，或远端 `sendMessage` 具有幂等键；
+- API 是可暴露到局域网／互联网的认证服务，或常驻 Worker、告警、运维、回滚已经
+  落地；
+- 本轮修复已经过不同模型、独立人员或第三方安全审查；
+- conversation 腿的付费复验可替代 capture／continue-work／introduce 各自的
+  修复后 live 验证，或证明平台边缘连接稳定性；
+- `Continuum.app` 可在本机之外分发运行（未签名、未公证，且仓库路径固化）。
+
+`independent_review: not_performed`

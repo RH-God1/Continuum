@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync, constants } from 'node:sqlite';
 
@@ -72,11 +73,15 @@ import {
   CONTINUUM_SQLITE_APPLICATION_ID,
   CONTINUUM_SQLITE_SCHEMA,
   CONTINUUM_SQLITE_SCHEMA_VERSION,
+  CONTINUUM_SQLITE_V3_TO_V4,
 } from './schema.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
 };
+
+const dayBefore = (nowIso: string): string =>
+  new Date(Date.parse(nowIso) - 24 * 60 * 60 * 1_000).toISOString();
 
 type SQLiteRow = Record<
   string,
@@ -111,17 +116,19 @@ export interface GateReceiptBundle {
   readonly proposal: ProposalEnvelope;
   readonly decision: PolicyDecision;
   readonly receipt: ExecutionReceipt;
+  readonly executionInput: JsonValue;
 }
 
 interface ParsedGateReceiptBundle {
   readonly proposal: ProposalEnvelope;
   readonly decision: PolicyDecision;
   readonly receipt: ExecutionReceipt;
+  readonly executionInput: JsonValue;
 }
 
-const parseGateReceiptBundle = (
-  raw: GateReceiptBundle,
-): ParsedGateReceiptBundle => {
+const parseGateReceiptCore = (
+  raw: Omit<GateReceiptBundle, 'executionInput'>,
+): Omit<ParsedGateReceiptBundle, 'executionInput'> => {
   const proposal = ProposalEnvelopeSchema.parse(raw.proposal);
   const decision = PolicyDecisionSchema.parse(raw.decision);
   const receipt = ExecutionReceiptSchema.parse(raw.receipt);
@@ -132,7 +139,72 @@ const parseGateReceiptBundle = (
   ) {
     fail('gate receipt bundle is not internally bound');
   }
+  if (
+    decision.evidenceTaint !== proposal.evidenceTaint ||
+    receipt.cursorAtExecution.workspaceId !== proposal.workspaceId
+  ) {
+    fail('gate receipt bundle crosses its proposal evidence or workspace');
+  }
+  if (
+    proposal.createdAt > decision.decidedAt ||
+    decision.decidedAt > receipt.completedAt
+  ) {
+    fail('gate receipt bundle has a non-causal timestamp order');
+  }
+  const permittedOutcomes: Readonly<Record<PolicyDecision['verdict'], ReadonlySet<ExecutionReceipt['outcome']>>> = {
+    ALLOW: new Set(['executed', 'void_stale', 'void_expired', 'failed']),
+    CONFIRM_REQUIRED: new Set([
+      'confirmed_executed',
+      'void_stale',
+      'void_expired',
+      'failed',
+    ]),
+    SIMULATION_ONLY: new Set([
+      'simulated',
+      'void_stale',
+      'void_expired',
+      'failed',
+    ]),
+    FORBIDDEN: new Set(['rejected_forbidden']),
+  };
+  if (!permittedOutcomes[decision.verdict].has(receipt.outcome)) {
+    fail(
+      `gate receipt outcome ${receipt.outcome} is impossible for verdict ${decision.verdict}`,
+    );
+  }
+  if (
+    receipt.outcome === 'confirmed_executed' &&
+    decision.obligations.requireRenderedContextHash &&
+    receipt.renderedContextSha256 === null
+  ) {
+    fail('confirmed gate receipt omits the required rendered-context hash');
+  }
+  if (
+    !['executed', 'confirmed_executed'].includes(receipt.outcome) &&
+    receipt.eventIds.length > 0
+  ) {
+    fail('non-executed gate receipt cannot claim authority event IDs');
+  }
   return { proposal, decision, receipt };
+};
+
+const parseGateReceiptBundle = (
+  raw: GateReceiptBundle,
+): ParsedGateReceiptBundle => {
+  const core = parseGateReceiptCore(raw);
+  const executionInput = cloneAndFreezeJson(raw.executionInput) as JsonValue;
+  const proposalSha256 = sha256CanonicalJson(core.proposal);
+  const executionInputSha256 = sha256CanonicalJson(executionInput);
+  if (core.decision.proposalSha256 !== proposalSha256) {
+    fail('gate decision is not bound to the exact proposal envelope');
+  }
+  if (
+    core.proposal.inputSha256 !== executionInputSha256 ||
+    core.receipt.executionInputSha256 !== executionInputSha256
+  ) {
+    fail('gate receipt is not bound to the exact execution input');
+  }
+  return { ...core, executionInput };
 };
 
 const SIMULATION_DISPATCH_OUTCOMES: ReadonlySet<string> = new Set([
@@ -166,6 +238,9 @@ export interface StoredGateReceipt {
   readonly proposal: ProposalEnvelope;
   readonly decision: PolicyDecision;
   readonly receipt: ExecutionReceipt;
+  /** Null only for immutable legacy format-1 rows migrated from schema v3. */
+  readonly executionInput: JsonValue | null;
+  readonly receiptFormatVersion: 1 | 2;
 }
 
 export interface StoredAttentionItem {
@@ -194,6 +269,16 @@ export interface SQLiteStoreOptions {
   readonly databasePath: string;
   readonly allowInMemory?: boolean;
   readonly timeoutMs?: number;
+  /** Trusted host clock; injectable only for deterministic offline tests. */
+  readonly clock?: () => string;
+  /**
+   * Separate SQLite file holding the last committed journal-head vector.
+   * When configured, Continuum uses rollback-journal mode so authority writes
+   * and anchor advancement share one multi-database transaction.
+   */
+  readonly journalAnchorPath?: string;
+  /** One-time, explicit trust decision for creating an anchor baseline. */
+  readonly allowJournalAnchorBootstrap?: boolean;
 }
 
 export interface AppendDomainEventInput {
@@ -376,6 +461,8 @@ export interface StoreStatus {
   readonly attentionEventCount: number;
   readonly sqliteVersion: string | null;
   readonly fts5: boolean;
+  readonly journalAnchorPath: string | null;
+  readonly journalTailAnchor: 'not_configured' | 'verified' | 'failed' | 'closed';
 }
 
 export interface MemorySearchHit {
@@ -418,6 +505,70 @@ const canonicalDatabasePath = (
   return join(canonicalParent, basename(databasePath));
 };
 
+const canonicalJournalAnchorPath = (
+  rawAnchorPath: string | undefined,
+  databasePath: string,
+  allowBootstrap: boolean,
+): string | null => {
+  if (rawAnchorPath === undefined) {
+    if (allowBootstrap) {
+      fail('journal anchor bootstrap requires journalAnchorPath');
+    }
+    return null;
+  }
+  if (databasePath === ':memory:') {
+    fail('an in-memory database cannot use an external journal anchor');
+  }
+  if (!isAbsolute(rawAnchorPath)) {
+    fail('journal anchor path must be absolute');
+  }
+  const parent = dirname(rawAnchorPath);
+  if (!existsSync(parent)) {
+    if (!allowBootstrap) {
+      fail('journal anchor parent does not exist; bootstrap must be explicit');
+    }
+    mkdirSync(parent, { recursive: true });
+  }
+  const canonicalParent = realpathSync(parent);
+  if (canonicalParent !== parent) {
+    fail('journal anchor parent must be a canonical path');
+  }
+  const anchorPath = join(canonicalParent, basename(rawAnchorPath));
+  if (dirname(anchorPath) === dirname(databasePath)) {
+    fail('journal anchor must live outside the primary database directory');
+  }
+  // SQLite's super-journal is the atomicity mechanism for an attached
+  // rollback-journal database. It cannot promise one crash-consistent commit
+  // across independent filesystems, so an anchor on another volume would turn
+  // a protection into a split-brain risk. Operators may mirror this file to a
+  // second device after commit, but the transactional anchor stays on the
+  // primary filesystem in a separately protected directory.
+  if (
+    statSync(dirname(databasePath)).dev !== statSync(canonicalParent).dev
+  ) {
+    fail(
+      'journal anchor must share the primary database filesystem for atomic attached commits',
+    );
+  }
+  if (!existsSync(anchorPath)) {
+    if (!allowBootstrap) {
+      fail('journal anchor does not exist; bootstrap must be explicit');
+    }
+  } else {
+    const resolvedAnchor = realpathSync(anchorPath);
+    if (resolvedAnchor !== anchorPath) {
+      fail('journal anchor file must not be a symbolic link');
+    }
+    if (
+      existsSync(databasePath) &&
+      resolvedAnchor === realpathSync(databasePath)
+    ) {
+      fail('journal anchor must be a different file from the primary database');
+    }
+  }
+  return anchorPath;
+};
+
 const rowToJournalEvent = (row: SQLiteRow): JournalEvent =>
   cloneAndFreezeJson({
     schema_version: rowString(row, 'schema_version'),
@@ -454,22 +605,80 @@ const immutableMemoryIdentity = (memory: MemoryRecord): JsonValue => ({
   createdAt: memory.createdAt,
 });
 
+const JOURNAL_ANCHOR_APPLICATION_ID = 0x43544131;
+const JOURNAL_ANCHOR_SCHEMA = `
+CREATE TABLE IF NOT EXISTS journal_anchor.anchor_meta (
+  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+  database_instance_id TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS journal_anchor.anchor_checkpoints (
+  checkpoint_sequence INTEGER PRIMARY KEY,
+  database_instance_id TEXT NOT NULL,
+  heads_json TEXT NOT NULL CHECK (json_valid(heads_json)),
+  heads_digest TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS journal_anchor.anchor_meta_no_update
+BEFORE UPDATE ON anchor_meta
+BEGIN
+  SELECT RAISE(ABORT, 'journal anchor identity is immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS journal_anchor.anchor_meta_no_delete
+BEFORE DELETE ON anchor_meta
+BEGIN
+  SELECT RAISE(ABORT, 'journal anchor identity is immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS journal_anchor.anchor_checkpoints_no_update
+BEFORE UPDATE ON anchor_checkpoints
+BEGIN
+  SELECT RAISE(ABORT, 'journal anchor checkpoints are append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS journal_anchor.anchor_checkpoints_no_delete
+BEFORE DELETE ON anchor_checkpoints
+BEGIN
+  SELECT RAISE(ABORT, 'journal anchor checkpoints are append-only');
+END;
+`;
+
+interface JournalAnchorHead {
+  readonly workspaceId: string;
+  readonly sequence: number;
+  readonly digest: string;
+}
+
 export class ContinuumSQLiteStore {
   readonly #databasePath: string;
   readonly #database: DatabaseSync;
+  readonly #clock: () => string;
+  readonly #journalAnchorPath: string | null;
   #mode: StoreMode = 'READ_WRITE';
   #issues: string[] = [];
   #fts5 = false;
+  #journalAnchorVerified = false;
+  #transactionDepth = 0;
 
-  private constructor(databasePath: string, database: DatabaseSync) {
+  private constructor(
+    databasePath: string,
+    database: DatabaseSync,
+    clock: () => string,
+    journalAnchorPath: string | null,
+  ) {
     this.#databasePath = databasePath;
     this.#database = database;
+    this.#clock = clock;
+    this.#journalAnchorPath = journalAnchorPath;
   }
 
   static open(options: SQLiteStoreOptions): ContinuumSQLiteStore {
     const databasePath = canonicalDatabasePath(
       options.databasePath,
       options.allowInMemory === true,
+    );
+    const journalAnchorPath = canonicalJournalAnchorPath(
+      options.journalAnchorPath,
+      databasePath,
+      options.allowJournalAnchorBootstrap === true,
     );
     const database = new DatabaseSync(databasePath, {
       enableForeignKeyConstraints: true,
@@ -482,9 +691,14 @@ export class ContinuumSQLiteStore {
       allowUnknownNamedParameters: false,
       defensive: true,
     });
-    const store = new ContinuumSQLiteStore(databasePath, database);
+    const store = new ContinuumSQLiteStore(
+      databasePath,
+      database,
+      options.clock ?? (() => new Date().toISOString()),
+      journalAnchorPath,
+    );
     try {
-      store.#initialize();
+      store.#initialize(options.allowJournalAnchorBootstrap === true);
       return store;
     } catch (error) {
       database.close();
@@ -492,13 +706,20 @@ export class ContinuumSQLiteStore {
     }
   }
 
-  #initialize(): void {
+  #initialize(allowJournalAnchorBootstrap: boolean): void {
     this.#database.exec('PRAGMA foreign_keys = ON');
     this.#database.exec('PRAGMA synchronous = FULL');
     this.#database.exec('PRAGMA recursive_triggers = ON');
     if (this.#databasePath !== ':memory:') {
-      this.#database.exec('PRAGMA journal_mode = WAL');
-      this.#database.exec('PRAGMA wal_autocheckpoint = 1000');
+      if (this.#journalAnchorPath === null) {
+        this.#database.exec('PRAGMA journal_mode = WAL');
+        this.#database.exec('PRAGMA wal_autocheckpoint = 1000');
+      } else {
+        // SQLite's atomic multi-database commit protocol is unavailable when
+        // the main database is in WAL mode. Rollback-journal mode lets the
+        // authority commit and its separately stored anchor advance together.
+        this.#database.exec('PRAGMA journal_mode = DELETE');
+      }
     }
 
     const applicationId = this.#pragmaInteger('application_id');
@@ -512,10 +733,10 @@ export class ContinuumSQLiteStore {
     if (userVersion > CONTINUUM_SQLITE_SCHEMA_VERSION) {
       fail('SQLite schema version is newer than this Continuum build');
     }
-    // The only released migration: v2 → v3 is purely additive (principal
-    // system tables); the base DDL is idempotent, so migrating is executing
-    // it and stamping the new version. Anything else older still fails.
-    const migratableFrom = new Set([2]);
+    // Released migrations are additive and preserve every authority row:
+    // v2 gains the principal-system tables directly in their current shape;
+    // v3 first gains the three nullable/legacy-compatible gate input columns.
+    const migratableFrom = new Set([2, 3]);
     if (
       userVersion !== 0 &&
       userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION &&
@@ -530,14 +751,22 @@ export class ContinuumSQLiteStore {
         `PRAGMA application_id = ${String(CONTINUUM_SQLITE_APPLICATION_ID)}`,
       );
     }
+    if (userVersion === 3) {
+      this.#database.exec(CONTINUUM_SQLITE_V3_TO_V4);
+    }
     this.#database.exec(CONTINUUM_SQLITE_SCHEMA);
     if (userVersion !== CONTINUUM_SQLITE_SCHEMA_VERSION) {
       this.#database.exec(
         `PRAGMA user_version = ${String(CONTINUUM_SQLITE_SCHEMA_VERSION)}`,
       );
     }
-    this.#database.exec('PRAGMA trusted_schema = OFF');
-    this.#database.enableDefensive(true);
+    this.#database
+      .prepare(
+        `INSERT OR IGNORE INTO continuum_instance (
+           singleton, instance_id, created_at
+         ) VALUES (1, ?, ?)`,
+      )
+      .run(`cdb_${randomUUID()}`, new Date().toISOString());
     this.#fts5 = this.#detectFts5();
 
     const authorityIssues = this.#verifyAuthority();
@@ -556,6 +785,17 @@ export class ContinuumSQLiteStore {
         );
       }
     }
+    if (authorityIssues.length === 0) {
+      authorityIssues.push(
+        ...this.#initializeJournalAnchor(allowJournalAnchorBootstrap),
+      );
+    } else if (this.#journalAnchorPath !== null) {
+      authorityIssues.push(
+        'external journal anchor was not bootstrapped or advanced because complete authority replay verification failed',
+      );
+    }
+    this.#database.exec('PRAGMA trusted_schema = OFF');
+    this.#database.enableDefensive(true);
     if (authorityIssues.length > 0) {
       this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
       this.#issues = authorityIssues;
@@ -571,7 +811,9 @@ export class ContinuumSQLiteStore {
           'grounded_receipts',
           'gate_receipts',
           'simulation_records',
+          'rate_limit_consumptions',
           'attention_events',
+          'continuum_instance',
         ].includes(
           tableName ?? '',
         ) &&
@@ -582,6 +824,266 @@ export class ContinuumSQLiteStore {
       }
       return constants.SQLITE_OK;
     });
+  }
+
+  #initializeJournalAnchor(allowBootstrap: boolean): string[] {
+    if (this.#journalAnchorPath === null) return [];
+    const issues: string[] = [];
+    try {
+      this.#database
+        .prepare('ATTACH DATABASE ? AS journal_anchor')
+        .run(this.#journalAnchorPath);
+      this.#database.exec('PRAGMA journal_anchor.synchronous = FULL');
+      this.#database.exec('PRAGMA journal_anchor.journal_mode = DELETE');
+      const applicationRow = this.#database
+        .prepare('PRAGMA journal_anchor.application_id')
+        .get() as SQLiteRow | undefined;
+      if (applicationRow === undefined) {
+        return fail('journal anchor application_id returned no row');
+      }
+      const applicationId = rowNumber(applicationRow, 'application_id');
+      if (applicationId === 0) {
+        const schemaRow = this.#database
+          .prepare(
+            `SELECT COUNT(*) AS object_count
+             FROM journal_anchor.sqlite_schema
+             WHERE name NOT LIKE 'sqlite_%'`,
+          )
+          .get() as SQLiteRow;
+        if (rowNumber(schemaRow, 'object_count') > 0) {
+          return fail(
+            'journal anchor path contains an unrecognized SQLite database',
+          );
+        }
+        if (!allowBootstrap) {
+          return [
+            'journal anchor has no trusted baseline; run the explicit bootstrap after verifying a recovery snapshot',
+          ];
+        }
+        this.#database.exec(
+          `PRAGMA journal_anchor.application_id = ${String(JOURNAL_ANCHOR_APPLICATION_ID)}`,
+        );
+      } else if (applicationId !== JOURNAL_ANCHOR_APPLICATION_ID) {
+        return fail('journal anchor belongs to a different product');
+      }
+      this.#database.exec(JOURNAL_ANCHOR_SCHEMA);
+      const integrityRows = this.#database
+        .prepare('PRAGMA journal_anchor.integrity_check')
+        .all() as SQLiteRow[];
+      const integrityMessages = integrityRows.map((row) =>
+        rowString(row, 'integrity_check'),
+      );
+      if (
+        integrityMessages.length !== 1 ||
+        integrityMessages[0] !== 'ok'
+      ) {
+        return fail(
+          `journal anchor integrity_check failed: ${integrityMessages.join('; ')}`,
+        );
+      }
+      const instanceRow = this.#database
+        .prepare(
+          'SELECT instance_id FROM continuum_instance WHERE singleton = 1',
+        )
+        .get() as SQLiteRow | undefined;
+      if (instanceRow === undefined) {
+        return fail('primary database has no Continuum instance identity');
+      }
+      const instanceId = rowString(instanceRow, 'instance_id');
+      const anchorMeta = this.#database
+        .prepare(
+          `SELECT database_instance_id, created_at
+           FROM journal_anchor.anchor_meta WHERE singleton = 1`,
+        )
+        .get() as SQLiteRow | undefined;
+      if (anchorMeta === undefined) {
+        if (!allowBootstrap) {
+          return [
+            'journal anchor has no trusted baseline; run the explicit bootstrap after verifying a recovery snapshot',
+          ];
+        }
+        this.#database.exec('BEGIN IMMEDIATE');
+        try {
+          const createdAt = new Date().toISOString();
+          this.#database
+            .prepare(
+              `INSERT INTO journal_anchor.anchor_meta (
+                 singleton, database_instance_id, created_at
+               ) VALUES (1, ?, ?)`,
+            )
+            .run(instanceId, createdAt);
+          this.#appendJournalAnchorCheckpointInTransaction(
+            instanceId,
+            createdAt,
+            true,
+          );
+          this.#database.exec('COMMIT');
+        } catch (error) {
+          if (this.#database.isTransaction) this.#database.exec('ROLLBACK');
+          throw error;
+        }
+      } else {
+        CanonicalTimestampSchema.parse(rowString(anchorMeta, 'created_at'));
+        if (rowString(anchorMeta, 'database_instance_id') !== instanceId) {
+          return fail(
+            'journal anchor is bound to a different Continuum database instance',
+          );
+        }
+      }
+
+      const checkpoint = this.#database
+        .prepare(
+          `SELECT database_instance_id, heads_json, heads_digest, created_at
+           FROM journal_anchor.anchor_checkpoints
+           ORDER BY checkpoint_sequence DESC LIMIT 1`,
+        )
+        .get() as SQLiteRow | undefined;
+      if (checkpoint === undefined) {
+        return fail('journal anchor contains no checkpoint');
+      }
+      if (rowString(checkpoint, 'database_instance_id') !== instanceId) {
+        return fail('journal anchor checkpoint has a foreign instance identity');
+      }
+      CanonicalTimestampSchema.parse(rowString(checkpoint, 'created_at'));
+      const storedHeads = this.#parseJournalAnchorHeads(
+        rowString(checkpoint, 'heads_json'),
+      );
+      const storedDigest = rowString(checkpoint, 'heads_digest');
+      Sha256DigestSchema.parse(storedDigest);
+      if (
+        canonicalJson(storedHeads as unknown as JsonValue) !==
+          rowString(checkpoint, 'heads_json') ||
+        sha256CanonicalJson(storedHeads as unknown as JsonValue) !==
+          storedDigest
+      ) {
+        return fail('journal anchor checkpoint digest mismatch');
+      }
+      const currentHeads = this.#currentJournalAnchorHeads();
+      if (
+        sha256CanonicalJson(currentHeads as unknown as JsonValue) !==
+        storedDigest
+      ) {
+        issues.push(
+          'external journal anchor does not match the current authority heads; tail truncation, an unanchored write, or the wrong database copy is present',
+        );
+      } else {
+        this.#journalAnchorVerified = true;
+      }
+    } catch (error) {
+      issues.push(
+        `journal anchor verification failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return issues;
+  }
+
+  #currentJournalAnchorHeads(): readonly JournalAnchorHead[] {
+    const rows = this.#database
+      .prepare(
+        `SELECT event.workspace_id, event.sequence, event.digest
+         FROM memory_events AS event
+         WHERE event.sequence = (
+           SELECT MAX(candidate.sequence)
+           FROM memory_events AS candidate
+           WHERE candidate.workspace_id = event.workspace_id
+         )
+         ORDER BY event.workspace_id`,
+      )
+      .all() as SQLiteRow[];
+    return rows.map((row) => ({
+      workspaceId: WorkspaceIdSchema.parse(rowString(row, 'workspace_id')),
+      sequence: rowNumber(row, 'sequence'),
+      digest: Sha256DigestSchema.parse(rowString(row, 'digest')),
+    }));
+  }
+
+  #parseJournalAnchorHeads(rawJson: string): readonly JournalAnchorHead[] {
+    const parsed = jsonObject(rawJson, 'journal anchor heads');
+    if (!Array.isArray(parsed)) {
+      return fail('journal anchor heads must be an array');
+    }
+    let previousWorkspace = '';
+    return parsed.map((rawHead) => {
+      if (
+        rawHead === null ||
+        typeof rawHead !== 'object' ||
+        Array.isArray(rawHead)
+      ) {
+        return fail('journal anchor head must be an object');
+      }
+      const record = rawHead as Record<string, unknown>;
+      if (
+        Object.keys(record).sort().join(',') !==
+        'digest,sequence,workspaceId'
+      ) {
+        return fail('journal anchor head contains unknown or missing fields');
+      }
+      const workspaceId = WorkspaceIdSchema.parse(record['workspaceId']);
+      const sequence = record['sequence'];
+      if (!Number.isSafeInteger(sequence) || (sequence as number) < 1) {
+        return fail('journal anchor sequence must be a positive safe integer');
+      }
+      const digest = Sha256DigestSchema.parse(record['digest']);
+      if (workspaceId <= previousWorkspace) {
+        return fail('journal anchor workspaces must be unique and sorted');
+      }
+      previousWorkspace = workspaceId;
+      return { workspaceId, sequence: sequence as number, digest };
+    });
+  }
+
+  #appendJournalAnchorCheckpointInTransaction(
+    instanceId: string,
+    createdAt: string,
+    force = false,
+  ): void {
+    if (this.#journalAnchorPath === null) return;
+    const heads = this.#currentJournalAnchorHeads();
+    const headsDigest = sha256CanonicalJson(heads as unknown as JsonValue);
+    const latest = this.#database
+      .prepare(
+        `SELECT heads_digest FROM journal_anchor.anchor_checkpoints
+         ORDER BY checkpoint_sequence DESC LIMIT 1`,
+      )
+      .get() as SQLiteRow | undefined;
+    if (
+      !force &&
+      latest !== undefined &&
+      rowString(latest, 'heads_digest') === headsDigest
+    ) {
+      return;
+    }
+    this.#database
+      .prepare(
+        `INSERT INTO journal_anchor.anchor_checkpoints (
+           database_instance_id, heads_json, heads_digest, created_at
+         ) VALUES (?, ?, ?, ?)`,
+      )
+      .run(
+        instanceId,
+        canonicalJson(heads as unknown as JsonValue),
+        headsDigest,
+        CanonicalTimestampSchema.parse(createdAt),
+      );
+  }
+
+  #syncJournalAnchorInTransaction(): void {
+    if (
+      this.#journalAnchorPath === null ||
+      !this.#journalAnchorVerified
+    ) {
+      return;
+    }
+    const instanceRow = this.#database
+      .prepare('SELECT instance_id FROM continuum_instance WHERE singleton = 1')
+      .get() as SQLiteRow | undefined;
+    if (instanceRow === undefined) {
+      return fail('primary database lost its Continuum instance identity');
+    }
+    this.#appendJournalAnchorCheckpointInTransaction(
+      rowString(instanceRow, 'instance_id'),
+      new Date().toISOString(),
+    );
   }
 
   #pragmaInteger(name: 'application_id' | 'user_version'): number {
@@ -619,14 +1121,34 @@ export class ContinuumSQLiteStore {
   }
 
   #transaction<T>(operation: () => T): T {
-    this.#database.exec('BEGIN IMMEDIATE');
+    const nested = this.#transactionDepth > 0;
+    const savepoint = `continuum_nested_${String(this.#transactionDepth)}`;
+    this.#database.exec(
+      nested ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE',
+    );
+    this.#transactionDepth += 1;
     try {
       const result = operation();
-      this.#database.exec('COMMIT');
+      if (nested) {
+        this.#database.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      } else {
+        this.#syncJournalAnchorInTransaction();
+        this.#database.exec('COMMIT');
+      }
       return result;
     } catch (error) {
-      if (this.#database.isTransaction) this.#database.exec('ROLLBACK');
+      if (this.#database.isTransaction) {
+        if (nested) {
+          this.#database.exec(
+            `ROLLBACK TO SAVEPOINT ${savepoint}; RELEASE SAVEPOINT ${savepoint}`,
+          );
+        } else {
+          this.#database.exec('ROLLBACK');
+        }
+      }
       throw error;
+    } finally {
+      this.#transactionDepth -= 1;
     }
   }
 
@@ -937,8 +1459,10 @@ export class ContinuumSQLiteStore {
         .prepare(
           `SELECT receipt_sequence, proposal_id, request_id, workspace_id,
                   capability_id, principal_kind, principal_id, verdict,
-                  outcome, proposal_json, proposal_digest, decision_json,
-                  decision_digest, receipt_json, receipt_digest, created_at
+                  outcome, receipt_format_version, execution_input_json,
+                  execution_input_digest, proposal_json, proposal_digest,
+                  decision_json, decision_digest, receipt_json,
+                  receipt_digest, created_at
            FROM gate_receipts ORDER BY receipt_sequence`,
         )
         .all() as SQLiteRow[];
@@ -970,32 +1494,114 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`gate receipt ${String(sequence)} digest mismatch`);
         }
-        const bundle = parseGateReceiptBundle({
+        const core = parseGateReceiptCore({
           proposal: proposalJson as unknown as ProposalEnvelope,
           decision: decisionJson as unknown as PolicyDecision,
           receipt: receiptJson as unknown as ExecutionReceipt,
         });
+        const receiptFormatVersion = rowNumber(
+          row,
+          'receipt_format_version',
+        );
+        if (receiptFormatVersion === 1) {
+          if (
+            row['execution_input_json'] !== null ||
+            row['execution_input_digest'] !== null ||
+            core.decision.proposalSha256 !== null ||
+            core.receipt.executionInputSha256 !== null
+          ) {
+            fail(`legacy gate receipt ${String(sequence)} is not format 1`);
+          }
+        } else if (receiptFormatVersion === 2) {
+          const executionInput = jsonObject(
+            rowString(row, 'execution_input_json'),
+            `gate execution input ${String(sequence)}`,
+          );
+          if (
+            sha256CanonicalJson(executionInput) !==
+            rowString(row, 'execution_input_digest')
+          ) {
+            fail(`gate execution input ${String(sequence)} digest mismatch`);
+          }
+          parseGateReceiptBundle({
+            ...core,
+            executionInput,
+          });
+        } else {
+          fail(
+            `gate receipt ${String(sequence)} has unsupported format ${String(receiptFormatVersion)}`,
+          );
+        }
         if (
-          rowString(row, 'proposal_id') !== bundle.proposal.proposalId ||
-          rowString(row, 'request_id') !== bundle.proposal.requestId ||
-          rowString(row, 'workspace_id') !== bundle.proposal.workspaceId ||
-          rowString(row, 'capability_id') !== bundle.proposal.capabilityId ||
+          rowString(row, 'proposal_id') !== core.proposal.proposalId ||
+          rowString(row, 'request_id') !== core.proposal.requestId ||
+          rowString(row, 'workspace_id') !== core.proposal.workspaceId ||
+          rowString(row, 'capability_id') !== core.proposal.capabilityId ||
           rowString(row, 'principal_kind') !==
-            bundle.proposal.principal.kind ||
+            core.proposal.principal.kind ||
           rowString(row, 'principal_id') !==
-            bundle.proposal.principal.principalId ||
-          rowString(row, 'verdict') !== bundle.decision.verdict ||
-          rowString(row, 'outcome') !== bundle.receipt.outcome ||
-          rowString(row, 'created_at') !== bundle.receipt.completedAt
+            core.proposal.principal.principalId ||
+          rowString(row, 'verdict') !== core.decision.verdict ||
+          rowString(row, 'outcome') !== core.receipt.outcome ||
+          rowString(row, 'created_at') !== core.receipt.completedAt
         ) {
           fail(`gate receipt ${String(sequence)} index mismatch`);
+        }
+        this.#verifyPromotionReceiptEvents(core, sequence);
+      }
+      const consumptionRows = this.#database
+        .prepare(
+          `SELECT consumption_sequence, proposal_id, workspace_id,
+                  capability_id, consumed_at, consumption_digest
+           FROM rate_limit_consumptions ORDER BY consumption_sequence`,
+        )
+        .all() as SQLiteRow[];
+      let expectedConsumptionSequence = 1;
+      for (const row of consumptionRows) {
+        const sequence = rowNumber(row, 'consumption_sequence');
+        if (sequence !== expectedConsumptionSequence) {
+          fail(
+            `rate-limit consumption sequence gap at ${String(expectedConsumptionSequence)}`,
+          );
+        }
+        expectedConsumptionSequence += 1;
+        const canonical = {
+          proposalId: rowString(row, 'proposal_id'),
+          workspaceId: rowString(row, 'workspace_id'),
+          capabilityId: rowString(row, 'capability_id'),
+          consumedAt: rowString(row, 'consumed_at'),
+        };
+        CanonicalTimestampSchema.parse(canonical.consumedAt);
+        WorkspaceIdSchema.parse(canonical.workspaceId);
+        if (
+          sha256CanonicalJson(canonical) !==
+          rowString(row, 'consumption_digest')
+        ) {
+          fail(`rate-limit consumption ${String(sequence)} digest mismatch`);
+        }
+        const pairedGate = this.#database
+          .prepare(
+            `SELECT workspace_id, capability_id, outcome
+             FROM gate_receipts WHERE proposal_id = ?
+               AND outcome IN ('simulated', 'executed', 'confirmed_executed')`,
+          )
+          .get(canonical.proposalId) as SQLiteRow | undefined;
+        if (
+          pairedGate === undefined ||
+          rowString(pairedGate, 'workspace_id') !== canonical.workspaceId ||
+          rowString(pairedGate, 'capability_id') !== canonical.capabilityId
+        ) {
+          fail(
+            `rate-limit consumption ${String(sequence)} lacks its successful gate receipt`,
+          );
         }
       }
       const simulationRows = this.#database
         .prepare(
           `SELECT simulation_sequence, simulation_id, request_id, proposal_id,
                   workspace_id, provider, principal_kind, principal_id,
-                  brief_sha256, record_json, record_digest, created_at
+                  brief_sha256, interaction_id, record_json, record_digest,
+                  created_at
            FROM simulation_records ORDER BY simulation_sequence`,
         )
         .all() as SQLiteRow[];
@@ -1104,7 +1710,8 @@ export class ContinuumSQLiteStore {
       for (const row of this.#database
         .prepare(
           `SELECT attention_sequence, attention_event_id, workspace_id,
-                  card_id, event_kind, payload_json, payload_digest, created_at
+                  card_id, event_kind, rule_id, rule_version, proposal_id,
+                  payload_json, payload_digest, created_at
            FROM attention_events ORDER BY attention_sequence`,
         )
         .all() as SQLiteRow[]) {
@@ -1128,9 +1735,32 @@ export class ContinuumSQLiteStore {
           rowString(row, 'workspace_id') !== event.workspaceId ||
           rowString(row, 'card_id') !== event.cardId ||
           rowString(row, 'event_kind') !== event.kind ||
+          (row['rule_id'] ?? null) !== (event.card?.ruleId ?? null) ||
+          (row['rule_version'] ?? null) !== (event.card?.ruleVersion ?? null) ||
+          (row['proposal_id'] ?? null) !== event.proposalId ||
           rowString(row, 'created_at') !== event.occurredAt
         ) {
           fail(`attention event ${String(sequence)} index mismatch`);
+        }
+        // An emission claims it travelled the gate; the receipt must exist.
+        if (event.kind === 'emitted') {
+          if (event.proposalId === null) {
+            fail(
+              `attention emission ${event.attentionEventId} carries no proposal id`,
+            );
+          }
+          const pairedReceipt = this.#database
+            .prepare(
+              `SELECT 1 AS found FROM gate_receipts
+               WHERE proposal_id = ? AND capability_id = 'attention.emit'
+                 AND outcome IN ('executed', 'confirmed_executed')`,
+            )
+            .get(event.proposalId);
+          if (pairedReceipt === undefined) {
+            fail(
+              `attention emission ${event.attentionEventId} lacks its gate receipt`,
+            );
+          }
         }
       }
     } catch (error) {
@@ -1139,6 +1769,106 @@ export class ContinuumSQLiteStore {
       );
     }
     return issues;
+  }
+
+  #verifyPromotionReceiptEvents(
+    core: Omit<ParsedGateReceiptBundle, 'executionInput'>,
+    receiptSequence: number,
+  ): void {
+    if (core.proposal.capabilityId !== 'simulation.promote') return;
+    if (core.receipt.outcome !== 'confirmed_executed') return;
+
+    const detailMatch = /^(replayed promotion|promoted) (mem_[0-9a-f-]+)$/u.exec(
+      core.receipt.detail ?? '',
+    );
+    if (detailMatch === null) {
+      return fail(
+        `simulation promotion receipt ${String(receiptSequence)} does not identify its result`,
+      );
+    }
+    const memoryId = MemoryIdSchema.parse(detailMatch[2]);
+    const eventIds = core.receipt.eventIds;
+    if (eventIds.length === 0) {
+      if (detailMatch[1] !== 'replayed promotion') {
+        fail(
+          `simulation promotion receipt ${String(receiptSequence)} claims no authority events without being a replay`,
+        );
+      }
+      const proposedRows = this.#database
+        .prepare(
+          `SELECT payload_json FROM memory_events
+           WHERE workspace_id = ? AND event_type = 'MEMORY_PROPOSED'
+           ORDER BY sequence`,
+        )
+        .all(core.proposal.workspaceId) as SQLiteRow[];
+      const found = proposedRows.some((row) => {
+        const payload = parseDomainEventPayload(
+          'MEMORY_PROPOSED',
+          jsonObject(
+            rowString(row, 'payload_json'),
+            `promotion replay receipt ${String(receiptSequence)}`,
+          ),
+        ) as unknown as { memory: { memoryId: string } };
+        return payload.memory.memoryId === memoryId;
+      });
+      if (!found) {
+        fail(
+          `simulation promotion replay ${String(receiptSequence)} names an absent memory`,
+        );
+      }
+      return;
+    }
+
+    if (detailMatch[1] !== 'promoted' || eventIds.length !== 4) {
+      fail(
+        `simulation promotion receipt ${String(receiptSequence)} does not name the exact four-event authority transition`,
+      );
+    }
+    const expectedTypes: readonly MemoryDomainEventType[] = [
+      'SOURCE_CAPTURED',
+      'MEMORY_PROPOSED',
+      'EVIDENCE_BOUND',
+      'MEMORY_SUBMITTED_FOR_REVIEW',
+    ];
+    let previousSequence: number | null = null;
+    for (const [index, eventId] of eventIds.entries()) {
+      const row = this.#database
+        .prepare(
+          `SELECT workspace_id, sequence, event_type, payload_json
+           FROM memory_events WHERE event_id = ?`,
+        )
+        .get(eventId) as SQLiteRow | undefined;
+      if (
+        row === undefined ||
+        rowString(row, 'workspace_id') !== core.proposal.workspaceId ||
+        rowString(row, 'event_type') !== expectedTypes[index]
+      ) {
+        return fail(
+          `simulation promotion receipt ${String(receiptSequence)} event batch mismatch`,
+        );
+      }
+      const sequence = rowNumber(row, 'sequence');
+      if (previousSequence !== null && sequence !== previousSequence + 1) {
+        fail(
+          `simulation promotion receipt ${String(receiptSequence)} event batch is not contiguous`,
+        );
+      }
+      previousSequence = sequence;
+      if (expectedTypes[index] === 'MEMORY_PROPOSED') {
+        const payload = parseDomainEventPayload(
+          'MEMORY_PROPOSED',
+          jsonObject(
+            rowString(row, 'payload_json'),
+            `promotion receipt ${String(receiptSequence)}`,
+          ),
+        ) as unknown as { memory: { memoryId: string } };
+        if (payload.memory.memoryId !== memoryId) {
+          fail(
+            `simulation promotion receipt ${String(receiptSequence)} names the wrong memory`,
+          );
+        }
+      }
+    }
   }
 
   #validateActor(
@@ -1245,6 +1975,142 @@ export class ContinuumSQLiteStore {
         return results;
       }),
     );
+  }
+
+  /**
+   * Atomically lands an authority mutation and the gate trail that authorised
+   * it. This is used by simulation promotion so neither a crash nor a racing
+   * writer can leave promoted memory events without their execution receipt.
+   */
+  commitDomainEventsWithGateReceipt(input: {
+    readonly events: readonly AppendDomainEventInput[];
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly receipt: ExecutionReceipt;
+    readonly executionInput: JsonValue;
+  }): readonly AppendResult[] {
+    this.#assertWritable();
+    if (input.events.length < 1 || input.events.length > 256) {
+      fail('gated domain event batch must contain 1 to 256 events');
+    }
+    const events = input.events.map((event) =>
+      this.#parseAppendDomainEventInput(event),
+    );
+    const bundle = parseGateReceiptBundle(input);
+    if (
+      !events.every(
+        (event) => event.workspaceId === bundle.proposal.workspaceId,
+      )
+    ) {
+      fail('gated domain event batch crosses the proposal workspace');
+    }
+    if (
+      bundle.receipt.eventIds.length !== events.length ||
+      bundle.receipt.eventIds.some(
+        (eventId, index) => eventId !== events[index]?.eventId,
+      )
+    ) {
+      fail('gate receipt does not name the exact ordered domain event batch');
+    }
+    if (
+      bundle.receipt.outcome !== 'executed' &&
+      bundle.receipt.outcome !== 'confirmed_executed'
+    ) {
+      fail('authority events require a successful gate receipt outcome');
+    }
+    return cloneAndFreezeJson(
+      this.#transaction(() => {
+        const results = events.map((event) =>
+          this.#appendDomainEventInTransaction(event),
+        );
+        this.#assertConflictAdmissionInvariant(
+          events.map((event) => event.workspaceId),
+        );
+        this.#insertGateReceiptInTransaction(bundle);
+        return results;
+      }),
+    );
+  }
+
+  /**
+   * Atomically runs an already-admitted local authority mutation and appends
+   * the receipt built from the exact event batch it produced. The callback is
+   * intentionally synchronous and may only use this store; nested store
+   * transactions become savepoints, while the outer transaction owns the
+   * durable commit and journal-anchor advance.
+   */
+  commitAuthorityMutationWithGateReceipt<T>(input: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly executionInput: JsonValue;
+    readonly execute: () => T;
+    readonly buildReceipt: (
+      eventIds: readonly string[],
+    ) => ExecutionReceipt;
+  }): {
+    readonly result: T;
+    readonly receipt: ExecutionReceipt;
+    readonly eventIds: readonly string[];
+  } {
+    this.#assertWritable();
+    const proposal = ProposalEnvelopeSchema.parse(input.proposal);
+    const decision = PolicyDecisionSchema.parse(input.decision);
+    const executionInput = cloneAndFreezeJson(input.executionInput) as JsonValue;
+    return this.#transaction(() => {
+      const beforeRow = this.#database
+        .prepare(
+          'SELECT COALESCE(MAX(global_sequence), 0) AS global_sequence FROM memory_events',
+        )
+        .get() as SQLiteRow;
+      const beforeGlobalSequence = rowNumber(beforeRow, 'global_sequence');
+      const result = input.execute();
+      const eventRows = this.#database
+        .prepare(
+          `SELECT workspace_id, event_id FROM memory_events
+           WHERE global_sequence > ? ORDER BY global_sequence`,
+        )
+        .all(beforeGlobalSequence) as SQLiteRow[];
+      if (eventRows.length === 0) {
+        fail('successful authority gate dispatch produced no domain event');
+      }
+      if (
+        eventRows.some(
+          (row) => rowString(row, 'workspace_id') !== proposal.workspaceId,
+        )
+      ) {
+        fail('authority gate dispatch mutated outside its proposal workspace');
+      }
+      const eventIds = eventRows.map((row) => rowString(row, 'event_id'));
+      const receipt = ExecutionReceiptSchema.parse(
+        input.buildReceipt(Object.freeze([...eventIds])),
+      );
+      const bundle = parseGateReceiptBundle({
+        proposal,
+        decision,
+        receipt,
+        executionInput,
+      });
+      if (
+        bundle.receipt.eventIds.length !== eventIds.length ||
+        bundle.receipt.eventIds.some(
+          (eventId, index) => eventId !== eventIds[index],
+        )
+      ) {
+        fail('gate receipt does not name the exact authority event batch');
+      }
+      if (
+        bundle.receipt.outcome !== 'executed' &&
+        bundle.receipt.outcome !== 'confirmed_executed'
+      ) {
+        fail('authority mutation requires a successful gate receipt outcome');
+      }
+      this.#insertGateReceiptInTransaction(bundle);
+      return Object.freeze({
+        result,
+        receipt: bundle.receipt,
+        eventIds: Object.freeze([...eventIds]),
+      });
+    });
   }
 
   /**
@@ -2723,10 +3589,12 @@ export class ContinuumSQLiteStore {
         `INSERT INTO gate_receipts (
            proposal_id, request_id, workspace_id, capability_id,
            principal_kind, principal_id, verdict, outcome,
+           receipt_format_version, execution_input_json,
+           execution_input_digest,
            proposal_json, proposal_digest,
            decision_json, decision_digest,
            receipt_json, receipt_digest, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         bundle.proposal.proposalId,
@@ -2737,6 +3605,9 @@ export class ContinuumSQLiteStore {
         bundle.proposal.principal.principalId,
         bundle.decision.verdict,
         bundle.receipt.outcome,
+        2,
+        canonicalJson(bundle.executionInput),
+        sha256CanonicalJson(bundle.executionInput),
         canonicalJson(bundle.proposal as unknown as JsonValue),
         sha256CanonicalJson(bundle.proposal),
         canonicalJson(bundle.decision as unknown as JsonValue),
@@ -2744,6 +3615,51 @@ export class ContinuumSQLiteStore {
         canonicalJson(bundle.receipt as unknown as JsonValue),
         sha256CanonicalJson(bundle.receipt),
         bundle.receipt.completedAt,
+      );
+  }
+
+  #consumeRateLimitInTransaction(parts: {
+    readonly workspaceId: string;
+    readonly capabilityId: string;
+    readonly proposalId: string;
+    readonly cap: number;
+  }): void {
+    if (!Number.isSafeInteger(parts.cap) || parts.cap < 1) {
+      fail('rate-limit cap must be a positive safe integer');
+    }
+    const consumedAt = CanonicalTimestampSchema.parse(this.#clock());
+    const since = dayBefore(consumedAt);
+    const row = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS consumption_count
+         FROM rate_limit_consumptions
+         WHERE workspace_id = ? AND capability_id = ? AND consumed_at >= ?`,
+      )
+      .get(parts.workspaceId, parts.capabilityId, since) as SQLiteRow;
+    if (rowNumber(row, 'consumption_count') >= parts.cap) {
+      fail(
+        `${parts.capabilityId} daily rate limit (${String(parts.cap)}) reached`,
+      );
+    }
+    const canonical = {
+      proposalId: parts.proposalId,
+      workspaceId: parts.workspaceId,
+      capabilityId: parts.capabilityId,
+      consumedAt,
+    };
+    this.#database
+      .prepare(
+        `INSERT INTO rate_limit_consumptions (
+           proposal_id, workspace_id, capability_id, consumed_at,
+           consumption_digest
+         ) VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        parts.proposalId,
+        parts.workspaceId,
+        parts.capabilityId,
+        consumedAt,
+        sha256CanonicalJson(canonical),
       );
   }
 
@@ -2758,10 +3674,9 @@ export class ContinuumSQLiteStore {
     readonly proposal: ProposalEnvelope;
     readonly decision: PolicyDecision;
     readonly receipt: ExecutionReceipt;
+    readonly executionInput: JsonValue;
     /** COMPLETED creation audit for a live Mind generation; null for local providers. */
     readonly completedAudit: AppendMindsAuditInput | null;
-    /** Daily cap, enforced inside the commit transaction (no TOCTOU). */
-    readonly dailyCap: { readonly cap: number; readonly sinceIso: string } | null;
   }): void {
     this.#assertWritable();
     const record = SimulationRecordSchema.parse(input.record);
@@ -2797,19 +3712,14 @@ export class ContinuumSQLiteStore {
       );
     }
     this.#transaction(() => {
-      if (input.dailyCap !== null) {
-        const since = CanonicalTimestampSchema.parse(input.dailyCap.sinceIso);
-        const row = this.#database
-          .prepare(
-            `SELECT COUNT(*) AS simulation_count FROM simulation_records
-             WHERE workspace_id = ? AND created_at >= ?`,
-          )
-          .get(record.workspaceId, since) as SQLiteRow;
-        if (rowNumber(row, 'simulation_count') >= input.dailyCap.cap) {
-          fail(
-            `simulation.continue daily rate limit (${String(input.dailyCap.cap)}) reached`,
-          );
-        }
+      const dailyCap = bundle.decision.obligations.rateLimitPerDay;
+      if (dailyCap !== null) {
+        this.#consumeRateLimitInTransaction({
+          workspaceId: record.workspaceId,
+          capabilityId: 'simulation.continue',
+          proposalId: bundle.proposal.proposalId,
+          cap: dailyCap,
+        });
       }
       this.#database
         .prepare(
@@ -2834,18 +3744,34 @@ export class ContinuumSQLiteStore {
           record.createdAt,
         );
       if (audit !== null) {
-        this.#appendMindsAuditInTransaction(audit);
+        const auditResult = this.#appendMindsAuditInTransaction(audit);
+        // Swallowing 'duplicate' here would commit the record and its receipt
+        // while the COMPLETED audit was skipped, and the next open would fail
+        // the live-simulation↔creation-audit pairing on data we ourselves
+        // wrote. Same rule as commitCaptureCompletion: refuse the whole pair.
+        if (auditResult.disposition === 'duplicate') {
+          fail(
+            'Minds reply fingerprint was already recorded by another interaction',
+          );
+        }
       }
       this.#insertGateReceiptInTransaction(bundle);
     });
   }
 
-  getSimulationByRequestId(rawRequestId: string): StoredSimulation | null {
+  getSimulationByRequestId(
+    rawWorkspaceId: string,
+    rawRequestId: string,
+  ): StoredSimulation | null {
     this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
     const requestId = RequestIdSchema.parse(rawRequestId);
     const row = this.#database
-      .prepare('SELECT record_json FROM simulation_records WHERE request_id = ?')
-      .get(requestId) as SQLiteRow | undefined;
+      .prepare(
+        `SELECT record_json FROM simulation_records
+         WHERE workspace_id = ? AND request_id = ?`,
+      )
+      .get(workspaceId, requestId) as SQLiteRow | undefined;
     if (row === undefined) return null;
     const record = SimulationRecordSchema.parse(
       jsonObject(rowString(row, 'record_json'), 'simulation record'),
@@ -2911,22 +3837,40 @@ export class ContinuumSQLiteStore {
     const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
     const rows = this.#database
       .prepare(
-        `SELECT proposal_json, decision_json, receipt_json FROM gate_receipts
+        `SELECT receipt_format_version, execution_input_json,
+                proposal_json, decision_json, receipt_json FROM gate_receipts
          WHERE workspace_id = ? ORDER BY receipt_sequence`,
       )
       .all(workspaceId) as SQLiteRow[];
     return cloneAndFreezeJson(
-      rows.map((row) => ({
-        proposal: ProposalEnvelopeSchema.parse(
-          jsonObject(rowString(row, 'proposal_json'), 'gate proposal'),
-        ),
-        decision: PolicyDecisionSchema.parse(
-          jsonObject(rowString(row, 'decision_json'), 'gate decision'),
-        ),
-        receipt: ExecutionReceiptSchema.parse(
-          jsonObject(rowString(row, 'receipt_json'), 'gate receipt'),
-        ),
-      })),
+      rows.map((row) => {
+        const receiptFormatVersion = rowNumber(
+          row,
+          'receipt_format_version',
+        );
+        if (receiptFormatVersion !== 1 && receiptFormatVersion !== 2) {
+          return fail('stored gate receipt has an unsupported format');
+        }
+        return {
+          proposal: ProposalEnvelopeSchema.parse(
+            jsonObject(rowString(row, 'proposal_json'), 'gate proposal'),
+          ),
+          decision: PolicyDecisionSchema.parse(
+            jsonObject(rowString(row, 'decision_json'), 'gate decision'),
+          ),
+          receipt: ExecutionReceiptSchema.parse(
+            jsonObject(rowString(row, 'receipt_json'), 'gate receipt'),
+          ),
+          executionInput:
+            receiptFormatVersion === 1
+              ? null
+              : jsonObject(
+                  rowString(row, 'execution_input_json'),
+                  'gate execution input',
+                ),
+          receiptFormatVersion,
+        };
+      }),
     ) as readonly StoredGateReceipt[];
   }
 
@@ -2943,30 +3887,24 @@ export class ContinuumSQLiteStore {
     const events = rawEvents.map((event) =>
       AttentionLifecycleEventSchema.parse(event),
     );
+    // This is the ungated maintenance path for clock-truth transitions only.
+    // Emissions must arrive through commitAttentionTransition, which pairs
+    // them with a gate receipt and honours the daily cap — otherwise the
+    // "every emission travels the gate" invariant would rest on caller
+    // discipline instead of the store.
+    for (const event of events) {
+      if (event.kind === 'emitted') {
+        fail(
+          'attention emissions must be committed with their gate receipt, not appended directly',
+        );
+      }
+    }
     this.#transaction(() => {
       for (const event of events) {
         this.#insertAttentionEventInTransaction(event);
         this.#applyAttentionProjection(event);
       }
     });
-  }
-
-  #assertEmissionCapInTransaction(
-    workspaceId: string,
-    emissionCap: { readonly cap: number; readonly sinceIso: string },
-  ): void {
-    const since = CanonicalTimestampSchema.parse(emissionCap.sinceIso);
-    const row = this.#database
-      .prepare(
-        `SELECT COUNT(*) AS emission_count FROM attention_events
-         WHERE workspace_id = ? AND event_kind = 'emitted' AND created_at >= ?`,
-      )
-      .get(workspaceId, since) as SQLiteRow;
-    if (rowNumber(row, 'emission_count') >= emissionCap.cap) {
-      fail(
-        `attention.emit daily emission cap (${String(emissionCap.cap)}) reached`,
-      );
-    }
   }
 
   #insertAttentionEventInTransaction(event: AttentionLifecycleEvent): void {
@@ -3196,8 +4134,7 @@ export class ContinuumSQLiteStore {
     readonly proposal: ProposalEnvelope;
     readonly decision: PolicyDecision;
     readonly receipt: ExecutionReceipt;
-    /** Daily emission cap, enforced inside the transaction (no TOCTOU). */
-    readonly emissionCap: { readonly cap: number; readonly sinceIso: string } | null;
+    readonly executionInput: JsonValue;
   }): void {
     this.#assertWritable();
     if (input.events.length === 0) {
@@ -3215,15 +4152,22 @@ export class ContinuumSQLiteStore {
         fail('attention lifecycle event crosses the workspace boundary');
       }
     }
+    const emissions = events.filter((event) => event.kind === 'emitted');
+    const emissionCap = bundle.decision.obligations.rateLimitPerDay;
+    if (emissions.length > 0 && emissions.length !== 1) {
+      fail('a rate-limited attention transition must carry exactly one emission');
+    }
+    if (emissions.length === 1 && emissionCap === null) {
+      fail('an attention emission decision must declare its daily cap');
+    }
     this.#transaction(() => {
-      if (
-        input.emissionCap !== null &&
-        events.some((event) => event.kind === 'emitted')
-      ) {
-        this.#assertEmissionCapInTransaction(
-          bundle.proposal.workspaceId,
-          input.emissionCap,
-        );
+      if (emissions.length === 1 && emissionCap !== null) {
+        this.#consumeRateLimitInTransaction({
+          workspaceId: bundle.proposal.workspaceId,
+          capabilityId: 'attention.emit',
+          proposalId: bundle.proposal.proposalId,
+          cap: emissionCap,
+        });
       }
       for (const event of events) {
         this.#insertAttentionEventInTransaction(event);
@@ -3317,12 +4261,25 @@ export class ContinuumSQLiteStore {
       attentionEventCount,
       sqliteVersion,
       fts5: this.#fts5,
+      journalAnchorPath: this.#journalAnchorPath,
+      journalTailAnchor:
+        this.#mode === 'CLOSED'
+          ? 'closed'
+          : this.#journalAnchorPath === null
+            ? 'not_configured'
+            : this.#journalAnchorVerified && this.#mode === 'READ_WRITE'
+              ? 'verified'
+              : 'failed',
     });
   }
 
   close(): void {
     if (this.#mode === 'CLOSED') return;
-    if (this.#mode === 'READ_WRITE' && this.#databasePath !== ':memory:') {
+    if (
+      this.#mode === 'READ_WRITE' &&
+      this.#databasePath !== ':memory:' &&
+      this.#journalAnchorPath === null
+    ) {
       this.#database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     }
     this.#database.close();

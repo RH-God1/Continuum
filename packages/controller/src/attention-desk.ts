@@ -1,5 +1,4 @@
 import {
-  AttentionCardSchema,
   CanonicalTimestampSchema,
   WorkspaceIdSchema,
   type AttentionCard,
@@ -17,6 +16,12 @@ import {
 } from '@continuum/storage-sqlite';
 
 import { deterministicId } from './ids.js';
+import {
+  ATTENTION_RULE_REGISTRY,
+  materializeAttentionCard,
+  type AttentionCardSeed,
+  type AttentionRuleDefinition,
+} from './attention-rules.js';
 import {
   ProposalGate,
   type GateConfirmation,
@@ -37,125 +42,6 @@ const DISMISSAL_PENALTY_CAP = 30;
 const AGE_DECAY_PER_DAY = 5;
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
-const HOURS_72_MS = 72 * 60 * 60 * 1_000;
-
-interface RuleContext {
-  readonly store: ContinuumSQLiteStore;
-  readonly workspaceId: string;
-  readonly nowIso: string;
-}
-
-interface CardSeed {
-  readonly kind: AttentionCard['kind'];
-  readonly title: string;
-  readonly body: string;
-  readonly relatedMemoryIds: readonly string[];
-  readonly relatedSimulationId: string | null;
-  readonly dedupeKey: string;
-  readonly pushPriority: number;
-  readonly ttlMs: number;
-}
-
-interface AttentionRule {
-  readonly ruleId: string;
-  readonly ruleVersion: string;
-  derive(context: RuleContext): readonly CardSeed[];
-}
-
-const trimmed = (value: string, max = 200): string =>
-  value.length <= max ? value : `${value.slice(0, max)}…`;
-
-/**
- * The registered deterministic worker rules (ADR-002: a worker may emit
- * only what its registered rule declares; the rule identity travels in the
- * principal binding and on every card).
- */
-export const ATTENTION_RULES: readonly AttentionRule[] = [
-  {
-    ruleId: 'attention.review-pending',
-    ruleVersion: 'v1',
-    derive: ({ store, workspaceId }) =>
-      store
-        .listMemories(workspaceId)
-        .filter(
-          (memory) =>
-            memory.status === 'pending_review' ||
-            memory.status === 'conflicted',
-        )
-        .map((memory) => ({
-          kind:
-            memory.status === 'conflicted'
-              ? ('conflict_open' as const)
-              : ('review_pending' as const),
-          title:
-            memory.status === 'conflicted'
-              ? `冲突待裁决：${trimmed(memory.subject, 60)}`
-              : `候选待审：${trimmed(memory.subject, 60)}`,
-          body: `${trimmed(memory.canonicalClaim)}（scope ${memory.scopePath}，v${String(memory.version)}）`,
-          relatedMemoryIds: [memory.memoryId],
-          relatedSimulationId: null,
-          dedupeKey: `${memory.status === 'conflicted' ? 'conflict_open' : 'review_pending'}:${memory.memoryId}`,
-          pushPriority: memory.status === 'conflicted' ? 90 : 80,
-          ttlMs: 7 * DAY_MS,
-        })),
-  },
-  {
-    ruleId: 'attention.commitment-open',
-    ruleVersion: 'v1',
-    derive: ({ store, workspaceId }) =>
-      store
-        .listMemories(workspaceId)
-        .filter(
-          (memory) =>
-            memory.status === 'active' && memory.type === 'commitment',
-        )
-        .map((memory) => ({
-          kind: 'commitment_due' as const,
-          title: `承诺在册：${trimmed(memory.subject, 60)}`,
-          body: trimmed(memory.canonicalClaim),
-          relatedMemoryIds: [memory.memoryId],
-          relatedSimulationId: null,
-          dedupeKey: `commitment_due:${memory.memoryId}`,
-          pushPriority: 75,
-          ttlMs: 7 * DAY_MS,
-        })),
-  },
-  {
-    ruleId: 'attention.simulation-ready',
-    ruleVersion: 'v1',
-    derive: ({ store, workspaceId }) =>
-      store.listSimulationRecords(workspaceId).map((record) => ({
-        kind: 'simulation_ready' as const,
-        title: `延续草稿就绪：${trimmed(record.brief, 60)}`,
-        body: record.concepts
-          .map((concept, index) => `${String(index + 1)}. ${concept.title}`)
-          .join('；'),
-        relatedMemoryIds: [],
-        relatedSimulationId: record.simulationId,
-        dedupeKey: `simulation_ready:${record.simulationId}`,
-        pushPriority: 60,
-        ttlMs: HOURS_72_MS,
-      })),
-  },
-  {
-    ruleId: 'attention.dangling-interaction',
-    ruleVersion: 'v1',
-    derive: ({ store, workspaceId }) =>
-      store
-        .listDanglingMindsInteractions()
-        .filter((interaction) => interaction.workspaceId === workspaceId)
-        .map((interaction) => ({
-        kind: 'dangling_interaction' as const,
-        title: `悬空 Minds 调用：${interaction.task}`,
-        body: `interaction ${interaction.interactionId} 只有 STARTED 记录；平台侧可能已产生回复并计费，重试是新的消耗（LIMITATIONS 12）。`,
-          relatedMemoryIds: [],
-          relatedSimulationId: null,
-          dedupeKey: `dangling_interaction:${interaction.interactionId}`,
-          pushPriority: 70,
-          ttlMs: 2 * DAY_MS,
-        })),
-  },
-];
 
 export interface RankedAttentionItem {
   readonly item: StoredAttentionItem;
@@ -169,6 +55,7 @@ export interface AttentionSweepResult {
   readonly expiredCardIds: readonly string[];
   readonly resurfacedCardIds: readonly string[];
   readonly skippedOpenDedupe: number;
+  readonly skippedHandledDedupe: number;
   readonly skippedByEmissionCap: number;
   readonly receipts: readonly ExecutionReceipt[];
 }
@@ -196,7 +83,7 @@ export class AttentionDeskController {
 
   #workerPrincipal(
     workspaceId: string,
-    rule: AttentionRule,
+    rule: AttentionRuleDefinition,
   ): PrincipalBinding {
     return {
       protocol: 'continuum.principal-binding.v1',
@@ -221,12 +108,25 @@ export class AttentionDeskController {
         .listAttentionItems(workspaceId, { states: ['active', 'snoozed'] })
         .map((item) => item.card.dedupeKey),
     );
+    // A human dismissal/act is a durable decision about this stable
+    // underlying condition. Do not recreate the same card under a fresh ID;
+    // a materially new condition must carry a new dedupe key. Expiry remains
+    // different: it is system-driven TTL decay and may be derived again.
+    const handledKeys = new Set(
+      this.#store
+        .listAttentionItems(workspaceId, { states: ['dismissed', 'acted'] })
+        .map((item) => item.card.dedupeKey),
+    );
     const emitted: AttentionCard[] = [];
     const receipts: ExecutionReceipt[] = [];
     let skippedOpenDedupe = 0;
+    let skippedHandledDedupe = 0;
     let skippedByEmissionCap = 0;
-    const seeds: { rule: AttentionRule; seed: CardSeed }[] = [];
-    for (const rule of ATTENTION_RULES) {
+    const seeds: {
+      rule: AttentionRuleDefinition;
+      seed: AttentionCardSeed;
+    }[] = [];
+    for (const rule of ATTENTION_RULE_REGISTRY) {
       for (const seed of rule.derive({
         store: this.#store,
         workspaceId,
@@ -248,30 +148,23 @@ export class AttentionDeskController {
         skippedOpenDedupe += 1;
         continue;
       }
+      if (handledKeys.has(seed.dedupeKey)) {
+        skippedHandledDedupe += 1;
+        continue;
+      }
       const generation = this.#store.countAttentionCardsByDedupe(
         workspaceId,
         seed.dedupeKey,
       );
-      const card = AttentionCardSchema.parse({
-        protocol: 'continuum.attention-card.v1',
-        cardId: deterministicId('atc', 'continuum.attention-card.v1', [
+      const card = materializeAttentionCard(
+        {
+          store: this.#store,
           workspaceId,
-          seed.dedupeKey,
-          generation,
-        ]),
-        workspaceId,
-        kind: seed.kind,
-        title: seed.title,
-        body: seed.body,
-        relatedMemoryIds: [...seed.relatedMemoryIds],
-        relatedSimulationId: seed.relatedSimulationId,
-        ruleId: rule.ruleId,
-        ruleVersion: rule.ruleVersion,
-        dedupeKey: seed.dedupeKey,
-        pushPriority: seed.pushPriority,
-        createdAt: now,
-        expiresAt: new Date(Date.parse(now) + seed.ttlMs).toISOString(),
-      });
+          nowIso: now,
+        },
+        rule,
+        seed,
+      );
       const compiled = this.#gate.compileAttentionEmission({
         requestId: deterministicId('req', 'continuum.attention-emission.v1', [
           workspaceId,
@@ -294,7 +187,7 @@ export class AttentionDeskController {
         openKeys.add(seed.dedupeKey);
       } else if (
         execution.receipt.outcome === 'failed' &&
-        (execution.receipt.detail ?? '').includes('daily emission cap')
+        (execution.receipt.detail ?? '').includes('daily rate limit')
       ) {
         skippedByEmissionCap += 1;
       }
@@ -304,6 +197,7 @@ export class AttentionDeskController {
       expiredCardIds,
       resurfacedCardIds,
       skippedOpenDedupe,
+      skippedHandledDedupe,
       skippedByEmissionCap,
       receipts,
     });

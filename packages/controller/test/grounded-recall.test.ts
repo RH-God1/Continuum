@@ -573,12 +573,17 @@ describe('live connection gates', () => {
     if (!empty.ok) {
       expect(empty.problems.join('\n')).toMatch(/MINDS_BUILDER_API_KEY/u);
       expect(empty.problems.join('\n')).toMatch(/CONTINUUM_MIND_ID/u);
+      expect(empty.problems.join('\n')).toMatch(
+        /CONTINUUM_JOURNAL_ANCHOR_PATH/u,
+      );
       expect(empty.problems.join('\n')).not.toMatch(/sk-|key-value/u);
     }
     const resolved = resolveLiveEnvironment({
       MINDS_BUILDER_API_KEY: 'present-but-never-printed',
       CONTINUUM_MIND_ID: '11111111-1111-4111-8111-111111111111',
       CONTINUUM_DB_PATH: '/var/lib/continuum/continuum.sqlite',
+      CONTINUUM_JOURNAL_ANCHOR_PATH:
+        '/var/lib/continuum-anchor/continuum-anchor.sqlite',
       CONTINUUM_OPERATOR_USER_ID: USER_ID,
     });
     expect(resolved.ok).toBe(true);
@@ -592,6 +597,8 @@ describe('live connection gates', () => {
       MINDS_BUILDER_API_KEY: 'x',
       CONTINUUM_MIND_ID: '11111111-1111-4111-8111-111111111111',
       CONTINUUM_DB_PATH: '/var/lib/continuum/continuum.sqlite',
+      CONTINUUM_JOURNAL_ANCHOR_PATH:
+        '/var/lib/continuum-anchor/continuum-anchor.sqlite',
       CONTINUUM_OPERATOR_USER_ID: USER_ID,
       CONTINUUM_MIN_COGNITION_FLOOR: '0',
     });
@@ -620,6 +627,8 @@ describe('live connection gates', () => {
     const config = {
       mindId: '11111111-1111-4111-8111-111111111111',
       databasePath: '/var/lib/continuum/continuum.sqlite',
+      journalAnchorPath:
+        '/var/lib/continuum-anchor/continuum-anchor.sqlite',
       operatorUserId: USER_ID,
       minimumCognitionBalance: 1,
       maxCompletedCallsPerDay: 1,
@@ -681,6 +690,11 @@ describe('live connection gates', () => {
       conflictCount: 0,
     });
     expect(manifest.payloadSha256).toBe(sha256CanonicalJson(context));
+    expect(manifest.payload).toEqual(context);
+    expect(manifest.topLevelFields).toEqual(
+      Object.keys(context).sort(),
+    );
+    expect(manifest.task).toBe('conversation');
     expect(manifest.utf8Bytes).toBeGreaterThan(0);
   });
 });

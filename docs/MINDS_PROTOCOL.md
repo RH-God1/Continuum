@@ -1,18 +1,17 @@
 # Continuum Minds Protocol
 
-> status: LIVE_CAPTURE_AND_GROUNDED_RECALL_VERIFIED_ONCE
-> reviewed_at: 2026-08-06（官方八篇文档全部复读；同日完成首次真实平台合同验证）
-> transport: 第一方 `http-client.ts`（ADR-003；线协议事实经对官方客户端 0.1.3 的本地审计提取，2026-08-06 真实合同验证确认；依赖树已无厂商 SDK）
-> live_mind: 常驻 Mind（minimax/minimax-m3, species moca；其平台显示名为所有者命名，与本仓库无关系——ADR-004），用户在对话中明确授权真实调用
+> status: LIVE_CONTRACT_VERIFIED_ONCE; CURRENT_REMEDIATION_OFFLINE_VERIFIED
+> reviewed_at: 2026-08-06
+> transport: 第一方 `packages/minds-adapter/src/http-client.ts`（ADR-003）
 
-## 权威边界
+## 1. 权威边界
 
-Minds 是自然语言理解、生成和可观察原生连续性层，不是 Continuum 的权威
-记忆数据库。只有 Controller 可以验证输出、绑定来源、生成数据库 ID、执行状态
-转换和接受人工审批。Mind 的 `confidence`、措辞或长期回忆都不能把候选变为
-`active`。
+Minds 是自然语言理解、生成和可观察原生连续性层，不是 Continuum 的权威记忆
+数据库。Mind 的措辞、confidence、长期回忆或 tenet 不能直接创建 Active Memory。
+Controller 必须验证输出、绑定来源、生成 Continuum ID、经过 Principal Gate，并由
+符合条件的人类批准。
 
-官方资料基线：
+2026-08-06 使用的官方资料基线：
 
 - [Documentation](https://build.hellominds.ai/en/docs)
 - [Account setup](https://build.hellominds.ai/en/docs/get-started/account-setup)
@@ -23,178 +22,158 @@ Minds 是自然语言理解、生成和可观察原生连续性层，不是 Cont
 - [API reference](https://build.hellominds.ai/docs/api)
 - [Changelog](https://build.hellominds.ai/en/changelog)
 
-官方文档与已安装类型声明确认的当前接口包括 `ensureConversation`、
-`sendMessage`、`waitForReply`、`getHistory`、Mind enable 状态和 Cognition balance。
-`getHistory` 使用复数 `histories` 端点，旧 `history` 路径已弃用；
-`waitForReply` 首选 SSE，并能由 History polling 恢复。Minds 平台地址由第一方传输
-固定为 `https://api.build.hellominds.ai`，Continuum 不允许调用者传入任意上游 URL。
+第一方传输固定服务地址 `https://api.build.hellominds.ai`，调用者不能传入任意
+上游 URL。依赖树不包含厂商 SDK；实现基于公开线协议事实并由本地合同测试约束。
 
-## 服务端调用合同
+## 2. Alias 与任务隔离
 
-任务分离为六个稳定、隐私化 Alias：
-
-| task | alias suffix | 用途 |
+| task | alias suffix | purpose |
 |---|---|---|
 | `capture` | `capture` | 从 SourceEvent 提取候选 |
-| `conversation` | `conversation` | 仅 Grounded Recall 有依据回答 |
-| `creation` | `creation` | 创作 Simulation |
-| `explanation` | `explanation` | 冲突解释（只解释，不裁决） |
-| `followup` | `followup` | 主动跟进草稿 |
-| `probe` | `probe` | 原生记忆行为探针 |
+| `conversation` | `conversation` | 仅 Grounded Recall 的有依据回答 |
+| `creation` | `creation` | Continue Work Simulation |
+| `explanation` | `explanation` | 只解释冲突，不裁决 |
+| `followup` | `followup` | 主动跟进草稿与 audited introduce |
+| `probe` | `probe` | 原生记忆置换观测 |
 
-Alias 形式为 `ctm-<workspace-id-sha256前20位>-<task>`，不发送原始 Workspace
-ID。不同任务不得共享 Alias，避免提取协议、有依据回答、冲突解释、Simulation
-和 Probe 历史互相污染。`conversation` 专属于 Grounded Recall：这是配对不变量
-（见下）能按任务严格执行的前提；冲突解释因此拆分为独立的 `explanation` 任务。
+Alias 为 `ctm-<workspace-id-sha256前20位>-<task>`，不传原始 Workspace ID。
+任务不得共享 Alias；尤其 `conversation` 只允许 Grounded Recall 使用，避免其他
+Prompt 破坏审计／回执配对与水位线语义。
 
-每次调用必须携带：
+## 3. 调用合同
 
-1. 协议版本和任务；
-2. 完整 JSON Schema 与一个正确示例；
-3. 当前私有输入；
-4. 允许和禁止使用的 Memory ID；
-5. 严格 JSON 输出要求。
-
-调用顺序固定为：
+生成任务必须携带协议版本、任务、严格 JSON Schema、正确示例、私有输入、允许／
+禁止 Memory ID，以及精确输出规则。顺序固定为：
 
 ```text
-本地 Kill Switch / 频率门禁
+本地 Kill Switch / 持久限速
   -> 精确且未过期的隐私出站批准
   -> Prompt 字节上限
   -> Mind ID / enabled / Cognition floor
-  -> ensureConversation
-  -> History Fingerprint
-  -> sendMessage
+  -> ensureConversation（caller AbortSignal）
+  -> 本地最大 History Fingerprint 水位线
+  -> sendMessage（同一 caller AbortSignal）
   -> waitForReply
   -> 必要时 History Recovery
-  -> 单一 JSON 提取
-  -> Zod、业务 ID 与 Capture 深度验证（Source ID / Quote / Offset / 去重 / Simulation）
+  -> 排除 prompt echo、错误 Mind/Alias、非新鲜项
+  -> 提取单一 JSON
+  -> Zod、业务 ID 和任务深度验证
   -> Reply Fingerprint
-  -> 返回 COMPLETED 审计交接（Adapter 不落盘）
-  -> 调用方以单一事务原子提交 COMPLETED 审计 + Validated Extraction
+  -> 返回 COMPLETED Audit 交接对象
+  -> 调用方用一个 SQLite 事务提交 COMPLETED + 任务结果／回执
 ```
 
-Adapter 自身只持久化 STARTED / FAILED / REJECTED。COMPLETED 记录作为
-`completedAudit` 随结果返回，由 Capture Controller 调用
-`commitCaptureCompletion` 与 Validated Extraction 在同一 `BEGIN IMMEDIATE`
-事务内提交；Reply Fingerprint 去重在该事务内一次完成。存储层在每次打开
-数据库时双向校验配对不变量：每条 `COMPLETED` 的 capture 审计必须有同指纹的
-Validated Extraction，反之亦然；配对破坏立即进入只读完整性失败模式。因此
-"完成审计已持久化但提取结果丢失"这一状态在结构上不可能出现。深度验证
-（Quote/Offset 等）已前移到 Adapter 的 `validateOutput`：不合格回复以 FAILED
-记账，绝不产生 COMPLETED。
+Adapter 直接持久化 STARTED／FAILED／REJECTED；COMPLETED 必须随已验证结果交给
+Controller 原子提交。Capture 的 Quote、UTF-16 Offset、Source ID、重复 Candidate
+和禁止 Simulation 校验在 COMPLETED 前完成。
 
-## Grounded Recall（`conversation` 任务专属合同）
+Transport 只对已审计的状态执行有限重试。HTTP 409／502 采用协议规定的有界
+重试。连接级异常（fetch 直接拒绝）仅对**幂等 GET** 允许一次 250ms 后的同请求
+重试（2026-08-07 观测到平台边缘间歇 `ECONNRESET` 后加入，见 TEST_REPORT）；
+POST 的连接级异常一律不重试——远端可能已接收消息，重试会重复发送与重复计费。
+409 在远端已接收但响应歧义时可能导致重复发送或计费，当前没有 live 证据支持
+静默改变协议，风险见 `docs/LIMITATIONS.md`。
 
-- 每次请求生成确定性 `contextNonce`（requestId 派生的 16 位十六进制可复制
-  字面量），写入 Grounded Context 并要求 Mind 在输出中逐字回显。共享会话线程
-  上的回复归属是启发式的；Nonce 回显是把回复绑定到本次请求的唯一硬证据，
-  Adapter 与 Controller 各自独立校验一次。Nonce 同时保证重复提问的 Prompt 与
-  回复指纹互不相同。
-- 诚实规则由 `assessGroundedAnswerHonesty` 单点实现：零引用回答必须声明
-  `high` 不确定度并被记账为 `mind_abstention`，永远不作为有依据回答呈现；
-  `unsupportedClaims` 非空时不确定度不得为 `none`；违规以
-  `HONESTY_VIOLATION` FAILED 记账并保留 `replySha256` 作为可追责证据。
-- `conversation` COMPLETED 审计与 `grounded_receipts` 回执在
-  `commitGroundedCompletion` 的单一事务中提交，打开时按 `interactionId`
-  双向校验配对（指纹一致性一并校验）；本地弃答（`local_abstention`）不产生
-  审计，其回答从 requestId 可完全重算，打开时逐条重验，不能用于隐藏真实出站。
-- 回执自绑定：workspace/scope/askedAt/问题与上下文与回答摘要/来源
-  （`mind` / `mind_abstention` / `local_abstention`）/interaction/指纹/事件日志
-  头（sequence+digest）/入选策略与排除直方图全部入回执并受打开时校验约束。
-- 共享线程残余：同一 Workspace 的全部 Grounded Recall 共用一条
-  `conversation` 会话，历史轮次的上下文对 Mind 可见。回执记录
-  `aliasHistoryFingerprintBefore` 标注线程位置；`contextSha256` 只证明本轮注入
-  内容。该残余已在 LIMITATIONS 公开，Step 12 对账负责观测漂移。
+## 4. Grounded Recall
 
-## 真实调用入口（scripts/live-minds.ts）
+- requestId 派生确定性 `contextNonce`，Mind 必须逐字回显；Adapter 与 Controller
+  各自复验一次。
+- `assessGroundedAnswerHonesty` 统一执行诚实规则：零引用必须 high uncertainty 并
+  记为 `mind_abstention`；存在 unsupported claims 时 uncertainty 不能为 none。
+- 单事务权威快照只选择同 Workspace、同 Scope、Active 且通过 Recall Firewall 的
+  Memory；禁止和排除集合也进入回执摘要。
+- `conversation` COMPLETED 与 `grounded_receipts` 单事务提交；开库时按
+  interactionId 双向校验。确定性 `local_abstention` 不产生网络审计并可重算。
+- 回执绑定 Workspace、Scope、Question、Context、Answer、Source、Interaction、
+  Fingerprint、Journal Head、Selection Policy 和 Exclusion Histogram。
+- 同一 requestId 精确重放持久结果；需要新鲜状态时必须使用新 requestId。
 
-- `doctor`：只读 GET（Mind 详情 + Cognition 余额 + 本地库状态与预检），按
-  Adapter 的真实前置条件逐项断言，0 Cognition 消耗；`/credits` 形状漂移在
-  第一方传输层抛出 `credits_protocol_drift`，余额为 0 即真实为 0。
-- `capture-once` / `recall-once`：仓库中仅有的消耗 Cognition 的入口。门禁
-  顺序：环境解析（API Key 只验存在，不读值）→ 悬挂 STARTED 交互必须逐一
-  `--acknowledge-dangling` → 以审计表为准的持久化每日上限 →
-  `--consent-cognition-spend`；recall 额外在装配上下文后打印出站清单
-  （记忆数量/ID/字节数/精确 payloadSha256），要求 `--consent-memory-egress`
-  对该哈希明示同意后才铸造出站批准。调用前后各读一次余额并报告差值。
-- 失败渲染只输出 code/status/固定补救文本，绝不输出 error cause、堆栈、
-  Prompt、回复或 Mind 账户对象（BuilderMind 含 email/钱包地址）。
-- 门禁逻辑位于 `packages/controller/src/live-gates.ts` 并被离线单元测试覆盖；
-  脚本本身不进入 `pnpm check`。
+共享 `conversation` 线程意味着 Mind 能看见旧轮次。Nonce 能绑定当前请求，不能把
+远端历史变成密码学消息队列；`aliasHistoryFingerprintBefore` 仅记录本轮水位位置。
 
-HTTP 传输只在 `packages/minds-adapter/src/http-client.ts` 出现（第一方实现，
-ADR-003）；其余实现依赖 Continuum 自有 Port。API Key 只允许由服务端环境变量
-`MINDS_BUILDER_API_KEY` 读取，不得进入 Web、Git、日志、回执或测试夹具。
+## 5. Audited Introduce
 
-## 当前本地证据
+历史 live 首次连接证明：常驻 Mind 会合理拒绝未引荐系统。`introduce` 因此不是
+普通未记录消息，而是受控的 operator message：
 
-- Adapter 合同测试（数量以生成的 STATUS.md 为准）覆盖 Alias 隔离、出站批准、
-  Kill Switch、预算、禁用、JSON/ID 验证、SSE/History 路径、401、429、超时、
-  调用审计、Capture 深度验证、Grounded Nonce 回显与四类诚实违规（含 FAILED
-  记账保留 `replySha256`）。第一方 HTTP 传输另有独立合同测试：认证头、错误
-  映射、409/502 重试节奏、`/credits` 漂移与真零可区分、会话回退、消息清洗、
-  SSE 帧解析／跨块重组／回复判定、History 轮询回退与超时后至少一次检查。
-- SQLite 审计桥把 STARTED/FAILED/REJECTED 记录保存在只追加表中；capture 与
-  conversation 的 COMPLETED 只能经由各自的原子提交进入，指纹去重按任务作用
-  域（capture 全局去重；conversation 依赖 Nonce 保证指纹天然互异）。
-- Step 7 Controller 的本地集成测试贯通 Minds Client Port、Adapter、SQLite
-  Audit Sink 和 Capture Controller；Step 9 Controller 的 35 项测试贯通快照
-  装配、防火墙过滤、字节预算入选、本地/Mind 弃答、回执配对、重启重放、
-  身份漂移失败关闭与真实调用门禁。
-- 2026-08-06 完成首次真实平台合同验证（见下节）。
+- 使用 `followup` Alias；
+- 先持久化 STARTED，再根据结果写 COMPLETED 或 FAILED；
+- 受可信服务端时间的持久每日上限约束；
+- 要求 `--consent-cognition-spend`；
+- caller AbortSignal 贯穿会话建立与发送；
+- 本地只能证明介绍消息与审计，不能证明远端 tenet 永久有效。
 
-## 真实平台合同证据（2026-08-06 首次连接）
+## 6. 唯一 Live 入口
 
-经用户明确授权后，通过 `scripts/live-minds.ts` 对常驻 Mind 完成了
-完整闭环：`doctor`（只读就绪断言通过，余额 30.10）→ 首次 capture 被 Mind
-以人格身份合理拒绝（"我不认识 Continuum…先不动"）→ `introduce` 发送操作者
-签名的介绍与长期授权，Mind 确认并记录为 tenet/covenant → capture 成功
-（候选 Quote/Offset 逐字正确，UTF-16 0..28）→ 本地人工审批激活 → 首次
-Grounded Recall 成功：Nonce 逐字回显、只引用唯一已验证记忆、`partial`
-不确定度并主动列出 `unsupportedClaims`（引用记忆未覆盖的部分）→ 同
-requestId 重放返回 `replayed` 零消耗 → 重开数据库全部配对校验通过。
+`scripts/live-minds.ts` 是仓库唯一真实 Minds 操作面。当前主要命令：
 
-平台真实行为与文档的偏差（均已修复或披露）：
+- `doctor`：只读 Mind、余额、本地库／锚点和悬空审计预检，零 Cognition；
+- `introduce`：有审计和持久上限的单次引荐；
+- `capture-once`／`recall-once`：单次提取或有依据回答；
+- `continue-work`：`--stub` 为本地零消耗，live 模式需要同意；
+- `pending`／`review`／`simulations`／`attention`／`attention-act`／`promote`：
+  本地数据库操作；
+- `reconcile`：平台只读 usage／credits 与本地账本对照；
+- `displacement-probe`：真实原生记忆探针，产生消耗。
 
-1. **回复以 HTML 传输**：`<p>`/`<pre>` 包装、实体转义。`parseSingleJsonReply`
-   已把 HTML 视为传输框架剥离；周围散文仍然拒绝。
-2. **`/histories` 实际为最新在前**（CLI 文档写 oldest-first），且 SDK 的
-   `getLatestHistoryFingerprint` 助手共享了错误假设。Adapter 已改为本地采样
-   最大指纹水位线，SSE 与恢复路径都只接受严格新于水位线的回复；无新回复
-   诚实超时。此缺陷曾在真实环境把上一轮回复错误归因给新 Prompt。
-3. **回复延迟 ~90—200 秒**（minimax-m3）：等待上限已提高到 280 秒。
-4. **计费异步入账**：余额在无新回复时仍会下降（此前回复的滞后入账），
-   单回复实测扣减从 0.000016 到 0.695 不等；Mind 自述的"runway"与
-   `/credits` 余额单位不可直接换算。对账属 Step 12。
-5. **持久 Mind 的同意模型**：Mind 不是无状态函数。未经引荐的合同载荷会被
-   人格化拒绝——这验证了产品论点，也确立了 `introduce` 握手为正式协议步骤。
-   授权文本随 `introduce` 子命令固化在脚本内；Mind 侧记录为长期 tenet。
-6. **迟到回复不被收养**：超时后才到达的有效回复留在线程里，不会被后续
-   调用采用（水位线保证不误归因）；重新提问是新的消耗。已知残余。
-7. 传输层偶发 `network_error`（status 0）瞬断，重试即可；全部发生在只读
-   GET 或发送前，未造成任何双重消耗。
+环境至少包含：
 
-首次连接同时修复了一个环境类缺陷：`.zshrc` 中的 Key 值跨行导致尾部换行
-混入 HTTP Header；`createMindsClientFromEnvironment` 现在会 trim。
+```text
+MINDS_BUILDER_API_KEY
+CONTINUUM_MIND_ID
+CONTINUUM_DB_PATH
+CONTINUUM_JOURNAL_ANCHOR_PATH
+CONTINUUM_OPERATOR_USER_ID
+```
 
-## 已知限制与许可风险
+Key 只允许在服务端秘密机制或环境变量中配置，不得放进 Web、Git、日志、回执、
+测试夹具或聊天。所有消耗命令要求 `--consent-cognition-spend`；Grounded Memory
+出站还必须先打印 ID／字节数／精确 payloadSha256，再以
+`--consent-memory-egress` 绑定该摘要。悬空 STARTED 必须由操作员逐条确认后才能重试。
 
-- 真实平台合同已于 2026-08-06 验证一次（见上节），但真实 401/429、SSE 长连
-  接中断恢复、余额与响应形状的长期漂移仍未覆盖。传输层换为第一方实现后，
-  线协议由离线合同测试与真实只读 doctor 复验共同背书；付费路径的再闭环随
-  下一次真实调用完成。
-- 许可门禁已按 ADR-003 关闭：依赖树中不再有任何 `UNLICENSED` 第三方代码。
-  厂商 SDK 已整体移除，替换为第一方 HTTP 传输；线协议事实（端点、字段名、
-  重试节奏）不受版权保护，且实现未复制厂商源码。
-- Continuum 无法读取、逐条修改或证明删除 Minds 内部原生记忆，只能观察输出。
-- 完成审计与 Validated Extraction 已并入同一事务（Step 7.5 原子交接），
-  "审计已存而结果丢失"的窗口已结构性关闭并由打开时校验强制。仍然存在的
-  诚实残余是：回复已在平台侧产生、但进程在原子提交前终止时，本地只留下
-  悬空的 STARTED 记录，重试会再次消耗 Cognition。该残余源于远端计费与本地
-  事务无法共享原子性，且官方 `sendMessage` 没有幂等键；平台侧用量可通过
-  `cognition/usage` 端点事后对账（Step 12 范围）。
-- 官方平台自 0.1.2/0.1.3 起还提供 Skills/Apps equip、Bazaar 目录、Circles
-  管理、附件与 Artifact 回传、`cognition/usage(-by-tool)` 端点。当前 Adapter
-  刻意不覆盖这些面：equip/Circles 属于账户管理操作（受全局账户保护约束），
-  附件与用量对账分别属于未来 Source 扩展与 Step 12 对账；接入前须逐项立约。
+错误输出只包含稳定 code、status 和固定补救提示，不打印 error cause、堆栈、Prompt、
+回复或账户对象。
+
+## 7. 历史真实平台证据
+
+2026-08-06，在用户明确授权下完成过一次极小范围闭环：
+
+```text
+doctor
+  -> 首次 capture 因未引荐被合理拒绝
+  -> introduce 并由 history 复核送达
+  -> capture 成功（Quote/Offset 正确）
+  -> 本地人工审批
+  -> grounded recall 成功（Nonce、引用、partial、unsupportedClaims）
+  -> 同 requestId 重放零 Provider 调用
+  -> 重开数据库配对验证
+```
+
+该次连接观察到并促成修复：
+
+1. 回复可能以 `<p>`／`<pre>` 和 HTML entity 包装；只剥离传输框架，周围散文仍拒绝。
+2. `/histories` 实际最新在前；现以本地最大指纹作水位线，不依赖数组顺序。
+3. 回复延迟约 90—200 秒，迟到回复不由后续请求收养。
+4. 计费异步入账，余额变化不能精确映射单请求。
+5. 持久 Mind 具有连续身份和同意模型，未经引荐会拒绝；这不能被当作无状态函数。
+6. 环境 Key 尾随换行会破坏 Header；客户端构造会 trim 且永不回显完整值。
+
+历史证据的范围只是单 Mind、单 Workspace、单记忆、单人操作。它不能证明当前平台
+状态、生产规模或本轮修复后的路径已经 live 再验证。本轮审计没有访问真实 Minds，
+没有发送消息或消耗 Cognition。
+
+## 8. 当前本地证据与限制
+
+- Adapter／Transport 合同测试覆盖 Alias 隔离、授权、预算、禁用、401／429、SSE、
+  polling、HTML、超时、回声、历史水位线、AbortSignal 和审计映射；精确数量见
+  `docs/STATUS.md`。
+- Capture／Grounded／Creation 的 COMPLETED 配对由 SQLite 开库校验；Introduce
+  使用 audited operator message，但远端计费仍不能加入本地事务。
+- Continuum 无法读取、逐条修改或证明删除 Minds 内部原生记忆，只能通过输出探针
+  做非权威观测。
+- Skills／Apps equip、Circles、附件和其他账户管理面不在当前 Adapter 范围；未经用户
+  明确授权不得操作。
+- 修复后的第二次真实 capture／recall／continue／introduce 验证、真实 401／429、
+  长 SSE 中断和长期协议漂移均未执行。
+
+`independent_review: not_performed`

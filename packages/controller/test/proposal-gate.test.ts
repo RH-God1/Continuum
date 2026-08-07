@@ -300,6 +300,15 @@ describe('proposal gate: one codepath for every principal', () => {
     expect(execution.receipt.eventIds).toHaveLength(1);
     expect(execution.receipt.cursorAtExecution.sequence).toBe(5);
     expect(store.getMemory(memoryId)?.status).toBe('active');
+    const stored = store.listGateReceipts(WORKSPACE_ID)[0]!;
+    expect(stored.receiptFormatVersion).toBe(2);
+    expect(stored.executionInput).toEqual(compiled.input);
+    expect(stored.decision.proposalSha256).toBe(
+      sha256CanonicalJson(compiled.proposal),
+    );
+    expect(stored.receipt.executionInputSha256).toBe(
+      sha256CanonicalJson(compiled.input),
+    );
 
     const replay = gate.execute(compiled, decision, {
       now: T4,
@@ -327,6 +336,78 @@ describe('proposal gate: one codepath for every principal', () => {
         confirmation: confirmation(null),
       }),
     ).toThrow(/rendered-context hash/u);
+  });
+
+  it('binds human confirmation identity and causal time to the execution', async () => {
+    const { store, gate, memoryId } = await harness();
+    const compiled = gate.compileReview({
+      requestId: prefixedId('req', 211),
+      workspaceId: WORKSPACE_ID,
+      memoryId,
+      expectedVersion: 3,
+      action: 'APPROVE',
+      rationale: null,
+      principal: principal('human'),
+      at: T3,
+    });
+    const decision = gate.decide(compiled, T3);
+    expect(() =>
+      gate.execute(compiled, decision, {
+        now: T4,
+        confirmation: {
+          ...confirmation(digest(211)),
+          confirmedBy: USER_ID,
+        },
+      }),
+    ).toThrow(/does not match the proposing principal/u);
+    expect(() =>
+      gate.execute(compiled, decision, {
+        now: T2,
+        confirmation: confirmation(digest(212)),
+      }),
+    ).toThrow(/cannot predate its policy decision/u);
+    expect(store.getMemory(memoryId)?.status).toBe('pending_review');
+    expect(store.listGateReceipts(WORKSPACE_ID)).toHaveLength(0);
+  });
+
+  it('rolls back an authority event when its gate receipt cannot be built', async () => {
+    const { store, gate, memoryId } = await harness();
+    const compiled = gate.compileReview({
+      requestId: prefixedId('req', 212),
+      workspaceId: WORKSPACE_ID,
+      memoryId,
+      expectedVersion: 3,
+      action: 'APPROVE',
+      rationale: null,
+      principal: principal('human'),
+      at: T3,
+    });
+    const decision = gate.decide(compiled, T3);
+    const beforeEvents = store.readEvents(WORKSPACE_ID).length;
+    const commit = store.commitAuthorityMutationWithGateReceipt.bind(store);
+    Object.defineProperty(store, 'commitAuthorityMutationWithGateReceipt', {
+      configurable: true,
+      value: (
+        input: Parameters<
+          ContinuumSQLiteStore['commitAuthorityMutationWithGateReceipt']
+        >[0],
+      ) =>
+        commit({
+          ...input,
+          buildReceipt: () => {
+            throw new Error('injected receipt-build failure');
+          },
+        }),
+    });
+    const execution = gate.execute(compiled, decision, {
+      now: T4,
+      confirmation: confirmation(digest(213)),
+    });
+    expect(execution.receipt.outcome).toBe('failed');
+    expect(execution.receipt.detail).toMatch(/receipt-build failure/u);
+    expect(store.getMemory(memoryId)?.status).toBe('pending_review');
+    expect(store.readEvents(WORKSPACE_ID)).toHaveLength(beforeEvents);
+    expect(store.listGateReceipts(WORKSPACE_ID)).toHaveLength(1);
   });
 
   it('refuses a mind principal on memory authority and records the refusal as a receipt', async () => {
@@ -379,6 +460,96 @@ describe('proposal gate: one codepath for every principal', () => {
       }),
     };
     expect(() => gate.decide(forged, T3)).toThrow(/does not re-derive/u);
+  });
+
+  it('rechecks exact input, proposal bytes, and stored-evidence taint at execution', async () => {
+    const inputHarness = await harness();
+    const reject = inputHarness.gate.compileReview({
+      requestId: prefixedId('req', 231),
+      workspaceId: WORKSPACE_ID,
+      memoryId: inputHarness.memoryId,
+      expectedVersion: 3,
+      action: 'REJECT',
+      rationale: null,
+      principal: principal('human'),
+      at: T3,
+    });
+    const rejectDecision = inputHarness.gate.decide(reject, T3);
+    const swappedInput = {
+      ...reject,
+      input: { ...(reject.input as Record<string, unknown>), action: 'APPROVE' },
+    };
+    expect(() =>
+      inputHarness.gate.execute(swappedInput, rejectDecision, {
+        now: T4,
+        confirmation: confirmation(digest(231)),
+      }),
+    ).toThrow(/execution input does not match/u);
+    expect(inputHarness.store.getMemory(inputHarness.memoryId)?.status).toBe(
+      'pending_review',
+    );
+    expect(inputHarness.store.listGateReceipts(WORKSPACE_ID)).toHaveLength(0);
+    inputHarness.store.close();
+
+    const proposalHarness = await harness();
+    const proposal = proposalHarness.gate.compileReview({
+      requestId: prefixedId('req', 232),
+      workspaceId: WORKSPACE_ID,
+      memoryId: proposalHarness.memoryId,
+      expectedVersion: 3,
+      action: 'APPROVE',
+      rationale: null,
+      principal: principal('human'),
+      at: T3,
+    });
+    const proposalDecision = proposalHarness.gate.decide(proposal, T3);
+    const changedProposal = {
+      ...proposal,
+      proposal: ProposalEnvelopeSchema.parse({
+        ...proposal.proposal,
+        createdAt: T2,
+      }),
+    };
+    expect(() =>
+      proposalHarness.gate.execute(changedProposal, proposalDecision, {
+        now: T4,
+        confirmation: confirmation(digest(232)),
+      }),
+    ).toThrow(/exact proposal envelope/u);
+    expect(
+      proposalHarness.store.getMemory(proposalHarness.memoryId)?.status,
+    ).toBe('pending_review');
+    proposalHarness.store.close();
+
+    const taintHarness = await harness('chat');
+    const tainted = taintHarness.gate.compileReview({
+      requestId: prefixedId('req', 233),
+      workspaceId: WORKSPACE_ID,
+      memoryId: taintHarness.memoryId,
+      expectedVersion: 3,
+      action: 'APPROVE',
+      rationale: null,
+      principal: principal('human'),
+      at: T3,
+    });
+    const forgedTaint = {
+      ...tainted,
+      proposal: ProposalEnvelopeSchema.parse({
+        ...tainted.proposal,
+        evidenceTaint: 'user_authored',
+      }),
+    };
+    const forgedTaintDecision = evaluateProposal(forgedTaint.proposal, T3);
+    expect(() =>
+      taintHarness.gate.execute(forgedTaint, forgedTaintDecision, {
+        now: T4,
+        confirmation: confirmation(digest(233)),
+      }),
+    ).toThrow(/execution taint .* does not re-derive/u);
+    expect(taintHarness.store.getMemory(taintHarness.memoryId)?.status).toBe(
+      'pending_review',
+    );
+    taintHarness.store.close();
   });
 
   it('voids a stale proposal instead of executing against a changed world', async () => {

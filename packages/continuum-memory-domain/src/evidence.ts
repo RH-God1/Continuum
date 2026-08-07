@@ -17,11 +17,31 @@ const fail = (message: string): never => {
   throw new Error(message);
 };
 
+/**
+ * Evidence text must be well-formed UTF-16 before it is hashed. Unpaired
+ * surrogates all encode to U+FFFD, so an ill-formed quote would share its
+ * digest with other strings — the one thing an evidence digest exists to rule
+ * out. The named failure comes from here so callers see an evidence problem
+ * instead of a kernel-level hashing error, and a quote whose offsets split an
+ * astral character is refused rather than silently blessed.
+ */
+const assertWellFormedEvidenceText = (value: string, label: string): void => {
+  if (!value.isWellFormed()) {
+    fail(
+      `${label} contains unpaired UTF-16 surrogates and cannot be evidence-bound`,
+    );
+  }
+};
+
 const utf8Digest = (value: string): `sha256:${string}` =>
   `sha256:${sha256Utf8(value)}`;
 
 export const verifySourceEventIntegrity = (rawSource: unknown): true => {
   const source = SourceEventSchema.parse(rawSource);
+  assertWellFormedEvidenceText(
+    source.rawText,
+    `source event ${source.sourceEventId} raw text`,
+  );
   if (source.rawTextSha256 !== utf8Digest(source.rawText)) {
     fail(`source event ${source.sourceEventId} raw text digest mismatch`);
   }
@@ -57,6 +77,7 @@ export const buildEvidenceBinding = (
   if (exactQuote !== candidate.quote) {
     fail('candidate quote and offsets do not match source bytes');
   }
+  assertWellFormedEvidenceText(candidate.quote, 'candidate quote');
   return cloneAndFreezeJson(
     EvidenceBindingSchema.parse({
       protocol: 'continuum.evidence-binding.v1',
@@ -93,6 +114,7 @@ export const verifyEvidenceBinding = (
   if (binding.sourceSha256 !== source.rawTextSha256) {
     fail('evidence binding source digest mismatch');
   }
+  assertWellFormedEvidenceText(binding.quote, 'evidence binding quote');
   if (binding.quoteSha256 !== utf8Digest(binding.quote)) {
     fail('evidence binding quote digest mismatch');
   }

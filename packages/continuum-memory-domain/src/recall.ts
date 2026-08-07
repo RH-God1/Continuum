@@ -2,6 +2,7 @@ import {
   CanonicalTimestampSchema,
   MemoryRecordSchema,
   MemoryScopePathSchema,
+  WorkspaceIdSchema,
   type MemoryRecord,
 } from '@continuum/contracts';
 import { cloneAndFreezeJson } from '@continuum/memory-kernel';
@@ -10,6 +11,7 @@ import { scopesOverlap } from './conflicts.js';
 
 export const RecallExclusionReason = Object.freeze({
   INTEGRITY_NOT_VERIFIED: 'integrity_not_verified',
+  FOREIGN_WORKSPACE: 'foreign_workspace',
   STATUS_NOT_ACTIVE: 'status_not_active',
   NOT_HUMAN_APPROVED: 'not_human_approved',
   SIMULATION: 'simulation',
@@ -25,6 +27,14 @@ export type RecallExclusionReason =
 
 export interface RecallEligibilityOptions {
   readonly now: string;
+  /**
+   * The workspace the recall belongs to. The firewall checks it itself rather
+   * than trusting that every caller assembled its candidate list with a
+   * `WHERE workspace_id = ?`: this predicate is the last thing standing
+   * between another workspace's claim and an outbound Minds payload, and the
+   * sibling conflict predicate in this package already checks it.
+   */
+  readonly workspaceId: string;
   readonly scopePath: string;
   readonly integrityVerified: boolean;
   readonly evidenceCompleteMemoryIds: ReadonlySet<string>;
@@ -48,9 +58,13 @@ export const assessRecallEligibility = (
   const memory = MemoryRecordSchema.parse(rawMemory);
   const now = CanonicalTimestampSchema.parse(options.now);
   const scopePath = MemoryScopePathSchema.parse(options.scopePath);
+  const workspaceId = WorkspaceIdSchema.parse(options.workspaceId);
   const reasons: RecallExclusionReason[] = [];
   if (!options.integrityVerified) {
     reasons.push(RecallExclusionReason.INTEGRITY_NOT_VERIFIED);
+  }
+  if (memory.workspaceId !== workspaceId) {
+    reasons.push(RecallExclusionReason.FOREIGN_WORKSPACE);
   }
   if (memory.status !== 'active') {
     reasons.push(RecallExclusionReason.STATUS_NOT_ACTIVE);

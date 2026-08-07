@@ -372,6 +372,7 @@ describe('conflict and recall firewalls', () => {
     const active = activate(proposal());
     const options = {
       now: T4,
+      workspaceId: IDS.workspace,
       scopePath: '/projects/neon-garden/posters',
       integrityVerified: true,
       evidenceCompleteMemoryIds: new Set([active.memoryId]),
@@ -392,6 +393,12 @@ describe('conflict and recall firewalls', () => {
     expect(assessRecallEligibility(expired, options).reasons).toContain(
       RecallExclusionReason.EXPIRED,
     );
+    expect(
+      assessRecallEligibility(active, {
+        ...options,
+        workspaceId: IDS.workspace2,
+      }).reasons,
+    ).toContain(RecallExclusionReason.FOREIGN_WORKSPACE);
     expect(
       assessRecallEligibility(active, {
         ...options,

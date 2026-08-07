@@ -97,6 +97,13 @@ const client = (
 };
 
 const MIND_ID = '11111111-1111-4111-8111-111111111111';
+const HUMAN_ID = '22222222-2222-4222-8222-222222222222';
+const builderKeyForHuman = (humanId: string): string =>
+  [
+    Buffer.from('{}').toString('base64url'),
+    Buffer.from(JSON.stringify({ humanId })).toString('base64url'),
+    'test-signature',
+  ].join('.');
 
 describe('request shape and authentication', () => {
   it('sends the trimmed key in X-Api-Key with a JSON Accept header', async () => {
@@ -126,10 +133,44 @@ describe('request shape and authentication', () => {
       'https://api.build.hellominds.ai/v1/messaging/histories/alias%2Fwith%3Fchars?limit=5',
     );
   });
+
+  it('lists the configured account Minds with a GET and returns only safe summary fields', async () => {
+    const { port, scripted } = client(
+      [
+        jsonResponse([
+          {
+            mindId: MIND_ID,
+            isEnabled: true,
+            name: 'not retained by the read-only health boundary',
+            walletAddress: 'not retained',
+          },
+        ]),
+      ],
+      { builderApiKey: builderKeyForHuman(HUMAN_ID) },
+    );
+    await expect(port.listMinds()).resolves.toEqual([
+      { mindId: MIND_ID, isEnabled: true },
+    ]);
+    expect(scripted.requests).toHaveLength(1);
+    expect(scripted.requests[0]?.method).toBe('GET');
+    expect(scripted.requests[0]?.url).toBe(
+      `https://api.build.hellominds.ai/v1/humans/${HUMAN_ID}/minds`,
+    );
+    expect(scripted.requests[0]?.body).toBeUndefined();
+  });
+
+  it('fails closed when list identity cannot be resolved from the credential', async () => {
+    const { port, scripted } = client([], { builderApiKey: 'opaque-test-key' });
+    await expect(port.listMinds()).rejects.toMatchObject({
+      code: 'missing_human_id',
+      status: 400,
+    });
+    expect(scripted.requests).toHaveLength(0);
+  });
 });
 
 describe('error surfaces', () => {
-  it('maps structured error bodies to code and message', async () => {
+  it('maps only a bounded structured error code and discards upstream text', async () => {
     const { port } = client([
       jsonResponse({ error: { type: 'not_found', message: 'Mind missing' } }, 404),
     ]);
@@ -137,38 +178,90 @@ describe('error surfaces', () => {
     expect(failure).toBeInstanceOf(MindsApiError);
     expect((failure as MindsApiError).status).toBe(404);
     expect((failure as MindsApiError).code).toBe('not_found');
-    expect((failure as MindsApiError).message).toBe('Mind missing');
+    expect((failure as MindsApiError).message).toBe(
+      'Minds request failed with HTTP 404',
+    );
   });
 
-  it('maps string error fields and top-level messages', async () => {
+  it('maps safe string error fields without retaining top-level messages', async () => {
     const { port } = client([
       jsonResponse({ error: 'bad_alias', message: 'Alias rejected' }, 422),
     ]);
     const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
     expect((failure as MindsApiError).code).toBe('bad_alias');
-    expect((failure as MindsApiError).message).toBe('Alias rejected');
+    expect((failure as MindsApiError).message).toBe(
+      'Minds request failed with HTTP 422',
+    );
   });
 
-  it('keeps non-JSON error bodies as truncated messages', async () => {
+  it('never retains non-JSON error bodies', async () => {
     const { port } = client([textResponse('gateway exploded', 500)]);
     const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
     expect((failure as MindsApiError).status).toBe(500);
     expect((failure as MindsApiError).code).toBe('http_error');
-    expect((failure as MindsApiError).message).toBe('gateway exploded');
+    expect((failure as MindsApiError).message).toBe(
+      'Minds request failed with HTTP 500',
+    );
   });
 
-  it('wraps transport rejections as network_error with the original text', async () => {
-    const { port } = client([new TypeError('fetch failed')]);
+  it('wraps transport rejections without retaining their original text', async () => {
+    // Two scripted rejections: the transport's single idempotent-GET
+    // connection retry must also fail before the typed error surfaces.
+    const { port, scripted } = client([
+      new TypeError('fetch failed'),
+      new TypeError('fetch failed'),
+    ]);
     const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
     expect((failure as MindsApiError).status).toBe(0);
     expect((failure as MindsApiError).code).toBe('network_error');
-    expect((failure as MindsApiError).message).toMatch(/fetch failed/u);
+    expect((failure as MindsApiError).message).toBe(
+      'Minds network request failed',
+    );
+    expect(scripted.requests).toHaveLength(2);
   });
 
   it('preserves abort wording so the adapter can classify ABORTED', async () => {
     const { port } = client([new Error('This operation was aborted')]);
     const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).code).toBe('aborted');
     expect((failure as MindsApiError).message).toMatch(/aborted/iu);
+  });
+
+  it('does not retain reflected credentials, header names, or raw causes in errors', async () => {
+    const secretSentinel = 'test-only-secret-sentinel';
+    const reflected = client(
+      [
+        jsonResponse(
+          {
+            error: {
+              type: `X-Api-Key:${secretSentinel}`,
+              message: `X-Api-Key: ${secretSentinel}`,
+            },
+            message: secretSentinel,
+          },
+          401,
+        ),
+      ],
+      { builderApiKey: secretSentinel },
+    );
+    let failure!: MindsApiError;
+    try {
+      await reflected.port.getMind(MIND_ID);
+      throw new Error('expected reflected response to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(MindsApiError);
+      failure = error as MindsApiError;
+    }
+    const inspectable = [
+      failure.message,
+      failure.stack ?? '',
+      failure.code,
+      ...Object.getOwnPropertyNames(failure),
+    ].join('\n');
+    expect(inspectable).not.toContain(secretSentinel);
+    expect(inspectable).not.toContain(BUILDER_API_KEY_HEADER);
+    expect(failure.code).toBe('http_error');
+    expect('cause' in failure).toBe(false);
   });
 });
 
@@ -194,6 +287,34 @@ describe('retry policy', () => {
     const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
     expect((failure as MindsApiError).status).toBe(502);
     expect(scripted.requests).toHaveLength(3);
+  });
+
+  it('retries a connection-level GET failure once and then succeeds', async () => {
+    const { port, scripted, time } = client([
+      new TypeError('fetch failed'),
+      jsonResponse({ mindId: MIND_ID, isEnabled: true }),
+    ]);
+    const mind = await port.getMind(MIND_ID);
+    expect(mind.isEnabled).toBe(true);
+    expect(scripted.requests).toHaveLength(2);
+    expect(time.sleeps).toEqual([250]);
+  });
+
+  it('never retries a POST whose connection failed', async () => {
+    const { port, scripted, time } = client([new TypeError('fetch failed')]);
+    const failure = await port
+      .sendMessage({ alias: 'a', messageText: 'x' })
+      .catch((error: unknown) => error);
+    expect((failure as MindsApiError).code).toBe('network_error');
+    expect(scripted.requests).toHaveLength(1);
+    expect(time.sleeps).toEqual([]);
+  });
+
+  it('a caller abort is never retried', async () => {
+    const { port, scripted } = client([new Error('This operation was aborted')]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).code).toBe('aborted');
+    expect(scripted.requests).toHaveLength(1);
   });
 
   it('retries message POST on 409 and never on 502', async () => {

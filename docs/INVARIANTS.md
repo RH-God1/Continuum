@@ -1,29 +1,49 @@
-# Continuum 不变量
+# Continuum Invariants
 
-> status: authoritative_design_constraints
+> updated: 2026-08-06
 
-1. **独立仓库（ADR-004 全面切断）**：正式构建、测试、运行和部署不得读取任何外部仓库；运行时代码、脚本与测试不得出现被切断前身的名字（唯一豁免：封存于历史事件摘要链内的冻结线格式字面量）。
-2. **选择性抽取**：没有文件、接口、直接测试、依赖闭包和授权证据，不得复制代码。
-3. **原测试不冒充当前证据**：任何历史 PASS 只用于定位；当前包必须重新运行自己的测试。
-4. **事件只追加**：历史 MemoryEvent 不原地修改；纠正通过新事件和 supersession 关系表达。
-5. **单一权威来源**：事件日志是权威；当前状态、FTS5、缓存和 UI 标签均为派生。
-6. **模型不能自证**：Minds confidence、措辞或重复回复不能批准记忆。
-7. **来源可核验**：Grounded Recall 只能引用仍有效、未被替代、符合权限和模拟隔离规则的记忆。
-8. **幂等**：重复 Minds 回复、SSE、History 或重试最多生成一个 Proposal/Event。
-9. **并发守卫**：同一冲突集合不能有两个并发审批同时成为 Active。自 Step 8 起由存储层在每次事件追加事务内执行的冲突准入断言强制：违反即整体回滚，而不仅是 Controller 约定。
-10. **规范化哈希**：事件摘要基于 UTF-16 代码单元键顺序的唯一规范序列化，不依赖 Locale/ICU；重启后相同事件必须产生相同摘要。
-11. **损坏失败关闭**：事件链或数据库损坏时进入只读/恢复状态，不继续写入。
-12. **模拟隔离**：Simulation 数据不得进入事实型 Grounded Recall。
-13. **秘密服务端化**：Minds 凭据永不进入浏览器、Git、测试夹具或普通日志。
-14. **主动跟进有界**：必须有预算、频率、取消、失败和用户关闭路径，不能无限运行。
-15. **部署持久性**：没有重启与重新部署后的数据恢复证据，不得声称已部署可用。
-16. **幂等键漂移失败关闭**：同一 Operation ID 或 Event ID 绑定不同字段或 Payload 时必须拒绝，不能静默选择其中一个。
-17. **出站授权内容绑定**：Minds 调用必须绑定 Workspace、任务、Payload Hash 和短期有效期；无授权、过期或内容漂移均不得发送。
-18. **提取批量全或无**：同一 Proposal 的全部 Candidate 必须先通过 Source/Quote/Offset/Simulation 验证；任一失败不得留下部分 Memory。该验证自 Step 7.5 起前移至 Adapter 输出关口：不合格回复记为 FAILED，不产生 COMPLETED。
-19. **完成审计与提取结果同生同灭**：capture 任务的 COMPLETED 审计与 Validated Extraction 必须在同一事务提交，并在每次打开数据库时双向校验（同一 Reply Fingerprint 互为存在条件）；配对破坏进入只读完整性失败。Adapter 自身不落盘 COMPLETED，只交接。诚实残余：原子提交前进程终止会留下悬空 STARTED，重试将再次消耗 Cognition——远端计费无法纳入本地事务，官方 API 无幂等键。该残余同样适用于 conversation 任务。
-20. **回答与请求互相绑定**：Grounded Context 携带 requestId 派生的 `contextNonce`，Mind 输出必须逐字回显；Adapter 与 Controller 独立校验。没有 Nonce 回显的回复不得作为本次请求的回答提交——共享线程上的启发式归属不构成证据。
-21. **有依据回答同生同灭且回执自绑定**：conversation 任务的 COMPLETED 审计与 `grounded_receipts` 回执在同一事务提交，打开时按 `interactionId` 双向校验；回执的全部索引列必须能从规范 JSON 重算，`local_abstention` 回答必须与 requestId 重算结果逐字节一致。零引用回答只能作为弃答（`mind_abstention`/`local_abstention`）持久化，不得佩戴有依据回答的包装。
-22. **Recall 请求身份幂等失败关闭**：`requestId` 的重放必须与首次提交的 (workspace, questionSha256, scopePath) 完全一致才返回持久化答案；任何一项漂移都以命名字段的错误失败关闭。`askedAt` 明确不参与身份，崩溃重试才能恢复。重放结果必须以 `replayed` 处置标注并附带过期记忆注记，不得冒充新鲜回答。
-23. **合同对称、策略不对称**：所有主体（human/mind/worker/service）提交同一种 Proposal 信封，走同一 gate、留下同一种回执词汇；差别只存在于策略画像。Mind 在模拟空间之外什么都不能自批；Worker 只能发出其注册规则声明的注意力条目；不存在任何 AI 专用信封或旁路。
-24. **污点失败关闭**：来源按 sourceType 确定性推导 provenance（可能携带他人话语的类型一律 external_untrusted）；污点按最大严重度传播进提案；污点敏感能力在证据含 external_untrusted 时按能力清单的 taintCap 封顶，且封顶事实必须出现在决策理由里。注入（合法权限被敌意内容驱动）而非越权，是这条防线针对的真实威胁。
-25. **提案 CAS 与决策过期**：提案携带 basedOnProjectionCursor 与其推理切片的 sliceSha256；切片前进则裁决 void_stale，绝不静默按已变化的世界执行。决策带 TTL 过期（void_expired），gate 以确定性重推导验证决策真伪，不信任调用方递交的 verdict。CONFIRM 义务可要求渲染上下文哈希："批准时屏幕上是什么"必须可回答。
+1. **独立仓库**：正式代码、配置、脚本与测试不得通过路径、链接、Submodule、
+   `file:`／`link:` 依赖或运行时读取到达任何外部仓库；ADR-004 命名边界失败关闭。
+2. **严格哈希输入**：只有严格 Plain JSON 可进入 Canonical JSON；未配对 Unicode
+   surrogate、非有限数值、原型或访问器形状必须在哈希前拒绝。
+3. **只追加权威**：Memory Event、Minds Audit、Grounded Receipt、Gate Receipt、
+   Simulation Record、Attention Event、Rate Consumption 与 Journal Anchor Checkpoint
+   不允许 UPDATE／DELETE。纠正必须追加关联事件。
+4. **模型不批准记忆**：Mind、stateless model、Worker 或任何外部内容只能生成
+   Proposal／Simulation；只有符合绑定条件的人类 Gate 路径能触发权威审阅或裁决。
+5. **证据不可伪造**：Memory 必须引用同 Workspace 的真实 Source 和逐字 Quote／
+   UTF-16 Offset；Provider confidence 不进入权威状态。
+6. **Workspace 隔离**：查询、召回、重放、Simulation、Promotion、Attention 和审计
+   都必须显式绑定 Workspace；其他 Workspace 的记录不能成为命中或证据。
+7. **Gate 三段绑定**：Proposal、Decision、Execution 分别保存并验证精确输入摘要；
+   Capability、Principal、Workspace、目标、时间因果、TTL、确认人、渲染上下文和
+   CAS 事实任一漂移都必须作废执行。
+8. **污点由事实推导**：执行时从持久记忆证据与 Provider 来源重新计算 taint，不能
+   接受调用方降级标签。`mind`／`stateless` 输出保持 `external_untrusted`。
+9. **权威效果与成功回执原子**：审阅、冲突裁决等 Gate Authority Mutation 的事件
+   批和成功回执必须在同一最外层事务提交；回执失败必须回滚效果。
+10. **远端与本地不伪造原子性**：网络调用和 SQLite 提交之间不存在分布式事务；
+    STARTED、失败、悬空和可能重复消耗必须如实保留并由 operator 决定重试。
+11. **Capture／Grounded 配对**：capture COMPLETED 必须与 Validated Extraction
+    双向配对；conversation COMPLETED 必须与 Grounded Receipt 双向配对；不匹配时
+    开库进入 `READ_ONLY_INTEGRITY_FAILURE`。
+12. **Conflict Admission**：同一语义 Key 的矛盾 Active 记录不得绕过 Controller
+    出现；存储事务末尾独立断言该条件。
+13. **Simulation 不越权**：Continue Work 和 Promotion 不直接写 Active；Promotion
+    只原子生成 manual Source → Proposed → Evidence Bound → Pending Review。
+14. **Worker 受规则约束**：Attention Worker 只能发出注册 ruleId／version
+    确定性派生的 Card；自由形状或漂移内容拒绝。
+15. **限速使用可信时间**：每日预算由服务端时间和 append-only consumption ledger
+    计算；客户端时间、重启或缓存清除不得重置。
+16. **浏览器回环不是单独边界**：API 除 127.0.0.1 监听外，还必须验证完整 Host、
+    同源 Origin 和 JSON 媒体类型；API 永不暴露 Cognition 消耗路由。
+17. **Journal Head 外部锚定**：带锚点运行的主库必须绑定不可变实例身份；全
+    Workspace Head Vector 不得倒退或不匹配。锚点位于主库目录之外、同文件系统，
+    仅保护 Memory Journal Head 的已声明范围。
+18. **完整性先于能力**：任何哈希链、投影、配对、回执序列、实例或锚点失败都必须
+    在装配上下文、调用 Provider 或接受写入前失败关闭。
+19. **测试清单失败关闭**：根级 runner 必须先把发现结果解析成具体测试文件；空目录
+    或不可读目录失败，不能把零匹配 shell 通配符当成成功。
+20. **事实等级诚实**：WRITTEN、COMPILES、UNIT_VERIFIED、INTEGRATED、
+    OPERABLE、DEPLOYMENT_VERIFIED、LANDED 不得互相冒充；历史一次 live 证据不能
+    代表当前平台或修复后路径已复验。

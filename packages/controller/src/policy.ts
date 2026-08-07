@@ -9,7 +9,10 @@ import {
 import {
   CanonicalTimestampSchema,
 } from '@continuum/contracts';
-import { cloneAndFreezeJson } from '@continuum/memory-kernel';
+import {
+  cloneAndFreezeJson,
+  sha256CanonicalJson,
+} from '@continuum/memory-kernel';
 
 import { findCapability, type CapabilityDefinition } from './capabilities.js';
 import { deterministicId } from './ids.js';
@@ -43,6 +46,10 @@ export const evaluateProposal = (
 ): PolicyDecision => {
   const proposal = ProposalEnvelopeSchema.parse(rawProposal);
   const decidedAt = CanonicalTimestampSchema.parse(decidedAtIso);
+  if (decidedAt < proposal.createdAt) {
+    return fail('a policy decision cannot predate its proposal');
+  }
+  const proposalSha256 = sha256CanonicalJson(proposal);
   const capability = findCapability(proposal.capabilityId);
   if (capability === null) {
     return fail(`unknown capability ${proposal.capabilityId} is refused outright`);
@@ -69,10 +76,12 @@ export const evaluateProposal = (
       protocol: 'continuum.policy-decision.v1',
       decisionId: deterministicId('pdc', 'continuum.policy-decision.v1', [
         proposal.proposalId,
+        proposalSha256,
         CONTINUUM_POLICY_VERSION,
         decidedAt,
       ]),
       proposalId: proposal.proposalId,
+      proposalSha256,
       verdict,
       axes: {
         effectDomain: capability.effectDomain,

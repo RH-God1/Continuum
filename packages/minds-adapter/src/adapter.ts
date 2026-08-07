@@ -81,9 +81,13 @@ export class MindsAdapterError extends Error {
   constructor(
     code: MindsAdapterErrorCode,
     message: string,
-    options: { readonly status?: number; readonly cause?: unknown } = {},
+    options: { readonly status?: number } = {},
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    // Causes from an HTTP stack can retain request options and headers. The
+    // Adapter exposes only its fixed taxonomy and numeric status; the raw
+    // cause is deliberately discarded so Error objects cannot carry auth or
+    // prompt material into a logger.
+    super(message);
     this.name = 'MindsAdapterError';
     this.code = code;
     this.status = options.status ?? null;
@@ -208,36 +212,40 @@ const normalizeError = (error: unknown): MindsAdapterError => {
   if (status === 401 || status === 403) {
     return new MindsAdapterError('AUTHENTICATION', 'Minds authentication failed', {
       status,
-      cause: error,
     });
   }
   if (status === 429) {
     return new MindsAdapterError('RATE_LIMITED', 'Minds rate limit reached', {
       status,
-      cause: error,
     });
   }
-  if (/aborted/iu.test(message)) {
-    return new MindsAdapterError('ABORTED', 'Minds invocation was aborted', {
-      cause: error,
-    });
+  const upstreamCode =
+    error !== null && typeof error === 'object'
+      ? (error as { code?: unknown }).code
+      : undefined;
+  if (upstreamCode === 'aborted' || /aborted/iu.test(message)) {
+    return new MindsAdapterError('ABORTED', 'Minds invocation was aborted');
   }
   if (/MINDS_KILL_SWITCH_ACTIVE/u.test(message)) {
-    return new MindsAdapterError('KILL_SWITCH', message, { cause: error });
+    return new MindsAdapterError(
+      'KILL_SWITCH',
+      'Minds invocation is disabled by the local kill switch',
+    );
   }
   if (/MINDS_LOCAL_RATE_LIMIT_EXCEEDED/u.test(message)) {
-    return new MindsAdapterError('LOCAL_RATE_LIMIT', message, { cause: error });
+    return new MindsAdapterError(
+      'LOCAL_RATE_LIMIT',
+      'Minds local invocation rate limit reached',
+    );
   }
   if (error instanceof z.ZodError || /JSON value|reply must|protocol/iu.test(message)) {
     return new MindsAdapterError(
       'PROTOCOL_INVALID',
-      `Minds structured response rejected: ${message}`,
-      { cause: error },
+      'Minds structured response violated the Continuum contract',
     );
   }
   return new MindsAdapterError('UPSTREAM', 'Minds invocation failed', {
     ...(status === undefined ? {} : { status }),
-    cause: error,
   });
 };
 
@@ -403,7 +411,6 @@ export class VerifiableMindsAdapter implements MindsAdapter {
               error instanceof Error
                 ? error.message
                 : 'grounded answer failed the honesty contract',
-              { cause: error },
             );
           }
           if (
@@ -493,6 +500,22 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         prohibitedMemoryIds: prohibitedIds,
         validateOutput: (output) => {
           verifySimulationConcepts(output.concepts, allowed);
+          // A reply may echo only SOME example concepts; each one is
+          // format-template text, never a real continuation.
+          const echoed = output.concepts.filter((concept) =>
+            example.concepts.some(
+              (item) =>
+                item.title === concept.title &&
+                item.description === concept.description,
+            ),
+          );
+          if (echoed.length > 0) {
+            throw new Error(
+              `concept(s) ${echoed
+                .map((concept) => JSON.stringify(concept.title))
+                .join(', ')} echo the format-only example`,
+            );
+          }
         },
       },
       authorization,
@@ -576,13 +599,19 @@ export class VerifiableMindsAdapter implements MindsAdapter {
   ): Promise<MindsInvocationResult<Output>> {
     const parsedInput = task.inputSchema.parse(task.input);
     const parsedExample = task.outputSchema.parse(task.example);
+    // Live 2026-08-06: the Mind returned the embedded correctExample verbatim
+    // for a creation task and it passed schema + citation checks. The example
+    // is format-only; an echo is a non-compliant reply (FAILED, no COMPLETED).
+    const exampleSha256 = sha256CanonicalJson(
+      cloneAndFreezeJson(parsedExample) as JsonValue,
+    );
     const alias = conversationAlias(task.workspaceId, task.task);
     const privateInput = cloneAndFreezeJson(parsedInput) as JsonValue;
     const promptPayload = cloneAndFreezeJson({
       protocol: 'continuum.minds-task.v1',
       task: task.task,
       instruction:
-        'Return exactly one JSON object matching outputSchema. Do not approve memory, invent IDs, or add prose.',
+        'Return exactly one JSON object matching outputSchema. Do not approve memory, invent IDs, or add prose. correctExample shows format only: returning its text (in whole or per item) violates the contract.',
       allowedMemoryIds: unique(task.allowedMemoryIds),
       prohibitedMemoryIds: unique(task.prohibitedMemoryIds),
       privateInput,
@@ -662,6 +691,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
       const conversation = await this.#client.ensureConversation(
         alias,
         this.#mindId,
+        signal,
       );
       if (
         conversation.mindId !== undefined &&
@@ -689,7 +719,11 @@ export class VerifiableMindsAdapter implements MindsAdapter {
             : undefined;
         return fingerprint !== undefined && fingerprint > before;
       };
-      await this.#client.sendMessage({ alias, messageText: prompt });
+      await this.#client.sendMessage({
+        alias,
+        messageText: prompt,
+        ...(signal === undefined ? {} : { signal }),
+      });
       const wait = await this.#client.waitForReply({
         alias,
         timeoutMs: this.#timeoutMs,
@@ -749,13 +783,20 @@ export class VerifiableMindsAdapter implements MindsAdapter {
       try {
         const parsedReply = parseSingleJsonReply(rawReply);
         output = task.outputSchema.parse(parsedReply);
+        if (
+          sha256CanonicalJson(cloneAndFreezeJson(output) as JsonValue) ===
+          exampleSha256
+        ) {
+          throw new Error(
+            'reply echoes the embedded correctExample verbatim; the example is format-only and never acceptable output',
+          );
+        }
         task.validateOutput(output);
       } catch (error) {
         if (error instanceof MindsAdapterError) throw error;
         throw new MindsAdapterError(
           'PROTOCOL_INVALID',
           'Minds reply failed the Continuum output contract',
-          { cause: error },
         );
       }
       const replyFingerprint = sha256CanonicalJson({
@@ -808,11 +849,10 @@ export class VerifiableMindsAdapter implements MindsAdapter {
             },
           ),
         );
-      } catch (auditError) {
+      } catch {
         throw new MindsAdapterError(
           'AUDIT_FAILURE',
           'Minds failure could not be written to the audit sink',
-          { cause: auditError },
         );
       }
       throw error;
@@ -846,11 +886,10 @@ export class VerifiableMindsAdapter implements MindsAdapter {
     let approval: MindsEgressApproval;
     try {
       approval = MindsEgressApprovalSchema.parse(rawApproval);
-    } catch (error) {
+    } catch {
       throw new MindsAdapterError(
         'EGRESS_DENIED',
         'Minds egress approval is invalid',
-        { cause: error },
       );
     }
     const approvedAt = Date.parse(approval.approvedAt);

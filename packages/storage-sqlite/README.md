@@ -1,39 +1,58 @@
 # @continuum/storage-sqlite
 
-Continuum 的本地持久化权威层。它使用 Node 24 内置 `node:sqlite`，不引入
-原生第三方数据库扩展，也不读取任何外部仓库（ADR-004）。
+Continuum 的本地持久化权威层，使用 Node 24 内置 `node:sqlite`。当前状态：
+`SCHEMA_V4_INTEGRATED_AND_LIVE_DB_MIGRATED`。
 
-当前状态：`PERSISTENCE_AND_REPLAY_UNIT_VERIFIED`。
+## 权威与派生
 
-## 权威与派生边界
+- `memory_events` 是唯一权威记忆历史，按 Workspace 建立 Canonical JSON SHA-256
+  链，只允许追加；
+- `source_events`、`memory_current`、`memory_evidence`、`memory_conflicts`、
+  `projection_heads` 与 FTS5 `memory_search` 是可重建投影；
+- `mind_audit_events`、`grounded_receipts`、`gate_receipts`、
+  `simulation_records`、`attention_events` 与 `rate_limit_consumptions` 是追加证据；
+- `continuum_instance` 保存不可变数据库实例身份；
+- `attention_items` 是从 Attention Event 重建的当前投影。
 
-- `memory_events` 是唯一权威记忆历史，按 Workspace 建立 Canonical JSON
-  SHA-256 链；事件只能追加。
-- `mind_audit_events` 保存只追加 Minds 调用审计并以完成回复指纹去重；
-  `validated_extractions` 保存已经通过协议验证的 Proposal/Receipt 恢复缓存。
-- `source_events`、`memory_current`、`memory_evidence`、
-  `memory_conflicts`、`projection_heads` 和 FTS5 `memory_search` 都是可重建投影。
-- 每次打开文件都会运行 SQLite 完整性检查、逐 Workspace 哈希链验证和完整
-  Replay；投影被删除时从权威事件重建。
-- 权威链、领域 Payload 或 Replay 失败时，Store 进入
-  `READ_ONLY_INTEGRITY_FAILURE`：允许读取、搜索与导出，拒绝新写入。
+打开文件时执行 SQLite 完整性、Schema、全 Workspace 哈希链、Replay、投影、摘要、
+序列和双向配对校验。任何权威链、领域 Payload、审计／回执配对、实例或外部锚点
+不一致都会进入 `READ_ONLY_INTEGRITY_FAILURE` 并拒绝新写入。
 
-## 写入纪律
+## 事务纪律
 
-- 单个或最多 256 个 Domain Event 使用 `BEGIN IMMEDIATE` 把事件追加和投影更新
-  放在同一事务；批量中任何事件失败都会整体回滚。
-- `operation_id` 精确重试返回原结果；字段漂移失败关闭。
-- `event_id` 全局唯一，Workspace 内 `sequence` 单调递增。
-- Memory 投影使用 Version CAS，陈旧审批不会留下权威事件或半更新投影。
-- Source Hash、Evidence Quote/Offset、Actor、Workspace、状态时间和领域 Schema
-  在事务提交前或事务内部复核。
+- 最外层写入使用 `BEGIN IMMEDIATE`；嵌套业务组合使用命名 Savepoint；
+- Event batch 与投影更新同事务，任一事件失败整体回滚；
+- Capture COMPLETED + Validated Extraction、Grounded COMPLETED + Receipt、
+  Simulation + Gate Receipt、Attention Transition + Receipt、Promotion 四事件链均有
+  专用原子提交；
+- 审阅／冲突 Authority Mutation 会捕获本次精确新增事件并与成功 Gate Receipt
+  同一事务提交；成功但零事件或跨 Workspace 事件失败关闭；
+- `operation_id` 精确重试返回原结果，Payload 漂移拒绝；Memory Version 使用 CAS；
+- 持久限速由服务端可信时间写入 append-only consumption ledger。
 
-## 文件与运行
+## 外部 Journal Head Anchor
 
-生产型调用必须传入规范化绝对文件路径。`:memory:` 只在显式设置
-`allowInMemory: true` 时开放，供测试使用。文件数据库启用 WAL、
-`synchronous=FULL`、Foreign Keys、Defensive Mode；关闭时执行
-`wal_checkpoint(TRUNCATE)`，以便生成完整的冷文件恢复副本。
+生产型文件 Store 应提供 `journalAnchorPath`。锚点：
+
+- 必须是绝对路径、位于主库目录之外、与主库同文件系统；
+- 首次建立需显式 `allowJournalAnchorBootstrap` 且主库先通过全部内部校验；
+- 保存 database instance id 与排序后的全 Workspace Memory Journal Head Vector；
+- 每个最外层 Authority Transaction 通过 ATTACH 与锚点一同提交；
+- 缺失、实例不符、Head 倒退、向量不符或锚点序列损坏都失败关闭。
+
+带锚点时主库使用 rollback journal（`DELETE`），以获得同文件系统多 SQLite 文件的
+原子提交语义。未带锚点的测试／临时文件可使用 WAL。锚点只保护 Memory Journal
+Head，不是全辅助表防回滚或第二设备备份。
+
+操作入口：
+
+```bash
+CONTINUUM_DB_PATH=/absolute/continuum.sqlite \
+CONTINUUM_JOURNAL_ANCHOR_PATH=/absolute/continuum-anchor.sqlite \
+pnpm journal-anchor:verify
+```
+
+## 验证
 
 ```bash
 pnpm --filter @continuum/storage-sqlite typecheck
@@ -41,11 +60,10 @@ pnpm --filter @continuum/storage-sqlite test
 pnpm --filter @continuum/storage-sqlite build
 ```
 
-当前 17 个测试覆盖正常闭环、重启 Replay、FTS5 Active-only 索引、双 ID
-幂等、错误证据原子回滚、投影全量重建、Workspace 隔离、只追加触发器、
-旧事件篡改只读、Writer Lock、陈旧并发审批、检查点冷复制恢复、多事件批量回滚、
-Minds 审计／Extraction Cache 幂等，以及辅助记录篡改后的全库只读。
+测试覆盖持久、重放、投影重建、事务回滚、Writer Lock、冲突准入、双向配对、
+Gate／Simulation／Attention 表不变量、可信限速、v3→v4 迁移、锚点 bootstrap／
+reopen／尾部截断检测和同文件系统约束。精确数量见 `docs/STATUS.md`。
 
-尚未证明：操作系统突然断电时的物理介质耐久性、网络文件系统语义、部署平台
-持久卷、数据库加密、跨进程高负载性能和 Schema Migration。数据库文件位置与
-生命周期仍须由 API/部署层显式配置。
+尚未证明：突然断电、磁盘写缓存失效、网络文件系统、跨进程高负载、数据库加密、
+生产持久卷和跨设备 WORM。恢复必须同时匹配主库实例与锚点，参见
+`BACKUP_POLICY.md`。

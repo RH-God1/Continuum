@@ -1,4 +1,9 @@
+import { request as httpRequest } from 'node:http';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { deterministicId } from '@continuum/controller';
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
 
 import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.js';
 
@@ -53,15 +58,68 @@ const post = async (path: string, body: unknown): Promise<any> => {
 const ws = (rest: string): string =>
   `/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}${rest}`;
 
+const rawStatus = (host: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const target = new URL(base);
+    const request = httpRequest(
+      {
+        hostname: target.hostname,
+        port: Number(target.port),
+        path: '/api/status',
+        method: 'GET',
+        headers: { host },
+      },
+      (response) => {
+        response.resume();
+        response.once('end', () => resolve(response.statusCode ?? 0));
+      },
+    );
+    request.once('error', reject);
+    request.end();
+  });
+
 describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
   let simulationId = '';
   let promotedMemoryId = '';
+  let continuationRecord: any = null;
 
   it('reports status and the loopback contract', async () => {
     const status = await get('/api/status');
     expect(status.store.mode).toBe('READ_WRITE');
+    // ARCHITECTURE §6: absolute host paths never leave the server. The
+    // anchor path leaked in the 2026-08-07 live launch check because only
+    // databasePath was stripped — both keys must be absent, not merely null.
+    expect(status.store.databasePath).toBeUndefined();
+    expect('journalAnchorPath' in status.store).toBe(false);
+    expect(status.store.issues).toBeUndefined();
     expect(status.defaultWorkspaceId).toBe(WORKSPACE_ID);
     expect(status.liveCallsFromApi).toMatch(/CLI-only/u);
+  });
+
+  it('refuses DNS rebinding, cross-origin requests, and browser-simple mutation media types', async () => {
+    const host = new URL(base).host;
+    expect(await rawStatus('attacker.example')).toBe(421);
+    expect(await rawStatus('[::1].attacker.example')).toBe(421);
+    const foreignOrigin = await fetch(`${base}/api/status`, {
+      headers: { origin: 'https://attacker.example' },
+    });
+    expect(foreignOrigin.status).toBe(403);
+    const wrongScheme = await fetch(`${base}/api/status`, {
+      headers: { origin: `https://${host}` },
+    });
+    expect(wrongScheme.status).toBe(403);
+    const sameOrigin = await fetch(`${base}/api/status`, {
+      headers: { origin: base },
+    });
+    expect(sameOrigin.status).toBe(200);
+    for (const contentType of ['text/plain', 'application/jsonp']) {
+      const simpleMutation = await fetch(`${base}${ws('/continue-work')}`, {
+        method: 'POST',
+        headers: { 'content-type': contentType },
+        body: JSON.stringify({ brief: 'must not execute' }),
+      });
+      expect(simpleMutation.status).toBe(415);
+    }
   });
 
   it('continue-work runs the stub principal through the gate', async () => {
@@ -73,6 +131,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(result.record.provider).toBe('stub');
     expect(result.record.concepts).toHaveLength(3);
     simulationId = result.record.simulationId;
+    continuationRecord = result.record;
 
     const simulations = await get(ws('/simulations'));
     expect(simulations.simulations).toHaveLength(1);
@@ -83,29 +142,90 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       simulationId,
       conceptIndex: 2,
     });
+    expect(result.outcome).toBe('confirmed_executed');
+    expect(result.verdict).toBe('CONFIRM_REQUIRED');
+    expect(result.receipt.eventIds).toHaveLength(4);
     expect(result.replayed).toBe(false);
     expect(result.memoryStatus).toBe('pending_review');
     promotedMemoryId = result.memoryId;
+    const concept = continuationRecord.concepts[2];
+    const compactSimulationId = simulationId
+      .slice('sim_'.length)
+      .replaceAll('-', '');
+    const candidate = {
+      type: 'decision',
+      subject: concept.title,
+      canonicalClaim: `采纳延续方向:${concept.title}`,
+      conflictKey: `continuation.${compactSimulationId.slice(0, 12)}.c2`,
+      scopePath: continuationRecord.scopePath,
+      epistemicMode: 'observed',
+      quote: concept.title,
+      startOffset: 7,
+      endOffset: 7 + concept.title.length,
+      offsetUnit: 'utf16_code_unit',
+      rationale: `由所有者采纳自 ${continuationRecord.provider} 模拟 ${simulationId}(概念 3)`,
+    } as const;
+    expect(promotedMemoryId).toBe(
+      deterministicId('mem', 'continuum.promotion.memory.v1', [
+        simulationId,
+        2,
+        sha256CanonicalJson(candidate),
+      ]),
+    );
 
     const pending = await get(ws('/pending'));
     expect(pending.pending).toHaveLength(1);
     expect(pending.pending[0].memoryId).toBe(promotedMemoryId);
   });
 
+  it('replays an already promoted concept without duplicating authority events', async () => {
+    const before = await get('/api/status');
+    const replay = await post(ws('/promote'), {
+      simulationId,
+      conceptIndex: 2,
+    });
+    const after = await get('/api/status');
+    expect(replay.outcome).toBe('confirmed_executed');
+    expect(replay.replayed).toBe(true);
+    expect(replay.memoryId).toBe(promotedMemoryId);
+    expect(replay.receipt.eventIds).toEqual([]);
+    expect(after.store.eventCount).toBe(before.store.eventCount);
+  });
+
   it('human review through the gate turns the candidate into authority', async () => {
     const pending = await get(ws('/pending'));
     const memory = pending.pending[0];
+    expect(memory.reviewContextSha256.APPROVE).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    expect(memory.reviewContextSha256.REJECT).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    expect(memory.reviewContextSha256.APPROVE).not.toBe(
+      memory.reviewContextSha256.REJECT,
+    );
+    const forged = await fetch(`${base}${ws('/review')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        memoryId: memory.memoryId,
+        expectedVersion: memory.version,
+        action: 'APPROVE',
+        rationale: 'must not execute',
+        renderedContextSha256: `sha256:${'0'.repeat(64)}`,
+      }),
+    });
+    expect(forged.status).toBe(409);
     const result = await post(ws('/review'), {
       memoryId: memory.memoryId,
       expectedVersion: memory.version,
       action: 'APPROVE',
       rationale: '演示环路验收',
-      rendered: { memoryId: memory.memoryId, action: 'APPROVE' },
+      renderedContextSha256: memory.reviewContextSha256.APPROVE,
     });
     expect(result.outcome).toBe('confirmed_executed');
     expect(result.verdict).toBe('CONFIRM_REQUIRED');
     expect(result.evidenceTaint).toBe('user_authored');
     expect(result.memory.status).toBe('active');
+    expect(result.receipt.renderedContextSha256).toBe(
+      memory.reviewContextSha256.APPROVE,
+    );
 
     const memories = await get(ws('/memories'));
     expect(
@@ -144,6 +264,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       (entry: any) => entry.proposal.capabilityId,
     );
     expect(capabilities).toContain('simulation.continue');
+    expect(capabilities).toContain('simulation.promote');
     expect(capabilities).toContain('memory.review.approve');
     expect(capabilities).toContain('attention.emit');
     expect(capabilities).toContain('attention.dismiss');

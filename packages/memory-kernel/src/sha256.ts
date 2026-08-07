@@ -47,7 +47,21 @@ const paddedMessage = (bytes: Uint8Array): Uint8Array => {
   return padded;
 };
 
+/**
+ * TextEncoder replaces every unpaired surrogate with U+FFFD, so two different
+ * strings can encode to identical bytes: `sha256Utf8('a\uD83Db')` equalled
+ * `sha256Utf8('a�b')`. On the evidence path — where the digest is what
+ * proves approved text was not swapped — that is a real collision, and slicing
+ * source text by UTF-16 code-unit offsets can produce unpaired surrogates by
+ * splitting an astral character. Ill-formed input therefore fails closed here
+ * rather than hashing to a value it shares with other inputs.
+ */
 export const sha256Utf8 = (text: string): string => {
+  if (!text.isWellFormed()) {
+    throw new Error(
+      'sha256Utf8 refuses ill-formed UTF-16 input: unpaired surrogates would hash to the same digest as U+FFFD',
+    );
+  }
   const bytes = paddedMessage(new TextEncoder().encode(text));
   const hash = new Uint32Array(INITIAL_HASH);
   const schedule = new Uint32Array(64);

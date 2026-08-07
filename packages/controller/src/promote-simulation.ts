@@ -34,6 +34,9 @@ const fail = (message: string): never => {
   throw new Error(message);
 };
 
+export const SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID =
+  'svc_00000000-0000-4000-8000-000000000101';
+
 export const PromoteSimulationInputSchema = z
   .object({
     requestId: RequestIdSchema,
@@ -56,9 +59,14 @@ export interface PromoteSimulationResult {
   readonly memoryStatus: string;
 }
 
-export interface SimulationPromotionOptions {
+export interface SimulationPromotionPlanOptions {
   readonly store: ContinuumSQLiteStore;
   readonly controllerServiceId: string;
+}
+
+export interface SimulationPromotionPlan {
+  readonly result: PromoteSimulationResult;
+  readonly events: readonly AppendDomainEventInput[];
 }
 
 const trimmedLabel = (value: string, max = 250): string =>
@@ -72,20 +80,16 @@ const trimmedLabel = (value: string, max = 250): string =>
  * evidence-bound → pending_review path as a Minds extraction, then waits
  * for the same human review gate. No Minds artifacts are fabricated: this
  * pipeline never touches the Minds audit tables, so a local promotion can
- * never impersonate a live extraction. Zero Cognition.
+ * never impersonate a live extraction. This function only builds a plan; the
+ * ProposalGate is the sole runtime path allowed to commit it with a receipt.
+ * Zero Cognition.
  */
-export class SimulationPromotionController {
-  readonly #store: ContinuumSQLiteStore;
-  readonly #controllerServiceId: string;
-
-  constructor(options: SimulationPromotionOptions) {
-    this.#store = options.store;
-    this.#controllerServiceId = options.controllerServiceId;
-  }
-
-  promote(rawInput: PromoteSimulationInput): PromoteSimulationResult {
+export const buildSimulationPromotionPlan = (
+  options: SimulationPromotionPlanOptions,
+  rawInput: PromoteSimulationInput,
+): SimulationPromotionPlan => {
     const input = PromoteSimulationInputSchema.parse(rawInput);
-    const record = this.#store
+    const record = options.store
       .listSimulationRecords(input.workspaceId)
       .find((entry) => entry.simulationId === input.simulationId);
     if (record === undefined) {
@@ -106,7 +110,12 @@ export class SimulationPromotionController {
     const sourceEventId = deterministicId(
       'src',
       'continuum.promotion.source.v1',
-      [record.simulationId, input.conceptIndex, input.requestId],
+      [
+        input.workspaceId,
+        record.simulationId,
+        input.conceptIndex,
+        sha256CanonicalJson(cloneAndFreezeJson(concept) as JsonValue),
+      ],
     );
     const source: SourceEvent = {
       protocol: 'continuum.source-event.v1',
@@ -126,7 +135,7 @@ export class SimulationPromotionController {
       type: 'decision',
       subject: trimmedLabel(concept.title),
       canonicalClaim: `采纳延续方向:${trimmedLabel(concept.title, 200)}`,
-      conflictKey: this.#conflictKey(record, input.conceptIndex),
+      conflictKey: conflictKey(record, input.conceptIndex),
       scopePath: record.scopePath,
       epistemicMode: 'observed',
       quote,
@@ -145,31 +154,61 @@ export class SimulationPromotionController {
     const candidateDigest = sha256CanonicalJson(
       cloneAndFreezeJson(candidate) as JsonValue,
     );
+    // Keep the v1 memory identity stable for promotions already committed by
+    // earlier Continuum builds. Simulation IDs are globally unique and the
+    // stored memory is still workspace-checked below, so adding workspaceId
+    // here would only orphan valid historical promotions on replay.
     const memoryId = deterministicId('mem', 'continuum.promotion.memory.v1', [
       record.simulationId,
       input.conceptIndex,
       candidateDigest,
     ]);
+
+    // Promotion identity is the selected concept, not whichever request ID
+    // happened to carry it. A second request therefore adopts the exact
+    // existing result, while any incomplete legacy prefix is refused rather
+    // than reported as a successful replay with an "unknown" memory.
+    const existing = options.store.getMemory(memoryId);
+    if (existing !== null) {
+      if (existing.workspaceId !== input.workspaceId) {
+        return fail('promotion replay crosses a workspace boundary');
+      }
+      const existingSource = options.store.getProposalSourceEvent(memoryId);
+      if (
+        existingSource === null ||
+        existingSource.workspaceId !== input.workspaceId ||
+        existingSource.rawText !== rawText ||
+        existingSource.rawTextSha256 !== source.rawTextSha256
+      ) {
+        return fail('promotion replay does not match its stored source evidence');
+      }
+      return Object.freeze({
+        result: Object.freeze({
+          replayed: true,
+          sourceEventId: existingSource.sourceEventId,
+          memoryId,
+          memoryStatus: existing.status,
+        }),
+        events: Object.freeze([]),
+      });
+    }
+    if (options.store.getSource(sourceEventId) !== null) {
+      return fail(
+        'promotion source exists without its derived memory; integrity recovery is required',
+      );
+    }
+
     const eventBase: readonly JsonValue[] = [
+      input.workspaceId,
       record.simulationId,
       input.conceptIndex,
-      input.requestId,
       memoryId,
     ];
     const sourceOperationId = deterministicId(
       'op',
       'continuum.promotion.source-operation.v1',
-      [input.requestId],
+      eventBase,
     );
-    if (this.#operationExists(input.workspaceId, sourceOperationId)) {
-      const existing = this.#store.getMemory(memoryId);
-      return Object.freeze({
-        replayed: true,
-        sourceEventId,
-        memoryId,
-        memoryStatus: existing?.status ?? 'unknown',
-      });
-    }
 
     const proposed = materializeProposal({
       memoryId,
@@ -181,14 +220,24 @@ export class SimulationPromotionController {
       proposed,
       source,
       candidate,
-      this.#controllerTransition(proposed, 'evidence_bound', input.at),
+      controllerTransition(
+        options.controllerServiceId,
+        proposed,
+        'evidence_bound',
+        input.at,
+      ),
     );
     const pendingReview = transitionMemory(
       evidenceBound.memory,
-      this.#controllerTransition(evidenceBound.memory, 'pending_review', input.at),
+      controllerTransition(
+        options.controllerServiceId,
+        evidenceBound.memory,
+        'pending_review',
+        input.at,
+      ),
     );
 
-    this.#store.appendDomainEvent({
+    const events: readonly AppendDomainEventInput[] = [{
       workspaceId: input.workspaceId,
       eventId: deterministicId('evt', 'continuum.promotion.source-event.v1', [
         sourceEventId,
@@ -198,8 +247,7 @@ export class SimulationPromotionController {
       eventType: 'SOURCE_CAPTURED',
       createdAt: source.createdAt,
       payload: { source },
-    });
-    this.#store.appendDomainEvents([
+    },
       {
         workspaceId: input.workspaceId,
         eventId: deterministicId(
@@ -212,7 +260,7 @@ export class SimulationPromotionController {
           'continuum.promotion.memory-proposed-operation.v1',
           eventBase,
         ),
-        actorId: this.#controllerServiceId,
+        actorId: options.controllerServiceId,
         eventType: 'MEMORY_PROPOSED',
         createdAt: input.at,
         payload: { sourceEventId, memory: proposed },
@@ -229,7 +277,7 @@ export class SimulationPromotionController {
           'continuum.promotion.evidence-bound-operation.v1',
           eventBase,
         ),
-        actorId: this.#controllerServiceId,
+        actorId: options.controllerServiceId,
         eventType: 'EVIDENCE_BOUND',
         createdAt: input.at,
         payload: {
@@ -249,30 +297,37 @@ export class SimulationPromotionController {
           'continuum.promotion.pending-review-operation.v1',
           eventBase,
         ),
-        actorId: this.#controllerServiceId,
+        actorId: options.controllerServiceId,
         eventType: 'MEMORY_SUBMITTED_FOR_REVIEW',
         createdAt: input.at,
         payload: { memory: pendingReview },
       },
-    ]);
+    ];
     return Object.freeze({
-      replayed: false,
-      sourceEventId,
-      memoryId,
-      memoryStatus: pendingReview.status,
+      result: Object.freeze({
+        replayed: false,
+        sourceEventId,
+        memoryId,
+        memoryStatus: pendingReview.status,
+      }),
+      events: Object.freeze(events),
     });
-  }
+};
 
-  #conflictKey(record: SimulationRecord, conceptIndex: number): string {
+const conflictKey = (
+  record: SimulationRecord,
+  conceptIndex: number,
+): string => {
     const hex = record.simulationId.slice('sim_'.length).replaceAll('-', '');
     return `continuation.${hex.slice(0, 12)}.c${String(conceptIndex)}`;
-  }
+};
 
-  #controllerTransition(
-    memory: MemoryRecord,
-    toStatus: 'evidence_bound' | 'pending_review',
-    occurredAt: string,
-  ): MemoryTransitionRequest {
+const controllerTransition = (
+  controllerServiceId: string,
+  memory: MemoryRecord,
+  toStatus: 'evidence_bound' | 'pending_review',
+  occurredAt: string,
+): MemoryTransitionRequest => {
     return {
       memoryId: memory.memoryId,
       expectedVersion: memory.version,
@@ -280,16 +335,9 @@ export class SimulationPromotionController {
       toStatus,
       actor: {
         kind: 'controller',
-        actorId: this.#controllerServiceId,
+        actorId: controllerServiceId,
       },
       occurredAt,
       supersededBy: null,
     };
-  }
-
-  #operationExists(workspaceId: string, operationId: string): boolean {
-    return this.#store
-      .readEvents(workspaceId)
-      .some((event) => event.operation_id === operationId);
-  }
-}
+};
