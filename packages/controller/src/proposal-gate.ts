@@ -1,6 +1,7 @@
 import {
   AgencyRecordSchema,
   AttentionCardIdSchema,
+  ImpactEdgeSchema,
   AttentionCardSchema,
   BoundedTextSchema,
   CanonicalTimestampSchema,
@@ -28,6 +29,7 @@ import {
   type ConstraintRecord,
   type DelegationGrant,
   type ExecutionReceipt,
+  type ImpactEdge,
   type OutcomeObservation,
   type PolicyDecision,
   type PrincipalBinding,
@@ -461,7 +463,11 @@ export class ProposalGate {
       scopePath,
     });
     const usesByGrantId: Record<string, number> = {};
-    for (const receipt of this.#store.listGateReceipts(proposal.workspaceId)) {
+    // Humans hold no grants, so the (linear) receipt scan is pure cost on
+    // the most common path.
+    for (const receipt of proposal.principal.kind === 'human'
+      ? []
+      : this.#store.listGateReceipts(proposal.workspaceId)) {
       const grantId = receipt.decision.policyContext?.delegationGrantId ?? null;
       if (
         grantId !== null &&
@@ -1245,6 +1251,19 @@ export class ProposalGate {
     const record = executionInput as Record<string, unknown>;
     const actionId = record['actionId'] as string;
 
+    if (!ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
+      return finish(
+        receipt(
+          'failed',
+          `capability ${proposal.capabilityId} is not an adapter-backed effect and must run through execute()`,
+        ),
+      );
+    }
+    if (typeof actionId !== 'string' || actionId.length === 0) {
+      return finish(
+        receipt('failed', 'action execution input names no action'),
+      );
+    }
     const state = this.#store.getActionState(actionId);
     if (state === null) {
       return finish(receipt('failed', `action ${actionId} is not authorized`));
@@ -1304,6 +1323,13 @@ export class ProposalGate {
     const effect = await runEffect(adapter, adapterInput);
     const verified = await runVerify(adapter, adapterInput);
 
+    /**
+     * A verify path that could not run proves nothing in EITHER direction.
+     * Recording it as a definite failure would release the effect key and
+     * let a retry run the effect a second time — the classic double-send.
+     * Unverifiable is unknown.
+     */
+    const verifyUnavailable = verified === null;
     const matches =
       verified !== null && verified.observedSha256 === expected.sha256;
     const observation: OutcomeObservation | null =
@@ -1335,7 +1361,7 @@ export class ProposalGate {
      * mistake this state exists to prevent. Reconciliation resolves it.
      */
     const outcome: 'succeeded' | 'failed' | 'completion_unknown' =
-      effect.disposition === 'unknown'
+      effect.disposition === 'unknown' || verifyUnavailable
         ? 'completion_unknown'
         : matches
           ? 'succeeded'
@@ -1345,7 +1371,9 @@ export class ProposalGate {
         ? `${effect.detail}; verified: ${observation?.observedSummary ?? 'n/a'}`
         : outcome === 'failed'
           ? `${effect.detail}; read-back did not match the expected outcome (${observation?.observedSummary ?? 'no read-back'})`
-          : `${effect.detail}; completion is unknown and must be reconciled`;
+          : verifyUnavailable
+            ? `${effect.detail}; the verify path could not run, so completion is unknown and must be reconciled`
+            : `${effect.detail}; completion is unknown and must be reconciled`;
 
     const settled: ActionEvent = {
       ...started,
@@ -1402,6 +1430,183 @@ export class ProposalGate {
           'failed',
           `settlement could not be committed: ${errorDetail(error)}`,
         ),
+      );
+    }
+  }
+
+  /**
+   * Resolve an action whose real-world outcome was never established.
+   * Without this, `completion_unknown` (and a crash-orphaned `started`) is
+   * a permanent wedge: the effect key stays held, the retry path refuses to
+   * leave the state, and the honest "we do not know" becomes a dead end
+   * rather than a queue item.
+   *
+   * The resolution is not a guess. It re-runs the adapter's independent
+   * verify path and settles on what is actually there: matching read-back
+   * settles succeeded (with its observation), a definite absence settles
+   * failed, and a verify path that still cannot run leaves the action
+   * unresolved for a later attempt.
+   */
+  async reconcileAction(
+    compiled: CompiledProposal,
+    rawDecision: PolicyDecision,
+    options: {
+      readonly now: string;
+      readonly confirmation: GateConfirmation | null;
+      readonly settledAt?: string;
+    },
+  ): Promise<GateExecution> {
+    const preflight = this.#preflight(compiled, rawDecision, options);
+    if (preflight.terminal !== null) return preflight.terminal;
+    const { proposal, decision, now, executionInput, receipt, finish } =
+      preflight;
+    const settledAt = CanonicalTimestampSchema.parse(options.settledAt ?? now);
+    const record = executionInput as Record<string, unknown>;
+    const actionId = record['actionId'];
+    // Validate the shape BEFORE touching storage: a proposal for another
+    // capability carries no actionId, and reading it blind throws out of
+    // the async gate with no receipt at all.
+    if (!ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
+      return finish(
+        receipt(
+          'failed',
+          `capability ${proposal.capabilityId} is not an adapter-backed effect and cannot be reconciled`,
+        ),
+      );
+    }
+    if (typeof actionId !== 'string' || actionId.length === 0) {
+      return finish(
+        receipt('failed', 'reconciliation input names no action'),
+      );
+    }
+
+    const state = this.#store.getActionState(actionId);
+    if (state === null) {
+      return finish(receipt('failed', `action ${actionId} does not exist`));
+    }
+    if (state.state !== 'completion_unknown' && state.state !== 'started') {
+      return finish(
+        receipt(
+          'failed',
+          `action ${actionId} is ${state.state}; only an unresolved action can be reconciled`,
+        ),
+      );
+    }
+    const adapter = this.#adapters?.find(state.capabilityId) ?? null;
+    if (adapter === null) {
+      return finish(
+        receipt(
+          'failed',
+          `capability ${state.capabilityId} has no registered execution adapter`,
+        ),
+      );
+    }
+
+    const adapterInput = {
+      store: this.#store,
+      workspaceId: proposal.workspaceId,
+      params:
+        (state.request as { params?: Record<string, unknown> }).params ?? {},
+      now,
+    };
+    let expected: { sha256: string; summary: string };
+    try {
+      expected = adapter.expectedOutcome(adapterInput);
+    } catch (error) {
+      return finish(
+        receipt('failed', `expected outcome unavailable: ${errorDetail(error)}`),
+      );
+    }
+    const verified = await runVerify(adapter, adapterInput);
+    if (verified === null) {
+      return finish(
+        receipt(
+          'failed',
+          'the verify path still cannot run; the action stays unresolved for a later reconciliation',
+        ),
+      );
+    }
+
+    const base = {
+      protocol: 'continuum.action-event.v1' as const,
+      actionId,
+      workspaceId: proposal.workspaceId,
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber: state.attemptNumber,
+      request: null,
+      adapterId: adapter.adapterId,
+      proposalId: proposal.proposalId,
+      actorPrincipalId: proposal.principal.principalId,
+    };
+    const events: ActionEvent[] = [];
+    if (state.state === 'completion_unknown') {
+      events.push({
+        ...base,
+        actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+          proposal.proposalId,
+          'reconciling',
+        ]),
+        kind: 'reconciling',
+        settlement: null,
+        occurredAt: now,
+      });
+    }
+    const matches = verified.observedSha256 === expected.sha256;
+    const observation: OutcomeObservation = {
+      protocol: 'continuum.outcome-observation.v1',
+      observationId: deterministicId('obs', 'continuum.outcome-observation.v1', [
+        proposal.proposalId,
+        'reconcile',
+      ]),
+      actionId,
+      workspaceId: proposal.workspaceId,
+      method: 'reconciliation_read',
+      adapterId: adapter.adapterId,
+      matchesExpected: matches,
+      expectedSha256: expected.sha256,
+      observedSha256: verified.observedSha256,
+      observedSummary: verified.observedSummary,
+      detail: verified.detail,
+      observedAt: settledAt,
+    };
+    events.push({
+      ...base,
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        proposal.proposalId,
+        'settled',
+      ]),
+      kind: 'settled',
+      settlement: {
+        outcome: matches ? 'succeeded' : 'failed',
+        detail: `reconciled from ${state.state}: ${verified.observedSummary}`,
+        observationId: matches ? observation.observationId : null,
+        reconciled: true,
+      },
+      occurredAt: settledAt,
+    });
+
+    const built = receipt(
+      decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed',
+      `action ${actionId} reconciled ${matches ? 'succeeded' : 'failed'}`,
+    );
+    try {
+      this.#store.commitActionTransition({
+        events,
+        observation: matches ? observation : null,
+        impactEdges: [],
+        proposal,
+        decision,
+        receipt: built,
+        executionInput,
+      });
+      return {
+        receipt: built,
+        result: { actionId, reconciled: true, verified: matches },
+      };
+    } catch (error) {
+      return finish(
+        receipt('failed', `reconciliation could not commit: ${errorDetail(error)}`),
       );
     }
   }
@@ -1524,11 +1729,44 @@ export class ProposalGate {
         : 'executed',
       `action ${actionId} authorized on effect key ${effectKey}`,
     );
+    /**
+     * Bind the action to the plan item it serves. Without this edge a
+     * correction to a goal or task would not reach the actions taken to
+     * satisfy it — the repair would look contained while the real-world
+     * effects built on the corrected plan stayed invisible.
+     */
+    const planEdges: ImpactEdge[] = [];
+    const goalId = (record['goalId'] as string | null) ?? null;
+    const taskId = (record['taskId'] as string | null) ?? null;
+    for (const [kind, id] of [
+      ['task', taskId],
+      ['goal', goalId],
+    ] as const) {
+      if (id === null) continue;
+      planEdges.push(
+        ImpactEdgeSchema.parse({
+          protocol: 'continuum.impact-edge.v1',
+          impactEdgeId: deterministicId('ime', 'continuum.impact-edge.v1', [
+            parts.proposal.proposalId,
+            'action-plan',
+            kind,
+            id,
+          ]),
+          workspaceId: parts.proposal.workspaceId,
+          from: { kind: 'action', id: actionId },
+          to: { kind, id },
+          edgeKind: 'derived_from',
+          detail: `action requested to satisfy this ${kind}`,
+          proposalId: parts.proposal.proposalId,
+          createdAt: parts.now,
+        }),
+      );
+    }
     try {
       this.#store.commitActionTransition({
         events: [requested, authorized],
         observation: null,
-        impactEdges: [],
+        impactEdges: planEdges,
         proposal: parts.proposal,
         decision: parts.decision,
         receipt: built,

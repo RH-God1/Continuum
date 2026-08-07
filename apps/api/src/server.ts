@@ -133,11 +133,71 @@ const ContinueWorkBodySchema = z
   })
   .strict();
 
+/**
+ * Presentations for the agency layer. Same discipline as the review route:
+ * the confirmation hash is computed from what the SERVER renders, and the
+ * caller must echo it. A server that invents this hash on the caller's
+ * behalf is certifying a screen nobody saw — which defeats the entire
+ * CONFIRM_REQUIRED obligation.
+ */
+const agencyDeclarationPresentation = (
+  record: unknown,
+  kind: 'declared' | 'updated',
+): Readonly<Record<string, unknown>> =>
+  Object.freeze({
+    protocol: 'continuum.agency-declaration-presentation.v1',
+    kind,
+    record,
+  });
+
+const actionRequestPresentation = (
+  capabilityId: string,
+  params: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> =>
+  Object.freeze({
+    protocol: 'continuum.action-request-presentation.v1',
+    capabilityId,
+    params,
+  });
+
+const actionExecutionPresentation = (state: {
+  readonly actionId: string;
+  readonly capabilityId: string;
+  readonly effectKey: string;
+  readonly state: string;
+  readonly attemptNumber: number;
+}): Readonly<Record<string, unknown>> =>
+  Object.freeze({
+    protocol: 'continuum.action-execution-presentation.v1',
+    actionId: state.actionId,
+    capabilityId: state.capabilityId,
+    effectKey: state.effectKey,
+    state: state.state,
+    attemptNumber: state.attemptNumber,
+  });
+
+/** Refuse unless the caller echoes the hash of what the server rendered. */
+const requireConfirmedPresentation = (
+  supplied: string,
+  presentation: Readonly<Record<string, unknown>>,
+  what: string,
+): string => {
+  const expected = sha256CanonicalJson(presentation);
+  if (supplied !== expected) {
+    throw new HttpError(
+      409,
+      `${what} presentation is stale or does not match the request`,
+    );
+  }
+  return expected;
+};
+
 const AgencyDeclarationBodySchema = z
   .object({
     record: AgencyRecordSchema,
     kind: z.enum(['declared', 'updated']),
     changeSummary: z.string().min(1).max(256).nullable(),
+    renderedContextSha256: Sha256DigestSchema,
   })
   .strict()
   .superRefine((value, context) => {
@@ -155,11 +215,15 @@ const ActionRequestBodySchema = z
     params: z.record(z.string().max(128), z.unknown()),
     goalId: z.string().min(1).max(128).nullable().default(null),
     taskId: z.string().min(1).max(128).nullable().default(null),
+    renderedContextSha256: Sha256DigestSchema,
   })
   .strict();
 
 const ActionExecuteBodySchema = z
-  .object({ actionId: z.string().min(1).max(128) })
+  .object({
+    actionId: z.string().min(1).max(128),
+    renderedContextSha256: Sha256DigestSchema,
+  })
   .strict();
 
 const RepairBodySchema = z
@@ -468,7 +532,14 @@ export const createContinuumApiServer = (
           return {
             status: 200,
             payload: {
-              actions: store.listActionStates(workspaceId),
+              actions: store.listActionStates(workspaceId).map((state) => ({
+                ...state,
+                // The hash the client must echo to confirm executing this
+                // action; it moves whenever the action's state moves.
+                executeContextSha256: sha256CanonicalJson(
+                  actionExecutionPresentation(state),
+                ),
+              })),
               unsettled: agencyDesk.unsettledActions(workspaceId),
             },
           };
@@ -663,6 +734,11 @@ export const createContinuumApiServer = (
         // govern later behaviour — not a summary of it.
         const parsed = AgencyDeclarationBodySchema.parse(await body());
         const at = nowIso();
+        const confirmedHash = requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          agencyDeclarationPresentation(parsed.record, parsed.kind),
+          'agency declaration',
+        );
         const compiled = gate.compileAgencyDeclaration({
           requestId: freshRequestId() as `req_${string}`,
           workspaceId,
@@ -678,10 +754,7 @@ export const createContinuumApiServer = (
           confirmation: {
             confirmedBy: options.operatorUserId as `usr_${string}`,
             confirmedAt: at,
-            renderedContextSha256: sha256CanonicalJson({
-              record: parsed.record,
-              kind: parsed.kind,
-            }),
+            renderedContextSha256: confirmedHash,
           },
         });
         return {
@@ -697,6 +770,11 @@ export const createContinuumApiServer = (
       case rest === '/actions/request': {
         const parsed = ActionRequestBodySchema.parse(await body());
         const at = nowIso();
+        const confirmedHash = requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          actionRequestPresentation(parsed.capabilityId, parsed.params),
+          'action request',
+        );
         const compiled = gate.compileActionRequest({
           requestId: freshRequestId() as `req_${string}`,
           workspaceId,
@@ -713,10 +791,7 @@ export const createContinuumApiServer = (
           confirmation: {
             confirmedBy: options.operatorUserId as `usr_${string}`,
             confirmedAt: at,
-            renderedContextSha256: sha256CanonicalJson({
-              capabilityId: parsed.capabilityId,
-              params: parsed.params,
-            }),
+            renderedContextSha256: confirmedHash,
           },
         });
         return {
@@ -739,6 +814,11 @@ export const createContinuumApiServer = (
         if (state === null || state.workspaceId !== workspaceId) {
           throw new HttpError(404, 'action not found');
         }
+        const confirmedHash = requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          actionExecutionPresentation(state),
+          'action execution',
+        );
         const compiled = gate.compileActionExecution({
           requestId: freshRequestId() as `req_${string}`,
           workspaceId,
@@ -752,11 +832,7 @@ export const createContinuumApiServer = (
           confirmation: {
             confirmedBy: options.operatorUserId as `usr_${string}`,
             confirmedAt: at,
-            renderedContextSha256: sha256CanonicalJson({
-              actionId: parsed.actionId,
-              state: state.state,
-              effectKey: state.effectKey,
-            }),
+            renderedContextSha256: confirmedHash,
           },
           settledAt: nowIso(),
         });
@@ -769,6 +845,49 @@ export const createContinuumApiServer = (
             result: execution.result,
             action: store.getActionState(parsed.actionId),
           },
+        };
+      }
+      case rest === '/agency/gaps/detect': {
+        // Turn derived blockers into durable, gate-born gap records so
+        // "this capability is absent" is auditable rather than a transient
+        // computation nobody can point at later.
+        const at = nowIso();
+        const seeds = agencyDesk.buildCapabilityGaps({
+          workspaceId,
+          principal: humanPrincipal(workspaceId),
+          createdBy: options.operatorUserId,
+          at,
+        });
+        const declared: unknown[] = [];
+        for (const gap of seeds) {
+          const compiled = gate.compileAgencyDeclaration({
+            requestId: freshRequestId() as `req_${string}`,
+            workspaceId,
+            record: gap as never,
+            kind: 'declared',
+            changeSummary: null,
+            principal: humanPrincipal(workspaceId),
+            at,
+          });
+          const decision = gate.decide(compiled, at);
+          const execution = gate.execute(compiled, decision, {
+            now: at,
+            confirmation: {
+              confirmedBy: options.operatorUserId as `usr_${string}`,
+              confirmedAt: at,
+              renderedContextSha256: sha256CanonicalJson({ gap }),
+            },
+          });
+          declared.push({
+            gapId: gap.gapId,
+            requiredCapabilityId: gap.requiredCapabilityId,
+            availability: gap.availability,
+            outcome: execution.receipt.outcome,
+          });
+        }
+        return {
+          status: 200,
+          payload: { detected: seeds.length, declared },
         };
       }
       case rest === '/agency/repair': {

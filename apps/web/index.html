@@ -228,6 +228,22 @@ async function refresh() {
   renderReceipts(receipts.receipts ?? []);
 }
 
+async function runAction(actionId, renderedContextSha256) {
+  try {
+    // The hash comes from the server's own rendering of this action, read
+    // in the same response that drew this row — the page never invents it.
+    const result = await post(wsPath("/actions/execute"),
+      { actionId, renderedContextSha256 });
+    const verified = result?.result?.verified;
+    toast(verified
+      ? "动作已执行，并由独立读回路径复验一致"
+      : `动作已结算：${result?.action?.state ?? result.outcome}（未取得复验一致）`);
+    await refresh();
+  } catch (error) {
+    toast(`执行失败：${error.message}`);
+  }
+}
+
 function renderAgency(agency) {
   const box = el("agency");
   const groups = [
@@ -268,9 +284,14 @@ function renderPlan(plan, actions) {
     ? `<div class="card"><div class="cardhead">计划（${tasks.length}）</div>${tasks.join("")}${cycles}</div>`
     : '<p class="empty">尚无计划任务。</p>';
 
-  const rows = (actions.actions ?? []).map((a) =>
-    `<div class="row"><div><code>${esc(a.capabilityId)}</code> · 状态 <strong>${esc(a.state)}</strong> · ${a.verified ? "已独立读回复验" : "未取得复验证据"}</div>` +
-    `<div class="sub">effectKey <code>${esc(a.effectKey)}</code> · 尝试 ${a.attemptNumber} 次 · 更新于 ${esc(a.updatedAt)}</div></div>`);
+  const rows = (actions.actions ?? []).map((a) => {
+    const runnable = a.state === "authorized" || a.state === "settled_failed";
+    const button = runnable
+      ? `<button class="primary" onclick="runAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}')">执行并读回复验</button>`
+      : "";
+    return `<div class="row"><div><code>${esc(a.capabilityId)}</code> · 状态 <strong>${esc(a.state)}</strong> · ${a.verified ? "已独立读回复验" : "未取得复验证据"} ${button}</div>` +
+      `<div class="sub">effectKey <code>${esc(a.effectKey)}</code> · 尝试 ${a.attemptNumber} 次 · 更新于 ${esc(a.updatedAt)}</div></div>`;
+  });
   const unsettled = (actions.unsettled ?? []).length;
   el("actions").innerHTML = rows.length
     ? `<div class="card"><div class="cardhead">真实动作（${rows.length}）${unsettled ? ` · ${unsettled} 项结果待确认` : ""}</div>${rows.join("")}</div>`

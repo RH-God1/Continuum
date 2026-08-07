@@ -202,6 +202,17 @@ describe('constraint graph', () => {
     expect(auditConstraintGraph([prohibition, permission])).toHaveLength(0);
   });
 
+  it('excludes a withdrawn constraint and reports that reason', () => {
+    const withdrawn = constraint({ status: 'withdrawn' });
+    const resolution = resolveConstraints([withdrawn], {
+      capabilityId: 'external.publish',
+      principalKind: 'mind',
+      scopePath: '/',
+    });
+    expect(resolution.cap).toBe(null);
+    expect(resolution.excluded[0]?.reason).toBe('withdrawn');
+  });
+
   it('detects dangling relations, orphan supersessions, and ordering cycles', () => {
     const a = constraint();
     const b = constraint({
@@ -307,6 +318,15 @@ describe('context compiler', () => {
       constraints: [narrow],
     });
     expect(pkg.activeConstraints).toHaveLength(1);
+  });
+
+  it('reports budget truncation instead of silently shortening the audit', () => {
+    // A silently truncated "here is everything withheld" list is the same
+    // dishonesty the exclusion audit exists to prevent.
+    const many = Array.from({ length: 40 }, (_, index) => `unknown ${String(index)}`);
+    const pkg = compileContextPackage({ ...baseInput(), unknowns: many });
+    expect(pkg.unknowns).toHaveLength(32);
+    expect(pkg.unknowns.at(-1)).toMatch(/further unknown entries omitted/u);
   });
 
   it('produces a stable content hash for identical stored state', () => {

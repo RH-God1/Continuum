@@ -31,14 +31,10 @@ import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 import {
   CAPABILITY_REGISTRY,
   deriveCapabilityRiskLevel,
-  findCapability,
 } from './capabilities.js';
+import { previewBaseVerdict } from './policy.js';
 import { deterministicId } from './ids.js';
 import type { ProposalGate } from './proposal-gate.js';
-
-const fail = (message: string): never => {
-  throw new Error(message);
-};
 
 export interface AgencyDeskOptions {
   readonly store: ContinuumSQLiteStore;
@@ -139,6 +135,22 @@ export class AgencyDeskController {
   ): readonly string[] {
     const dispatchable = new Set(this.#gate.reachableCapabilityIds());
     const grants = this.grants(workspaceId);
+    // An exhausted grant is not a live one. Omitting the use counts here
+    // made the desk advertise a capability the gate would refuse.
+    const usesByGrantId: Record<string, number> = {};
+    if (principal.kind !== 'human') {
+      for (const receipt of this.#store.listGateReceipts(workspaceId)) {
+        const grantId =
+          receipt.decision.policyContext?.delegationGrantId ?? null;
+        if (
+          grantId !== null &&
+          (receipt.receipt.outcome === 'executed' ||
+            receipt.receipt.outcome === 'confirmed_executed')
+        ) {
+          usesByGrantId[grantId] = (usesByGrantId[grantId] ?? 0) + 1;
+        }
+      }
+    }
     return CAPABILITY_REGISTRY.filter((capability) => {
       if (!dispatchable.has(capability.capabilityId)) return false;
       if (!capability.allowedPrincipals.includes(principal.kind)) return false;
@@ -149,6 +161,7 @@ export class AgencyDeskController {
         capabilityId: capability.capabilityId,
         scopePath: '/',
         now: nowIso,
+        usesByGrantId,
       }).granted;
     })
       .map((capability) => capability.capabilityId)
@@ -259,7 +272,11 @@ export class AgencyDeskController {
     ).map((capability) => ({
       capabilityId: capability.capabilityId,
       riskLevel: deriveCapabilityRiskLevel(capability),
-      mindVerdictPreview: previewVerdict(capability.capabilityId, input.principal),
+      // The gate's own function, not a second copy of its rules.
+      mindVerdictPreview: previewBaseVerdict(
+        capability.capabilityId,
+        input.principal.kind,
+      ),
     }));
 
     const unresolved = this.#store
@@ -337,6 +354,12 @@ export class AgencyDeskController {
     const recommendation = summarizeRepair(input.correctionSummary, traversal);
     return {
       protocol: 'continuum.repair-proposal.v1',
+      /**
+       * The identity must cover everything the record body carries, or a
+       * second repair on the same correction collides with the first and
+       * can never be filed — the id is derived, so the caller has no way
+       * to resolve it.
+       */
       repairProposalId: deterministicId(
         'rpr',
         'continuum.repair-proposal.v1',
@@ -345,6 +368,7 @@ export class AgencyDeskController {
           input.correctedRef.kind,
           input.correctedRef.id,
           input.correctionSummary,
+          input.at,
         ],
       ),
       workspaceId: input.workspaceId,
@@ -424,24 +448,3 @@ export class AgencyDeskController {
   }
 }
 
-/**
- * What the policy would say for this principal on this capability, with no
- * stored context applied. Used to label the capability catalogue; the real
- * decision is always re-derived at gate time with constraints and grants.
- */
-const previewVerdict = (
-  capabilityId: string,
-  principal: PrincipalBinding,
-): 'ALLOW' | 'CONFIRM_REQUIRED' | 'SIMULATION_ONLY' | 'FORBIDDEN' => {
-  const capability = findCapability(capabilityId) ?? fail('unknown capability');
-  if (!capability.allowedPrincipals.includes(principal.kind)) return 'FORBIDDEN';
-  if (principal.kind === 'human') {
-    return capability.requiredApprover === 'none' &&
-      capability.reversibility === 'reversible'
-      ? 'ALLOW'
-      : 'CONFIRM_REQUIRED';
-  }
-  return capability.effectDomain === 'simulation'
-    ? 'SIMULATION_ONLY'
-    : 'CONFIRM_REQUIRED';
-};

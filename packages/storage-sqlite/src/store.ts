@@ -4993,6 +4993,27 @@ export class ContinuumSQLiteStore {
           if (previous.createdAt !== event.record.createdAt) {
             fail('an agency update cannot rewrite the record creation time');
           }
+          /**
+           * Terminal statuses are terminal. Without this, a revoked
+           * delegation grant could be flipped back to active by an update,
+           * quietly restoring a permission the owner withdrew.
+           */
+          const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
+            'revoked',
+            'expired',
+            'superseded',
+            'withdrawn',
+          ]);
+          const previousStatus = agencyRecordStatus(previous);
+          const nextStatus = agencyRecordStatus(event.record);
+          if (
+            TERMINAL_STATUSES.has(previousStatus) &&
+            nextStatus !== previousStatus
+          ) {
+            fail(
+              `agency record ${event.recordId} is ${previousStatus}; a terminal status cannot be reopened`,
+            );
+          }
         }
         const supersededId = supersededRecordId(event.record);
         if (event.kind === 'declared' && supersededId !== null) {
@@ -5178,16 +5199,34 @@ export class ContinuumSQLiteStore {
           currentState,
         );
       }
-      if (
-        events.some((event) => event.kind === 'started') &&
-        bundle.decision.obligations.rateLimitPerDay !== null
-      ) {
+      /**
+       * Consume the declared daily budget on SETTLEMENT, not on 'started'.
+       * The started event is written ahead of the effect by
+       * beginActionAttempt and never reaches this method, so keying the
+       * consumption to it meant an adapter-backed capability's declared
+       * rateLimitPerDay was silently never enforced.
+       */
+      if (settlement !== null && bundle.decision.obligations.rateLimitPerDay !== null) {
         this.#consumeRateLimitInTransaction({
           workspaceId: bundle.proposal.workspaceId,
           capabilityId: bundle.proposal.capabilityId,
           proposalId: bundle.proposal.proposalId,
           cap: bundle.decision.obligations.rateLimitPerDay,
         });
+      }
+      /**
+       * Enforce the delegation grant's use bound INSIDE the transaction.
+       * Counting already-written receipts outside it lets two concurrent
+       * executions each read the same count and both proceed, overrunning
+       * a single-use grant.
+       */
+      const grantId = bundle.decision.policyContext?.delegationGrantId ?? null;
+      if (grantId !== null && settlement !== null) {
+        this.#consumeDelegationUseInTransaction(
+          grantId,
+          bundle.proposal.workspaceId,
+          bundle.proposal.proposalId,
+        );
       }
       this.#insertImpactEdgesInTransaction(edges);
       this.#insertGateReceiptInTransaction(bundle);
@@ -5233,6 +5272,51 @@ export class ContinuumSQLiteStore {
       this.#insertActionEventInTransaction(event);
       this.#applyActionProjection(event, null, authorized);
     });
+  }
+
+  /**
+   * Count this grant's prior consuming receipts and refuse once the
+   * declared bound is reached. Runs inside the caller's transaction so a
+   * concurrent execution cannot read a stale count.
+   */
+  #consumeDelegationUseInTransaction(
+    grantId: string,
+    workspaceId: string,
+    proposalId: string,
+  ): void {
+    const row =
+      (this.#database
+        .prepare(
+          `SELECT record_json FROM agency_records
+           WHERE record_id = ? AND workspace_id = ? AND record_kind = 'delegation'`,
+        )
+        .get(grantId, workspaceId) as SQLiteRow | undefined) ??
+      fail(`delegation grant ${grantId} is not declared in this workspace`);
+    const parsed = parseAgencyRecord(
+      jsonObject(rowString(row, 'record_json'), 'delegation grant'),
+    );
+    if (parsed.protocol !== 'continuum.delegation-grant.v1') {
+      return fail(`record ${grantId} is not a delegation grant`);
+    }
+    const grant = parsed;
+    if (grant.status !== 'active') {
+      fail(`delegation grant ${grantId} is ${grant.status}`);
+    }
+    if (grant.maxUses === null) return;
+    const used = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS used FROM gate_receipts
+         WHERE workspace_id = ?
+           AND outcome IN ('executed', 'confirmed_executed')
+           AND proposal_id <> ?
+           AND json_extract(decision_json, '$.policyContext.delegationGrantId') = ?`,
+      )
+      .get(workspaceId, proposalId, grantId) as SQLiteRow;
+    if (rowNumber(used, 'used') >= grant.maxUses) {
+      fail(
+        `delegation grant ${grantId} has consumed its ${String(grant.maxUses)} permitted uses`,
+      );
+    }
   }
 
   listAgencyRecords(

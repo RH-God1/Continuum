@@ -478,6 +478,52 @@ describe('agency journal storage', () => {
     ).toThrow(/flip the superseded record in the same transaction/u);
   });
 
+  it('refuses to reopen a terminal status', () => {
+    // A revoked grant flipped back to active would quietly restore a
+    // permission the owner withdrew.
+    const store = openStore(freshDatabasePath('terminal'));
+    const record = intentRecord();
+    declareIntent(store, record);
+
+    const withdraw = bundleFor(store, {
+      capabilityId: 'intent.declare',
+      input: { kind: 'withdraw' } as JsonValue,
+      principalKind: 'human',
+    });
+    store.commitAgencyTransition({
+      events: [
+        agencyEventFor(
+          { ...record, status: 'withdrawn' },
+          withdraw.proposal.proposalId,
+          'updated',
+        ),
+      ],
+      impactEdges: [],
+      ...withdraw,
+    });
+    expect(store.getAgencyRecord(record.intentId)?.status).toBe('withdrawn');
+
+    const reopen = bundleFor(store, {
+      capabilityId: 'intent.declare',
+      input: { kind: 'reopen' } as JsonValue,
+      principalKind: 'human',
+    });
+    expect(() =>
+      store.commitAgencyTransition({
+        events: [
+          agencyEventFor(
+            { ...record, status: 'active' },
+            reopen.proposal.proposalId,
+            'updated',
+          ),
+        ],
+        impactEdges: [],
+        ...reopen,
+      }),
+    ).toThrow(/terminal status cannot be reopened/u);
+    expect(store.getAgencyRecord(record.intentId)?.status).toBe('withdrawn');
+  });
+
   it('stores impact edges beside declarations and dedupes identical edges', () => {
     const store = openStore(freshDatabasePath('edges'));
     const record = intentRecord();

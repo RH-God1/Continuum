@@ -1,3 +1,4 @@
+import type { PrincipalKind } from '@continuum/contracts';
 import {
   CONTINUUM_POLICY_VERSION,
   PolicyDecisionSchema,
@@ -187,6 +188,28 @@ export const evaluateProposal = (
       expiresAt,
     }),
   ) as PolicyDecision;
+};
+
+/**
+ * The base verdict for a principal on a capability, before stored context.
+ * Exported so surfaces that PREVIEW what a principal may ask for read the
+ * same function the gate decides with — a second hand-written copy drifts,
+ * and a preview that disagrees with the gate is worse than no preview.
+ */
+export const previewBaseVerdict = (
+  capabilityId: string,
+  principalKind: PrincipalKind,
+): PolicyVerdict => {
+  const capability = findCapability(capabilityId);
+  if (capability === null) return 'FORBIDDEN';
+  return baseVerdict(
+    {
+      capabilityId,
+      principal: { kind: principalKind, ruleId: null, ruleVersion: null },
+    } as unknown as ProposalEnvelope,
+    capability,
+    [],
+  );
 };
 
 const baseVerdict = (

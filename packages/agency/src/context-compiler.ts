@@ -87,6 +87,41 @@ const budgetTrim = <T>(
 };
 
 /**
+ * Cap a free-text list, replacing the tail with an explicit note rather
+ * than dropping it silently.
+ */
+const withOverflowNote = (
+  entries: readonly string[],
+  limit: number,
+  label: string,
+): readonly string[] => {
+  if (entries.length <= limit) return [...entries];
+  const kept = entries.slice(0, limit - 1);
+  return [
+    ...kept,
+    `(+${String(entries.length - kept.length)} further ${label} entries omitted by the context budget)`,
+  ];
+};
+
+const withExclusionOverflow = (
+  entries: readonly Excluded[],
+  limit: number,
+): readonly Excluded[] => {
+  if (entries.length <= limit) return [...entries];
+  const kept = entries.slice(0, limit - 1);
+  return [
+    ...kept,
+    {
+      ref: {
+        kind: 'external_object' as const,
+        id: `context-budget:${String(entries.length - kept.length)}-further-exclusions-not-listed`,
+      },
+      reason: 'budget' as const,
+    },
+  ];
+};
+
+/**
  * Compile the verified world-slice. Ordering is deterministic (by id) so
  * the same stored state always produces the same package and the same
  * content hash — which is what lets a receipt bind the exact slice a
@@ -279,9 +314,12 @@ export const compileContextPackage = (
       (gap) => ({ kind: 'external_object' as const, id: gap.gapId }),
       excluded,
     ),
-    unknowns: [...input.unknowns].slice(0, 32),
-    conflicts: [...input.conflicts].slice(0, 32),
-    excluded: excluded.slice(0, 128),
+    unknowns: withOverflowNote(input.unknowns, 32, 'unknown'),
+    conflicts: withOverflowNote(input.conflicts, 32, 'conflict'),
+    // The exclusion audit is itself capped, so it must say when it was cut.
+    // A silently truncated "here is everything withheld" list is the same
+    // dishonesty the audit exists to prevent.
+    excluded: withExclusionOverflow(excluded, 128),
     compiledAt: input.compiledAt,
   };
 

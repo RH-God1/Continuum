@@ -17,6 +17,7 @@ import {
   CaptureToMemoryController,
   ProposalGate,
   createContinuityBriefExporter,
+  findCapability,
   type ActionAdapter,
 } from '../src/index.js';
 
@@ -298,6 +299,48 @@ describe('agency declarations through the gate', () => {
     expect(h.store.listAgencyEvents(WORKSPACE_ID)).toHaveLength(1);
   });
 
+  it('supersedes a declaration through the gate, flipping both in one batch', () => {
+    // Storage enforces the atomic flip; this covers the GATE path that
+    // builds the two-event batch, which was previously untested.
+    const h = harness('supersede-gate');
+    const first = intent();
+    expect(declare(h, first).outcome).toBe('confirmed_executed');
+
+    const replacement: IntentRecord = {
+      ...first,
+      intentId: prefixedId('itn', 4242),
+      title: 'Narrowed: export only the active project',
+      supersedesIntentId: first.intentId,
+    };
+    expect(declare(h, replacement, T2).outcome).toBe('confirmed_executed');
+
+    expect(h.store.getAgencyRecord(first.intentId)?.status).toBe('superseded');
+    expect(h.store.getAgencyRecord(replacement.intentId)?.status).toBe('active');
+    // One declaration + one supersession flip + the original = 3 events.
+    expect(h.store.listAgencyEvents(WORKSPACE_ID)).toHaveLength(3);
+
+    // Superseding an already-superseded record is refused, not silently
+    // applied a second time.
+    const third: IntentRecord = {
+      ...first,
+      intentId: prefixedId('itn', 4243),
+      supersedesIntentId: first.intentId,
+    };
+    expect(declare(h, third, T3).outcome).toBe('failed');
+  });
+
+  it('refuses a supersession naming a record that was never declared', () => {
+    const h = harness('supersede-orphan');
+    const orphanTarget = prefixedId('itn', 4300);
+    const record: IntentRecord = {
+      ...intent(),
+      intentId: prefixedId('itn', 4301),
+      supersedesIntentId: orphanTarget,
+    };
+    expect(declare(h, record).outcome).toBe('failed');
+    expect(h.store.listAgencyEvents(WORKSPACE_ID)).toHaveLength(0);
+  });
+
   it('records the impact edges a declaration implies', () => {
     const h = harness('edges');
     const goalId = prefixedId('gol', 21);
@@ -413,6 +456,131 @@ describe('the action plane performs one real, verified effect', () => {
     expect(second.outcome).toBe('failed');
     // A different target is a different effect and proceeds normally.
     expect(requestExport(h, 'other.md').outcome).toBe('confirmed_executed');
+  });
+});
+
+describe('regressions from the adversarial review', () => {
+  it('treats an unverifiable read-back as unknown, not as failure', async () => {
+    // Recording "we could not check" as a definite failure would release
+    // the effect key and let a retry run the effect a second time.
+    const root = freshDirectory('verify-down');
+    const base = createContinuityBriefExporter(root);
+    const blindAdapter: ActionAdapter = {
+      ...base,
+      async verify() {
+        throw new Error('verification channel unavailable');
+      },
+    };
+    const h = harness('verify-down', [blindAdapter]);
+    const requested = requestExport(h, 'brief.md');
+    const executed = await runExport(h, requested.actionId!);
+
+    expect(executed.outcome).toBe('confirmed_executed');
+    const state = h.store.getActionState(requested.actionId!);
+    expect(state?.state).toBe('completion_unknown');
+    expect(state?.verified).toBe(false);
+    // The effect key stays held, so no second effect can run behind it.
+    expect(h.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(1);
+    expect(requestExport(h, 'brief.md').outcome).toBe('failed');
+  });
+
+  it('reconciles an unknown completion from the real state of the world', async () => {
+    // completion_unknown must be a queue item, not a permanent wedge.
+    const root = freshDirectory('reconcile');
+    const base = createContinuityBriefExporter(root);
+    let verifyWorks = false;
+    const flaky: ActionAdapter = {
+      ...base,
+      async execute(input) {
+        await base.execute(input);
+        return { disposition: 'unknown', detail: 'confirmation lost' };
+      },
+      async verify(input) {
+        if (!verifyWorks) throw new Error('still unavailable');
+        return base.verify(input);
+      },
+    };
+    const h = harness('reconcile', [flaky]);
+    const requested = requestExport(h, 'brief.md');
+    const actionId = requested.actionId!;
+    await runExport(h, actionId);
+    expect(h.store.getActionState(actionId)?.state).toBe('completion_unknown');
+
+    const reconcile = async (): Promise<string> => {
+      const compiled = h.gate.compileActionExecution({
+        requestId: nextRequestId(),
+        workspaceId: WORKSPACE_ID,
+        actionId,
+        principal: principal('human'),
+        at: T3,
+      });
+      const decision = h.gate.decide(compiled, T3);
+      const execution = await h.gate.reconcileAction(compiled, decision, {
+        now: T3,
+        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+      });
+      return execution.receipt.outcome;
+    };
+
+    // While the verify path is still down, reconciliation refuses to guess.
+    expect(await reconcile()).toBe('failed');
+    expect(h.store.getActionState(actionId)?.state).toBe('completion_unknown');
+
+    // Once it works, the real state of the world decides.
+    verifyWorks = true;
+    expect(await reconcile()).toBe('confirmed_executed');
+    const settled = h.store.getActionState(actionId);
+    expect(settled?.state).toBe('settled_succeeded');
+    expect(settled?.verified).toBe(true);
+    const observations = h.store.listOutcomeObservations(actionId);
+    expect(observations.at(-1)?.method).toBe('reconciliation_read');
+  });
+
+  it('enforces the declared daily budget on the real-effect capability', async () => {
+    // The budget was previously keyed to an event that never reaches the
+    // commit path, so it was silently never enforced.
+    const h = harness('budget');
+    const cap = findCapability('export.continuity.brief')!;
+    expect(cap.obligations.rateLimitPerDay).not.toBe(null);
+    const limit = cap.obligations.rateLimitPerDay!;
+    let executed = 0;
+    let refused = 0;
+    for (let index = 0; index < limit + 2; index += 1) {
+      const requested = requestExport(h, `brief${String(index)}.md`);
+      if (requested.outcome !== 'confirmed_executed') break;
+      const result = await runExport(h, requested.actionId!);
+      if (
+        result.outcome === 'confirmed_executed' &&
+        h.store.getActionState(requested.actionId!)?.verified === true
+      ) {
+        executed += 1;
+      } else {
+        refused += 1;
+      }
+    }
+    expect(executed).toBe(limit);
+    expect(refused).toBeGreaterThan(0);
+  });
+
+  it('refuses to run a real effect through reconcileAction for a foreign capability', async () => {
+    const h = harness('reconcile-guard');
+    const record = intent();
+    declare(h, record);
+    const compiled = h.gate.compileAgencyDeclaration({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      record: { ...record, intentId: prefixedId('itn', 9911) },
+      kind: 'declared',
+      changeSummary: null,
+      principal: principal('human'),
+      at: T2,
+    });
+    const decision = h.gate.decide(compiled, T2);
+    const execution = await h.gate.reconcileAction(compiled, decision, {
+      now: T2,
+      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T2 },
+    });
+    expect(execution.receipt.outcome).toBe('failed');
   });
 });
 
@@ -607,21 +775,45 @@ describe('reopen and replay', () => {
 
     const first = open();
     declare(first, intent());
-    const requested = requestExport(first, 'brief.md');
-    await runExport(first, requested.actionId!);
+    // Request with a plan binding so the action emits impact edges: the
+    // reopen must verify a database that actually contains them.
+    const compiled = first.gate.compileActionRequest({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      capabilityId: 'export.continuity.brief',
+      params: { title: 'Continuity brief', fileName: 'brief.md' },
+      goalId: prefixedId('gol', 77),
+      taskId: prefixedId('tsk', 77),
+      principal: principal('human'),
+      at: T1,
+    });
+    const decision = first.gate.decide(compiled, T1);
+    const requestExecution = first.gate.execute(compiled, decision, {
+      now: T2,
+      confirmation: confirmation(RENDERED_DIGEST),
+    });
+    const requested = {
+      actionId: (requestExecution.result as { actionId: string }).actionId,
+    };
+    expect(first.store.listImpactEdges(WORKSPACE_ID).length).toBeGreaterThan(0);
+    await runExport(first, requested.actionId);
     first.store.close();
 
     const reopened = open();
     expect(reopened.store.status().mode).toBe('READ_WRITE');
     expect(reopened.store.status().authorityIntegrity).toBe('verified');
-    expect(reopened.store.getActionState(requested.actionId!)?.verified).toBe(
+    expect(reopened.store.getActionState(requested.actionId)?.verified).toBe(
       true,
+    );
+    // The impact edges survived the reopen and passed open-time verification.
+    expect(reopened.store.listImpactEdges(WORKSPACE_ID).length).toBeGreaterThan(
+      0,
     );
 
     // Rebuilding the projections from the journals reproduces them exactly.
-    const before = reopened.store.getActionState(requested.actionId!);
+    const before = reopened.store.getActionState(requested.actionId);
     reopened.store.rebuildProjections();
-    expect(reopened.store.getActionState(requested.actionId!)).toEqual(before);
+    expect(reopened.store.getActionState(requested.actionId)).toEqual(before);
   });
 
   it('reopens cleanly after a crash between the attempt and its settlement', async () => {

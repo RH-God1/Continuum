@@ -310,7 +310,7 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     obligations: obligations({ requireRenderedContextHash: true }),
     dispatch: 'gate',
     inputContract:
-      'AgencyController.compileDeclaration — { record, kind: declared|updated, changeSummary?, impactEdges? }',
+      'ProposalGate.compileAgencyDeclaration — { record, kind: declared|updated, changeSummary? }；影响边由记录自身确定性派生，不接受调用方提供',
     outputContract: 'ExecutionReceipt + agency_records 投影中的新／更新记录',
     prerequisiteState:
       '声明的记录尚未存在（更新则必须已存在且身份不变）；supersession 必须在同一批次内翻转旧记录；确认哈希等于服务端渲染摘要',
@@ -380,7 +380,11 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     allowedPrincipals: ['human', 'mind', 'service'],
     taintSensitive: true,
     taintCap: 'CONFIRM_REQUIRED',
-    obligations: obligations({ rateLimitPerDay: 24, notifyOwner: true }),
+    obligations: obligations({
+      rateLimitPerDay: 24,
+      notifyOwner: true,
+      requireRenderedContextHash: true,
+    }),
     dispatch: 'gate',
     inputContract:
       'ActionPlane.compileExecution — { actionId }（动作必须已 authorized）',

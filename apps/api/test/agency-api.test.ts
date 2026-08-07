@@ -4,7 +4,32 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
+
 import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.js';
+
+/**
+ * The client must echo the hash of what the SERVER renders. These mirror
+ * the server's presentation shapes exactly; if they drift, the API 409s —
+ * which is the point.
+ */
+const declarationHash = (record: unknown, kind: 'declared' | 'updated') =>
+  sha256CanonicalJson({
+    protocol: 'continuum.agency-declaration-presentation.v1',
+    kind,
+    record,
+  } as never);
+
+
+const actionRequestHash = (
+  capabilityId: string,
+  params: Record<string, unknown>,
+) =>
+  sha256CanonicalJson({
+    protocol: 'continuum.action-request-presentation.v1',
+    capabilityId,
+    params,
+  } as never);
 
 const TASK_TEMP_ROOT = fileURLToPath(
   new URL('../../../.agent-tmp/', import.meta.url),
@@ -72,6 +97,15 @@ const post = async (path: string, body: unknown): Promise<any> => {
 const ws = (rest: string): string =>
   `/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}${rest}`;
 
+/** One source for the record; the hash is derived from that same object. */
+const declareRecord = async (record: Record<string, unknown>): Promise<any> =>
+  post(ws('/agency/declare'), {
+    kind: 'declared',
+    changeSummary: null,
+    record,
+    renderedContextSha256: declarationHash(record, 'declared'),
+  });
+
 const T0 = '2026-08-08T05:00:00.000Z';
 
 let seq = 0;
@@ -84,10 +118,7 @@ describe('the agency loop over HTTP, zero spend', () => {
   it('walks understand → constrain → plan → act → verify → correct', async () => {
     // 1. UNDERSTAND: declare what the owner is actually trying to do.
     const intentId = freshId('itn');
-    const declared = await post(ws('/agency/declare'), {
-      kind: 'declared',
-      changeSummary: null,
-      record: {
+    const declared = await declareRecord({
         protocol: 'continuum.intent-record.v1',
         intentId,
         workspaceId: WORKSPACE_ID,
@@ -103,16 +134,12 @@ describe('the agency loop over HTTP, zero spend', () => {
         supersedesIntentId: null,
         declaredBy: OPERATOR_ID,
         createdAt: T0,
-      },
-    });
+      });
     expect(declared.outcome).toBe('confirmed_executed');
 
     // 2. CONSTRAIN: a scoped rule that governs how the work may proceed.
     const constraintId = freshId('cns');
-    await post(ws('/agency/declare'), {
-      kind: 'declared',
-      changeSummary: null,
-      record: {
+    await declareRecord({
         protocol: 'continuum.constraint-record.v1',
         constraintId,
         workspaceId: WORKSPACE_ID,
@@ -135,8 +162,7 @@ describe('the agency loop over HTTP, zero spend', () => {
         supersedesConstraintId: null,
         declaredBy: OPERATOR_ID,
         createdAt: T0,
-      },
-    });
+      });
 
     const agency = await get(ws('/agency'));
     expect(agency.intents).toHaveLength(1);
@@ -144,10 +170,7 @@ describe('the agency loop over HTTP, zero spend', () => {
 
     // 3. PLAN: a goal and a task that names the capability it needs.
     const goalId = freshId('gol');
-    await post(ws('/agency/declare'), {
-      kind: 'declared',
-      changeSummary: null,
-      record: {
+    await declareRecord({
         protocol: 'continuum.goal-record.v1',
         goalId,
         workspaceId: WORKSPACE_ID,
@@ -161,13 +184,9 @@ describe('the agency loop over HTTP, zero spend', () => {
         status: 'open',
         createdBy: OPERATOR_ID,
         createdAt: T0,
-      },
-    });
+      });
     const taskId = freshId('tsk');
-    await post(ws('/agency/declare'), {
-      kind: 'declared',
-      changeSummary: null,
-      record: {
+    await declareRecord({
         protocol: 'continuum.plan-task.v1',
         taskId,
         goalId,
@@ -182,8 +201,7 @@ describe('the agency loop over HTTP, zero spend', () => {
         completionEvidence: null,
         createdBy: OPERATOR_ID,
         createdAt: T0,
-      },
-    });
+      });
 
     const plan = await get(ws('/plan'));
     expect(plan.tasks).toHaveLength(1);
@@ -193,14 +211,26 @@ describe('the agency loop over HTTP, zero spend', () => {
     expect(plan.gapSeeds).toHaveLength(0);
 
     // 4. ACT: request, then execute the real effect.
+    const requestParams = { title: 'Continuity brief', fileName: 'brief.md' };
     const requested = await post(ws('/actions/request'), {
       capabilityId: 'export.continuity.brief',
-      params: { title: 'Continuity brief', fileName: 'brief.md' },
+      params: requestParams,
+      renderedContextSha256: actionRequestHash(
+        'export.continuity.brief',
+        requestParams,
+      ),
     });
     expect(requested.outcome).toBe('confirmed_executed');
     const actionId = requested.result.actionId as string;
 
-    const executed = await post(ws('/actions/execute'), { actionId });
+    // The execute hash comes from the actions listing — the server's own
+    // rendering of the action about to run.
+    const listed = await get(ws('/actions'));
+    const target = listed.actions.find((a: any) => a.actionId === actionId);
+    const executed = await post(ws('/actions/execute'), {
+      actionId,
+      renderedContextSha256: target.executeContextSha256,
+    });
     expect(executed.outcome).toBe('confirmed_executed');
     expect(executed.result.verified).toBe(true);
 
@@ -243,15 +273,118 @@ describe('the agency loop over HTTP, zero spend', () => {
     expect(context.contentSha256).toMatch(/^sha256:[0-9a-f]{64}$/u);
   });
 
+  it('persists a capability gap for a task needing an unregistered capability', async () => {
+    // "absent" must become a durable, gate-born record — otherwise the
+    // system's own account of what it cannot do is a transient computation.
+    const goalId = freshId('gol');
+    await declareRecord({
+        protocol: 'continuum.goal-record.v1',
+        goalId,
+        workspaceId: WORKSPACE_ID,
+        title: '发布到外部平台',
+        objective: 'Publish a summary to a third-party platform.',
+        completionCondition: 'The platform shows the post.',
+        intentIds: [],
+        decisionRecordIds: [],
+        evidenceMemoryIds: [],
+        status: 'open',
+        createdBy: OPERATOR_ID,
+        createdAt: T0,
+      });
+    await declareRecord({
+        protocol: 'continuum.plan-task.v1',
+        taskId: freshId('tsk'),
+        goalId,
+        workspaceId: WORKSPACE_ID,
+        title: 'Publish the reel',
+        detail: 'Needs a capability this system does not have.',
+        dependsOnTaskIds: [],
+        preconditions: [],
+        requiredCapabilityIds: ['instagram.publish.reel'],
+        status: 'pending',
+        blockers: [],
+        completionEvidence: null,
+        createdBy: OPERATOR_ID,
+        createdAt: T0,
+      });
+
+    const detected = await post(ws('/agency/gaps/detect'), {});
+    expect(detected.detected).toBeGreaterThan(0);
+    const absent = detected.declared.find(
+      (entry: any) => entry.requiredCapabilityId === 'instagram.publish.reel',
+    );
+    expect(absent.availability).toBe('absent');
+    expect(absent.outcome).toBe('confirmed_executed');
+
+    // The gap is now durable and readable, not a transient derivation.
+    const agency = await get(ws('/agency'));
+    expect(
+      agency.gaps.some(
+        (gap: any) => gap.requiredCapabilityId === 'instagram.publish.reel',
+      ),
+    ).toBe(true);
+
+    // Detecting again does not duplicate an open gap.
+    const again = await post(ws('/agency/gaps/detect'), {});
+    expect(again.detected).toBe(0);
+  });
+
+  it('records a decision through the gate with its rejected alternatives', async () => {
+    const decisionId = freshId('dcr');
+    const declared = await declareRecord({
+        protocol: 'continuum.decision-record.v1',
+        decisionRecordId: decisionId,
+        workspaceId: WORKSPACE_ID,
+        question: 'Where should exports land by default?',
+        alternatives: [
+          {
+            key: 'beside-db',
+            summary: 'A directory beside the database',
+            whyNot: null,
+          },
+          {
+            key: 'home-dir',
+            summary: 'The user home directory',
+            whyNot: 'Harder to include in a backup scope.',
+          },
+        ],
+        selectedKey: 'beside-db',
+        reason: 'Backups already cover the database directory.',
+        confidence: 'medium',
+        evidenceMemoryIds: [],
+        intentIds: [],
+        constraintIds: [],
+        status: 'active',
+        supersedesDecisionRecordId: null,
+        decidedBy: OPERATOR_ID,
+        createdAt: T0,
+      });
+    expect(declared.outcome).toBe('confirmed_executed');
+    const agency = await get(ws('/agency'));
+    const stored = agency.decisions.find(
+      (entry: any) => entry.decisionRecordId === decisionId,
+    );
+    // The rejected option and its reason survive — that is the whole point
+    // of a ledger rather than a conclusion.
+    expect(stored.alternatives).toHaveLength(2);
+    expect(
+      stored.alternatives.find((a: any) => a.key === 'home-dir').whyNot,
+    ).toMatch(/backup/iu);
+  });
+
   it('refuses a second action on a held effect key', async () => {
+    const params = { title: 'Second brief', fileName: 'second.md' };
+    const hash = actionRequestHash('export.continuity.brief', params);
     const first = await post(ws('/actions/request'), {
       capabilityId: 'export.continuity.brief',
-      params: { title: 'Second brief', fileName: 'second.md' },
+      params,
+      renderedContextSha256: hash,
     });
     expect(first.outcome).toBe('confirmed_executed');
     const second = await post(ws('/actions/request'), {
       capabilityId: 'export.continuity.brief',
-      params: { title: 'Second brief', fileName: 'second.md' },
+      params,
+      renderedContextSha256: hash,
     });
     expect(second.outcome).toBe('failed');
   });
@@ -263,6 +396,7 @@ describe('the agency loop over HTTP, zero spend', () => {
       body: JSON.stringify({
         capabilityId: 'instagram.publish.reel',
         params: {},
+        renderedContextSha256: actionRequestHash('instagram.publish.reel', {}),
       }),
     });
     expect(response.ok).toBe(false);
