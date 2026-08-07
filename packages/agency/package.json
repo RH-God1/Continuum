@@ -1,0 +1,23 @@
+{
+  "name": "@continuum/agency",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic agency engines: constraint resolution, context compilation, planning, impact propagation, repair, reliability, and capability gaps",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@continuum/contracts": "workspace:*",
+    "@continuum/memory-domain": "workspace:*",
+    "@continuum/memory-kernel": "workspace:*"
+  }
+}

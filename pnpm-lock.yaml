@@ -41,6 +41,18 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
 
+  packages/agency:
+    dependencies:
+      '@continuum/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@continuum/memory-domain':
+        specifier: workspace:*
+        version: link:../continuum-memory-domain
+      '@continuum/memory-kernel':
+        specifier: workspace:*
+        version: link:../memory-kernel
+
   packages/continuum-memory-domain:
     dependencies:
       '@continuum/contracts':
