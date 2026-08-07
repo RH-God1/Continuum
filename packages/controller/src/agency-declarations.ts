@@ -8,6 +8,7 @@ import {
   type AgencyRecord,
   type ImpactEdge,
 } from '@continuum/contracts';
+import { sha256CanonicalJson, type JsonValue } from '@continuum/memory-kernel';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
 import { deterministicId } from './ids.js';
@@ -63,8 +64,21 @@ export const buildAgencyDeclarationPlan = (
 
   const existing = store.getAgencyRecord(recordId);
   if (input.kind === 'declared' && existing !== null) {
-    // Deterministic ids mean an identical re-declaration is a replay, not a
-    // conflict; a DIFFERENT record under the same id is a real collision.
+    /**
+     * Record ids are caller-supplied, so "already exists" is not by itself
+     * a replay. Only a byte-identical re-declaration is idempotent; a
+     * DIFFERENT record under the same id is a collision, and returning a
+     * success receipt for it would tell the owner their new text is
+     * governing when the stored text is still the old one.
+     */
+    if (
+      sha256CanonicalJson(record as unknown as JsonValue) !==
+      sha256CanonicalJson(existing.record as unknown as JsonValue)
+    ) {
+      fail(
+        `agency record ${recordId} already exists with different content; declare a new record or update the existing one`,
+      );
+    }
     return {
       events: [],
       impactEdges: [],

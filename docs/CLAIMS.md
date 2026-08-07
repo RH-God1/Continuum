@@ -1,6 +1,6 @@
 # Continuum Claims
 
-> updated: 2026-08-06
+> updated: 2026-08-08
 > evidence class: local implementation and self-review unless explicitly marked live
 
 ## 当前有证据支持
@@ -119,3 +119,41 @@
 - `Continuum.app` 可在本机之外分发运行（未签名、未公证，且仓库路径固化）。
 
 `independent_review: not_performed`
+
+## 可验证智能体层（2026-08-08）
+
+以下均有本轮自动化证据（387 项门禁通过），证据等级为本机实现与自审查：
+
+- **声明层**：意图、约束、决策、目标、任务、授权、修复提案、能力缺口以只追加
+  `agency_events` 存储，投影为 `agency_records`；重复声明命中重放，越权更新与
+  身份改写被拒绝；取代必须与旧记录翻转在同一事务内提交（存储层与门禁层双测）。
+- **约束治理**：约束按 scope／主体／能力前缀匹配，上限以 strictest 组合；被排除
+  的约束连同原因（superseded／withdrawn／capability_out_of_scope／
+  principal_out_of_scope／scope_disjoint）一并返回。`does_not_override` 使许可
+  不废止禁令——有专门的行为回归测试。
+- **授权**：非人类主体在 memory_authority／external_egress／agency_authority／
+  local_effect 域必须持有未过期、范围**包含**请求范围、次数未用尽的授权；模拟
+  空间不需要授权。过期、撤销、越界、错主体、用尽五种拒绝各有测试。
+- **策略绑定存储事实**：`PolicyDecision.policyContext` 绑定当轮约束与授权的切片
+  哈希。执行时按当前权威重新推导：切片变化 → `void_stale`（有中途声明约束使
+  在途决定作废的端到端测试）；切片未变却推导不出同一决定 → 硬失败（伪造）。
+- **真实动作**：`export.continuity.brief` 在本机产出真实文件，并由与执行路径
+  独立的 verify 路径读回复验。有以下正负证据：读回一致才记 `settled_succeeded`
+  且 `verified: true`；适配器谎报成功而未写入 → `settled_failed` 且不产生观察
+  记录；适配器报告 unknown（文件确实已写入）→ `completion_unknown` 并进入未结算
+  队列；适配器抛出 → 仍留下可见 `started` 尝试；同 effectKey 第二次请求被拒。
+- **重开与重放**：含 agency／action／observation／impact 的真实数据库关闭后重开
+  `authorityIntegrity: verified`；`rebuildProjections()` 从日志重建的投影与重建前
+  逐字段相等。
+- **迁移**：v5→v6 在真实 live 库的隔离副本上演练通过（8 条事件、1 条座席绑定
+  保持不变，锚点 verified）。
+- **端到端 HTTP**：一条测试走完 声明意图 → 声明约束 → 计划 → 请求动作 → 执行
+  真实效果 → 读回复验 → 读可靠性 → 生成修复提案 → 读编译后的上下文包。
+- **有界 Worker**：确定性 pass、停止后不再运行（latch）、硬上限、拒绝 <1000ms
+  间隔、store 关闭时上报错误而不抛出。
+
+以下**没有**证据，不得声称：
+
+- 没有远程／第三方动作能力；没有本轮真实付费 Minds 调用；没有生产部署；
+- 没有独立审查（`independent_review: not_performed`）；
+- 没有对真实 live 数据库执行过 v6 迁移（只在隔离副本上演练）。

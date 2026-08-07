@@ -274,6 +274,30 @@ describe('agency declarations through the gate', () => {
     expect(h.store.listAgencyEvents(WORKSPACE_ID)).toHaveLength(1);
   });
 
+  it('refuses a different record under an id that already exists', () => {
+    // Record ids are caller-supplied. Treating "id exists" as a replay
+    // would hand back a success receipt while the stored text stayed the
+    // old one — the owner would believe a rule they never stored is live.
+    const h = harness('collision');
+    const first = intent();
+    expect(declare(h, first).outcome).toBe('confirmed_executed');
+
+    const impostor: IntentRecord = {
+      ...first,
+      title: 'Different content, same id',
+      forbidden: [],
+    };
+    // The gate turns a refused dispatch into a failed receipt rather than
+    // throwing — what matters is that it is NOT reported as executed and
+    // that the stored text is untouched.
+    const collided = declare(h, impostor);
+    expect(collided.outcome).toBe('failed');
+    expect(h.store.getAgencyRecord(first.intentId)?.record).toMatchObject({
+      title: first.title,
+    });
+    expect(h.store.listAgencyEvents(WORKSPACE_ID)).toHaveLength(1);
+  });
+
   it('records the impact edges a declaration implies', () => {
     const h = harness('edges');
     const goalId = prefixedId('gol', 21);

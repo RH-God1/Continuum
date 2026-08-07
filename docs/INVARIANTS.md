@@ -1,6 +1,6 @@
 # Continuum Invariants
 
-> updated: 2026-08-06
+> updated: 2026-08-08
 
 1. **独立仓库**：正式代码、配置、脚本与测试不得通过路径、链接、Submodule、
    `file:`／`link:` 依赖或运行时读取到达任何外部仓库；ADR-004 命名边界失败关闭。
@@ -47,3 +47,25 @@
 20. **事实等级诚实**：WRITTEN、COMPILES、UNIT_VERIFIED、INTEGRATED、
     OPERABLE、DEPLOYMENT_VERIFIED、LANDED 不得互相冒充；历史一次 live 证据不能
     代表当前平台或修复后路径已复验。
+21. **声明只追加**：Intent、Constraint、Decision、Goal、Task、Delegation、Repair、
+    Gap、Acquisition 一经声明不得原地改写；纠正表达为 update 事件或 supersession，
+    且取代必须与旧记录的翻转在同一事务内提交。
+22. **约束只收紧**：约束解析与授权解析的结果只能使裁决更严格。约束不能授权基础
+    策略所拒绝的动作；授权只决定非人类主体能否提出，不能解除人工确认义务。
+23. **授权用包含而非重叠**：授权 scope 必须**包含**被请求 scope（约束匹配则相反，
+    用重叠以确保限制性规则宁可多适用）。两个方向刻意相反。
+24. **动作尝试先于效果**：真实效果发生前必须先持久化 `started` 动作事件；它是唯一
+    允许暂无 gate receipt 的动作事件。崩溃留下可见的未结算动作，绝不留下无记录的
+    真实世界改动。
+25. **成功需独立读回**：`succeeded` 结算必须与 `matchesExpected` 的 OutcomeObservation
+    在同一事务内配对，且该观察来自与执行路径独立的 verify 路径。开库双向校验。
+26. **超时不是失败**：适配器报告 `unknown` 时结算为 `completion_unknown`，即使读回
+    一致也不升格为成功——一致的读回可能是上一次尝试的产物。
+27. **effectKey 唯一开放**：同一 Workspace 同一 effectKey 同时最多一个未结算动作；
+    只有确定性失败或取消才释放该键。
+28. **修复只提出**：纠正传播产生 RepairProposal，不得自动修改任何下游记录或外部
+    对象；每一项修复都必须作为新的经确认动作重新入门。
+29. **能力缺失不得伪造**：注册表中不存在的能力必须以 `CapabilityGap(absent)` 表达，
+    与“存在但当前主体不可达”（`gated`）严格区分；运行时不自我扩展能力注册表。
+30. **可靠性双向计量**：拒绝、作废与未执行的确认必须与失败同等计数；样本不足时
+    必须返回 `insufficient_evidence`，不得以“更谨慎”作为默认结论。

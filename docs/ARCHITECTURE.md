@@ -1,7 +1,7 @@
 # Continuum Architecture
 
-> status: LOCAL_OPERABLE_SLICE_AUDIT_REMEDIATED
-> updated: 2026-08-06
+> status: VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE
+> updated: 2026-08-08
 
 ## 1. 产品边界
 
@@ -23,11 +23,12 @@ Simulation 或自然语言回答，不拥有记忆批准权。SQLite Append-only
 | `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v4 权威事件、审计／回执、投影、事务、重放、完整性和日志头锚点 |
 | `packages/minds-adapter` | FOUNDATIONAL | CONTRACT_VERIFIED | 第一方 HTTP Transport、Alias、隐私出站、预算、回复恢复与严格输出验证 |
 | `packages/controller` | REQUIRED | INTEGRATED | Capture、审阅／裁决、Grounded Recall、Gate、Continue Work、Attention、Promotion、Live Gates |
+| `packages/agency` | REQUIRED | UNIT_VERIFIED | 确定性智能体引擎：约束图、上下文编译、计划推导、授权解析、影响传播、双向可靠性 |
 | `packages/reconciliation` | FOUNDATIONAL | UNIT_VERIFIED | 用量对账与原生记忆置换观测的本地半环 |
 | `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；不提供 Cognition 消耗接口；信号驱动优雅停机 |
 | `apps/web` | REQUIRED | LOCAL_OPERABLE | Continuity Desk：事件/意图驱动的连续性工作台；按钮自述来自共享能力目录 |
 | `apps/desktop` | REQUIRED（桌面落地目标） | LOCAL_OPERABLE | `Continuum.app` 薄壳启动器：读取非秘密身份记录，启动/打开/停止本地面；不读秘密、不复制数据 |
-| `apps/worker` | DEFERRED | NOT_IMPLEMENTED | 未来常驻规则调度；当前规则逻辑由 Controller／CLI 显式触发 |
+| `apps/worker` | REQUIRED | UNIT_VERIFIED | 有界常驻扫描器：确定性 pass、latch 停止、最小间隔、错误上报不抛出；只经门写入 |
 | deployment/operations | REQUIRED_FOR_PRODUCTION | NOT_IMPLEMENTED | 认证、服务管理、持久卷、监控、告警、升级、回滚 |
 
 ## 3. 权威数据流
@@ -80,6 +81,33 @@ Creative Slice
 
 Promotion 是“采用为待审候选”，不是把生成内容直接批准为权威。
 
+## 3.5 可验证智能体回路（v6）
+
+```text
+声明（意图／约束／决策／计划／授权）
+  -> agency.declare 经同一道门 + 确认哈希
+  -> agency_events（完整记录快照）+ 派生 impact_edges + gate_receipt（同事务）
+  -> 约束图解析（scope／主体／能力前缀匹配，上限只收紧）
+  -> Context Compiler（排除 superseded／越界／已拒记录，并登记排除原因）
+  -> Planning（done_verified 需绑定验证记录；缺口区分 absent／gated）
+  -> action.request（effectKey 占用检查）
+  -> executeAction：
+       1) beginActionAttempt（先于效果，唯一无回执的动作事件）
+       2) adapter.execute（真实效果）
+       3) adapter.verify（独立读回路径）
+       4) settled + OutcomeObservation + gate_receipt（同事务）
+  -> Impact Graph
+  -> 纠正发生时：traverseImpact -> RepairProposal（只提出，不自动修改）
+  -> 双向 CapabilityReliability（拒绝与失败同等计数）
+```
+
+Policy 现在读取存储事实：`PolicyDecision.policyContext` 绑定当轮约束集与授权的
+精确切片哈希。执行时按**当前**权威重新推导——切片变化即 `void_stale`；切片未变
+却推导不出同一决定则属篡改，硬失败。
+
+`completion_unknown` 即使读回一致也不升格为成功：一致的读回可能是上一次尝试的
+产物，把它当成功正是重试变成重复发送的原因。
+
 ## 4. Principal Gate
 
 Gate 的三个阶段具有独立且相互绑定的摘要：
@@ -97,7 +125,7 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
 规则 Worker 不是任意写入主体。`attention.emit` 必须由已注册的 ruleId／version
 确定性推导完全相同的 Card；规则内容或版本漂移会作废执行。
 
-## 5. SQLite v4、重放与外部日志头锚点
+## 5. SQLite v6、重放与外部日志头锚点
 
 主库保存：
 
@@ -110,7 +138,18 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
   audited_interaction / operator_attested）、协议/策略/清单版本、允许出站
   范围；每席位版本连续且 supersession 链在开库时校验；
 - `rate_limit_consumptions`：可信时钟每日预算账本；
-- `continuum_instance`：不可变数据库实例身份。
+- `continuum_instance`：不可变数据库实例身份；
+- `agency_events` + `agency_records`（v6）：意图／约束／决策／目标／任务／授权／
+  修复提案／能力缺口／获取候选的只追加声明日志与最新快照投影；
+- `action_events` + `action_state`（v6）：真实动作生命周期与状态机投影，effectKey
+  同时只允许一个未结算动作；
+- `outcome_observations`（v6）：独立读回验证记录，与成功结算双向配对；
+- `impact_edges`（v6）：依赖图，用于纠正传播。
+
+开库校验对 v6 表执行完整状态机重放：动作事件按 `ACTION_TRANSITIONS` 逐条验证
+合法前驱、尝试序号与投影一致性；成功结算与观察记录双向配对；除 `started` 外
+每个动作事件与每条 agency 事件都必须存在成功 gate receipt（`started` 先于效果
+写入，其回执尚不可知，被中断的尝试合法地留下它）。
 
 打开数据库时先做 Schema、摘要、序列、配对、投影与全 Workspace Replay 校验；失败
 进入 `READ_ONLY_INTEGRITY_FAILURE`。带锚点运行时，主库使用 rollback journal，
