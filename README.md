@@ -7,7 +7,8 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 
 ## 当前状态
 
-`CONTINUITY_DESK_LANDED`（此前状态 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
+`VERIFIABLE_AGENCY_SLICE_LANDED`（此前状态 `CONTINUITY_DESK_LANDED` 与
+`DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
 
 当前代码已经形成可在本机运行和重启恢复的产品切片：
 
@@ -30,6 +31,18 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - 桌面启动器 `Continuum.app`（`apps/desktop` + `scripts/build-desktop-app.ts`）：
   指向规范仓库的薄壳，从非秘密身份记录读取配置，启动／打开／优雅停止本地
   产品面；不接触 API Key，不复制仓库或数据库；
+- 可验证智能体层（v6）：意图、约束、决策、目标／任务、授权、能力缺口、修复提案
+  以只追加 `agency_events` 记录并投影为最新快照；约束图按 scope／主体／能力前缀
+  解析且只能收紧裁决；上下文编译器把被排除的记录连同原因一起返回；计划的
+  `done_verified` 在合同层就必须绑定验证记录；
+- 行动平面（v6）：`action.request` 占用 effectKey，`export.continuity.brief` 产生
+  真实本机效果并按「尝试先于效果 → 执行 → 独立读回 → 结算与观察同事务」四步落地；
+  超时结算为 `completion_unknown` 而非失败；读回不一致的成功声明被拒绝；
+- 影响图与修复引擎：纠正沿已登记依赖边传播，保留到每个受影响项的路径，已执行
+  效果只标记为需要所有者决定的修复候选，永不自动改动；
+- 双向能力可靠性：拒绝、作废与未执行的确认与失败同等计数，样本不足时明确拒绝
+  下结论；
+- 有界常驻扫描器（`apps/worker`）：确定性 pass、latch 停止、最小间隔、错误上报；
 - Continuity Desk（`apps/web`）：事件/意图驱动的连续性工作台——「现在需要你」
   卡片流（触发原因、涉及记忆与证据、动作后果、事后回执）、模拟空间、权威
   记忆、AI 座席授权面板与审计轨迹；按钮自述来自与 Mind 座席共用的能力目录
@@ -52,6 +65,10 @@ Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时
   审阅路径可运行并有集成测试；桌面启动器完成真实启动→探测→优雅停止循环；
 - `LIVE_CONTRACT_VERIFIED_ONCE`：2026-08-06 曾在用户明确授权下完成一次极小
   范围的真实 Minds capture／审批／grounded recall 闭环；
+- `AGENCY_LOCAL_VERIFIED`：2026-08-08 的可验证智能体层有本机自动化证据——
+  387 项门禁通过，含一次真实本机文件导出并由独立读回路径复验；v5→v6 迁移在真实
+  live 库的**隔离副本**上演练通过（真实库将在下次打开时自动迁移）；本轮**没有**
+  发生任何付费 Minds 调用；
 - `LIVE_RECALL_REVERIFIED_POST_FIX`：2026-08-07 晚，在所有者按
   doctor→consent 顺序的明确授权下，修复后的发送路径完成第二次窄范围付费
   闭环（单次 grounded recall）：出站清单以当轮 payload SHA-256 绑定双同意，
@@ -107,4 +124,5 @@ pnpm journal-anchor:verify
 6. `docs/MINDS_PROTOCOL.md`
 7. `docs/CLAIMS.md`
 8. `docs/LIMITATIONS.md`
-9. `docs/TEST_REPORT.md`
+9. `docs/IDEA_PROVENANCE.md`
+10. `docs/TEST_REPORT.md`
