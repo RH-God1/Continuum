@@ -6,6 +6,8 @@
 
 - 项目根目录：`/Users/r/Documents/ChatGPT/香港黑马`
 - 外部备份根目录：`/Users/r/Backups/Continuum`
+- 当前桌面落地任务完成态恢复点：`CONTINUUM-COMPLETION-20260807-205433-895a1c13`（commit `dcfba78`、269 项门禁、桌面 App 与付费 recall 复验后的完整树与匹配 Anchor）
+- 当前完成态准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260807-205433__CONTINUUM-DESKTOP-LANDING-20260807__895a1c13`
 - 当前桌面落地任务变更前基线：`CONTINUUM-BASELINE-20260807-195549-7fb07f2d`（桌面落地任务首次修改前的完整脏树、live v4 数据库与匹配 Anchor；成对重开验证）
 - 当前桌面落地任务基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260807-195549__CONTINUUM-DESKTOP-LANDING-20260807__7fb07f2d`
 - 当前只读 Minds 门禁任务完成态恢复点：`CONTINUUM-COMPLETION-20260807-184110-ade61882`（修复、254 项门禁、live 数据库复验与 GET-only 集成后的完整脏树和匹配 Anchor）
