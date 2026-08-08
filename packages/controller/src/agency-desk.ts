@@ -115,6 +115,15 @@ export class AgencyDeskController {
     );
   }
 
+  /** Repair proposals were write-only: filed, then unreadable. */
+  repairs(workspaceId: string): readonly RepairProposal[] {
+    return this.#records<RepairProposal>(
+      workspaceId,
+      'repair',
+      'continuum.repair-proposal.v1',
+    );
+  }
+
   gaps(workspaceId: string): readonly CapabilityGap[] {
     return this.#records<CapabilityGap>(
       workspaceId,

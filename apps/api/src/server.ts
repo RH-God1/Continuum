@@ -202,6 +202,20 @@ const requireConfirmedPresentation = (
   return expected;
 };
 
+const ActionRequestPresentationBodySchema = z
+  .object({
+    capabilityId: z.string().min(1).max(128),
+    params: z.record(z.string().max(128), z.unknown()),
+  })
+  .strict();
+
+const AgencyPresentationBodySchema = z
+  .object({
+    record: AgencyRecordSchema,
+    kind: z.enum(['declared', 'updated']).default('declared'),
+  })
+  .strict();
+
 const AgencyDeclarationBodySchema = z
   .object({
     record: AgencyRecordSchema,
@@ -445,6 +459,10 @@ export const createContinuumApiServer = (
         payload: {
           store: { ...storeStatus, issueCount: issues.length },
           defaultWorkspaceId: options.defaultWorkspaceId,
+          // The desk needs the declaring identity to build a record; it is
+          // a non-secret local operator id, and every write still travels
+          // the gate with a server-rendered confirmation.
+          operatorUserId: options.operatorUserId,
           pushBudget: ATTENTION_PUSH_BUDGET,
           liveCallsFromApi: 'never; Cognition-spending entry points are CLI-only with explicit consent flags',
         },
@@ -553,6 +571,11 @@ export const createContinuumApiServer = (
               })),
               unsettled: agencyDesk.unsettledActions(workspaceId),
             },
+          };
+        case '/repairs':
+          return {
+            status: 200,
+            payload: { repairs: agencyDesk.repairs(workspaceId) },
           };
         case '/reliability':
           return {
@@ -740,6 +763,37 @@ export const createContinuumApiServer = (
             verdict: decision.verdict,
             receipt: execution.receipt,
             ...(execution.result as Record<string, unknown> | null),
+          },
+        };
+      }
+      case rest === '/agency/presentation': {
+        // Two-step confirm: the client sends the record it intends to
+        // declare, the server renders it and returns the hash, and the
+        // declare call must echo that hash. The server never invents it.
+        const parsed = AgencyPresentationBodySchema.parse(await body());
+        return {
+          status: 200,
+          payload: {
+            renderedContextSha256: sha256CanonicalJson(
+              agencyDeclarationPresentation(parsed.record, parsed.kind),
+            ),
+            record: parsed.record,
+            kind: parsed.kind,
+          },
+        };
+      }
+      case rest === '/actions/presentation': {
+        // Same two-step confirm as declarations. The canonicaliser sorts by
+        // UTF-16 code unit, which no client can reproduce with jq and
+        // shasum, so the server publishes the hash rather than expecting
+        // the caller to compute it.
+        const parsed = ActionRequestPresentationBodySchema.parse(await body());
+        return {
+          status: 200,
+          payload: {
+            renderedContextSha256: sha256CanonicalJson(
+              actionRequestPresentation(parsed.capabilityId, parsed.params),
+            ),
           },
         };
       }
