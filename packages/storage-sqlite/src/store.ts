@@ -289,6 +289,14 @@ const AUXILIARY_JOURNALS: readonly (readonly [string, string, string])[] =
     ['minds_principal_bindings', 'binding_sequence', 'record_digest'],
   ] as const);
 
+/** SQLite reports contention as BUSY/LOCKED; neither means damage. */
+const isDatabaseBusy = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  return /SQLITE_BUSY|SQLITE_LOCKED|database is locked|database table is locked/iu.test(
+    message,
+  );
+};
+
 const IN_FLIGHT_ACTION_STATES: readonly string[] = Object.freeze([
   'requested',
   'authorized',
@@ -445,6 +453,8 @@ const HUMAN_EVENT_TYPES = new Set<MemoryDomainEventType>([
 export type StoreMode =
   | 'READ_WRITE'
   | 'READ_ONLY_INTEGRITY_FAILURE'
+  /** Data is fine; another process holds the write lock. */
+  | 'LOCKED_BY_ANOTHER_PROCESS'
   | 'CLOSED';
 
 export interface SQLiteStoreOptions {
@@ -864,6 +874,7 @@ export class ContinuumSQLiteStore {
   #issues: string[] = [];
   #fts5 = false;
   #journalAnchorVerified = false;
+  #lockedByAnotherProcess = false;
   #journalAnchorCoverage: 'not_configured' | 'memory_journal_only' | 'all_authority_journals' =
     'not_configured';
   #transactionDepth = 0;
@@ -1023,9 +1034,20 @@ export class ContinuumSQLiteStore {
           authorityIssues.push('foreign key verification failed after replay');
         }
       } catch (error) {
-        authorityIssues.push(
-          `projection replay failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        /**
+         * A database another process is writing is BUSY, not corrupt.
+         * Reporting it as an authority failure told the owner their
+         * append-only journal may have been tampered with when the real
+         * cause was launching the app twice — and it gets more likely as
+         * the database grows.
+         */
+        if (isDatabaseBusy(error)) {
+          this.#lockedByAnotherProcess = true;
+        } else {
+          authorityIssues.push(
+            `projection replay failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
       }
     }
     if (authorityIssues.length === 0) {
@@ -1039,7 +1061,15 @@ export class ContinuumSQLiteStore {
     }
     this.#database.exec('PRAGMA trusted_schema = OFF');
     this.#database.enableDefensive(true);
-    if (authorityIssues.length > 0) {
+    if (this.#lockedByAnotherProcess && authorityIssues.length === 0) {
+      // Distinct from an integrity failure: nothing is wrong with the data,
+      // another process simply holds the write lock.
+      this.#mode = 'LOCKED_BY_ANOTHER_PROCESS';
+      this.#issues = [
+        'another process holds the write lock on this database; Continuum is not reporting damage — close the other Continuum (API, desktop app, worker, or CLI) and reopen',
+      ];
+      this.#database.exec('PRAGMA query_only = ON');
+    } else if (authorityIssues.length > 0) {
       this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
       this.#issues = authorityIssues;
       this.#database.exec('PRAGMA query_only = ON');
@@ -5272,6 +5302,30 @@ export class ContinuumSQLiteStore {
         }
         this.#insertAgencyEventInTransaction(event);
         this.#applyAgencyProjection(event);
+      }
+      /**
+       * Agency capabilities declare daily caps too. Nothing consumed them,
+       * so a declared rateLimitPerDay on agency.* bounded nothing — and a
+       * grant's maxUses on agency_authority was bounded only by the
+       * pre-decision receipt scan, i.e. exactly the stale-count race the
+       * in-transaction consumption was introduced to close.
+       */
+      if (bundle.decision.obligations.rateLimitPerDay !== null) {
+        this.#consumeRateLimitInTransaction({
+          workspaceId: bundle.proposal.workspaceId,
+          capabilityId: bundle.proposal.capabilityId,
+          proposalId: bundle.proposal.proposalId,
+          cap: bundle.decision.obligations.rateLimitPerDay,
+        });
+      }
+      const agencyGrantId =
+        bundle.decision.policyContext?.delegationGrantId ?? null;
+      if (agencyGrantId !== null) {
+        this.#consumeDelegationUseInTransaction(
+          agencyGrantId,
+          bundle.proposal.workspaceId,
+          bundle.proposal.proposalId,
+        );
       }
       this.#insertImpactEdgesInTransaction(edges);
       this.#insertGateReceiptInTransaction(bundle);

@@ -14,6 +14,7 @@
     "desktop:build": "node scripts/build-desktop-app.ts",
     "desktop:install": "node scripts/build-desktop-app.ts --install \"$HOME/Desktop\"",
     "docs:capabilities": "node scripts/generate-capability-docs.ts",
+    "docs:capabilities:check": "node scripts/generate-capability-docs.ts --check",
     "worker:start": "corepack pnpm --filter @continuum/worker build && node apps/worker/dist/src/bin.js",
     "journal-anchor:bootstrap": "node scripts/journal-anchor.ts bootstrap --confirm-verified-recovery-baseline",
     "journal-anchor:verify": "node scripts/journal-anchor.ts verify",

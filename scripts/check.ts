@@ -48,7 +48,10 @@ const checks: readonly (readonly [string, readonly string[]])[] = [
   ['pnpm', ['--filter', '@continuum/worker', 'test']],
   ['pnpm', ['--filter', '@continuum/api', 'typecheck']],
   ['pnpm', ['--filter', '@continuum/api', 'test']],
-  ['pnpm', ['--filter', '@continuum/api', 'build']]
+  ['pnpm', ['--filter', '@continuum/api', 'build']],
+  // The capability doc claims to be a projection of the registry; this is
+  // what makes that claim true rather than aspirational.
+  ['node', ['scripts/generate-capability-docs.ts', '--check']]
 ];
 
 const nestedPnpm = resolveNestedPnpm(process.env, process.execPath);

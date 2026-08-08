@@ -149,6 +149,28 @@ export const buildAgencyDeclarationPlan = (
     if (superseded.status === 'superseded') {
       fail(`record ${supersededId} is already superseded`);
     }
+    /**
+     * A rule must not be repealable from outside the scope it governs.
+     * Constraints are resolved at the NEW record's scope, so a declaration
+     * at /unrelated naming supersedesConstraintId of a /finance rule saw
+     * that rule excluded as scope-disjoint — it never got to cap the act
+     * that killed it. The superseding record must therefore live at or
+     * inside the scope of the one it replaces.
+     */
+    if (
+      record.protocol === 'continuum.constraint-record.v1' &&
+      superseded.record.protocol === 'continuum.constraint-record.v1'
+    ) {
+      const oldScope = superseded.record.scope.scopePath;
+      const newScope = record.scope.scopePath;
+      const contained =
+        oldScope === '/' || newScope === oldScope || newScope.startsWith(`${oldScope}/`);
+      if (!contained) {
+        fail(
+          `constraint ${supersededId} governs ${oldScope}; a replacement declared at ${newScope} is outside the scope it would repeal`,
+        );
+      }
+    }
     events.push(
       AgencyEventSchema.parse({
         protocol: 'continuum.agency-event.v1',

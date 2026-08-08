@@ -3,7 +3,7 @@
  * registry in packages/controller/src/capabilities.ts — never edit the
  * output by hand. Run: `pnpm docs:capabilities` (controller must be built).
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -62,5 +62,46 @@ for (const entry of CAPABILITY_REGISTRY) {
   lines.push('');
 }
 const outputPath = resolve(projectRoot, 'docs/CAPABILITIES.md');
-writeFileSync(outputPath, `${lines.join('\n')}`);
-console.log(`generated ${outputPath} (${String(CAPABILITY_REGISTRY.length)} capabilities)`);
+const rendered = `${lines.join('\n')}`;
+
+/**
+ * `--check` verifies the committed projection matches the registry without
+ * writing. A doc that merely CLAIMS to be generated drifts silently; the
+ * root gate runs this so the claim is enforced. It found the file already
+ * one capability behind when it was added.
+ */
+if (process.argv.includes('--check')) {
+  const current = (() => {
+    try {
+      return readFileSync(outputPath, 'utf8');
+    } catch {
+      return null;
+    }
+  })();
+  if (current !== rendered) {
+    console.error(
+      JSON.stringify(
+        {
+          outcome: 'capability_docs_stale',
+          path: outputPath,
+          capabilities: CAPABILITY_REGISTRY.length,
+          remedy: 'run `corepack pnpm docs:capabilities` and commit the result',
+        },
+        null,
+        2,
+      ),
+    );
+    process.exit(1);
+  }
+  console.log(
+    JSON.stringify({
+      outcome: 'capability_docs_current',
+      capabilities: CAPABILITY_REGISTRY.length,
+    }),
+  );
+} else {
+  writeFileSync(outputPath, rendered);
+  console.log(
+    `generated ${outputPath} (${String(CAPABILITY_REGISTRY.length)} capabilities)`,
+  );
+}
