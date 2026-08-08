@@ -1385,6 +1385,8 @@ export class ProposalGate {
       readonly confirmation: GateConfirmation | null;
       /** Settlement timestamp; defaults to `now` when the effect is instant. */
       readonly settledAt?: string;
+      /** Wall-clock bound per adapter call; tests shorten it. */
+      readonly adapterTimeoutMs?: number;
     },
   ): Promise<GateExecution> {
     const preflight = this.#preflight(compiled, rawDecision, options);
@@ -1472,8 +1474,9 @@ export class ProposalGate {
       );
     }
 
-    const effect = await runEffect(adapter, adapterInput);
-    const verified = await runVerify(adapter, adapterInput);
+    const timeoutMs = options.adapterTimeoutMs ?? ADAPTER_TIMEOUT_MS;
+    const effect = await runEffect(adapter, adapterInput, timeoutMs);
+    const verified = await runVerify(adapter, adapterInput, timeoutMs);
 
     /**
      * A verify path that could not run proves nothing in EITHER direction.
@@ -1622,6 +1625,8 @@ export class ProposalGate {
       readonly now: string;
       readonly confirmation: GateConfirmation | null;
       readonly settledAt?: string;
+      /** Wall-clock bound per adapter call; tests shorten it. */
+      readonly adapterTimeoutMs?: number;
     },
   ): Promise<GateExecution> {
     const preflight = this.#preflight(compiled, rawDecision, options);
@@ -1685,7 +1690,11 @@ export class ProposalGate {
         receipt('failed', `expected outcome unavailable: ${errorDetail(error)}`),
       );
     }
-    const verified = await runVerify(adapter, adapterInput);
+    const verified = await runVerify(
+      adapter,
+      adapterInput,
+      options.adapterTimeoutMs ?? ADAPTER_TIMEOUT_MS,
+    );
     if (verified === null) {
       return finish(
         receipt(
@@ -1797,6 +1806,8 @@ export class ProposalGate {
       readonly now: string;
       readonly confirmation: GateConfirmation | null;
       readonly settledAt?: string;
+      /** Wall-clock bound per adapter call; tests shorten it. */
+      readonly adapterTimeoutMs?: number;
     },
   ): Promise<GateExecution> {
     const preflight = this.#preflight(compiled, rawDecision, options);
@@ -1885,11 +1896,17 @@ export class ProposalGate {
       );
     }
 
+    const compensationTimeoutMs = options.adapterTimeoutMs ?? ADAPTER_TIMEOUT_MS;
     const effect = await runEffect(
       { ...adapter, execute: adapter.compensate } as ActionAdapter,
       adapterInput,
+      compensationTimeoutMs,
     );
-    const verified = await runVerify(adapter, adapterInput);
+    const verified = await runVerify(
+      adapter,
+      adapterInput,
+      compensationTimeoutMs,
+    );
     const expected = (() => {
       try {
         return adapter.expectedOutcome(adapterInput);
@@ -2834,12 +2851,50 @@ const errorDetail = (error: unknown): string =>
  * 'unknown' is an unresolved one. Both are recorded — neither is allowed to
  * propagate out of the plane and abort the settlement that documents it.
  */
+/**
+ * Wall-clock bound for a single adapter call. An adapter that never
+ * returns would otherwise hold the gate — and, for a real effect, hold the
+ * effect key — forever with no record of why.
+ */
+const ADAPTER_TIMEOUT_MS = 30_000;
+
+const withTimeout = async <T>(
+  work: Promise<T>,
+  timeoutMs: number,
+): Promise<{ ok: true; value: T } | { ok: false; timedOut: true }> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<{ ok: false; timedOut: true }>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ ok: false, timedOut: true });
+    }, timeoutMs);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([
+      work.then((value) => ({ ok: true as const, value })),
+      timeout,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+};
+
 const runEffect = async (
   adapter: ActionAdapter,
   input: Parameters<ActionAdapter['execute']>[0],
+  timeoutMs: number = ADAPTER_TIMEOUT_MS,
 ): Promise<{ disposition: 'applied' | 'unknown'; detail: string }> => {
   try {
-    return await adapter.execute(input);
+    const raced = await withTimeout(adapter.execute(input), timeoutMs);
+    if (!raced.ok) {
+      // A timeout is the canonical unknown: the effect may well have
+      // landed, so calling it a failure is how a retry double-sends.
+      return {
+        disposition: 'unknown',
+        detail: `adapter did not return within ${String(timeoutMs)}ms; the effect may or may not have happened`,
+      };
+    }
+    return raced.value;
   } catch (error) {
     return {
       disposition: 'unknown',
@@ -2855,9 +2910,12 @@ const runEffect = async (
 const runVerify = async (
   adapter: ActionAdapter,
   input: Parameters<ActionAdapter['verify']>[0],
+  timeoutMs: number = ADAPTER_TIMEOUT_MS,
 ): Promise<Awaited<ReturnType<ActionAdapter['verify']>> | null> => {
   try {
-    return await adapter.verify(input);
+    const raced = await withTimeout(adapter.verify(input), timeoutMs);
+    // A verify that hangs proves nothing, exactly like one that throws.
+    return raced.ok ? raced.value : null;
   } catch {
     return null;
   }

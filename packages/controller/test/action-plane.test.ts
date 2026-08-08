@@ -246,6 +246,7 @@ const requestExport = (
 const runExport = async (
   harnessed: Harness,
   actionId: string,
+  options: { adapterTimeoutMs?: number } = {},
   actor: PrincipalBinding = principal('human'),
   at: string = T2,
 ): Promise<{
@@ -266,6 +267,9 @@ const runExport = async (
     now: at,
     confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: at },
     settledAt: T3,
+    ...(options.adapterTimeoutMs === undefined
+      ? {}
+      : { adapterTimeoutMs: options.adapterTimeoutMs }),
   });
   return {
     outcome: execution.receipt.outcome,
@@ -720,6 +724,41 @@ describe('regressions from the multi-lens discovery audit', () => {
     );
     expect(requestExport(h, 'brief.md').outcome).toBe('failed');
   });
+
+  it('settles a hanging adapter as unknown instead of waiting forever', async () => {
+    // A never-returning adapter used to hold the gate, and with it the
+    // effect key, indefinitely and with no record of why.
+    const root = freshDirectory('hang');
+    const base = createContinuityBriefExporter(root);
+    const hanging: ActionAdapter = {
+      ...base,
+      async execute() {
+        await new Promise(() => {
+          // never resolves
+        });
+        throw new Error('unreachable');
+      },
+    };
+    const h = harness('hang', [hanging]);
+    const requested = requestExport(h, 'brief.md');
+    const executed = await runExport(h, requested.actionId!, {
+      adapterTimeoutMs: 50,
+    });
+    expect(executed.outcome).toBe('confirmed_executed');
+    const state = h.store.getActionState(requested.actionId!);
+    expect(state?.state).toBe('completion_unknown');
+    // The reason lives on the settlement, where the world's state is
+    // described; the receipt describes what the gate did.
+    const settlement = h.store
+      .listActionEvents(WORKSPACE_ID)
+      .filter((event) => event.actionId === requested.actionId)
+      .find((event) => event.kind === 'settled');
+    expect(settlement?.settlement?.detail ?? '').toMatch(
+      /did not return within/u,
+    );
+    // The key stays held, because the effect may well have happened.
+    expect(requestExport(h, 'brief.md').outcome).toBe('failed');
+  }, 15_000);
 
   it('refuses an over-budget attempt BEFORE the effect runs', async () => {
     // The budget used to be consumed at settlement, so the 25th export
