@@ -70,3 +70,31 @@ pnpm journal-anchor:bootstrap
 用 `Ctrl-C` 停止本地 API。不要把端口转发到局域网或互联网；当前没有远程认证、
 TLS、反向代理信任、常驻 Worker 或生产部署支持。真实 Minds 操作只允许通过
 `scripts/live-minds.ts` 的显式同意门禁执行，不属于本演示。
+
+## 可验证智能体层（v6）
+
+Desk 的治理面板可以直接声明意图与约束；确认哈希由服务端渲染后下发，页面不自行
+计算。真实动作分两步：先「请求」占用 effectKey 并取得授权，再「执行」产生真实
+效果并由独立读回复验。未确定的动作提供「按真实状态对账」，已验证成功的动作提供
+「撤销并复验」。
+
+```bash
+# 只读检查一个已登记备份（不会改变该文件）
+CONTINUUM_DB_PATH=/absolute/path/to/backup/continuum.sqlite \
+CONTINUUM_JOURNAL_ANCHOR_PATH=/absolute/path/to/anchor.sqlite \
+corepack pnpm journal-anchor:verify
+```
+
+常驻扫描进程（与 API 分开运行；只经门写入，不产生外部效果）：
+
+```bash
+CONTINUUM_DB_PATH=/absolute/path/to/continuum.sqlite \
+CONTINUUM_JOURNAL_ANCHOR_PATH=/absolute/path/to/anchor.sqlite \
+CONTINUUM_WORKSPACE_ID=wsp_... \
+CONTINUUM_OPERATOR_USER_ID=usr_... \
+CONTINUUM_WORKER_INTERVAL_MS=300000 \
+corepack pnpm worker:start
+```
+
+同一数据库同时被另一个 Continuum 打开时，第二个进程会报告
+`LOCKED_BY_ANOTHER_PROCESS` 并说明关闭哪一个——这不是完整性失败。
