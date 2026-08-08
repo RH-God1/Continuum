@@ -303,7 +303,7 @@ const requestAndAuthorize = (
   actionId: string,
 ): void => {
   const bundle = bundleFor(store, {
-    capabilityId: 'export.continuity.brief',
+    capabilityId: 'action.request',
     input: { kind: 'action.request', actionId } as JsonValue,
     principalKind: 'human',
   });
@@ -347,7 +347,7 @@ const settleAction = (
     options.withObservation ?? (outcome === 'succeeded');
   const observationId = freshId('obs');
   const bundle = bundleFor(store, {
-    capabilityId: 'action.settle',
+    capabilityId: 'export.continuity.brief',
     input: { kind: 'action.settle', actionId, outcome } as JsonValue,
     principalKind: 'service',
   });
@@ -635,7 +635,7 @@ describe('action lifecycle storage', () => {
     expect(store.listUnsettledActions(WORKSPACE)).toHaveLength(1);
 
     const bundle = bundleFor(store, {
-      capabilityId: 'action.settle',
+      capabilityId: 'export.continuity.brief',
       input: { kind: 'action.reconcile', actionId } as JsonValue,
       principalKind: 'service',
     });

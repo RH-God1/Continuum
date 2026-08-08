@@ -250,6 +250,36 @@ const attentionEventFromRow = (row: SQLiteRow): AttentionLifecycleEvent =>
  * resolves to the empty set and fails closed, like attention transitions.
  */
 const ACTION_ABSENT_STATE = 'ABSENT';
+/**
+ * Events written BEFORE their effect runs. Their gate receipt cannot exist
+ * yet — it is only knowable once the effect settles — so the open-time
+ * verifier exempts exactly these from the receipt requirement, and an
+ * interrupted attempt legitimately leaves one behind.
+ */
+const PRE_EFFECT_ACTION_KINDS: ReadonlySet<string> = new Set([
+  'started',
+  'compensation_started',
+]);
+
+/**
+ * Which capability authorizes each stage of an action's life. The stages
+ * are deliberately governed by DIFFERENT capabilities: reserving an effect
+ * key, running the effect, and reversing a completed effect are three
+ * distinct acts a person may want to permit separately. An event carries
+ * the action's own capability, so the receipt check maps the stage to the
+ * capability that legitimately produces it.
+ */
+const AUTHORIZING_CAPABILITY_BY_STAGE: Readonly<
+  Record<string, string | null>
+> = {
+  requested: 'action.request',
+  authorized: 'action.request',
+  cancelled: 'action.request',
+  compensation_settled: 'action.compensate',
+  // null = the action's own capability authorizes this stage.
+  settled: null,
+  reconciling: null,
+};
 const ACTION_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   requested: new Set([ACTION_ABSENT_STATE]),
   authorized: new Set(['requested']),
@@ -1952,16 +1982,31 @@ export class ContinuumSQLiteStore {
         proposalId: string,
         workspaceId: string,
         what: string,
+        capabilityId: string | null = null,
       ): void => {
-        const paired = this.#database
-          .prepare(
-            `SELECT 1 AS found FROM gate_receipts
-             WHERE proposal_id = ? AND workspace_id = ?
-               AND outcome IN ('executed', 'confirmed_executed')`,
-          )
-          .get(proposalId, workspaceId);
+        const paired =
+          capabilityId === null
+            ? this.#database
+                .prepare(
+                  `SELECT 1 AS found FROM gate_receipts
+                   WHERE proposal_id = ? AND workspace_id = ?
+                     AND outcome IN ('executed', 'confirmed_executed')`,
+                )
+                .get(proposalId, workspaceId)
+            : this.#database
+                .prepare(
+                  `SELECT 1 AS found FROM gate_receipts
+                   WHERE proposal_id = ? AND workspace_id = ?
+                     AND capability_id = ?
+                     AND outcome IN ('executed', 'confirmed_executed')`,
+                )
+                .get(proposalId, workspaceId, capabilityId);
         if (paired === undefined) {
-          fail(`${what} lacks its gate receipt`);
+          fail(
+            capabilityId === null
+              ? `${what} lacks its gate receipt`
+              : `${what} lacks a successful gate receipt for ${capabilityId}`,
+          );
         }
       };
 
@@ -2192,14 +2237,23 @@ export class ContinuumSQLiteStore {
             `outcome observation pairs a non-settlement event ${event.actionEventId}`,
           );
         }
-        if (event.kind !== 'started') {
-          // A 'started' event is durably written BEFORE its effect runs, so
-          // its receipt cannot exist yet; an interrupted attempt legitimately
-          // leaves one behind. Every other action event is gate-born.
+        if (!PRE_EFFECT_ACTION_KINDS.has(event.kind)) {
+          /**
+           * Pre-effect markers are written BEFORE their effect runs, so
+           * their receipt cannot exist yet. Every other action event is
+           * gate-born and must pair with a receipt for the capability that
+           * is actually authorized to produce it — a receipt for some
+           * unrelated capability is not authorization for this event.
+           *
+           * The action's own capability authorizes its forward lifecycle;
+           * reversing a completed effect is a different act with its own
+           * capability, so compensation events pair with that one instead.
+           */
           requireSuccessfulReceipt(
             event.proposalId,
             event.workspaceId,
             `action event ${event.actionEventId}`,
+            AUTHORIZING_CAPABILITY_BY_STAGE[event.kind] ?? event.capabilityId,
           );
         }
         const nextVerified =
@@ -5245,13 +5299,15 @@ export class ContinuumSQLiteStore {
   beginActionAttempt(rawEvent: ActionEvent): void {
     this.#assertWritable();
     const event = ActionEventSchema.parse(rawEvent);
-    if (event.kind !== 'started') {
-      fail('only a started event may be appended ahead of its gate receipt');
+    if (!PRE_EFFECT_ACTION_KINDS.has(event.kind)) {
+      fail(
+        'only a pre-effect marker (started, compensation_started) may be appended ahead of its gate receipt',
+      );
     }
     this.#transaction(() => {
       const prior = this.#actionStateRow(event.actionId);
       const priorState = prior?.state ?? ACTION_ABSENT_STATE;
-      const legalFrom = ACTION_TRANSITIONS['started'] ?? new Set<string>();
+      const legalFrom = ACTION_TRANSITIONS[event.kind] ?? new Set<string>();
       if (!legalFrom.has(priorState)) {
         fail(`action attempt cannot leave state ${priorState}`);
       }
@@ -5264,10 +5320,29 @@ export class ContinuumSQLiteStore {
       ) {
         fail('an action attempt cannot drift its action identity');
       }
-      if (event.attemptNumber !== authorized.attemptNumber + 1) {
+      const expectedAttempt =
+        event.kind === 'started'
+          ? authorized.attemptNumber + 1
+          : authorized.attemptNumber;
+      if (event.attemptNumber !== expectedAttempt) {
         fail(
-          `action attempt expected attempt ${String(authorized.attemptNumber + 1)}, carried ${String(event.attemptNumber)}`,
+          `action attempt expected attempt ${String(expectedAttempt)}, carried ${String(event.attemptNumber)}`,
         );
+      }
+      /**
+       * The attempt marker is receipt-exempt, so its proposal is the one
+       * thing nothing else can vouch for. Requiring the action's own
+       * authorizing receipt to exist means a fabricated attempt cannot be
+       * injected against an action that was never authorized.
+       */
+      const authorizing = this.#database
+        .prepare(
+          `SELECT 1 AS found FROM action_events
+           WHERE action_id = ? AND event_kind = 'authorized'`,
+        )
+        .get(event.actionId);
+      if (authorizing === undefined) {
+        fail('an action attempt requires a recorded authorization');
       }
       this.#insertActionEventInTransaction(event);
       this.#applyActionProjection(event, null, authorized);

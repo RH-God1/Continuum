@@ -370,6 +370,39 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     failureRecovery: '请求与授权同事务；失败零动作状态',
   },
   {
+    capabilityId: 'action.compensate',
+    title: '撤销已验证的真实动作',
+    summary:
+      '对一个已验证成功的动作执行适配器声明的补偿路径，并以独立读回确认补偿本身真的落地；补偿失败或读回不一致时原效果仍视为存在。',
+    effectDomain: 'local_effect',
+    reversibility: 'compensable',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({
+      rateLimitPerDay: 24,
+      notifyOwner: true,
+      requireRenderedContextHash: true,
+    }),
+    dispatch: 'gate',
+    inputContract: 'ProposalGate.compileActionCompensation — { actionId }',
+    outputContract:
+      'ExecutionReceipt + action_events（compensation_started + compensation_settled）+ OutcomeObservation',
+    prerequisiteState:
+      '动作处于 settled_succeeded；其能力的适配器声明了 compensate；确认哈希绑定服务端渲染',
+    expectedEvents: [
+      'action_events：compensation_started（先于效果，回执尚不可知）、compensation_settled',
+      'outcome_observations：补偿后的独立读回（与结算同事务）',
+      'rate_limit_consumptions',
+      'gate_receipts',
+    ],
+    idempotencyRule:
+      '同一动作只能补偿一次（compensation_started 只能离开 settled_succeeded）',
+    failureRecovery:
+      '补偿失败或读回不一致时状态回到 settled_succeeded：原效果仍然存在，不得当作已撤销；读回路径本身不可用时结算为 completion_unknown，同样按「原效果仍存在」处理',
+  },
+  {
     capabilityId: 'export.continuity.brief',
     title: '导出连续性简报（真实本机效果）',
     summary:

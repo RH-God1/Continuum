@@ -870,6 +870,49 @@ export class ProposalGate {
     });
   }
 
+  /** Compensating a verified action is itself a real effect, so it is gated. */
+  compileActionCompensation(
+    rawRequest: GateActionExecutionRequest,
+  ): CompiledProposal {
+    const request = GateActionExecutionRequestSchema.parse(rawRequest);
+    const state =
+      this.#store.getActionState(request.actionId) ??
+      fail(`action ${request.actionId} has not been requested`);
+    if (state.workspaceId !== request.workspaceId) {
+      fail('action compensation crosses the workspace boundary');
+    }
+    if (state.state !== 'settled_succeeded') {
+      fail(
+        `action ${request.actionId} is ${state.state}; only a verified success can be compensated`,
+      );
+    }
+    const adapter =
+      this.#adapters?.find(state.capabilityId) ??
+      fail(
+        `capability ${state.capabilityId} has no registered execution adapter`,
+      );
+    if (adapter.compensate === undefined) {
+      fail(
+        `adapter ${adapter.adapterId} declares no compensation path; this effect cannot be reversed by Continuum`,
+      );
+    }
+    const input = cloneAndFreezeJson({
+      kind: 'action.compensate',
+      requestId: request.requestId,
+      actionId: request.actionId,
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber: state.attemptNumber,
+    } as unknown as JsonValue) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'action.compensate',
+      input,
+      evidenceMemoryIds: [],
+      evidence: { sourceIds: [], taint: combineTaint([]) },
+    });
+  }
+
   decide(compiled: CompiledProposal, decidedAtIso: string): PolicyDecision {
     const proposal = ProposalEnvelopeSchema.parse(compiled.proposal);
     if (sha256CanonicalJson(compiled.input) !== proposal.inputSha256) {
@@ -1611,6 +1654,204 @@ export class ProposalGate {
     }
   }
 
+  /**
+   * Run the adapter's compensation and prove it landed. Same four steps as
+   * a forward effect — marker before the effect, effect, INDEPENDENT
+   * read-back, settlement committed with its observation — because a
+   * reversal that is merely attempted is not a reversal.
+   *
+   * The asymmetry that matters: if compensation fails or cannot be
+   * verified, the action returns to settled_succeeded. The original effect
+   * is still out there, and saying otherwise would be the worst possible
+   * lie for a repair path to tell.
+   */
+  async compensateAction(
+    compiled: CompiledProposal,
+    rawDecision: PolicyDecision,
+    options: {
+      readonly now: string;
+      readonly confirmation: GateConfirmation | null;
+      readonly settledAt?: string;
+    },
+  ): Promise<GateExecution> {
+    const preflight = this.#preflight(compiled, rawDecision, options);
+    if (preflight.terminal !== null) return preflight.terminal;
+    const { proposal, decision, now, executionInput, receipt, finish } =
+      preflight;
+    const settledAt = CanonicalTimestampSchema.parse(options.settledAt ?? now);
+    const record = executionInput as Record<string, unknown>;
+    const actionId = record['actionId'];
+    if (proposal.capabilityId !== 'action.compensate') {
+      return finish(
+        receipt(
+          'failed',
+          `capability ${proposal.capabilityId} is not a compensation and must run through its own path`,
+        ),
+      );
+    }
+    if (typeof actionId !== 'string' || actionId.length === 0) {
+      return finish(receipt('failed', 'compensation input names no action'));
+    }
+    const state = this.#store.getActionState(actionId);
+    if (state === null || state.workspaceId !== proposal.workspaceId) {
+      return finish(receipt('failed', `action ${actionId} does not exist here`));
+    }
+    if (state.state !== 'settled_succeeded') {
+      return finish(
+        receipt(
+          'failed',
+          `action ${actionId} is ${state.state}; only a verified success can be compensated`,
+        ),
+      );
+    }
+    const adapter = this.#adapters?.find(state.capabilityId) ?? null;
+    if (adapter?.compensate === undefined) {
+      return finish(
+        receipt(
+          'failed',
+          `capability ${state.capabilityId} has no compensation path`,
+        ),
+      );
+    }
+
+    const adapterInput = {
+      store: this.#store,
+      workspaceId: proposal.workspaceId,
+      params:
+        (state.request as { params?: Record<string, unknown> }).params ?? {},
+      now,
+    };
+    const base = {
+      protocol: 'continuum.action-event.v1' as const,
+      actionId,
+      workspaceId: proposal.workspaceId,
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber: state.attemptNumber,
+      request: null,
+      adapterId: adapter.adapterId,
+      proposalId: proposal.proposalId,
+      actorPrincipalId: proposal.principal.principalId,
+    };
+    const marker: ActionEvent = {
+      ...base,
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        proposal.proposalId,
+        'compensation_started',
+      ]),
+      kind: 'compensation_started',
+      settlement: null,
+      occurredAt: now,
+    };
+    // Durable before the reversal runs, exactly like a forward attempt.
+    try {
+      this.#store.beginActionAttempt(marker);
+    } catch (error) {
+      return finish(
+        receipt(
+          'failed',
+          `compensation marker could not be recorded, so nothing was attempted: ${errorDetail(error)}`,
+        ),
+      );
+    }
+
+    const effect = await runEffect(
+      { ...adapter, execute: adapter.compensate } as ActionAdapter,
+      adapterInput,
+    );
+    const verified = await runVerify(adapter, adapterInput);
+    const expected = (() => {
+      try {
+        return adapter.expectedOutcome(adapterInput);
+      } catch {
+        return null;
+      }
+    })();
+
+    /**
+     * A compensated target must NOT still read as the original expected
+     * outcome. That is the check: reversal means the forward expectation
+     * no longer holds.
+     */
+    const reversed =
+      verified !== null &&
+      expected !== null &&
+      verified.observedSha256 !== expected.sha256;
+    const succeeded = effect.disposition === 'applied' && reversed;
+    const observation: OutcomeObservation | null =
+      verified === null
+        ? null
+        : {
+            protocol: 'continuum.outcome-observation.v1',
+            observationId: deterministicId(
+              'obs',
+              'continuum.outcome-observation.v1',
+              [proposal.proposalId, 'compensation'],
+            ),
+            actionId,
+            workspaceId: proposal.workspaceId,
+            method: 'read_back',
+            adapterId: adapter.adapterId,
+            matchesExpected: succeeded,
+            expectedSha256: expected?.sha256 ?? null,
+            observedSha256: verified.observedSha256,
+            observedSummary: verified.observedSummary,
+            detail: verified.detail,
+            observedAt: settledAt,
+          };
+
+    const settled: ActionEvent = {
+      ...base,
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        proposal.proposalId,
+        'compensation_settled',
+      ]),
+      kind: 'compensation_settled',
+      settlement: {
+        outcome: succeeded
+          ? 'succeeded'
+          : verified === null
+            ? 'completion_unknown'
+            : 'failed',
+        detail: succeeded
+          ? `${effect.detail}; reversal verified: ${observation?.observedSummary ?? 'n/a'}`
+          : verified === null
+            ? `${effect.detail}; the verify path could not run, so the original effect must be assumed to still exist`
+            : `${effect.detail}; the target still reads as the original outcome, so the effect was NOT reversed`,
+        observationId: succeeded ? (observation?.observationId ?? null) : null,
+        reconciled: false,
+      },
+      occurredAt: settledAt,
+    };
+
+    const built = receipt(
+      decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed',
+      `action ${actionId} compensation ${succeeded ? 'verified' : 'not verified'}`,
+    );
+    try {
+      this.#store.commitActionTransition({
+        events: [settled],
+        observation: succeeded ? observation : null,
+        impactEdges: [],
+        proposal,
+        decision,
+        receipt: built,
+        executionInput,
+      });
+      return {
+        receipt: built,
+        result: { actionId, compensated: succeeded, observation },
+      };
+    } catch (error) {
+      return finish(
+        receipt(
+          'failed',
+          `compensation settlement could not commit: ${errorDetail(error)}`,
+        ),
+      );
+    }
+  }
+
   /** Agency declarations: events, derived impact edges, and receipt as one. */
   #dispatchAgencyDeclaration(parts: {
     readonly proposal: ProposalEnvelope;
@@ -2174,7 +2415,10 @@ export class ProposalGate {
         } as unknown as JsonValue) as JsonValue,
       );
     }
-    if (ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
+    if (
+      ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId) ||
+      proposal.capabilityId === 'action.compensate'
+    ) {
       const state = this.#store.getActionState(record['actionId'] as string);
       return sha256CanonicalJson(
         cloneAndFreezeJson(

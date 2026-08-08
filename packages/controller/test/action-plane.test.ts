@@ -562,6 +562,89 @@ describe('regressions from the adversarial review', () => {
     expect(refused).toBeGreaterThan(0);
   });
 
+  it('compensates a verified effect and proves the reversal landed', async () => {
+    const h = harness('compensate');
+    const requested = requestExport(h, 'brief.md');
+    const actionId = requested.actionId!;
+    await runExport(h, actionId);
+    expect(h.store.getActionState(actionId)?.state).toBe('settled_succeeded');
+    const before = readFileSync(join(h.exportRoot, 'brief.md'), 'utf8');
+    expect(before).toContain('# Continuity brief');
+
+    const compiled = h.gate.compileActionCompensation({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T3,
+    });
+    const decision = h.gate.decide(compiled, T3);
+    const execution = await h.gate.compensateAction(compiled, decision, {
+      now: T3,
+      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+    });
+    expect(execution.receipt.outcome).toBe('confirmed_executed');
+    expect((execution.result as { compensated: boolean }).compensated).toBe(
+      true,
+    );
+    expect(h.store.getActionState(actionId)?.state).toBe('compensated');
+    // The reversal is real on disk, and it was read back independently.
+    const after = readFileSync(join(h.exportRoot, 'brief.md'), 'utf8');
+    expect(after).toContain('Withdrawn');
+    const observations = h.store.listOutcomeObservations(actionId);
+    expect(observations.at(-1)?.matchesExpected).toBe(true);
+  });
+
+  it('does not claim a reversal when the target still reads as the original', async () => {
+    // A compensation that quietly does nothing must not be recorded as a
+    // reversal — that is the most dangerous lie a repair path can tell.
+    const root = freshDirectory('compensate-noop');
+    const base = createContinuityBriefExporter(root);
+    const noop: ActionAdapter = {
+      ...base,
+      async compensate() {
+        return { disposition: 'applied', detail: 'claimed to withdraw' };
+      },
+    };
+    const h = harness('compensate-noop', [noop]);
+    const requested = requestExport(h, 'brief.md');
+    const actionId = requested.actionId!;
+    await runExport(h, actionId);
+
+    const compiled = h.gate.compileActionCompensation({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T3,
+    });
+    const decision = h.gate.decide(compiled, T3);
+    const execution = await h.gate.compensateAction(compiled, decision, {
+      now: T3,
+      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+    });
+    expect((execution.result as { compensated: boolean }).compensated).toBe(
+      false,
+    );
+    // Back to settled_succeeded: the original effect is still out there.
+    expect(h.store.getActionState(actionId)?.state).toBe('settled_succeeded');
+    expect(h.store.getActionState(actionId)?.verified).toBe(true);
+  });
+
+  it('refuses to compensate anything that is not a verified success', () => {
+    const h = harness('compensate-guard');
+    const requested = requestExport(h, 'brief.md');
+    expect(() =>
+      h.gate.compileActionCompensation({
+        requestId: nextRequestId(),
+        workspaceId: WORKSPACE_ID,
+        actionId: requested.actionId!,
+        principal: principal('human'),
+        at: T3,
+      }),
+    ).toThrow(/only a verified success can be compensated/u);
+  });
+
   it('refuses to run a real effect through reconcileAction for a foreign capability', async () => {
     const h = harness('reconcile-guard');
     const record = intent();
