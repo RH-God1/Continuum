@@ -137,3 +137,37 @@
 37. `agency_records.record_id` 是全局主键且查找不带 Workspace 过滤。跨
     Workspace 的取代被 `AgencyEventSchema` 的跨界校验拒绝，但同 id 声明会以
     「内容不同」失败，从而泄露另一 Workspace 中存在该 id。
+
+## 完成轮之后仍然存在的限制（2026-08-08，两轮子智能体审查后如实登记）
+
+38. **门没有 requestId 幂等重放**。真正的幂等边界是各自具体的机制：effectKey
+    的进行中占用、确定性记录身份、注意力去重键、声明的逐字节重放。能力清单中
+    原本声称「同 requestId 重放返回既有回执」的字样已更正为实际行为。API 每次
+    调用都生成新的 requestId，客户端目前也无法指定。
+39. **`cancelled` 动作状态是死 schema**。状态机、存储 CHECK 与合同都允许它，但
+    没有任何代码构造它：授权后改变主意只能等到结算或对账，不能主动取消。
+40. **`requested` 与 `authorized` 在同一事务同一时刻写入**，`authorized` 事件不
+    携带批准者、授权 id、范围或有效期。原计划要求二者可分离（谁请求、谁批准），
+    目前只是一个标签。
+41. **计划的完成推导没有输入**。`done_unverified → done_verified` 的推导已实现
+    并有测试，但没有任何代码把任务写成 `done_unverified`：已验证的动作不会回写
+    它所服务的任务。`GoalStatus.achieved`、`completionCondition` 与
+    `PlanTaskRecord.blockers` 目前没有读者。
+42. **约束解析的 `advisory` 与 `excluded` 输出被计算后丢弃**。仅声明型约束
+    （`declarative_only`）在裁决、回执与桌面上都不可见；被排除的约束同样不可见。
+    文件注释称其「被登记而非静默」，就该注释的字面含义而言目前只在返回值中成立。
+43. **`memory_events` 是唯一没有回执配对要求的权威日志**。API 只能经门抵达它，
+    但 `appendDomainEvent` 是公开方法：「一切权威写入都经过一道门」对这张表是
+    约定而非结构性强制，其余日志都有开库回执配对校验。
+44. **开库校验与投影重建是全量的，没有保留或压缩策略**。每次打开都
+    `.all()` 全部权威日志并重建全部投影；v6 各表只追加且由触发器与 authorizer
+    保护，任何人（包括所有者）都无法删除行。数据量增长后打开成本线性上升，
+    尚未测量到实际拐点。
+45. **`absent` / `gated` 由一个合并的可达集合判定**，该集合同时排除
+    `dispatch != 'gate'` 与无适配器的能力；`precondition_unmet` 目前没有产生者。
+    因此 `source.capture`、`recall.answer` 这类专用流程能力会被标为 `gated`。
+46. **上下文编译器不在推理座席的必经路径上**。`ContinueWorkController` 仍使用
+    `assembleCreativeSlice`（只有记忆与冲突），因此意图、约束与决策在生成时对
+    Mind 不可见；`ContextPackage.contentSha256` 计算出来但没有绑定到任何回执。
+47. **桌面只提供意图与约束的声明表单**。决策、目标、任务与授权仍需通过 API 的
+    两步确认流程声明（`/agency/presentation` → `/agency/declare`）。

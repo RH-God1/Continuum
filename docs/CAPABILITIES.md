@@ -38,7 +38,7 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 - 输出合同：ExecutionReceipt + 更新后的 MemoryRecord（active）
 - 前置状态：候选处于 pending_review/conflicted；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要
 - 预期持久记录：memory_events：审阅批准事件批（含冲突准入结果）；gate_receipts：confirmed_executed
-- 幂等规则：同 requestId 重放返回既有回执；版本漂移以 void_stale 作废
+- 幂等规则：提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废。门本身没有 requestId 重放分支：重复提交会产生第二份回执，由 expectedVersion 与 CAS 切片阻止重复生效
 - 失败与恢复：效果与成功回执同事务——失败只追加失败回执，不留半个权威事件；重新加载候选后重试
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
@@ -52,7 +52,7 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 - 输出合同：ExecutionReceipt + 更新后的 MemoryRecord（rejected）
 - 前置状态：候选处于 pending_review/conflicted；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要
 - 预期持久记录：memory_events：审阅拒绝事件；gate_receipts：confirmed_executed
-- 幂等规则：同 requestId 重放返回既有回执；版本漂移以 void_stale 作废
+- 幂等规则：提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废。门本身没有 requestId 重放分支：重复提交会产生第二份回执，由 expectedVersion 与 CAS 切片阻止重复生效
 - 失败与恢复：同审阅批准：失败零权威事件，仅失败回执
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
@@ -66,7 +66,7 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 - 输出合同：ExecutionReceipt + 裁决后的记忆状态（supersession 链）
 - 前置状态：冲突集开放且整组一致；裁决输入与当前冲突投影一致
 - 预期持久记录：memory_events：裁决事件批；gate_receipts：confirmed_executed
-- 幂等规则：同 requestId 重放返回既有回执
+- 幂等规则：提案身份由 workspace+requestId 确定；门没有 requestId 重放分支，重复提交由冲突集状态与 CAS 切片阻止重复生效
 - 失败与恢复：原子批：失败零事件；纠正永远以新的关联事件表达，不改写历史
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
@@ -150,7 +150,7 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 输出合同：生命周期事件 + 更新后的卡片状态
 - 前置状态：卡片存在且处于可操作状态（active/snoozed）
 - 预期持久记录：attention_events：dismissed/snoozed/acted；gate_receipts
-- 幂等规则：同 requestId 重放；终态卡片拒绝再次操作
+- 幂等规则：终态卡片拒绝再次操作；门没有 requestId 重放分支
 - 失败与恢复：失败不改变卡片状态；重新读取卡片后重试
 - 义务：决策 TTL 15 分钟
 - 污点：不敏感（本能力不消费证据内容）
@@ -164,7 +164,7 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 输出合同：ExecutionReceipt + agency_records 投影中的新／更新记录
 - 前置状态：声明的记录尚未存在（更新则必须已存在且身份不变）；supersession 必须在同一批次内翻转旧记录；确认哈希等于服务端渲染摘要
 - 预期持久记录：agency_events：declared/updated（含完整记录快照）；impact_edges：声明附带的依赖边；gate_receipts：confirmed_executed
-- 幂等规则：同 requestId 重放返回既有回执；重复声明同一 recordId 失败关闭
+- 幂等规则：逐字节相同的重复声明命中重放（零新事件）；同 recordId 不同内容失败关闭。门没有 requestId 重放分支
 - 失败与恢复：事件、投影、影响边与成功回执同事务：失败只留失败回执，不留半个声明
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
@@ -178,7 +178,7 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 输出合同：RepairProposal 记录（open）+ 回执；受影响项均附遍历路径
 - 前置状态：被纠正对象存在于同一 Workspace；影响图可读
 - 预期持久记录：agency_events：repair 声明；gate_receipts
-- 幂等规则：同 requestId 重放返回既有提案，不重复遍历
+- 幂等规则：提案身份包含纠正对象与时间，因此每次提出都是新提案；逐字节相同的重复声明才命中重放
 - 失败与恢复：失败不产生提案；影响图与被纠正记录均未改变
 - 义务：决策 TTL 15 分钟；每日上限 32
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
@@ -192,7 +192,7 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 输出合同：ExecutionReceipt + action_state（authorized）
 - 前置状态：目标能力已注册；effectKey 上没有未结算动作；确认哈希绑定实际展示
 - 预期持久记录：action_events：requested + authorized；gate_receipts：confirmed_executed
-- 幂等规则：同 effectKey 的开放动作阻止重复请求；同 requestId 重放既有回执
+- 幂等规则：同 effectKey 的进行中动作阻止重复请求——这是真正的幂等边界；门本身没有 requestId 重放分支
 - 失败与恢复：请求与授权同事务；失败零动作状态
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED

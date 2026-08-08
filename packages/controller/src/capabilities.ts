@@ -106,7 +106,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
       'memory_events：审阅批准事件批（含冲突准入结果）',
       'gate_receipts：confirmed_executed',
     ],
-    idempotencyRule: '同 requestId 重放返回既有回执；版本漂移以 void_stale 作废',
+    idempotencyRule:
+      '提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废。门本身没有 requestId 重放分支：重复提交会产生第二份回执，由 expectedVersion 与 CAS 切片阻止重复生效',
     failureRecovery:
       '效果与成功回执同事务——失败只追加失败回执，不留半个权威事件；重新加载候选后重试',
   },
@@ -128,7 +129,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     prerequisiteState:
       '候选处于 pending_review/conflicted；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要',
     expectedEvents: ['memory_events：审阅拒绝事件', 'gate_receipts：confirmed_executed'],
-    idempotencyRule: '同 requestId 重放返回既有回执；版本漂移以 void_stale 作废',
+    idempotencyRule:
+      '提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废。门本身没有 requestId 重放分支：重复提交会产生第二份回执，由 expectedVersion 与 CAS 切片阻止重复生效',
     failureRecovery: '同审阅批准：失败零权威事件，仅失败回执',
   },
   {
@@ -148,7 +150,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     outputContract: 'ExecutionReceipt + 裁决后的记忆状态（supersession 链）',
     prerequisiteState: '冲突集开放且整组一致；裁决输入与当前冲突投影一致',
     expectedEvents: ['memory_events：裁决事件批', 'gate_receipts：confirmed_executed'],
-    idempotencyRule: '同 requestId 重放返回既有回执',
+    idempotencyRule:
+      '提案身份由 workspace+requestId 确定；门没有 requestId 重放分支，重复提交由冲突集状态与 CAS 切片阻止重复生效',
     failureRecovery: '原子批：失败零事件；纠正永远以新的关联事件表达，不改写历史',
   },
   {
@@ -293,7 +296,7 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     outputContract: '生命周期事件 + 更新后的卡片状态',
     prerequisiteState: '卡片存在且处于可操作状态（active/snoozed）',
     expectedEvents: ['attention_events：dismissed/snoozed/acted', 'gate_receipts'],
-    idempotencyRule: '同 requestId 重放；终态卡片拒绝再次操作',
+    idempotencyRule: '终态卡片拒绝再次操作；门没有 requestId 重放分支',
     failureRecovery: '失败不改变卡片状态；重新读取卡片后重试',
   },
   {
@@ -319,7 +322,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
       'impact_edges：声明附带的依赖边',
       'gate_receipts：confirmed_executed',
     ],
-    idempotencyRule: '同 requestId 重放返回既有回执；重复声明同一 recordId 失败关闭',
+    idempotencyRule:
+      '逐字节相同的重复声明命中重放（零新事件）；同 recordId 不同内容失败关闭。门没有 requestId 重放分支',
     failureRecovery:
       '事件、投影、影响边与成功回执同事务：失败只留失败回执，不留半个声明',
   },
@@ -341,7 +345,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     outputContract: 'RepairProposal 记录（open）+ 回执；受影响项均附遍历路径',
     prerequisiteState: '被纠正对象存在于同一 Workspace；影响图可读',
     expectedEvents: ['agency_events：repair 声明', 'gate_receipts'],
-    idempotencyRule: '同 requestId 重放返回既有提案，不重复遍历',
+    idempotencyRule:
+      '提案身份包含纠正对象与时间，因此每次提出都是新提案；逐字节相同的重复声明才命中重放',
     failureRecovery: '失败不产生提案；影响图与被纠正记录均未改变',
   },
   {
@@ -366,7 +371,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
       'action_events：requested + authorized',
       'gate_receipts：confirmed_executed',
     ],
-    idempotencyRule: '同 effectKey 的开放动作阻止重复请求；同 requestId 重放既有回执',
+    idempotencyRule:
+      '同 effectKey 的进行中动作阻止重复请求——这是真正的幂等边界；门本身没有 requestId 重放分支',
     failureRecovery: '请求与授权同事务；失败零动作状态',
   },
   {
