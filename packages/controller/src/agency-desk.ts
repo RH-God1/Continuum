@@ -422,13 +422,17 @@ export class AgencyDeskController {
       workspaceId: input.workspaceId,
       correctedRef: input.correctedRef,
       correctionSummary: input.correctionSummary,
+      // The traversal reports its own truncation; slicing here silently
+      // would reintroduce exactly what it refuses to do.
       affected: traversal.affected.slice(0, 64).map((entry) => ({
         ref: entry.ref,
         path: entry.path.slice(0, 16),
         assessment: entry.assessment,
         reason: entry.reason,
       })),
-      recommendation: recommendation.summary,
+      recommendation: traversal.truncated
+        ? `${recommendation.summary} 覆盖上限：本提案最多列出 64 项受影响内容，实际影响可能更多。`
+        : recommendation.summary,
       status: 'open',
       createdBy: input.createdBy,
       createdAt: input.at,

@@ -250,6 +250,15 @@ const ActionExecuteBodySchema = z
   })
   .strict();
 
+const ResolveBodySchema = z
+  .object({
+    recordId: z.string().min(1).max(256),
+    status: z.enum(['resolved', 'rejected', 'accepted', 'dismissed']),
+    note: z.string().min(1).max(256),
+    renderedContextSha256: Sha256DigestSchema,
+  })
+  .strict();
+
 const RepairBodySchema = z
   .object({
     correctedKind: ImpactNodeSchema.shape.kind,
@@ -1021,6 +1030,59 @@ export const createContinuumApiServer = (
         return {
           status: 200,
           payload: { detected: seeds.length, declared },
+        };
+      }
+      case rest === '/agency/resolve': {
+        // Gaps and repair proposals could be opened but never closed, so
+        // the desk accumulated items with no way to say "handled".
+        const parsed = ResolveBodySchema.parse(await body());
+        const at = nowIso();
+        const stored = store.getAgencyRecord(parsed.recordId);
+        if (stored === null || stored.record.workspaceId !== workspaceId) {
+          throw new HttpError(404, 'record not found');
+        }
+        if (
+          stored.recordKind !== 'gap' &&
+          stored.recordKind !== 'repair'
+        ) {
+          throw new HttpError(
+            409,
+            'only a capability gap or a repair proposal is resolved this way',
+          );
+        }
+        const updated = { ...stored.record, status: parsed.status };
+        const published = agencyDeclarationPresentation(updated, 'updated');
+        requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          published,
+          'record resolution',
+        );
+        const compiled = gate.compileAgencyDeclaration({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          record: updated as never,
+          kind: 'updated',
+          changeSummary: parsed.note,
+          principal: humanPrincipal(workspaceId),
+          at,
+        });
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: sha256CanonicalJson(published),
+          },
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            record: store.getAgencyRecord(parsed.recordId),
+          },
         };
       }
       case rest === '/agency/repair': {

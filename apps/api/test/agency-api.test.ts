@@ -464,6 +464,40 @@ describe('the agency loop over HTTP, zero spend', () => {
     );
   });
 
+  it('closes a repair proposal, so the desk does not accumulate forever', async () => {
+    // Gaps and repairs could be opened but never closed: the desk grew
+    // items with no way for the owner to say "handled".
+    const repair = await post(ws('/agency/repair'), {
+      correctedKind: 'intent',
+      correctedId: freshId('itn'),
+      correctionSummary: 'A correction that will then be dismissed.',
+    });
+    const recordId = repair.proposal.repairProposalId as string;
+    const before = await get(ws('/repairs'));
+    expect(
+      before.repairs.some((r: any) => r.repairProposalId === recordId),
+    ).toBe(true);
+
+    const updated = { ...repair.proposal, status: 'dismissed' };
+    const resolved = await post(ws('/agency/resolve'), {
+      recordId,
+      status: 'dismissed',
+      note: 'handled outside Continuum',
+      renderedContextSha256: declarationHash(updated, 'updated'),
+    });
+    // Dismissing a proposal is reversible and owner-initiated, so the
+    // policy lets the owner self-approve it.
+    expect(resolved.outcome).toBe('executed');
+    expect(resolved.record.status).toBe('dismissed');
+
+    // Dismissed proposals leave the open list, and the record survives.
+    const after = await get(ws('/repairs'));
+    const stored = after.repairs.find(
+      (r: any) => r.repairProposalId === recordId,
+    );
+    expect(stored.status).toBe('dismissed');
+  });
+
   it('refuses a second action on a held effect key', async () => {
     const params = { title: 'Second brief', fileName: 'second.md' };
     const hash = actionRequestHash('export.continuity.brief', params);

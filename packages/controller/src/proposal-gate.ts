@@ -90,9 +90,21 @@ const unique = (values: readonly string[]): readonly string[] =>
  * path — an effect that could be triggered from two entry points would
  * eventually be triggered from the one with fewer checks.
  */
-const ADAPTER_BACKED_CAPABILITIES: ReadonlySet<string> = new Set([
-  'export.continuity.brief',
-]);
+/**
+ * Derived from the registry, never hand-listed. ADR-002 forbids a
+ * hand-maintained copy of anything the registry already states, because
+ * the copy drifts — and here the drift would be a real effect reachable
+ * from the synchronous path that skips the whole async honesty chain.
+ */
+const ADAPTER_BACKED_CAPABILITIES: ReadonlySet<string> = new Set(
+  CAPABILITY_REGISTRY.filter(
+    (capability) =>
+      capability.effectDomain === 'local_effect' &&
+      capability.dispatch === 'gate' &&
+      // Operations ON an action are not themselves adapter-backed effects.
+      !capability.capabilityId.startsWith('action.'),
+  ).map((capability) => capability.capabilityId),
+);
 
 /** Operations ON an action, as opposed to the action's own capability. */
 const COMPENSATION_CAPABILITY = 'action.compensate';
