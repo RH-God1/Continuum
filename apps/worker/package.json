@@ -10,7 +10,11 @@
       "import": "./dist/src/index.js"
     }
   },
+  "bin": {
+    "continuum-worker": "./dist/src/bin.js"
+  },
   "scripts": {
+    "start": "node dist/src/bin.js",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"

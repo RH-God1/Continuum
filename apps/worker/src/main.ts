@@ -1,0 +1,227 @@
+import { existsSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+
+import type { PrincipalBinding } from '@continuum/contracts';
+import {
+  ActionAdapterRegistry,
+  CaptureToMemoryController,
+  ProposalGate,
+  createContinuityBriefExporter,
+} from '@continuum/controller';
+import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
+
+import { ContinuumScanner, runScannerLoop } from './scanner.js';
+
+/**
+ * The resident scanner process. It is deliberately the smallest thing that
+ * can honestly be called a Worker: it opens the same authority the API
+ * opens, runs bounded deterministic passes, and writes only through the
+ * same gate a human button press uses.
+ *
+ * What it is NOT, by design: a place where a Mind runs on its own. The
+ * scanner originates no proposals of its own beyond registered attention
+ * rules, and every card it emits must be derivable from those rules — the
+ * gate re-derives and refuses anything else.
+ *
+ * Configuration is environment-only and non-secret. This process never
+ * reads an API key and has no network path.
+ */
+
+const CONTROLLER_SERVICE_ID = 'svc_00000000-0000-4000-8000-000000000101';
+
+const fail = (message: string): never => {
+  console.error(
+    JSON.stringify({ outcome: 'worker_not_configured', error: message }, null, 2),
+  );
+  process.exit(2);
+};
+
+const requireAbsolute = (name: string, value: string | undefined): string => {
+  if (value === undefined || value.length === 0) {
+    return fail(`${name} is required`);
+  }
+  if (!isAbsolute(value)) return fail(`${name} must be an absolute path`);
+  return value;
+};
+
+export interface WorkerConfig {
+  readonly databasePath: string;
+  readonly journalAnchorPath: string | null;
+  readonly workspaceIds: readonly string[];
+  readonly operatorUserId: string;
+  readonly exportRoot: string | null;
+  readonly intervalMs: number;
+  readonly maxPasses: number | null;
+}
+
+/** Read config from the environment, failing closed on anything missing. */
+export const readWorkerConfig = (
+  env: NodeJS.ProcessEnv = process.env,
+): WorkerConfig => {
+  const databasePath = requireAbsolute(
+    'CONTINUUM_DB_PATH',
+    env['CONTINUUM_DB_PATH'],
+  );
+  if (!existsSync(databasePath)) {
+    fail(`CONTINUUM_DB_PATH does not exist: ${databasePath}`);
+  }
+  const anchor = env['CONTINUUM_JOURNAL_ANCHOR_PATH'];
+  const workspaceIds = (env['CONTINUUM_WORKSPACE_ID'] ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (workspaceIds.length === 0) {
+    fail('CONTINUUM_WORKSPACE_ID is required (comma-separated for several)');
+  }
+  const operatorUserId = env['CONTINUUM_OPERATOR_USER_ID'] ?? '';
+  if (!/^usr_[0-9a-f-]{36}$/u.test(operatorUserId)) {
+    fail('CONTINUUM_OPERATOR_USER_ID must be a usr_ identity');
+  }
+  const rawInterval = env['CONTINUUM_WORKER_INTERVAL_MS'];
+  const intervalMs = rawInterval === undefined ? 300_000 : Number(rawInterval);
+  if (!Number.isInteger(intervalMs) || intervalMs < 1_000) {
+    fail('CONTINUUM_WORKER_INTERVAL_MS must be an integer of at least 1000');
+  }
+  const rawMax = env['CONTINUUM_WORKER_MAX_PASSES'];
+  const maxPasses = rawMax === undefined ? null : Number(rawMax);
+  if (maxPasses !== null && (!Number.isInteger(maxPasses) || maxPasses < 1)) {
+    fail('CONTINUUM_WORKER_MAX_PASSES must be a positive integer when set');
+  }
+  return {
+    databasePath,
+    journalAnchorPath:
+      anchor === undefined || anchor.length === 0
+        ? null
+        : requireAbsolute('CONTINUUM_JOURNAL_ANCHOR_PATH', anchor),
+    workspaceIds,
+    operatorUserId,
+    exportRoot: env['CONTINUUM_EXPORT_ROOT'] ?? null,
+    intervalMs,
+    maxPasses,
+  };
+};
+
+export interface RunningWorker {
+  readonly scanner: ContinuumScanner;
+  stop(): void;
+}
+
+/**
+ * Start the scanner against a real database. Exported so a test can drive
+ * the whole process shape without spawning one — a start path that only
+ * exists inside `main` is a start path nothing verifies.
+ */
+export const startWorker = (
+  config: WorkerConfig,
+  onPass: (results: unknown) => void = () => {},
+): RunningWorker => {
+  const store = ContinuumSQLiteStore.open({
+    databasePath: config.databasePath,
+    ...(config.journalAnchorPath === null
+      ? {}
+      : { journalAnchorPath: config.journalAnchorPath }),
+  });
+  const status = store.status();
+  if (status.mode !== 'READ_WRITE') {
+    store.close();
+    throw new Error(
+      `refusing to run: the store opened ${status.mode} with ${String(status.issues.length)} integrity issue(s)`,
+    );
+  }
+  const controller = new CaptureToMemoryController({
+    store,
+    extractor: {
+      async extract(): Promise<never> {
+        throw new Error('the worker never captures');
+      },
+    },
+    controllerServiceId: CONTROLLER_SERVICE_ID,
+  });
+  const gate = new ProposalGate({
+    store,
+    controller,
+    // The worker holds the same adapter registry as the API so that a
+    // reconciliation pass can verify an unsettled effect. It still cannot
+    // originate one: every real effect needs an owner confirmation.
+    ...(config.exportRoot === null
+      ? {}
+      : {
+          adapters: new ActionAdapterRegistry([
+            createContinuityBriefExporter(config.exportRoot),
+          ]),
+        }),
+  });
+  const operatorPrincipal: PrincipalBinding = {
+    protocol: 'continuum.principal-binding.v1',
+    principalId: config.operatorUserId as PrincipalBinding['principalId'],
+    kind: 'human',
+    displayName: 'operator (worker view)',
+    workspaceId: config.workspaceIds[0] as PrincipalBinding['workspaceId'],
+    mindId: null,
+    ruleId: null,
+    ruleVersion: null,
+  };
+  const scanner = new ContinuumScanner({
+    store,
+    gate,
+    workspaceIds: config.workspaceIds,
+    operatorPrincipal,
+    clock: () => new Date().toISOString(),
+    maxPasses: config.maxPasses,
+  });
+
+  // First pass immediately, so starting the worker does something
+  // observable rather than sitting silent for a full interval.
+  onPass(scanner.scanOnce());
+  // A dedicated worker process must stay alive between passes.
+  const stopLoop = runScannerLoop(scanner, config.intervalMs, onPass, {
+    keepProcessAlive: true,
+  });
+
+  let stopped = false;
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    stopLoop();
+    try {
+      store.close();
+    } catch {
+      // Already closed; shutting down must not itself throw.
+    }
+  };
+  return { scanner, stop };
+};
+
+/** Process entry: start, log each pass as one JSON line, stop on signal. */
+export const main = (): void => {
+  const config = readWorkerConfig();
+  const worker = startWorker(config, (results) => {
+    console.log(JSON.stringify({ outcome: 'scan_pass', results }));
+  });
+  const shutdown = (signal: string): void => {
+    console.log(
+      JSON.stringify({
+        outcome: 'worker_stopping',
+        signal,
+        passes: worker.scanner.passes,
+      }),
+    );
+    worker.stop();
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => {
+    shutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    shutdown('SIGINT');
+  });
+  console.log(
+    JSON.stringify({
+      outcome: 'worker_started',
+      workspaces: config.workspaceIds.length,
+      intervalMs: config.intervalMs,
+      maxPasses: config.maxPasses,
+      adapters: config.exportRoot === null ? 'none' : 'continuity-brief',
+    }),
+  );
+};

@@ -42,8 +42,10 @@ const checks: readonly (readonly [string, readonly string[]])[] = [
   ['pnpm', ['--filter', '@continuum/reconciliation', 'test']],
   ['pnpm', ['--filter', '@continuum/reconciliation', 'build']],
   ['pnpm', ['--filter', '@continuum/worker', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/worker', 'test']],
+  // Build before test: one worker test spawns the built bin to prove the
+  // process really starts, scans, and shuts down on a signal.
   ['pnpm', ['--filter', '@continuum/worker', 'build']],
+  ['pnpm', ['--filter', '@continuum/worker', 'test']],
   ['pnpm', ['--filter', '@continuum/api', 'typecheck']],
   ['pnpm', ['--filter', '@continuum/api', 'test']],
   ['pnpm', ['--filter', '@continuum/api', 'build']]

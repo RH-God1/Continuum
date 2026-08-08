@@ -183,15 +183,26 @@ export class ContinuumScanner {
   }
 }
 
-/**
- * Run the scanner on an interval until stopped. The timer is unref'd so a
- * scanner never keeps a process alive on its own — a resident loop that
- * outlives its owner is a bug, not a feature.
- */
+export interface ScannerLoopOptions {
+  /**
+   * Whether the interval timer should hold the process open.
+   *
+   * The default is false, and that default is load-bearing: when the
+   * scanner is EMBEDDED in another process (the API, a test), a loop that
+   * outlives its owner is a bug. But a dedicated worker process is exactly
+   * the case where the timer must hold the event loop — otherwise the
+   * "resident" worker runs one pass and exits, which is what happened
+   * before this option existed.
+   */
+  readonly keepProcessAlive?: boolean;
+}
+
+/** Run the scanner on an interval until stopped. */
 export const runScannerLoop = (
   scanner: ContinuumScanner,
   intervalMs: number,
   onPass: (results: readonly ScanPassResult[]) => void,
+  options: ScannerLoopOptions = {},
 ): (() => void) => {
   if (!Number.isInteger(intervalMs) || intervalMs < 1_000) {
     throw new Error('the scanner interval must be at least 1000ms');
@@ -203,7 +214,7 @@ export const runScannerLoop = (
     }
     onPass(scanner.scanOnce());
   }, intervalMs);
-  timer.unref?.();
+  if (options.keepProcessAlive !== true) timer.unref?.();
   return () => {
     scanner.stop();
     clearInterval(timer);
