@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -241,7 +248,12 @@ const runExport = async (
   actionId: string,
   actor: PrincipalBinding = principal('human'),
   at: string = T2,
-): Promise<{ outcome: string; result: unknown; verdict: string }> => {
+): Promise<{
+  outcome: string;
+  result: unknown;
+  verdict: string;
+  detail: string | null;
+}> => {
   const compiled = harnessed.gate.compileActionExecution({
     requestId: nextRequestId(),
     workspaceId: WORKSPACE_ID,
@@ -259,6 +271,7 @@ const runExport = async (
     outcome: execution.receipt.outcome,
     result: execution.result,
     verdict: decision.verdict,
+    detail: execution.receipt.detail,
   };
 };
 
@@ -508,7 +521,7 @@ describe('regressions from the adversarial review', () => {
     expect(h.store.getActionState(actionId)?.state).toBe('completion_unknown');
 
     const reconcile = async (): Promise<string> => {
-      const compiled = h.gate.compileActionExecution({
+      const compiled = h.gate.compileActionReconciliation({
         requestId: nextRequestId(),
         workspaceId: WORKSPACE_ID,
         actionId,
@@ -706,6 +719,29 @@ describe('regressions from the multi-lens discovery audit', () => {
       'completion_unknown',
     );
     expect(requestExport(h, 'brief.md').outcome).toBe('failed');
+  });
+
+  it('refuses an over-budget attempt BEFORE the effect runs', async () => {
+    // The budget used to be consumed at settlement, so the 25th export
+    // wrote the file and THEN rolled back the transaction that would have
+    // recorded it — a real filesystem change with no settlement and no
+    // observation, which the journal exists to make impossible.
+    const h = harness('budget-pre-effect');
+    const limit = findCapability('export.continuity.brief')!.obligations
+      .rateLimitPerDay!;
+    for (let index = 0; index < limit; index += 1) {
+      const requested = requestExport(h, `b${String(index)}.md`);
+      await runExport(h, requested.actionId!);
+    }
+    const overBudget = requestExport(h, 'over.md');
+    const result = await runExport(h, overBudget.actionId!);
+    expect(result.outcome).toBe('failed');
+    expect(String(result.detail ?? '')).toMatch(/before any effect ran/u);
+    // No file was written and the action never left authorized.
+    expect(existsSync(join(h.exportRoot, 'over.md'))).toBe(false);
+    expect(h.store.getActionState(overBudget.actionId!)?.state).toBe(
+      'authorized',
+    );
   });
 
   it('refuses a non-human confirmation that names an unregistered user', async () => {

@@ -94,6 +94,10 @@ const ADAPTER_BACKED_CAPABILITIES: ReadonlySet<string> = new Set([
   'export.continuity.brief',
 ]);
 
+/** Operations ON an action, as opposed to the action's own capability. */
+const COMPENSATION_CAPABILITY = 'action.compensate';
+const RECONCILE_CAPABILITY = 'action.reconcile';
+
 /** Memory evidence a declaration cites, for taint re-derivation. */
 const agencyEvidenceMemoryIds = (record: AgencyRecord): readonly string[] => {
   switch (record.protocol) {
@@ -893,6 +897,49 @@ export class ProposalGate {
     });
   }
 
+  /**
+   * Reconciling an unresolved action. Compiled like any other proposal so
+   * the recovery path is as gated and as auditable as the effect it is
+   * recovering from.
+   */
+  compileActionReconciliation(
+    rawRequest: GateActionExecutionRequest,
+  ): CompiledProposal {
+    const request = GateActionExecutionRequestSchema.parse(rawRequest);
+    const state =
+      this.#store.getActionState(request.actionId) ??
+      fail(`action ${request.actionId} has not been requested`);
+    if (state.workspaceId !== request.workspaceId) {
+      fail('action reconciliation crosses the workspace boundary');
+    }
+    if (state.state !== 'completion_unknown' && state.state !== 'started') {
+      fail(
+        `action ${request.actionId} is ${state.state}; only an unresolved action can be reconciled`,
+      );
+    }
+    if (this.#adapters?.find(state.capabilityId) == null) {
+      fail(
+        `capability ${state.capabilityId} has no registered execution adapter`,
+      );
+    }
+    const input = cloneAndFreezeJson({
+      kind: 'action.reconcile',
+      requestId: request.requestId,
+      actionId: request.actionId,
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber: state.attemptNumber,
+      scopePath: storedScopePath(state.request),
+    } as unknown as JsonValue) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'action.reconcile',
+      input,
+      evidenceMemoryIds: [],
+      evidence: { sourceIds: [], taint: combineTaint([]) },
+    });
+  }
+
   /** Compensating a verified action is itself a real effect, so it is gated. */
   compileActionCompensation(
     rawRequest: GateActionExecutionRequest,
@@ -1394,13 +1441,21 @@ export class ProposalGate {
     let expected: { sha256: string; summary: string };
     try {
       expected = adapter.expectedOutcome(adapterInput);
-      // Durable before the effect. If this throws, nothing has happened yet.
-      this.#store.beginActionAttempt(started);
+      // Durable before the effect, and the budget/grant reservation lands
+      // in the same transaction. If either is exhausted this throws and
+      // nothing has happened yet — the alternative was running the effect
+      // and then rolling back the record of it.
+      this.#store.beginActionAttempt(started, {
+        proposalId: proposal.proposalId,
+        capabilityId: proposal.capabilityId,
+        rateLimitPerDay: decision.obligations.rateLimitPerDay,
+        delegationGrantId: decision.policyContext?.delegationGrantId ?? null,
+      });
     } catch (error) {
       return finish(
         receipt(
           'failed',
-          `attempt could not be recorded, so no effect was attempted: ${errorDetail(error)}`,
+          `attempt refused before any effect ran: ${errorDetail(error)}`,
         ),
       );
     }
@@ -1551,11 +1606,11 @@ export class ProposalGate {
     // Validate the shape BEFORE touching storage: a proposal for another
     // capability carries no actionId, and reading it blind throws out of
     // the async gate with no receipt at all.
-    if (!ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
+    if (proposal.capabilityId !== RECONCILE_CAPABILITY) {
       return finish(
         receipt(
           'failed',
-          `capability ${proposal.capabilityId} is not an adapter-backed effect and cannot be reconciled`,
+          `capability ${proposal.capabilityId} is not a reconciliation and must run through its own path`,
         ),
       );
     }
@@ -1723,7 +1778,7 @@ export class ProposalGate {
     const settledAt = CanonicalTimestampSchema.parse(options.settledAt ?? now);
     const record = executionInput as Record<string, unknown>;
     const actionId = record['actionId'];
-    if (proposal.capabilityId !== 'action.compensate') {
+    if (proposal.capabilityId !== COMPENSATION_CAPABILITY) {
       return finish(
         receipt(
           'failed',
@@ -1787,7 +1842,12 @@ export class ProposalGate {
     };
     // Durable before the reversal runs, exactly like a forward attempt.
     try {
-      this.#store.beginActionAttempt(marker);
+      this.#store.beginActionAttempt(marker, {
+        proposalId: proposal.proposalId,
+        capabilityId: proposal.capabilityId,
+        rateLimitPerDay: decision.obligations.rateLimitPerDay,
+        delegationGrantId: decision.policyContext?.delegationGrantId ?? null,
+      });
     } catch (error) {
       return finish(
         receipt(
@@ -2460,7 +2520,8 @@ export class ProposalGate {
     }
     if (
       ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId) ||
-      proposal.capabilityId === 'action.compensate'
+      proposal.capabilityId === COMPENSATION_CAPABILITY ||
+      proposal.capabilityId === RECONCILE_CAPABILITY
     ) {
       const state = this.#store.getActionState(record['actionId'] as string);
       return sha256CanonicalJson(

@@ -370,6 +370,34 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     failureRecovery: '请求与授权同事务；失败零动作状态',
   },
   {
+    capabilityId: 'action.reconcile',
+    title: '对账未确定的动作',
+    summary:
+      '对 completion_unknown 或中断在 started 的动作重新执行独立读回，按真实世界状态结算；读回仍不可用时拒绝猜测。',
+    effectDomain: 'agency_authority',
+    reversibility: 'reversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+    inputContract: 'ProposalGate.compileActionReconciliation — { actionId }',
+    outputContract:
+      'ExecutionReceipt + action_events（reconciling? + settled）+ OutcomeObservation（读回一致时）',
+    prerequisiteState:
+      '动作处于 completion_unknown 或 started；其能力有已注册适配器；确认哈希绑定服务端渲染的动作状态',
+    expectedEvents: [
+      'action_events：reconciling（自 completion_unknown 时）与 settled',
+      'outcome_observations：method=reconciliation_read（读回一致时与结算同事务）',
+      'gate_receipts',
+    ],
+    idempotencyRule:
+      '按当前状态推导；已结算的动作被拒绝，不会重复结算',
+    failureRecovery:
+      '读回路径仍不可用时只留失败回执，动作保持未结算并继续占用 effectKey，可稍后再对账',
+  },
+  {
     capabilityId: 'action.compensate',
     title: '撤销已验证的真实动作',
     summary:

@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -348,7 +354,8 @@ const settleAction = (
     options.withObservation ?? (outcome === 'succeeded');
   const observationId = freshId('obs');
   const bundle = bundleFor(store, {
-    capabilityId: 'export.continuity.brief',
+    capabilityId:
+      options.reconciled === true ? 'action.reconcile' : 'export.continuity.brief',
     input: { kind: 'action.settle', actionId, outcome } as JsonValue,
     principalKind: 'service',
   });
@@ -548,6 +555,39 @@ describe('agency journal storage', () => {
     expect(edges).toHaveLength(1);
   });
 
+  it('inspects a database without changing a single byte of it', () => {
+    // Opening a registered backup to look at it used to migrate it,
+    // convert the journal to WAL and rewrite every projection row — so the
+    // artifact no longer matched the hash the manifest recorded for it.
+    const databasePath = freshDatabasePath('inspect');
+    const store = openStore(databasePath);
+    declareIntent(store, intentRecord());
+    store.close();
+
+    const before = readFileSync(databasePath);
+    const inspected = ContinuumSQLiteStore.open({
+      databasePath,
+      inspectOnly: true,
+    });
+    expect(inspected.listAgencyRecords(WORKSPACE)).toHaveLength(1);
+    expect(inspected.status().issues).toEqual([]);
+    inspected.close();
+
+    expect(readFileSync(databasePath).equals(before)).toBe(true);
+  });
+
+  it('refuses to write through an inspection open', () => {
+    const databasePath = freshDatabasePath('inspect-readonly');
+    const store = openStore(databasePath);
+    store.close();
+    const inspected = ContinuumSQLiteStore.open({
+      databasePath,
+      inspectOnly: true,
+    });
+    expect(() => declareIntent(inspected, intentRecord())).toThrow();
+    inspected.close();
+  });
+
   it('refuses direct UPDATE and DELETE on the agency journal', () => {
     const databasePath = freshDatabasePath('tamper');
     const store = openStore(databasePath);
@@ -636,7 +676,7 @@ describe('action lifecycle storage', () => {
     expect(store.listUnsettledActions(WORKSPACE)).toHaveLength(1);
 
     const bundle = bundleFor(store, {
-      capabilityId: 'export.continuity.brief',
+      capabilityId: 'action.reconcile',
       input: { kind: 'action.reconcile', actionId } as JsonValue,
       principalKind: 'service',
     });

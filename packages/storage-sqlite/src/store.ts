@@ -290,10 +290,21 @@ const AUTHORIZING_CAPABILITY_BY_STAGE: Readonly<
   authorized: 'action.request',
   cancelled: 'action.request',
   compensation_settled: 'action.compensate',
+  reconciling: 'action.reconcile',
   // null = the action's own capability authorizes this stage.
   settled: null,
-  reconciling: null,
 };
+
+/**
+ * A settlement reached by reconciliation is authorized by the reconcile
+ * capability, not by the capability that ran the original effect — the two
+ * paths produce the same event kind and must not be allowed to vouch for
+ * each other.
+ */
+const authorizingCapabilityFor = (event: ActionEvent): string =>
+  event.kind === 'settled' && event.settlement?.reconciled === true
+    ? 'action.reconcile'
+    : (AUTHORIZING_CAPABILITY_BY_STAGE[event.kind] ?? event.capabilityId);
 const ACTION_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   requested: new Set([ACTION_ABSENT_STATE]),
   authorized: new Set(['requested']),
@@ -435,6 +446,18 @@ export interface SQLiteStoreOptions {
   readonly journalAnchorPath?: string;
   /** One-time, explicit trust decision for creating an anchor baseline. */
   readonly allowJournalAnchorBootstrap?: boolean;
+  /**
+   * Open WITHOUT changing the file: no migration, no instance mint, no
+   * projection rebuild, no anchor sync, no journal-mode change, and
+   * `query_only` set.
+   *
+   * This exists because inspecting a registered backup used to destroy the
+   * artifact being inspected — opening it converted the journal to WAL,
+   * stamped a new user_version, created the newest tables and rewrote every
+   * projection row, so the file no longer matched the hash the backup
+   * manifest recorded for it.
+   */
+  readonly inspectOnly?: boolean;
 }
 
 export interface AppendDomainEventInput {
@@ -818,17 +841,21 @@ export class ContinuumSQLiteStore {
   #fts5 = false;
   #journalAnchorVerified = false;
   #transactionDepth = 0;
+  readonly #inspectOnly: boolean;
+  #inspectedSchemaVersion: number | null = null;
 
   private constructor(
     databasePath: string,
     database: DatabaseSync,
     clock: () => string,
     journalAnchorPath: string | null,
+    inspectOnly = false,
   ) {
     this.#databasePath = databasePath;
     this.#database = database;
     this.#clock = clock;
     this.#journalAnchorPath = journalAnchorPath;
+    this.#inspectOnly = inspectOnly;
   }
 
   static open(options: SQLiteStoreOptions): ContinuumSQLiteStore {
@@ -836,6 +863,10 @@ export class ContinuumSQLiteStore {
       options.databasePath,
       options.allowInMemory === true,
     );
+    const inspectOnly = options.inspectOnly === true;
+    if (inspectOnly && options.allowJournalAnchorBootstrap === true) {
+      throw new Error('an inspection open cannot bootstrap an anchor');
+    }
     const journalAnchorPath = canonicalJournalAnchorPath(
       options.journalAnchorPath,
       databasePath,
@@ -851,12 +882,14 @@ export class ContinuumSQLiteStore {
       allowBareNamedParameters: true,
       allowUnknownNamedParameters: false,
       defensive: true,
+      ...(inspectOnly ? { readOnly: true } : {}),
     });
     const store = new ContinuumSQLiteStore(
       databasePath,
       database,
       options.clock ?? (() => new Date().toISOString()),
       journalAnchorPath,
+      inspectOnly,
     );
     try {
       store.#initialize(options.allowJournalAnchorBootstrap === true);
@@ -867,11 +900,20 @@ export class ContinuumSQLiteStore {
     }
   }
 
+  /** Schema version observed by an inspection open; null otherwise. */
+  get inspectedSchemaVersion(): number | null {
+    return this.#inspectedSchemaVersion;
+  }
+
   #initialize(allowJournalAnchorBootstrap: boolean): void {
     this.#database.exec('PRAGMA foreign_keys = ON');
-    this.#database.exec('PRAGMA synchronous = FULL');
     this.#database.exec('PRAGMA recursive_triggers = ON');
-    if (this.#databasePath !== ':memory:') {
+    // Changing the journal mode REWRITES the file, which is exactly what an
+    // inspection must not do to the artifact it is inspecting.
+    if (!this.#inspectOnly) {
+      this.#database.exec('PRAGMA synchronous = FULL');
+    }
+    if (this.#databasePath !== ':memory:' && !this.#inspectOnly) {
       if (this.#journalAnchorPath === null) {
         this.#database.exec('PRAGMA journal_mode = WAL');
         this.#database.exec('PRAGMA wal_autocheckpoint = 1000');
@@ -893,6 +935,16 @@ export class ContinuumSQLiteStore {
     const userVersion = this.#pragmaInteger('user_version');
     if (userVersion > CONTINUUM_SQLITE_SCHEMA_VERSION) {
       fail('SQLite schema version is newer than this Continuum build');
+    }
+    if (this.#inspectOnly) {
+      // Verify what is actually on disk and change nothing about it.
+      this.#database.exec('PRAGMA query_only = ON');
+      this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
+      this.#fts5 = this.#detectFts5();
+      const inspectIssues = this.#verifyAuthority();
+      this.#issues = inspectIssues;
+      this.#inspectedSchemaVersion = userVersion;
+      return;
     }
     // Released migrations are additive and preserve every authority row:
     // v2 gains the principal-system tables directly in their current shape;
@@ -2267,7 +2319,7 @@ export class ContinuumSQLiteStore {
             event.proposalId,
             event.workspaceId,
             `action event ${event.actionEventId}`,
-            AUTHORIZING_CAPABILITY_BY_STAGE[event.kind] ?? event.capabilityId,
+            authorizingCapabilityFor(event),
           );
         }
         const nextVerified =
@@ -5268,13 +5320,20 @@ export class ContinuumSQLiteStore {
         );
       }
       /**
-       * Consume the declared daily budget on SETTLEMENT, not on 'started'.
-       * The started event is written ahead of the effect by
-       * beginActionAttempt and never reaches this method, so keying the
-       * consumption to it meant an adapter-backed capability's declared
-       * rateLimitPerDay was silently never enforced.
+       * Budget and grant use are reserved pre-effect by beginActionAttempt
+       * for adapter-backed capabilities. Anything that settles WITHOUT a
+       * pre-effect marker (a batch with no prior attempt) still consumes
+       * here, so a capability cannot escape its cap by skipping the marker.
        */
-      if (settlement !== null && bundle.decision.obligations.rateLimitPerDay !== null) {
+      const reservedPreEffect = this.#hasPreEffectMarker(
+        actionId,
+        bundle.proposal.proposalId,
+      );
+      if (
+        settlement !== null &&
+        !reservedPreEffect &&
+        bundle.decision.obligations.rateLimitPerDay !== null
+      ) {
         this.#consumeRateLimitInTransaction({
           workspaceId: bundle.proposal.workspaceId,
           capabilityId: bundle.proposal.capabilityId,
@@ -5282,14 +5341,8 @@ export class ContinuumSQLiteStore {
           cap: bundle.decision.obligations.rateLimitPerDay,
         });
       }
-      /**
-       * Enforce the delegation grant's use bound INSIDE the transaction.
-       * Counting already-written receipts outside it lets two concurrent
-       * executions each read the same count and both proceed, overrunning
-       * a single-use grant.
-       */
       const grantId = bundle.decision.policyContext?.delegationGrantId ?? null;
-      if (grantId !== null && settlement !== null) {
+      if (grantId !== null && settlement !== null && !reservedPreEffect) {
         this.#consumeDelegationUseInTransaction(
           grantId,
           bundle.proposal.workspaceId,
@@ -5310,7 +5363,15 @@ export class ContinuumSQLiteStore {
    * crash here leaves a visible 'started' action for reconciliation rather
    * than a silent real-world change.
    */
-  beginActionAttempt(rawEvent: ActionEvent): void {
+  beginActionAttempt(
+    rawEvent: ActionEvent,
+    reservation: {
+      readonly proposalId: string;
+      readonly capabilityId: string;
+      readonly rateLimitPerDay: number | null;
+      readonly delegationGrantId: string | null;
+    } | null = null,
+  ): void {
     this.#assertWritable();
     const event = ActionEventSchema.parse(rawEvent);
     if (!PRE_EFFECT_ACTION_KINDS.has(event.kind)) {
@@ -5357,6 +5418,30 @@ export class ContinuumSQLiteStore {
         .get(event.actionId);
       if (authorizing === undefined) {
         fail('an action attempt requires a recorded authorization');
+      }
+      /**
+       * Reserve the budget and the grant use HERE, before the effect runs.
+       * Consuming them at settlement meant an exhausted budget let the real
+       * effect happen and then rolled back the transaction that would have
+       * recorded it — leaving a filesystem change with no settlement and no
+       * observation, which is precisely what the journal exists to prevent.
+       */
+      if (reservation !== null) {
+        if (reservation.rateLimitPerDay !== null) {
+          this.#consumeRateLimitInTransaction({
+            workspaceId: event.workspaceId,
+            capabilityId: reservation.capabilityId,
+            proposalId: reservation.proposalId,
+            cap: reservation.rateLimitPerDay,
+          });
+        }
+        if (reservation.delegationGrantId !== null) {
+          this.#consumeDelegationUseInTransaction(
+            reservation.delegationGrantId,
+            event.workspaceId,
+            reservation.proposalId,
+          );
+        }
       }
       this.#insertActionEventInTransaction(event);
       this.#applyActionProjection(event, null, authorized);
@@ -5655,6 +5740,18 @@ export class ContinuumSQLiteStore {
       lastActionEventId: rowString(row, 'last_action_event_id'),
       updatedAt: rowString(row, 'updated_at'),
     };
+  }
+
+  /** Whether this proposal already wrote a pre-effect marker for the action. */
+  #hasPreEffectMarker(actionId: string, proposalId: string): boolean {
+    const row = this.#database
+      .prepare(
+        `SELECT 1 AS found FROM action_events
+         WHERE action_id = ? AND proposal_id = ?
+           AND event_kind IN ('started', 'compensation_started')`,
+      )
+      .get(actionId, proposalId);
+    return row !== undefined;
   }
 
   #openActionByEffectKey(

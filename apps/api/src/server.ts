@@ -176,6 +176,16 @@ const actionExecutionPresentation = (state: {
     attemptNumber: state.attemptNumber,
   });
 
+const simulationPromotionPresentation = (
+  simulation: unknown,
+  conceptIndex: number,
+): Readonly<Record<string, unknown>> =>
+  Object.freeze({
+    protocol: 'continuum.simulation-promotion-presentation.v1',
+    simulation,
+    conceptIndex,
+  });
+
 /** Refuse unless the caller echoes the hash of what the server rendered. */
 const requireConfirmedPresentation = (
   supplied: string,
@@ -236,6 +246,7 @@ const RepairBodySchema = z
 
 const PromoteBodySchema = z
   .object({
+    renderedContextSha256: Sha256DigestSchema,
     simulationId: z.string(),
     conceptIndex: z.number().int().min(0).max(2),
   })
@@ -698,6 +709,11 @@ export const createContinuumApiServer = (
         if (rendered === undefined) {
           throw new HttpError(404, 'simulation not found');
         }
+        requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          simulationPromotionPresentation(rendered, parsed.conceptIndex),
+          'simulation promotion',
+        );
         const compiled = gate.compileSimulationPromotion({
           requestId: freshRequestId() as `req_${string}`,
           workspaceId,
@@ -712,10 +728,9 @@ export const createContinuumApiServer = (
           confirmation: {
             confirmedBy: options.operatorUserId as `usr_${string}`,
             confirmedAt: at,
-            renderedContextSha256: sha256CanonicalJson({
-              simulation: rendered,
-              conceptIndex: parsed.conceptIndex,
-            }),
+            renderedContextSha256: sha256CanonicalJson(
+              simulationPromotionPresentation(rendered, parsed.conceptIndex),
+            ),
           },
         });
         return {
@@ -847,6 +862,66 @@ export const createContinuumApiServer = (
           },
         };
       }
+      case rest === '/actions/reconcile':
+      case rest === '/actions/compensate': {
+        // Recovery paths must be as reachable as the effect they recover
+        // from. Both run the async plane and both re-verify independently.
+        const parsed = ActionExecuteBodySchema.parse(await body());
+        const at = nowIso();
+        const state = store.getActionState(parsed.actionId);
+        if (state === null || state.workspaceId !== workspaceId) {
+          throw new HttpError(404, 'action not found');
+        }
+        const confirmedHash = requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          actionExecutionPresentation(state),
+          rest === '/actions/reconcile' ? 'action reconciliation' : 'action compensation',
+        );
+        const compiled =
+          rest === '/actions/reconcile'
+            ? gate.compileActionReconciliation({
+                requestId: freshRequestId() as `req_${string}`,
+                workspaceId,
+                actionId: parsed.actionId,
+                principal: humanPrincipal(workspaceId),
+                at,
+              })
+            : gate.compileActionCompensation({
+                requestId: freshRequestId() as `req_${string}`,
+                workspaceId,
+                actionId: parsed.actionId,
+                principal: humanPrincipal(workspaceId),
+                at,
+              });
+        const decision = gate.decide(compiled, at);
+        const confirmation = {
+          confirmedBy: options.operatorUserId as `usr_${string}`,
+          confirmedAt: at,
+          renderedContextSha256: confirmedHash,
+        };
+        const execution =
+          rest === '/actions/reconcile'
+            ? await gate.reconcileAction(compiled, decision, {
+                now: at,
+                confirmation,
+                settledAt: nowIso(),
+              })
+            : await gate.compensateAction(compiled, decision, {
+                now: at,
+                confirmation,
+                settledAt: nowIso(),
+              });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            result: execution.result,
+            action: store.getActionState(parsed.actionId),
+          },
+        };
+      }
       case rest === '/agency/gaps/detect': {
         // Turn derived blockers into durable, gate-born gap records so
         // "this capability is absent" is auditable rather than a transient
@@ -872,10 +947,14 @@ export const createContinuumApiServer = (
           const decision = gate.decide(compiled, at);
           const execution = gate.execute(compiled, decision, {
             now: at,
+            // The gap record is derived from stored state, not from a
+            // screen. The confirmation binds exactly that derived record.
             confirmation: {
               confirmedBy: options.operatorUserId as `usr_${string}`,
               confirmedAt: at,
-              renderedContextSha256: sha256CanonicalJson({ gap }),
+              renderedContextSha256: sha256CanonicalJson(
+                agencyDeclarationPresentation(gap, 'declared'),
+              ),
             },
           });
           declared.push({
@@ -915,7 +994,9 @@ export const createContinuumApiServer = (
           confirmation: {
             confirmedBy: options.operatorUserId as `usr_${string}`,
             confirmedAt: at,
-            renderedContextSha256: sha256CanonicalJson({ proposal }),
+            renderedContextSha256: sha256CanonicalJson(
+              agencyDeclarationPresentation(proposal, 'declared'),
+            ),
           },
         });
         return {

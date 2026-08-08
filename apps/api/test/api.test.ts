@@ -58,6 +58,26 @@ const post = async (path: string, body: unknown): Promise<any> => {
 const ws = (rest: string): string =>
   `/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}${rest}`;
 
+/**
+ * The hash the caller must echo: the SERVER's rendering of the stored
+ * simulation it is about to promote, read back from the API.
+ */
+const promotionHash = async (
+  simulationId: string,
+  conceptIndex: number,
+): Promise<string> => {
+  const { simulations } = await get(ws('/simulations'));
+  const simulation = simulations.find(
+    (entry: any) => entry.simulationId === simulationId,
+  );
+  return sha256CanonicalJson({
+    protocol: 'continuum.simulation-promotion-presentation.v1',
+    simulation,
+    conceptIndex,
+  } as never);
+};
+
+
 const rawStatus = (host: string): Promise<number> =>
   new Promise((resolve, reject) => {
     const target = new URL(base);
@@ -167,6 +187,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     const result = await post(ws('/promote'), {
       simulationId,
       conceptIndex: 2,
+      renderedContextSha256: await promotionHash(simulationId, 2),
     });
     expect(result.outcome).toBe('confirmed_executed');
     expect(result.verdict).toBe('CONFIRM_REQUIRED');
@@ -211,6 +232,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     const replay = await post(ws('/promote'), {
       simulationId,
       conceptIndex: 2,
+      renderedContextSha256: await promotionHash(simulationId, 2),
     });
     const after = await get('/api/status');
     expect(replay.outcome).toBe('confirmed_executed');
