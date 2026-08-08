@@ -5974,9 +5974,31 @@ export class ContinuumSQLiteStore {
     return rowNumber(row, 'consumption_count');
   }
 
+  /** Every table this database really has; used to check declared journals. */
+  tableNames(): readonly string[] {
+    this.#assertOpen();
+    return (
+      this.#database
+        .prepare(
+          `SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name`,
+        )
+        .all() as SQLiteRow[]
+    ).map((row) => rowString(row, 'name'));
+  }
+
   listUnsettledActions(rawWorkspaceId: string): readonly StoredActionState[] {
+    // `compensation_started` belongs here: it holds its effect key, its
+    // reversal may already have reached the real world, and it needs a
+    // reconciliation exactly like an unresolved forward attempt. Leaving it
+    // out made a wedged compensation invisible to the scanner and to every
+    // surface that asks what is unresolved.
     return this.listActionStates(rawWorkspaceId, {
-      states: ['started', 'completion_unknown', 'reconciling'],
+      states: [
+        'started',
+        'completion_unknown',
+        'reconciling',
+        'compensation_started',
+      ],
     });
   }
 

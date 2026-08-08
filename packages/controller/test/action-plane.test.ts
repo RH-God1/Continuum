@@ -650,6 +650,136 @@ describe('regressions from the adversarial review', () => {
     expect(h.store.getActionState(actionId)?.verified).toBe(true);
   });
 
+  it('does not claim a reversal after the authority it exported has moved', async () => {
+    /**
+     * The realistic case, and the one the no-op test above is blind to.
+     *
+     * Compensation is triggered BY a correction, so by the time it runs the
+     * recomputed expected outcome has already moved. Proving reversal
+     * against that recomputed value therefore reported success
+     * unconditionally: a compensate that touched nothing settled
+     * 'succeeded' with the detail "reversal verified" while the file on
+     * disk was byte-identical. The referent has to be what the forward
+     * effect actually wrote.
+     */
+    const root = freshDirectory('compensate-moved');
+    const base = createContinuityBriefExporter(root);
+    const noop: ActionAdapter = {
+      ...base,
+      async compensate() {
+        return { disposition: 'applied', detail: 'claimed to withdraw' };
+      },
+    };
+    const h = harness('compensate-moved', [noop]);
+    const requested = requestExport(h, 'brief.md');
+    const actionId = requested.actionId!;
+    await runExport(h, actionId);
+    // The adapter writes to `root`, which the harness does not own.
+    const exportedBefore = readFileSync(join(root, 'brief.md'), 'utf8');
+
+    // Move the authority the brief renders from. expectedOutcome now
+    // differs from what is on disk — exactly the state compensation runs in.
+    declare(h, intent());
+    const movedExpectation = noop.expectedOutcome({
+      store: h.store,
+      workspaceId: WORKSPACE_ID,
+      params: { title: 'Continuity brief', fileName: 'brief.md' },
+      now: T3,
+    });
+    expect(movedExpectation.sha256).not.toBe(`sha256:${sha256Utf8(exportedBefore)}`);
+
+    const compiled = h.gate.compileActionCompensation({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T3,
+    });
+    const execution = await h.gate.compensateAction(
+      compiled,
+      h.gate.decide(compiled, T3),
+      {
+        now: T3,
+        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+      },
+    );
+    // The file never changed, so no reversal happened — regardless of how
+    // far the recomputed expectation has drifted.
+    expect(readFileSync(join(root, 'brief.md'), 'utf8')).toBe(exportedBefore);
+    expect((execution.result as { compensated: boolean }).compensated).toBe(
+      false,
+    );
+    expect(h.store.getActionState(actionId)?.state).toBe('settled_succeeded');
+  });
+
+  it('reconciles a compensation interrupted before it settled', async () => {
+    /**
+     * One transient SQLITE_BUSY at the compensation settlement — no crash —
+     * used to wedge the action in compensation_started forever: compensate
+     * wanted a verified success, reconcile wanted an unresolved action,
+     * re-execute refused the state, and a fresh request hit the effect key
+     * the wedged action still held. Nothing could leave the state, and the
+     * key was never released.
+     */
+    const root = freshDirectory('compensate-wedge');
+    const h = harness('compensate-wedge', [
+      createContinuityBriefExporter(root),
+    ]);
+    const requested = requestExport(h, 'brief.md');
+    const actionId = requested.actionId!;
+    await runExport(h, actionId);
+
+    // The reversal reaches the real world; the commit that would record it
+    // loses one race. The pre-effect marker is already durable.
+    const realCommit = h.store.commitActionTransition.bind(h.store);
+    let failNextCommit = true;
+    h.store.commitActionTransition = ((bundle: never) => {
+      if (failNextCommit) {
+        failNextCommit = false;
+        throw new Error('database is locked');
+      }
+      return realCommit(bundle);
+    }) as typeof h.store.commitActionTransition;
+
+    const compiled = h.gate.compileActionCompensation({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T3,
+    });
+    await h.gate
+      .compensateAction(compiled, h.gate.decide(compiled, T3), {
+        now: T3,
+        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+      })
+      .catch(() => null);
+    // The reversal reached the real world; the record of it did not.
+    expect(h.store.getActionState(actionId)?.state).toBe('compensation_started');
+    expect(h.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(1);
+
+    const reconcileCompiled = h.gate.compileActionReconciliation({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T3,
+    });
+    const reconciled = await h.gate.reconcileAction(
+      reconcileCompiled,
+      h.gate.decide(reconcileCompiled, T3),
+      {
+        now: T3,
+        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+      },
+    );
+    expect(reconciled.receipt.outcome).toBe('confirmed_executed');
+    // The wedge is gone and the effect key is released.
+    expect(h.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(0);
+    // The reversal that had already reached the real world is now recorded.
+    expect(h.store.getActionState(actionId)?.state).toBe('compensated');
+  });
+
   it('refuses to compensate anything that is not a verified success', () => {
     const h = harness('compensate-guard');
     const requested = requestExport(h, 'brief.md');

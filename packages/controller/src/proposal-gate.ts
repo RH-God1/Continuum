@@ -96,7 +96,7 @@ const unique = (values: readonly string[]): readonly string[] =>
  * the copy drifts — and here the drift would be a real effect reachable
  * from the synchronous path that skips the whole async honesty chain.
  */
-const ADAPTER_BACKED_CAPABILITIES: ReadonlySet<string> = new Set(
+export const ADAPTER_BACKED_CAPABILITY_IDS: ReadonlySet<string> = new Set(
   CAPABILITY_REGISTRY.filter(
     (capability) =>
       capability.effectDomain === 'local_effect' &&
@@ -105,6 +105,7 @@ const ADAPTER_BACKED_CAPABILITIES: ReadonlySet<string> = new Set(
       !capability.capabilityId.startsWith('action.'),
   ).map((capability) => capability.capabilityId),
 );
+const ADAPTER_BACKED_CAPABILITIES = ADAPTER_BACKED_CAPABILITY_IDS;
 
 /** Operations ON an action, as opposed to the action's own capability. */
 const COMPENSATION_CAPABILITY = 'action.compensate';
@@ -924,7 +925,14 @@ export class ProposalGate {
     if (state.workspaceId !== request.workspaceId) {
       fail('action reconciliation crosses the workspace boundary');
     }
-    if (state.state !== 'completion_unknown' && state.state !== 'started') {
+    // Same set the dispatch path accepts: an interrupted compensation is an
+    // unresolved action holding an effect key, and reconciliation is the
+    // only capability that can go look at what is actually true.
+    if (
+      state.state !== 'completion_unknown' &&
+      state.state !== 'started' &&
+      state.state !== 'compensation_started'
+    ) {
       fail(
         `action ${request.actionId} is ${state.state}; only an unresolved action can be reconciled`,
       );

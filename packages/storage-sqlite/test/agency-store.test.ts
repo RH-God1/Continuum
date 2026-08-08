@@ -15,6 +15,7 @@ import {
   type ActionEvent,
   type AgencyEvent,
   type AgencyRecord,
+  type DelegationGrant,
   type ExecutionReceipt,
   type ImpactEdge,
   type IntentRecord,
@@ -824,5 +825,250 @@ describe('action lifecycle storage', () => {
     store.rebuildProjections();
     expect(store.listAgencyRecords(WORKSPACE)).toEqual(agencyBefore);
     expect(store.getActionState(actionId)).toEqual(actionBefore);
+  });
+});
+
+describe('a delegation bound that does not depend on settlement', () => {
+  it('refuses a second pre-effect reservation under a one-use grant', () => {
+    /**
+     * maxUses used to be counted from gate_receipts, which do not exist
+     * until an action SETTLES. Two attempts started before either settled
+     * therefore both read "0 used" and both ran — the bound held only for
+     * sequential callers, which is the one case that does not matter.
+     *
+     * This drives the reduced form of the race directly: two reservations
+     * with no receipt in between. Under the old rule both succeeded.
+     */
+    const store = openStore(freshDatabasePath('delegation-race'));
+    const grantId = freshId('dlg');
+    const grant: DelegationGrant = {
+      protocol: 'continuum.delegation-grant.v1',
+      grantId,
+      workspaceId: WORKSPACE,
+      grantedBy: OWNER,
+      granteePrincipalId: EXECUTOR,
+      granteeKind: 'worker',
+      capabilityIds: ['export.continuity.brief'],
+      scopePath: '/',
+      expiresAt: '2027-01-01T00:00:00.000Z',
+      maxUses: 1,
+      status: 'active',
+      createdAt: T0,
+    };
+    const grantBundle = bundleFor(store, {
+      capabilityId: 'agency.declare',
+      input: { kind: 'delegation.declare', grantId } as JsonValue,
+      principalKind: 'human',
+    });
+    store.commitAgencyTransition({
+      events: [
+        agencyEventFor(grant, grantBundle.proposal.proposalId, 'declared'),
+      ],
+      impactEdges: [],
+      ...grantBundle,
+    });
+
+    const reserve = (actionId: string, effectKey: string): void => {
+      const bundle = bundleFor(store, {
+        capabilityId: 'export.continuity.brief',
+        input: { kind: 'action.execute', actionId } as JsonValue,
+        // The principal shape is irrelevant here: the bound is enforced by
+        // the reservation table, not by who is asking.
+        principalKind: 'human',
+      });
+      store.commitActionTransition({
+        events: [
+          actionEventFor(actionId, 'requested', bundle.proposal.proposalId, {
+            effectKey,
+            request: { ...actionRequestRecord(actionId), effectKey },
+          }),
+          actionEventFor(actionId, 'authorized', bundle.proposal.proposalId, {
+            effectKey,
+          }),
+        ],
+        observation: null,
+        impactEdges: [],
+        ...bundle,
+      });
+      const attempt = bundleFor(store, {
+        capabilityId: 'export.continuity.brief',
+        input: { kind: 'action.start', actionId } as JsonValue,
+        principalKind: 'human',
+      });
+      store.beginActionAttempt(
+        actionEventFor(actionId, 'started', attempt.proposal.proposalId, {
+          effectKey,
+        }),
+        {
+          proposalId: attempt.proposal.proposalId,
+          capabilityId: 'export.continuity.brief',
+          rateLimitPerDay: null,
+          delegationGrantId: grantId,
+        },
+      );
+    };
+
+    const firstAction = freshId('acn');
+    const secondAction = freshId('acn');
+    reserve(firstAction, `${EFFECT_KEY}:a`);
+    // No settlement, therefore no receipt — exactly the concurrent window.
+    expect(() => {
+      reserve(secondAction, `${EFFECT_KEY}:b`);
+    }).toThrow(/permitted uses/u);
+    store.close();
+  });
+});
+
+describe('the versioned journal anchor', () => {
+  const anchorPathFor = (databasePath: string): string => {
+    const directory = realpathSync(
+      mkdtempSync(join(TASK_TEMP_ROOT, 'anchor-')),
+    );
+    taskDirectories.push(directory);
+    return join(directory, 'journal-anchor.sqlite');
+  };
+
+  it('upgrades a v1 anchor in place instead of leaving it unprotected', () => {
+    /**
+     * A v1 anchor stores the memory head vector alone, so on a
+     * current-schema database the agency, action, observation, impact and
+     * receipt journals are entirely unanchored — they can be rolled back
+     * while the anchor still reports `verified`. On an instance with no
+     * memory events the v1 payload is the constant `[]`, which matches
+     * every possible database state.
+     *
+     * Bootstrap could not fix it: it ran only when anchor_meta was absent,
+     * so re-running it reported success and changed nothing, and the only
+     * other escape was deleting the anchor file — which the backup rules
+     * forbid. The upgrade now happens under the same explicit confirmation.
+     */
+    const databasePath = freshDatabasePath('anchor-v1');
+    const journalAnchorPath = anchorPathFor(databasePath);
+    const bootstrapped = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    expect(bootstrapped.status().journalAnchorCoverage).toBe(
+      'all_authority_journals',
+    );
+    bootstrapped.close();
+
+    // Rewrite the newest checkpoint in the v1 shape, as an anchor created
+    // by an older build would be.
+    const anchor = new DatabaseSync(journalAnchorPath);
+    const row = anchor
+      .prepare(
+        'SELECT checkpoint_sequence, heads_json FROM anchor_checkpoints ORDER BY checkpoint_sequence DESC LIMIT 1',
+      )
+      .get() as { checkpoint_sequence: number; heads_json: string };
+    const payload = JSON.parse(row.heads_json) as { heads: unknown };
+    anchor.close();
+
+    const primary = ContinuumSQLiteStore.open({ databasePath });
+    const heads = JSON.stringify(payload.heads);
+    primary.close();
+
+    const anchorWrite = new DatabaseSync(journalAnchorPath);
+    anchorWrite.exec('DROP TRIGGER IF EXISTS anchor_checkpoints_no_update');
+    anchorWrite
+      .prepare(
+        'UPDATE anchor_checkpoints SET heads_json = ?, heads_digest = ? WHERE checkpoint_sequence = ?',
+      )
+      .run(
+        heads,
+        sha256CanonicalJson(payload.heads as JsonValue),
+        row.checkpoint_sequence,
+      );
+    anchorWrite.close();
+
+    // Without the confirmation it stays as it is, and says so.
+    const readOnly = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath,
+    });
+    expect(readOnly.status().journalAnchorCoverage).toBe('memory_journal_only');
+    expect(readOnly.status().journalTailAnchor).toBe('verified');
+    readOnly.close();
+
+    // With it, the anchor is upgraded in place — nothing is deleted.
+    const upgraded = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    expect(upgraded.status().journalAnchorCoverage).toBe(
+      'all_authority_journals',
+    );
+    expect(upgraded.status().mode).toBe('READ_WRITE');
+    upgraded.close();
+
+    const after = ContinuumSQLiteStore.open({ databasePath, journalAnchorPath });
+    expect(after.status().journalAnchorCoverage).toBe('all_authority_journals');
+    expect(after.status().journalTailAnchor).toBe('verified');
+    after.close();
+  });
+});
+
+describe('inspecting a registered backup', () => {
+  it('reports a healthy artifact as healthy, and an old one at all', () => {
+    /**
+     * Two defects met here. `status()` counted every journal in one query,
+     * so a pre-v6 backup threw `no such table: action_events` — and
+     * `status()` is the ONLY accessor for the issue list, so inspecting an
+     * older registered backup reported nothing whatsoever. The only way
+     * left to look at it was a normal open, which migrates the file and
+     * changes the very bytes inspection exists to preserve.
+     *
+     * And a clean artifact reported `authorityIntegrity: "failed"` with an
+     * empty issue list, because inspection reused the integrity-failure
+     * mode. Deciding whether a backup is restorable is the whole point of
+     * inspecting one.
+     */
+    const databasePath = freshDatabasePath('inspect-healthy');
+    const seeded = openStore(databasePath);
+    declareIntent(seeded, intentRecord());
+    seeded.close();
+
+    const inspected = ContinuumSQLiteStore.open({
+      databasePath,
+      inspectOnly: true,
+    });
+    const status = inspected.status();
+    expect(status.issues).toEqual([]);
+    expect(status.authorityIntegrity).toBe('verified');
+    expect(status.mode).toBe('INSPECTION');
+    expect(status.agencyEventCount).toBeGreaterThan(0);
+    inspected.close();
+
+    // An older backup: drop the v6 journals to make it pre-v6 in shape.
+    const oldPath = freshDatabasePath('inspect-old');
+    const old = openStore(oldPath);
+    old.close();
+    const raw = new DatabaseSync(oldPath);
+    for (const table of [
+      'impact_edges',
+      'outcome_observations',
+      'action_state',
+      'action_events',
+      'agency_records',
+      'agency_events',
+    ]) {
+      raw.exec(`DROP TRIGGER IF EXISTS ${table}_no_update`);
+      raw.exec(`DROP TRIGGER IF EXISTS ${table}_no_delete`);
+      raw.exec(`DROP TABLE IF EXISTS ${table}`);
+    }
+    raw.exec('PRAGMA user_version = 5');
+    raw.close();
+
+    const older = ContinuumSQLiteStore.open({
+      databasePath: oldPath,
+      inspectOnly: true,
+    });
+    // The point: it ANSWERS instead of throwing.
+    const oldStatus = older.status();
+    expect(oldStatus.actionEventCount).toBe(0);
+    expect(older.inspectedSchemaVersion).toBe(5);
+    older.close();
   });
 });

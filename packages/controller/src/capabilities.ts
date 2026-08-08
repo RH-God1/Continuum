@@ -164,7 +164,16 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     allowedPrincipals: ['human'],
     taintSensitive: true,
     taintCap: 'CONFIRM_REQUIRED',
-    obligations: obligations({ notifyOwner: true }),
+    /**
+     * No notifyOwner here, deliberately. The obligation is discharged by an
+     * attention rule that derives notices from gate receipts, and a
+     * `dedicated-flow` capability never produces one — so declaring it made
+     * a promise that could not fire for any input, ever. This is a
+     * foreground flow the owner initiates and watches anyway; a push about
+     * what they just did is noise, not accountability. Background effects
+     * (export, compensation) keep the obligation, and it is enforced there.
+     */
+    obligations: obligations({}),
     dispatch: 'dedicated-flow',
     inputContract:
       'CaptureToMemoryController.capture — { workspaceId, rawText, sourceType, egress 批准（绑定 payload 哈希）}',
@@ -190,7 +199,16 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     allowedPrincipals: ['human'],
     taintSensitive: true,
     taintCap: 'SIMULATION_ONLY',
-    obligations: obligations({ notifyOwner: true }),
+    /**
+     * No notifyOwner here, deliberately. The obligation is discharged by an
+     * attention rule that derives notices from gate receipts, and a
+     * `dedicated-flow` capability never produces one — so declaring it made
+     * a promise that could not fire for any input, ever. This is a
+     * foreground flow the owner initiates and watches anyway; a push about
+     * what they just did is noise, not accountability. Background effects
+     * (export, compensation) keep the obligation, and it is enforced there.
+     */
+    obligations: obligations({}),
     dispatch: 'dedicated-flow',
     inputContract:
       'GroundedRecallController.answerGrounded — { workspaceId, question, scopePath? }',

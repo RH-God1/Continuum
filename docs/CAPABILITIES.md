@@ -82,7 +82,7 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 - 预期持久记录：source_events + memory_events：候选批；mind_audit_events：STARTED/COMPLETED；validated_extractions（与 COMPLETED 同事务配对）
 - 幂等规则：同 requestId 不重复抓取；COMPLETED 与提取物原子配对
 - 失败与恢复：远端与本地没有分布式原子性：崩溃留下 STARTED，须操作者逐条确认后重试（重试重新计费）
-- 义务：决策 TTL 15 分钟；通知所有者
+- 义务：决策 TTL 15 分钟
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
 ## `recall.answer` — 有依据回答
@@ -96,7 +96,7 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 - 预期持久记录：grounded_receipts；mind_audit_events：STARTED/COMPLETED
 - 幂等规则：同 requestId 精确重放已存回答，不再出站
 - 失败与恢复：失败留 FAILED 审计；无回执即无回答；重新提问产生新消耗
-- 义务：决策 TTL 15 分钟；通知所有者
+- 义务：决策 TTL 15 分钟
 - 污点：external_untrusted 证据封顶 SIMULATION_ONLY
 
 ## `simulation.continue` — 创作延续（Simulation）

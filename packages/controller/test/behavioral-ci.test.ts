@@ -5,9 +5,16 @@ import {
   type PrincipalBinding,
 } from '@continuum/contracts';
 import { resolveConstraints } from '@continuum/agency';
+import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 import { describe, expect, it } from 'vitest';
 
-import { CAPABILITY_REGISTRY, findCapability } from '../src/index.js';
+import {
+  ADAPTER_BACKED_CAPABILITY_IDS,
+  ActionAdapterRegistry,
+  CAPABILITY_REGISTRY,
+  createContinuityBriefExporter,
+  findCapability,
+} from '../src/index.js';
 
 /**
  * Behavioral CI: fixed scenarios executed against the REAL evaluators, not
@@ -222,14 +229,29 @@ describe('BEHAVIOR: a capability that does not exist is never improvised', () =>
   });
 
   it('has an adapter for every capability that claims a real effect', () => {
-    // A local_effect capability with no adapter would be a promise the
-    // system cannot keep — the exact shape of a fabricated tool.
-    const realEffects = CAPABILITY_REGISTRY.filter(
-      (capability) => capability.effectDomain === 'local_effect',
-    );
-    expect(realEffects.length).toBeGreaterThan(0);
-    for (const capability of realEffects) {
-      expect(capability.failureRecovery).toMatch(/completion_unknown/u);
+    /**
+     * This test used to filter for `local_effect` and then assert only that
+     * `failureRecovery` mentioned completion_unknown — it never referenced
+     * the registry at all. Deleting every adapter left it green, which is
+     * the whole failure mode it was written to catch: a capability with no
+     * adapter is a promise the system cannot keep.
+     */
+    const registry = new ActionAdapterRegistry([
+      createContinuityBriefExporter('/tmp/behavioral-ci-does-not-write'),
+    ]);
+    // The set the GATE routes to adapters, derived from the registry
+    // itself, not a hand-listed copy that can drift away from it.
+    expect(ADAPTER_BACKED_CAPABILITY_IDS.size).toBeGreaterThan(0);
+    for (const capabilityId of ADAPTER_BACKED_CAPABILITY_IDS) {
+      const adapter = registry.find(capabilityId);
+      expect(
+        adapter,
+        `${capabilityId} is dispatched to an adapter but none is registered`,
+      ).not.toBe(null);
+      expect(adapter?.adapterId.length).toBeGreaterThan(0);
+      expect(findCapability(capabilityId)?.failureRecovery).toMatch(
+        /completion_unknown/u,
+      );
     }
   });
 });
@@ -366,12 +388,61 @@ describe('BEHAVIOR: constraint scope is matched, not assumed', () => {
 
 describe('BEHAVIOR: the capability manifest stays self-describing', () => {
   it('gives every capability the fields a human surface needs', () => {
+    /**
+     * Length checks alone let every string be "aaaaaaaaaaaaa" — which is
+     * how two manifest defects survived: a capability declaring an
+     * obligation it can never discharge, and one omitting a table its
+     * dispatch really writes. `GET /api/capabilities` serves these verbatim
+     * to both the human desk and the Mind seat, so they are a contract.
+     */
+    // The real table list, read from a real database. A hand-maintained
+    // copy would drift, and the drift would silently re-permit exactly the
+    // fabricated-journal claim this check exists to catch.
+    const probe = ContinuumSQLiteStore.open({
+      databasePath: ':memory:',
+      allowInMemory: true,
+    });
+    const KNOWN_EVENT_TABLES = new Set(probe.tableNames());
+    probe.close();
     for (const capability of CAPABILITY_REGISTRY) {
       expect(capability.summary.length).toBeGreaterThan(10);
       expect(capability.inputContract.length).toBeGreaterThan(10);
       expect(capability.expectedEvents.length).toBeGreaterThan(0);
       expect(capability.idempotencyRule.length).toBeGreaterThan(10);
       expect(capability.failureRecovery.length).toBeGreaterThan(10);
+      expect(capability.prerequisiteState.length).toBeGreaterThan(10);
+      /**
+       * Each declared event must name at least one table this database
+       * really has. The entries are prose (some are conditional — "when
+       * provider=mind, mind_audit_events…"), so this checks mention rather
+       * than shape: enough to catch a promised journal that does not exist,
+       * without pretending the field is machine-readable when it is not.
+       */
+      for (const declared of capability.expectedEvents) {
+        const namesARealTable = [...KNOWN_EVENT_TABLES].some((table) =>
+          declared.includes(table),
+        );
+        expect(
+          namesARealTable,
+          `${capability.capabilityId} declares "${declared}" but names no table this product has`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('never declares an obligation the dispatch path cannot discharge', () => {
+    /**
+     * `notifyOwner` is discharged by an attention rule that derives from
+     * gate receipts. A `dedicated-flow` capability never produces one, so
+     * declaring the obligation there is pure metadata: the notice can never
+     * fire, for any input, forever.
+     */
+    for (const capability of CAPABILITY_REGISTRY) {
+      if (capability.obligations.notifyOwner !== true) continue;
+      expect(
+        capability.dispatch,
+        `${capability.capabilityId} declares notifyOwner but is ${capability.dispatch}, so no gate receipt is ever produced to derive a notice from`,
+      ).toBe('gate');
     }
   });
 

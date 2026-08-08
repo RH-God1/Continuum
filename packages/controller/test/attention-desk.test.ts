@@ -258,6 +258,50 @@ describe('Step 11: attention desk', () => {
     harness.store.close();
   });
 
+  it('does not manufacture a failed receipt for every deferred card', async () => {
+    /**
+     * The over-cap path used to compile, decide, and execute every seed
+     * regardless of the remaining allowance. The rejection rolled back its
+     * transaction but appended a durable `attention.emit/failed` gate
+     * receipt OUTSIDE it — so a workspace with a backlog wrote thousands of
+     * fabricated "failed authority decisions" a day into an append-only
+     * table with no prune path, and every later sweep (and every store
+     * open) rescanned all of them.
+     *
+     * Hitting a scheduling cap is not a verdict about a proposal.
+     */
+    const harness = openHarness();
+    for (let index = 1; index <= 20; index += 1) {
+      await harness.capture(index);
+    }
+
+    const first = harness.desk.sweep(WORKSPACE_ID, T5);
+    expect(first.emitted.length).toBeGreaterThan(0);
+    const afterFirst = harness.store
+      .listGateReceipts(WORKSPACE_ID)
+      .filter((entry) => entry.proposal.capabilityId === 'attention.emit');
+
+    // Sweep repeatedly with the allowance already spent.
+    for (let pass = 0; pass < 5; pass += 1) {
+      harness.desk.sweep(WORKSPACE_ID, T5);
+    }
+    const afterMany = harness.store
+      .listGateReceipts(WORKSPACE_ID)
+      .filter((entry) => entry.proposal.capabilityId === 'attention.emit');
+
+    // Not one new receipt: the deferred seeds never reached the gate.
+    expect(afterMany.length).toBe(afterFirst.length);
+    expect(
+      afterMany.some((entry) => entry.receipt.outcome === 'failed'),
+    ).toBe(false);
+
+    // And the deferral is still reported rather than silently dropped.
+    const deferred = harness.desk.sweep(WORKSPACE_ID, T5);
+    expect(deferred.emitted).toHaveLength(0);
+    expect(deferred.skippedByEmissionCap).toBeGreaterThan(0);
+    harness.store.close();
+  });
+
   it('caps daily emissions and hard-caps the pushed set across days', async () => {
     const harness = openHarness();
     for (let index = 1; index <= 9; index += 1) {
