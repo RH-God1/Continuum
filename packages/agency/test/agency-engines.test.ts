@@ -708,6 +708,38 @@ describe('capability reliability', () => {
     expect(reading.findings.join(' ')).toMatch(/mis-scoped/u);
   });
 
+  it('does not report a mostly-successful capability as mostly-refused', () => {
+    // The anti-ratchet ran backwards: successful gate EXECUTIONS were
+    // excluded from the denominator, so a capability with no action plane
+    // that executed 200 times and was voided 5 read as 100% friction and
+    // was reported as a friction_concern.
+    const receipt = (outcome: string, verdict: string) => ({
+      capabilityId: 'memory.review.approve',
+      outcome: outcome as never,
+      completedAt: T1,
+      verdict,
+    });
+    const reliability = computeCapabilityReliability({
+      capabilityId: 'memory.review.approve',
+      actionEvents: [],
+      gateReceipts: [
+        ...Array.from({ length: 200 }, () =>
+          receipt('confirmed_executed', 'CONFIRM_REQUIRED'),
+        ),
+        ...Array.from({ length: 5 }, () =>
+          receipt('void_stale', 'CONFIRM_REQUIRED'),
+        ),
+      ],
+      verifiedObservationIds: [],
+      userCorrectionCount: 0,
+      windowTo: T2,
+    });
+    expect(reliability.gateExecutions).toBe(200);
+    const reading = interpretReliability(reliability);
+    expect(reading.frictionRate).toBeLessThan(0.05);
+    expect(reading.suggestion).not.toBe('friction_concern');
+  });
+
   it('flags a verification gap distinctly from a reliability failure', () => {
     const reliability = computeCapabilityReliability({
       capabilityId: 'export.continuity.brief',

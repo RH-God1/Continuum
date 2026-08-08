@@ -455,6 +455,12 @@ export const ActionRequestSchema = z
     capabilityId: CapabilityIdSchema,
     params: boundedJsonParams,
     effectKey: EffectKeySchema,
+    /**
+     * The scope this action operates in, carried on the request so every
+     * later stage evaluates a scoped delegation grant against the same
+     * scope the owner authorized.
+     */
+    scopePath: MemoryScopePathSchema.default('/'),
     goalId: GoalIdSchema.nullable(),
     taskId: PlanTaskIdSchema.nullable(),
     /** Content hash the verifier will compare the read-back against, when known up front. */
@@ -989,6 +995,8 @@ export const CapabilityReliabilitySchema = z
     windowFrom: CanonicalTimestampSchema.nullable(),
     windowTo: CanonicalTimestampSchema,
     attempts: z.number().int().nonnegative(),
+    /** Successful gate executions, including capabilities with no action plane. */
+    gateExecutions: z.number().int().nonnegative(),
     verifiedSuccesses: z.number().int().nonnegative(),
     unverifiedSuccesses: z.number().int().nonnegative(),
     executionFailures: z.number().int().nonnegative(),

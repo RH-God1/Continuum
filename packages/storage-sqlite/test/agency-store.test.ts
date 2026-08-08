@@ -249,6 +249,7 @@ const actionRequestRecord = (actionId: string) => ({
   capabilityId: 'export.continuity.brief',
   params: { title: 'demo brief' },
   effectKey: EFFECT_KEY,
+  scopePath: '/',
   goalId: null,
   taskId: null,
   expectedOutcomeSha256: null,

@@ -567,9 +567,15 @@ CREATE TABLE IF NOT EXISTS action_state (
 
 CREATE INDEX IF NOT EXISTS action_state_workspace
   ON action_state (workspace_id, state, action_id);
+-- An effect key is held only while the action is genuinely IN FLIGHT.
+-- Concluded states — succeeded, failed, cancelled, compensated — release
+-- it, or the one real action would be single-use per target forever.
+-- completion_unknown deliberately keeps holding: its real-world outcome is
+-- unknown, and letting a retry through is how one becomes two.
 CREATE UNIQUE INDEX IF NOT EXISTS action_state_open_effect
   ON action_state (workspace_id, effect_key)
-  WHERE state NOT IN ('settled_failed', 'cancelled');
+  WHERE state IN ('requested', 'authorized', 'started', 'completion_unknown',
+                  'reconciling', 'compensation_started');
 
 CREATE TABLE IF NOT EXISTS impact_edges (
   impact_sequence INTEGER PRIMARY KEY,

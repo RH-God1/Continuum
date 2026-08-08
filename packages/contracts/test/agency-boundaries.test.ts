@@ -519,6 +519,7 @@ describe('capability reliability', () => {
       windowFrom: null,
       windowTo: TIME,
       attempts: 3,
+      gateExecutions: 3,
       verifiedSuccesses: 2,
       unverifiedSuccesses: 0,
       executionFailures: 1,

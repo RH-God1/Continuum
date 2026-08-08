@@ -668,6 +668,127 @@ describe('regressions from the adversarial review', () => {
   });
 });
 
+describe('regressions from the multi-lens discovery audit', () => {
+  it('releases the effect key once an action concludes successfully', async () => {
+    // Previously settled_succeeded still counted as "open", so the one real
+    // action was single-use per target FOREVER. Every earlier test routed
+    // around it by picking a new filename each time.
+    const h = harness('effect-key-release');
+    const first = requestExport(h, 'brief.md');
+    await runExport(h, first.actionId!);
+    expect(h.store.getActionState(first.actionId!)?.state).toBe(
+      'settled_succeeded',
+    );
+
+    const second = requestExport(h, 'brief.md');
+    expect(second.outcome).toBe('confirmed_executed');
+    const rerun = await runExport(h, second.actionId!);
+    expect(rerun.outcome).toBe('confirmed_executed');
+  });
+
+  it('keeps holding the key while completion is unknown', async () => {
+    // The opposite direction: an unresolved outcome must NOT release it,
+    // or a retry becomes a second real effect.
+    const root = freshDirectory('key-held');
+    const base = createContinuityBriefExporter(root);
+    const h = harness('key-held', [
+      {
+        ...base,
+        async execute(input) {
+          await base.execute(input);
+          return { disposition: 'unknown', detail: 'confirmation lost' };
+        },
+      },
+    ]);
+    const first = requestExport(h, 'brief.md');
+    await runExport(h, first.actionId!);
+    expect(h.store.getActionState(first.actionId!)?.state).toBe(
+      'completion_unknown',
+    );
+    expect(requestExport(h, 'brief.md').outcome).toBe('failed');
+  });
+
+  it('refuses a non-human confirmation that names an unregistered user', async () => {
+    // A seat could previously supply any syntactically valid usr_ id and
+    // the receipt would permanently record a human confirmation that never
+    // happened.
+    const h = harness('confirm-binding');
+    declare(h, grant(), T1);
+    const requested = requestExport(h, 'seat.md');
+    const compiled = h.gate.compileActionExecution({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId: requested.actionId!,
+      principal: principal('mind'),
+      at: T2,
+    });
+    const decision = h.gate.decide(compiled, T2);
+    expect(decision.verdict).toBe('CONFIRM_REQUIRED');
+    await expect(
+      h.gate.executeAction(compiled, decision, {
+        now: T3,
+        confirmation: {
+          confirmedBy: prefixedId('usr', 777),
+          confirmedAt: T2,
+          renderedContextSha256: RENDERED_DIGEST,
+        },
+      }),
+    ).rejects.toThrow(/no registered operator|must name the workspace operator/u);
+  });
+
+  it('lets a scoped delegation grant actually authorize an action', () => {
+    // Every action was evaluated at '/', so any grant narrower than root
+    // could never authorize one — inverting the property scoped grants
+    // exist to provide.
+    const h = harness('scoped-grant');
+    declare(h, grant({ scopePath: '/projects/demo' }), T1);
+    const compiled = h.gate.compileActionRequest({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      capabilityId: 'export.continuity.brief',
+      params: { title: 'Scoped', fileName: 'scoped.md' },
+      goalId: null,
+      taskId: null,
+      scopePath: '/projects/demo',
+      principal: principal('human'),
+      at: T1,
+    });
+    const decision = h.gate.decide(compiled, T1);
+    const execution = h.gate.execute(compiled, decision, {
+      now: T2,
+      confirmation: confirmation(RENDERED_DIGEST),
+    });
+    const actionId = (execution.result as { actionId: string }).actionId;
+
+    const seatCompiled = h.gate.compileActionExecution({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('mind'),
+      at: T2,
+    });
+    const seatDecision = h.gate.decide(seatCompiled, T2);
+    // The grant is scoped to exactly this action's scope, so it admits it.
+    expect(seatDecision.verdict).toBe('CONFIRM_REQUIRED');
+    expect(seatDecision.policyContext?.delegationGrantId).not.toBe(null);
+  });
+
+  it('refuses a constraint whose relation names a constraint that does not exist', () => {
+    // Schema validation cannot see other records, so a dangling relation
+    // used to be stored and then silently ignored at resolution time.
+    const h = harness('graph-audit');
+    const dangling: ConstraintRecord = {
+      ...forbidExports(),
+      relations: [
+        { kind: 'refines', constraintId: prefixedId('cns', 4444) },
+      ],
+    };
+    expect(declare(h, dangling).outcome).toBe('failed');
+    expect(h.store.listAgencyRecords(WORKSPACE_ID)).toHaveLength(0);
+  });
+
+});
+
 describe('the notifyOwner obligation is enforced, not decorative', () => {
   const sweep = (h: Harness, at: string) =>
     new AttentionDeskController({ store: h.store, gate: h.gate }).sweep(

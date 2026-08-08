@@ -6,8 +6,10 @@ import {
   agencyRecordKind,
   type AgencyEvent,
   type AgencyRecord,
+  type ConstraintRecord,
   type ImpactEdge,
 } from '@continuum/contracts';
+import { auditConstraintGraph } from '@continuum/agency';
 import { sha256CanonicalJson, type JsonValue } from '@continuum/memory-kernel';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
@@ -88,6 +90,35 @@ export const buildAgencyDeclarationPlan = (
   }
   if (input.kind === 'updated' && existing === null) {
     fail(`agency record ${recordId} cannot be updated before it is declared`);
+  }
+
+  /**
+   * A constraint is only meaningful in relation to the others. Validating
+   * it against its own schema cannot see a relation naming a constraint
+   * that was never declared, an ordering cycle, or a supersession of
+   * nothing — so the graph is audited WITH the new record included, and a
+   * declaration that would corrupt it is refused rather than stored and
+   * silently ignored at resolution time.
+   */
+  if (record.protocol === 'continuum.constraint-record.v1') {
+    const existing = store
+      .listAgencyRecords(input.workspaceId, { kinds: ['constraint'] })
+      .map((entry) => entry.record)
+      .filter(
+        (entry): entry is ConstraintRecord =>
+          entry.protocol === 'continuum.constraint-record.v1' &&
+          entry.constraintId !== record.constraintId,
+      );
+    const issues = auditConstraintGraph([...existing, record]).filter(
+      (issue) => issue.constraintId === record.constraintId,
+    );
+    if (issues.length > 0) {
+      fail(
+        `constraint graph would be inconsistent: ${issues
+          .map((issue) => `${issue.issue} (${issue.detail})`)
+          .join('; ')}`,
+      );
+    }
   }
 
   const events: AgencyEvent[] = [

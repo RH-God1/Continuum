@@ -84,10 +84,21 @@ export const computeCapabilityReliability = (
   let voidedStale = 0;
   let voidedExpired = 0;
   let confirmRequiredNotExecuted = 0;
+  /**
+   * Successful gate executions. Most capabilities have no action plane at
+   * all, so counting only action attempts left their denominator empty and
+   * made every refusal look like the whole story — the ratchet this file
+   * exists to prevent, running in reverse.
+   */
+  let gateExecutions = 0;
   const timestamps: string[] = [];
   for (const receipt of receipts) {
     timestamps.push(receipt.completedAt);
     switch (receipt.outcome) {
+      case 'executed':
+      case 'confirmed_executed':
+        gateExecutions += 1;
+        break;
       case 'rejected_forbidden':
         declinedByPolicy += 1;
         break;
@@ -116,6 +127,7 @@ export const computeCapabilityReliability = (
     windowFrom: timestamps[0] ?? null,
     windowTo: input.windowTo,
     attempts,
+    gateExecutions,
     verifiedSuccesses,
     unverifiedSuccesses,
     executionFailures,
@@ -158,20 +170,17 @@ export const interpretReliability = (
 ): ReliabilityReading => {
   const findings: string[] = [];
   const attempts = reliability.attempts;
-  const gateOutcomes =
+  const refusals =
     reliability.declinedByPolicy +
     reliability.voidedStale +
-    reliability.voidedExpired +
-    attempts;
+    reliability.voidedExpired;
+  // Successes belong in the denominator. Counting only attempts made a
+  // capability that executed 200 times and was voided 5 read as 100%
+  // friction.
+  const gateOutcomes = refusals + Math.max(attempts, reliability.gateExecutions);
   const verifiedSuccessRate =
     attempts === 0 ? null : reliability.verifiedSuccesses / attempts;
-  const frictionRate =
-    gateOutcomes === 0
-      ? null
-      : (reliability.declinedByPolicy +
-          reliability.voidedStale +
-          reliability.voidedExpired) /
-        gateOutcomes;
+  const frictionRate = gateOutcomes === 0 ? null : refusals / gateOutcomes;
   const sampleSize = gateOutcomes;
 
   if (sampleSize < MINIMUM_SAMPLE) {

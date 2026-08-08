@@ -269,6 +269,20 @@ const PRE_EFFECT_ACTION_KINDS: ReadonlySet<string> = new Set([
  * the action's own capability, so the receipt check maps the stage to the
  * capability that legitimately produces it.
  */
+/**
+ * States in which an action still holds its effect key. Concluded states
+ * release it; completion_unknown does NOT, because its real-world outcome
+ * is unknown and a retry behind it would be a second effect.
+ */
+const IN_FLIGHT_ACTION_STATES: readonly string[] = Object.freeze([
+  'requested',
+  'authorized',
+  'started',
+  'completion_unknown',
+  'reconciling',
+  'compensation_started',
+]);
+
 const AUTHORIZING_CAPABILITY_BY_STAGE: Readonly<
   Record<string, string | null>
 > = {
@@ -2304,7 +2318,7 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`action projection row ${actionId} diverges from the journal`);
         }
-        if (replay.state !== 'settled_failed' && replay.state !== 'cancelled') {
+        if (IN_FLIGHT_ACTION_STATES.includes(replay.state)) {
           const effectIdentity = `${replay.workspaceId} ${replay.effectKey}`;
           if (openEffects.has(effectIdentity)) {
             fail(`effect key ${replay.effectKey} is held by two open actions`);
@@ -5557,7 +5571,7 @@ export class ContinuumSQLiteStore {
     ) as readonly ImpactEdge[];
   }
 
-  /** Actions whose real-world completion is not yet honestly settled. */
+  /** Actions still holding their effect key. */
   listUnsettledActions(rawWorkspaceId: string): readonly StoredActionState[] {
     return this.listActionStates(rawWorkspaceId, {
       states: ['started', 'completion_unknown', 'reconciling'],
@@ -5651,9 +5665,11 @@ export class ContinuumSQLiteStore {
       .prepare(
         `SELECT action_id FROM action_state
          WHERE workspace_id = ? AND effect_key = ?
-           AND state NOT IN ('settled_failed', 'cancelled')`,
+           AND state IN (${IN_FLIGHT_ACTION_STATES.map(() => '?').join(', ')})`,
       )
-      .get(workspaceId, effectKey) as SQLiteRow | undefined;
+      .get(workspaceId, effectKey, ...IN_FLIGHT_ACTION_STATES) as
+      | SQLiteRow
+      | undefined;
     if (row === undefined) return null;
     return this.#actionStateRow(rowString(row, 'action_id'));
   }

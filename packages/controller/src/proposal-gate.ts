@@ -366,6 +366,13 @@ export const GateActionRequestSchema = z
     params: z.record(z.string().max(128), z.unknown()),
     goalId: z.string().min(1).max(128).nullable(),
     taskId: z.string().min(1).max(128).nullable(),
+    /**
+     * The scope this action operates in. Without it every action was
+     * evaluated at '/', and a grant scoped to anything narrower could
+     * never authorize one — inverting the containment property scoped
+     * grants exist to provide.
+     */
+    scopePath: MemoryScopePathSchema.default('/'),
     principal: PrincipalBindingSchema,
     at: CanonicalTimestampSchema,
   })
@@ -384,7 +391,7 @@ export const GateActionExecutionRequestSchema = z
 export type GateAgencyDeclarationRequest = z.infer<
   typeof GateAgencyDeclarationRequestSchema
 >;
-export type GateActionRequest = z.infer<typeof GateActionRequestSchema>;
+export type GateActionRequest = z.input<typeof GateActionRequestSchema>;
 export type GateActionExecutionRequest = z.infer<
   typeof GateActionExecutionRequestSchema
 >;
@@ -530,6 +537,18 @@ export class ProposalGate {
         } as unknown as JsonValue) as JsonValue,
       ),
     };
+  }
+
+  /**
+   * The workspace's registered operator, from the persisted seat binding.
+   * Null when no seat has ever been bound — in which case a non-human
+   * principal has nobody to confirm on behalf of, and the gate says so
+   * rather than accepting an unverifiable id.
+   */
+  #registeredOperator(workspaceId: string): string | null {
+    const bindings = this.#store.listMindsPrincipalBindings(workspaceId);
+    const latest = bindings.at(-1);
+    return latest?.operatorUserId ?? null;
   }
 
   /**
@@ -827,6 +846,7 @@ export class ProposalGate {
       effectKey,
       goalId: request.goalId,
       taskId: request.taskId,
+      scopePath: request.scopePath,
     } as unknown as JsonValue) as JsonValue;
     return this.#compile({
       request,
@@ -860,6 +880,9 @@ export class ProposalGate {
       capabilityId: state.capabilityId,
       effectKey: state.effectKey,
       attemptNumber: state.attemptNumber + 1,
+      // Carried forward from the authorized request so a scoped grant is
+      // evaluated against the same scope at every stage.
+      scopePath: storedScopePath(state.request),
     } as unknown as JsonValue) as JsonValue;
     return this.#compile({
       request,
@@ -903,6 +926,7 @@ export class ProposalGate {
       capabilityId: state.capabilityId,
       effectKey: state.effectKey,
       attemptNumber: state.attemptNumber,
+      scopePath: storedScopePath(state.request),
     } as unknown as JsonValue) as JsonValue;
     return this.#compile({
       request,
@@ -1100,11 +1124,29 @@ export class ProposalGate {
           'human confirmation must occur at or after the decision and no later than execution',
         );
       }
-      if (
-        proposal.principal.kind === 'human' &&
-        confirmation.confirmedBy !== proposal.principal.principalId
-      ) {
-        fail('human confirmation does not match the proposing principal');
+      if (proposal.principal.kind === 'human') {
+        if (confirmation.confirmedBy !== proposal.principal.principalId) {
+          fail('human confirmation does not match the proposing principal');
+        }
+      } else {
+        /**
+         * A non-human principal cannot confirm on a human's behalf. Without
+         * this, a seat could supply any syntactically valid usr_ id — one
+         * that need not exist — and the receipt would permanently record a
+         * human confirmation that never happened. The confirming identity
+         * must be the workspace's registered operator.
+         */
+        const operator = this.#registeredOperator(proposal.workspaceId);
+        if (operator === null) {
+          fail(
+            'no registered operator exists for this workspace, so a non-human principal cannot carry a human confirmation',
+          );
+        }
+        if (confirmation.confirmedBy !== operator) {
+          fail(
+            'confirmation for a non-human principal must name the workspace operator',
+          );
+        }
       }
       if (
         decision.obligations.requireRenderedContextHash &&
@@ -1948,6 +1990,7 @@ export class ProposalGate {
         capabilityId,
         params: record['params'] as Record<string, unknown>,
         effectKey,
+        scopePath: (record['scopePath'] as string | undefined) ?? '/',
         goalId: (record['goalId'] as string | null) ?? null,
         taskId: (record['taskId'] as string | null) ?? null,
         expectedOutcomeSha256: null,
@@ -2623,6 +2666,14 @@ export class ProposalGate {
       : 'system_derived';
   }
 }
+
+/** The scope recorded on an action's request, defaulting to the root. */
+const storedScopePath = (request: JsonValue): string => {
+  const scopePath = (request as { scopePath?: unknown } | null)?.scopePath;
+  return typeof scopePath === 'string' && scopePath.startsWith('/')
+    ? scopePath
+    : '/';
+};
 
 const errorDetail = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).slice(0, 1_024);

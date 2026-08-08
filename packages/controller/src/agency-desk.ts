@@ -32,7 +32,7 @@ import {
   CAPABILITY_REGISTRY,
   deriveCapabilityRiskLevel,
 } from './capabilities.js';
-import { previewBaseVerdict } from './policy.js';
+import { delegationRequiredFor, previewBaseVerdict } from './policy.js';
 import { deterministicId } from './ids.js';
 import type { ProposalGate } from './proposal-gate.js';
 
@@ -132,6 +132,7 @@ export class AgencyDeskController {
     workspaceId: string,
     principal: PrincipalBinding,
     nowIso: string,
+    scopePath = '/',
   ): readonly string[] {
     const dispatchable = new Set(this.#gate.reachableCapabilityIds());
     const grants = this.grants(workspaceId);
@@ -153,13 +154,24 @@ export class AgencyDeskController {
     }
     return CAPABILITY_REGISTRY.filter((capability) => {
       if (!dispatchable.has(capability.capabilityId)) return false;
-      if (!capability.allowedPrincipals.includes(principal.kind)) return false;
-      if (principal.kind === 'human') return true;
+      // The real policy decides what a principal may ask for. Re-deriving
+      // those rules here is how this list drifted from the gate: it used
+      // to demand a grant for EVERY capability, including simulation,
+      // which policy deliberately exempts.
+      if (
+        previewBaseVerdict(capability.capabilityId, principal.kind) ===
+        'FORBIDDEN'
+      ) {
+        return false;
+      }
+      if (!delegationRequiredFor(capability.effectDomain, principal.kind)) {
+        return true;
+      }
       return resolveDelegation(grants, {
         principalId: principal.principalId,
         principalKind: principal.kind,
         capabilityId: capability.capabilityId,
-        scopePath: '/',
+        scopePath,
         now: nowIso,
         usesByGrantId,
       }).granted;

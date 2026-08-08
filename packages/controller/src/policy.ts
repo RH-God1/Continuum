@@ -51,6 +51,18 @@ const DELEGATION_GATED_DOMAINS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Whether this principal needs a delegation grant for this effect domain.
+ * Exported so surfaces that PREVIEW reachability ask the policy instead of
+ * re-implementing the rule — the previous copy demanded a grant even for
+ * simulation, which policy exempts.
+ */
+export const delegationRequiredFor = (
+  effectDomain: string,
+  principalKind: PrincipalKind,
+): boolean =>
+  principalKind !== 'human' && DELEGATION_GATED_DOMAINS.has(effectDomain);
+
+/**
  * Stored-state inputs the policy weighs beyond the proposal itself. The
  * gate computes this from authority, hashes the exact slice, and the
  * decision carries it — so execution can re-derive the identical decision
