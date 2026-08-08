@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   ActionAdapterRegistry,
+  AttentionDeskController,
   CaptureToMemoryController,
   ProposalGate,
   createContinuityBriefExporter,
@@ -664,6 +665,70 @@ describe('regressions from the adversarial review', () => {
       confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T2 },
     });
     expect(execution.receipt.outcome).toBe('failed');
+  });
+});
+
+describe('the notifyOwner obligation is enforced, not decorative', () => {
+  const sweep = (h: Harness, at: string) =>
+    new AttentionDeskController({ store: h.store, gate: h.gate }).sweep(
+      WORKSPACE_ID,
+      at,
+    );
+
+  it('surfaces an executed effect the owner was promised notice of', async () => {
+    const h = harness('notify');
+    const requested = requestExport(h, 'brief.md');
+    await runExport(h, requested.actionId!);
+    // The capability declares notifyOwner; until this rule existed, nothing
+    // read that obligation and it was pure metadata.
+    expect(findCapability('export.continuity.brief')?.obligations.notifyOwner).toBe(
+      true,
+    );
+    const result = sweep(h, T3);
+    const kinds = result.emitted.map((card) => card.kind);
+    expect(kinds).toContain('effect_notice');
+  });
+
+  it('never notifies about its own notifications', async () => {
+    // attention.emit ALSO declares notifyOwner, so a naive rule would
+    // notice its own card, emit another, and amplify without bound.
+    const h = harness('notify-loop');
+    const requested = requestExport(h, 'brief.md');
+    await runExport(h, requested.actionId!);
+
+    const first = sweep(h, T3);
+    expect(first.emitted.length).toBeGreaterThan(0);
+    const second = sweep(h, T3);
+    // Everything already open dedupes; nothing new is derived from the act
+    // of having notified.
+    expect(second.emitted).toHaveLength(0);
+    const notices = h.store
+      .listAttentionItems(WORKSPACE_ID)
+      .filter((item) => item.card.kind === 'effect_notice');
+    expect(notices).toHaveLength(1);
+  });
+
+  it('surfaces an unresolved action so it cannot be missed', async () => {
+    const root = freshDirectory('notify-unsettled');
+    const base = createContinuityBriefExporter(root);
+    const h = harness('notify-unsettled', [
+      {
+        ...base,
+        async execute(input) {
+          await base.execute(input);
+          return { disposition: 'unknown', detail: 'confirmation lost' };
+        },
+      },
+    ]);
+    const requested = requestExport(h, 'brief.md');
+    await runExport(h, requested.actionId!);
+    expect(h.store.getActionState(requested.actionId!)?.state).toBe(
+      'completion_unknown',
+    );
+    const result = sweep(h, T3);
+    expect(result.emitted.map((card) => card.kind)).toContain(
+      'action_unsettled',
+    );
   });
 });
 

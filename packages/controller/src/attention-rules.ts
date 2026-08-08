@@ -5,9 +5,37 @@ import {
 } from '@continuum/contracts';
 import type { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
+import { findCapability as findCapabilityDefinition } from './capabilities.js';
 import { deterministicId } from './ids.js';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
+
+/**
+ * How far back an executed effect still deserves a notice. Bounded so the
+ * rule stays deterministic AND cannot grow without limit as the receipt
+ * trail grows.
+ */
+const NOTIFY_WINDOW_MS = 3 * DAY_MS;
+
+/**
+ * A capability worth telling the owner about: one whose effect lands
+ * somewhere other than the attention surface. Excluding the attention
+ * domain is what stops a notice about a notice.
+ */
+const notifiableCapability = (capabilityId: string): boolean => {
+  const capability = findCapabilityDefinition(capabilityId);
+  return capability !== null && capability.effectDomain !== 'attention';
+};
+const withinNotifyWindow = (completedAt: string, nowIso: string): boolean => {
+  const completed = Date.parse(completedAt);
+  const now = Date.parse(nowIso);
+  return (
+    Number.isFinite(completed) &&
+    Number.isFinite(now) &&
+    completed <= now &&
+    now - completed <= NOTIFY_WINDOW_MS
+  );
+};
 const HOURS_72_MS = 72 * 60 * 60 * 1_000;
 
 const trimmed = (value: string, max = 200): string =>
@@ -136,6 +164,128 @@ export const ATTENTION_RULE_REGISTRY: readonly AttentionRuleDefinition[] =
             pushPriority: 70,
             ttlMs: 2 * DAY_MS,
           })),
+    }),
+    /**
+     * The notifyOwner obligation, actually enforced. Capabilities declare
+     * `notifyOwner: true` in the registry and the policy carries it into
+     * every decision; until this rule existed nothing read it, so the
+     * obligation was metadata. Now a successful execution of such a
+     * capability deterministically produces a card the owner sees.
+     */
+    Object.freeze({
+      ruleId: 'attention.effect-notice',
+      ruleVersion: 'v1',
+      allowedCardKinds: Object.freeze(['effect_notice'] as const),
+      derive: ({ store, workspaceId, nowIso }: AttentionRuleContext) =>
+        store
+          .listGateReceipts(workspaceId)
+          .filter(
+            (entry) =>
+              entry.decision.obligations.notifyOwner &&
+              // Never notify about the notification surface itself. An
+              // emission is a gate execution that also declares
+              // notifyOwner, so without this the rule would notice its own
+              // card, emit another, and amplify without bound.
+              notifiableCapability(entry.proposal.capabilityId) &&
+              (entry.receipt.outcome === 'executed' ||
+                entry.receipt.outcome === 'confirmed_executed') &&
+              withinNotifyWindow(entry.receipt.completedAt, nowIso),
+          )
+          .map((entry) => ({
+            kind: 'effect_notice' as const,
+            title: `已执行需告知的操作：${trimmed(entry.proposal.capabilityId, 60)}`,
+            body: `${trimmed(entry.receipt.detail ?? '（无细节）', 400)}（裁决 ${entry.decision.verdict}，回执 ${entry.receipt.outcome}，于 ${entry.receipt.completedAt}）`,
+            relatedMemoryIds: [],
+            relatedSimulationId: null,
+            dedupeKey: `effect_notice:${entry.proposal.proposalId}`,
+            pushPriority: 70,
+            ttlMs: 3 * DAY_MS,
+          })),
+    }),
+    /**
+     * An action whose outcome is not established is the one thing the
+     * owner must not discover by accident. Surfacing it is what makes
+     * completion_unknown a queue item rather than a silent hole.
+     */
+    Object.freeze({
+      ruleId: 'attention.unsettled-action',
+      ruleVersion: 'v1',
+      allowedCardKinds: Object.freeze(['action_unsettled'] as const),
+      derive: ({ store, workspaceId }: AttentionRuleContext) =>
+        store.listUnsettledActions(workspaceId).map((state) => ({
+          kind: 'action_unsettled' as const,
+          title: `动作结果待确认：${trimmed(state.capabilityId, 60)}`,
+          body: `动作 ${state.actionId} 处于 ${state.state}（尝试 ${String(state.attemptNumber)} 次，effectKey ${state.effectKey}）。真实世界状态尚未确定，请执行对账。`,
+          relatedMemoryIds: [],
+          relatedSimulationId: null,
+          dedupeKey: `action_unsettled:${state.actionId}`,
+          pushPriority: 95,
+          ttlMs: 30 * DAY_MS,
+        })),
+    }),
+    /**
+     * A capability the plan needs but the system does not have (absent) or
+     * this principal cannot reach (gated). Two different repairs, so the
+     * card says which.
+     */
+    Object.freeze({
+      ruleId: 'attention.capability-gap',
+      ruleVersion: 'v1',
+      allowedCardKinds: Object.freeze(['capability_gap'] as const),
+      derive: ({ store, workspaceId }: AttentionRuleContext) =>
+        store
+          .listAgencyRecords(workspaceId, {
+            kinds: ['gap'],
+            statuses: ['open', 'acquiring'],
+          })
+          .flatMap((entry) =>
+            entry.record.protocol === 'continuum.capability-gap.v1'
+              ? [
+                  {
+                    kind: 'capability_gap' as const,
+                    title: `缺少能力：${trimmed(entry.record.requiredCapabilityId, 60)}（${entry.record.availability}）`,
+                    body: trimmed(entry.record.detail, 400),
+                    relatedMemoryIds: [],
+                    relatedSimulationId: null,
+                    dedupeKey: `capability_gap:${entry.record.gapId}`,
+                    pushPriority:
+                      entry.record.availability === 'absent' ? 60 : 65,
+                    ttlMs: 30 * DAY_MS,
+                  },
+                ]
+              : [],
+          ),
+    }),
+    /**
+     * A correction produced repair candidates. Continuum never applies
+     * them, so if this card is never surfaced the repair never happens.
+     */
+    Object.freeze({
+      ruleId: 'attention.repair-open',
+      ruleVersion: 'v1',
+      allowedCardKinds: Object.freeze(['repair_open'] as const),
+      derive: ({ store, workspaceId }: AttentionRuleContext) =>
+        store
+          .listAgencyRecords(workspaceId, {
+            kinds: ['repair'],
+            statuses: ['open'],
+          })
+          .flatMap((entry) =>
+            entry.record.protocol === 'continuum.repair-proposal.v1'
+              ? [
+                  {
+                    kind: 'repair_open' as const,
+                    title: `待决修复：${trimmed(entry.record.correctionSummary, 60)}`,
+                    body: `${trimmed(entry.record.recommendation, 400)}（受影响 ${String(entry.record.affected.length)} 项）`,
+                    relatedMemoryIds: [],
+                    relatedSimulationId: null,
+                    dedupeKey: `repair_open:${entry.record.repairProposalId}`,
+                    pushPriority: 85,
+                    ttlMs: 30 * DAY_MS,
+                  },
+                ]
+              : [],
+          ),
     }),
   ]);
 

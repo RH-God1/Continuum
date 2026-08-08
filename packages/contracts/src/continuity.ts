@@ -151,6 +151,14 @@ export const AttentionCardKindSchema = z.enum([
   'simulation_ready',
   'dangling_interaction',
   'followup_draft',
+  /** A capability whose policy obligation says the owner must be told. */
+  'effect_notice',
+  /** An action whose real-world outcome is not established. */
+  'action_unsettled',
+  /** A plan needs a capability the system does not have or cannot reach. */
+  'capability_gap',
+  /** A correction produced repair candidates awaiting an owner decision. */
+  'repair_open',
 ]);
 
 export const AttentionCardSchema = z
