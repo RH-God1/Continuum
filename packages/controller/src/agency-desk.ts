@@ -233,13 +233,40 @@ export class AgencyDeskController {
         }
       }
     }
+    /**
+     * Owner corrections, from a real source rather than a hardcoded zero.
+     * A repair proposal filed against an ACTION is precisely the owner
+     * saying "the result this produced was wrong" — it is already durable,
+     * already gate-born, and already carries the reason. Counting it here
+     * is what lets the ledger price the quality of a capability's output,
+     * not just whether its effect landed.
+     */
+    const correctionsByCapability: Record<string, number> = {};
+    const capabilityOfAction = new Map(
+      this.#store
+        .listActionStates(workspaceId)
+        .map((state) => [state.actionId, state.capabilityId]),
+    );
+    for (const record of this.#records<RepairProposal>(
+      workspaceId,
+      'repair',
+      'continuum.repair-proposal.v1',
+    )) {
+      if (record.correctedRef.kind !== 'action') continue;
+      const capabilityId = capabilityOfAction.get(record.correctedRef.id);
+      if (capabilityId === undefined) continue;
+      correctionsByCapability[capabilityId] =
+        (correctionsByCapability[capabilityId] ?? 0) + 1;
+    }
+
     return CAPABILITY_REGISTRY.map((capability) => {
       const reliability = computeCapabilityReliability({
         capabilityId: capability.capabilityId,
         actionEvents,
         gateReceipts: receipts,
         verifiedObservationIds,
-        userCorrectionCount: 0,
+        userCorrectionCount:
+          correctionsByCapability[capability.capabilityId] ?? 0,
         windowTo: nowIso,
       });
       return { reliability, reading: interpretReliability(reliability) };

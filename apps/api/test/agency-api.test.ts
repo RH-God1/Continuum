@@ -372,6 +372,49 @@ describe('the agency loop over HTTP, zero spend', () => {
     ).toMatch(/backup/iu);
   });
 
+  it('counts an owner correction of an action result in the reliability ledger', async () => {
+    // "The result this produced was wrong" is a repair proposal filed
+    // against the action. Until it was counted, userCorrections was a
+    // hardcoded zero that read as "no correction has ever happened".
+    const params = { title: 'Correctable brief', fileName: 'correctable.md' };
+    const requested = await post(ws('/actions/request'), {
+      capabilityId: 'export.continuity.brief',
+      params,
+      renderedContextSha256: actionRequestHash(
+        'export.continuity.brief',
+        params,
+      ),
+    });
+    const actionId = requested.result.actionId as string;
+    const listed = await get(ws('/actions'));
+    const target = listed.actions.find((a: any) => a.actionId === actionId);
+    await post(ws('/actions/execute'), {
+      actionId,
+      renderedContextSha256: target.executeContextSha256,
+    });
+
+    const before = await get(ws('/reliability'));
+    const beforeRow = before.capabilities.find(
+      (entry: any) =>
+        entry.reliability.capabilityId === 'export.continuity.brief',
+    );
+    const baseline = beforeRow.reliability.userCorrections;
+
+    await post(ws('/agency/repair'), {
+      correctedKind: 'action',
+      correctedId: actionId,
+      correctionSummary:
+        'The brief was produced but it lists the wrong scope for this project.',
+    });
+
+    const after = await get(ws('/reliability'));
+    const afterRow = after.capabilities.find(
+      (entry: any) =>
+        entry.reliability.capabilityId === 'export.continuity.brief',
+    );
+    expect(afterRow.reliability.userCorrections).toBe(baseline + 1);
+  });
+
   it('refuses a second action on a held effect key', async () => {
     const params = { title: 'Second brief', fileName: 'second.md' };
     const hash = actionRequestHash('export.continuity.brief', params);

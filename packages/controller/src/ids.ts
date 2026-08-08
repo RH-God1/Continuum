@@ -1,4 +1,5 @@
 import {
+  AcquisitionCandidateIdSchema,
   ActionEventIdSchema,
   ActionIdSchema,
   AgencyEventIdSchema,
@@ -32,6 +33,7 @@ import {
 } from '@continuum/memory-kernel';
 
 type DeterministicPrefix =
+  | 'acq'
   | 'acn'
   | 'ace'
   | 'agy'
@@ -60,6 +62,7 @@ type DeterministicPrefix =
   | 'tsk';
 
 const ID_SCHEMAS = {
+  acq: AcquisitionCandidateIdSchema,
   acn: ActionIdSchema,
   ace: ActionEventIdSchema,
   agy: AgencyEventIdSchema,
