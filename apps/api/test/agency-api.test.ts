@@ -415,6 +415,55 @@ describe('the agency loop over HTTP, zero spend', () => {
     expect(afterRow.reliability.userCorrections).toBe(baseline + 1);
   });
 
+  it('propagates a memory correction all the way to the file the export wrote', async () => {
+    // The failure this closes: the traversal used to stop at the plan and
+    // report "no already-executed effects were found downstream" while a
+    // stale artifact asserting the corrected claim sat on disk.
+    const params = { title: 'Provenance brief', fileName: 'provenance.md' };
+    const requested = await post(ws('/actions/request'), {
+      capabilityId: 'export.continuity.brief',
+      params,
+      renderedContextSha256: actionRequestHash(
+        'export.continuity.brief',
+        params,
+      ),
+    });
+    const actionId = requested.result.actionId as string;
+    const listed = await get(ws('/actions'));
+    const target = listed.actions.find((a: any) => a.actionId === actionId);
+    const executed = await post(ws('/actions/execute'), {
+      actionId,
+      renderedContextSha256: target.executeContextSha256,
+    });
+    expect(executed.result.verified).toBe(true);
+
+    // The export recorded what it wrote.
+    const { edges } = await get(ws('/impact'));
+    const produced = edges.filter(
+      (edge: any) =>
+        edge.from.kind === 'action' &&
+        edge.from.id === actionId &&
+        edge.to.kind === 'external_object',
+    );
+    expect(produced).toHaveLength(1);
+    expect(produced[0].to.id).toMatch(/provenance\.md$/u);
+
+    // Correcting the ACTION reaches the artifact it produced.
+    const repair = await post(ws('/agency/repair'), {
+      correctedKind: 'action',
+      correctedId: actionId,
+      correctionSummary: 'The brief asserted a scope that has since changed.',
+    });
+    const objects = repair.proposal.affected.filter(
+      (entry: any) => entry.ref.kind === 'external_object',
+    );
+    expect(objects).toHaveLength(1);
+    expect(objects[0].assessment).toBe('already_executed_repair_candidate');
+    expect(repair.proposal.recommendation).toMatch(
+      /already produced real-world effects/u,
+    );
+  });
+
   it('refuses a second action on a held effect key', async () => {
     const params = { title: 'Second brief', fileName: 'second.md' };
     const hash = actionRequestHash('export.continuity.brief', params);

@@ -1545,11 +1545,27 @@ export class ProposalGate {
       decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed',
       `action ${actionId} settled ${outcome}`,
     );
+    /**
+     * Record what the effect actually consumed and produced. Without these
+     * edges, correcting a memory the export asserted traverses the plan,
+     * finds nothing executed, and reports "no already-executed effects were
+     * found downstream" while the stale artifact sits on disk.
+     */
+    const provenanceEdges =
+      outcome === 'succeeded'
+        ? this.#provenanceEdges(
+            adapter,
+            adapterInput,
+            proposal,
+            actionId,
+            settledAt,
+          )
+        : [];
     try {
       this.#store.commitActionTransition({
         events: [settled],
         observation: outcome === 'succeeded' ? observation : null,
-        impactEdges: [],
+        impactEdges: provenanceEdges,
         proposal,
         decision,
         receipt: built,
@@ -1952,6 +1968,68 @@ export class ProposalGate {
         ),
       );
     }
+  }
+
+  /**
+   * Edges from a verified effect: the action points at every memory it
+   * consumed (so correcting one reaches the action) and at the object it
+   * wrote (so a repair proposal can name the artifact).
+   */
+  #provenanceEdges(
+    adapter: ActionAdapter,
+    adapterInput: Parameters<ActionAdapter['provenance']>[0],
+    proposal: ProposalEnvelope,
+    actionId: string,
+    at: string,
+  ): readonly ImpactEdge[] {
+    let provenance: ReturnType<ActionAdapter['provenance']>;
+    try {
+      provenance = adapter.provenance(adapterInput);
+    } catch {
+      // Losing provenance costs traceability; losing the settlement would
+      // cost the record of what happened. Never trade the second for the
+      // first.
+      return [];
+    }
+    const edge = (
+      to: ImpactEdge['to'],
+      edgeKind: ImpactEdge['edgeKind'],
+      detail: string,
+      key: string,
+    ): ImpactEdge =>
+      ImpactEdgeSchema.parse({
+        protocol: 'continuum.impact-edge.v1',
+        impactEdgeId: deterministicId('ime', 'continuum.impact-edge.v1', [
+          proposal.proposalId,
+          key,
+        ]),
+        workspaceId: proposal.workspaceId,
+        from: { kind: 'action', id: actionId },
+        to,
+        edgeKind,
+        detail,
+        proposalId: proposal.proposalId,
+        createdAt: at,
+      });
+    const edges: ImpactEdge[] = [
+      edge(
+        { kind: 'external_object', id: provenance.producedObjectId },
+        'produced',
+        'the action wrote this object outside Continuum',
+        'produced',
+      ),
+    ];
+    for (const memoryId of provenance.consumedMemoryIds.slice(0, 48)) {
+      edges.push(
+        edge(
+          { kind: 'memory', id: memoryId },
+          'depends_on',
+          'the effect asserted this memory',
+          `consumed:${memoryId}`,
+        ),
+      );
+    }
+    return edges;
   }
 
   /** Agency declarations: events, derived impact edges, and receipt as one. */

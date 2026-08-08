@@ -39,6 +39,13 @@ export interface ActionAdapter {
   };
   execute(input: ActionAdapterInput): Promise<ActionEffectResult>;
   verify(input: ActionAdapterInput): Promise<ActionVerifyResult>;
+  /**
+   * What this effect reads and what it writes, computed from the same
+   * state `expectedOutcome` sees. Declared on the adapter because only the
+   * adapter knows; recorded by the gate because only the gate can prove it
+   * happened.
+   */
+  provenance(input: ActionAdapterInput): ActionProvenance;
   /** Best-effort reversal for a compensable effect; never automatic. */
   compensate?(input: ActionAdapterInput): Promise<ActionEffectResult>;
 }
@@ -48,6 +55,19 @@ export interface ActionAdapterInput {
   readonly workspaceId: string;
   readonly params: Readonly<Record<string, unknown>>;
   readonly now: string;
+}
+
+/**
+ * What an effect consumed and produced, so correction propagation can
+ * reach it. Without this the impact graph stops at the plan and reports
+ * "no already-executed effects were found" while a stale artifact built
+ * from the corrected fact sits on disk.
+ */
+export interface ActionProvenance {
+  /** Memory ids whose content went INTO the effect. */
+  readonly consumedMemoryIds: readonly string[];
+  /** Stable identity of the thing outside Continuum that was written. */
+  readonly producedObjectId: string;
 }
 
 export interface ActionEffectResult {
@@ -181,6 +201,19 @@ export const createContinuityBriefExporter = (
   expectedOutcome(input) {
     const rendered = renderContinuityBrief(input);
     return { sha256: digestOf(rendered.body), summary: rendered.summary };
+  },
+
+  provenance(input) {
+    const fileName = requireString(input.params, 'fileName');
+    return {
+      // Exactly the memories the rendered brief asserts, so correcting one
+      // reaches this export and the file it wrote.
+      consumedMemoryIds: input.store
+        .listMemories(input.workspaceId)
+        .filter((memory) => memory.status === 'active')
+        .map((memory) => memory.memoryId),
+      producedObjectId: `file:${resolveExportPath(exportRoot, fileName)}`,
+    };
   },
 
   async execute(input) {

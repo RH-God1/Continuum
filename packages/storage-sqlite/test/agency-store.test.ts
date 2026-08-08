@@ -555,6 +555,66 @@ describe('agency journal storage', () => {
     expect(edges).toHaveLength(1);
   });
 
+  it('anchors the agency journal, so rolling it back is detected', () => {
+    // The anchor originally covered memory_events alone. Every agency
+    // declaration, action event, observation and gate receipt committed
+    // without moving it, so restoring an old snapshot matched the stored
+    // digest and opened verified — silently reverting revoked authority
+    // and releasing every effect-key reservation.
+    const directory = realpathSync(
+      mkdtempSync(join(TASK_TEMP_ROOT, 'agency-anchor-')),
+    );
+    taskDirectories.push(directory);
+    const databasePath = join(directory, 'db', 'continuum.sqlite');
+    const anchorPath = join(directory, 'anchor', 'anchor.sqlite');
+    mkdirSync(join(directory, 'db'), { recursive: true });
+    mkdirSync(join(directory, 'anchor'), { recursive: true });
+
+    const store = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath: anchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    stores.push(store);
+    declareIntent(store, intentRecord());
+    declareIntent(store, intentRecord());
+    expect(store.status().journalTailAnchor).toBe('verified');
+    store.close();
+
+    const reopened = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath: anchorPath,
+    });
+    expect(reopened.status().journalTailAnchor).toBe('verified');
+    reopened.close();
+
+    // Remove the newest agency declaration. The remaining prefix is
+    // internally consistent — only the external anchor can prove a
+    // complete record was taken away.
+    const raw = new DatabaseSync(databasePath, { defensive: false });
+    raw.exec(`
+      PRAGMA foreign_keys = OFF;
+      DROP TRIGGER agency_events_no_delete;
+      DELETE FROM agency_records WHERE record_id = (
+        SELECT record_id FROM agency_events
+        ORDER BY agency_sequence DESC LIMIT 1
+      );
+      DELETE FROM agency_events
+      WHERE agency_sequence = (SELECT MAX(agency_sequence) FROM agency_events);
+    `);
+    raw.close();
+
+    const damaged = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath: anchorPath,
+    });
+    stores.push(damaged);
+    expect(damaged.status().journalTailAnchor).toBe('failed');
+    expect(damaged.status().issues.join('\n')).toMatch(
+      /external journal anchor does not match/u,
+    );
+  });
+
   it('inspects a database without changing a single byte of it', () => {
     // Opening a registered backup to look at it used to migrate it,
     // convert the journal to WAL and rewrite every projection row — so the

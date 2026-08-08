@@ -274,6 +274,21 @@ const PRE_EFFECT_ACTION_KINDS: ReadonlySet<string> = new Set([
  * release it; completion_unknown does NOT, because its real-world outcome
  * is unknown and a retry behind it would be a second effect.
  */
+/**
+ * Append-only journals the anchor must cover, as [table, sequence, digest].
+ * Every one of these can be tail-truncated or rolled back independently,
+ * and none of them advances memory_events.
+ */
+const AUXILIARY_JOURNALS: readonly (readonly [string, string, string])[] =
+  Object.freeze([
+    ['agency_events', 'agency_sequence', 'event_digest'],
+    ['action_events', 'action_sequence', 'event_digest'],
+    ['outcome_observations', 'observation_sequence', 'observation_digest'],
+    ['impact_edges', 'impact_sequence', 'edge_digest'],
+    ['gate_receipts', 'receipt_sequence', 'receipt_digest'],
+    ['minds_principal_bindings', 'binding_sequence', 'record_digest'],
+  ] as const);
+
 const IN_FLIGHT_ACTION_STATES: readonly string[] = Object.freeze([
   'requested',
   'authorized',
@@ -647,6 +662,15 @@ export interface StoreStatus {
   readonly fts5: boolean;
   readonly journalAnchorPath: string | null;
   readonly journalTailAnchor: 'not_configured' | 'verified' | 'failed' | 'closed';
+  /**
+   * What the anchor actually protects. A v1 anchor covers the memory
+   * journal only; re-bootstrap to extend coverage to the agency, action,
+   * observation, impact and receipt journals.
+   */
+  readonly journalAnchorCoverage:
+    | 'not_configured'
+    | 'memory_journal_only'
+    | 'all_authority_journals';
 }
 
 export interface MemorySearchHit {
@@ -840,6 +864,8 @@ export class ContinuumSQLiteStore {
   #issues: string[] = [];
   #fts5 = false;
   #journalAnchorVerified = false;
+  #journalAnchorCoverage: 'not_configured' | 'memory_journal_only' | 'all_authority_journals' =
+    'not_configured';
   #transactionDepth = 0;
   readonly #inspectOnly: boolean;
   #inspectedSchemaVersion: number | null = null;
@@ -1166,24 +1192,43 @@ export class ContinuumSQLiteStore {
         return fail('journal anchor checkpoint has a foreign instance identity');
       }
       CanonicalTimestampSchema.parse(rowString(checkpoint, 'created_at'));
-      const storedHeads = this.#parseJournalAnchorHeads(
-        rowString(checkpoint, 'heads_json'),
-      );
+      const storedJson = rowString(checkpoint, 'heads_json');
       const storedDigest = rowString(checkpoint, 'heads_digest');
       Sha256DigestSchema.parse(storedDigest);
+      /**
+       * Anchor payload versions. v1 stored the workspace head vector alone
+       * and therefore covers only memory_events; v2 also covers every
+       * auxiliary authority journal, so an agency declaration or an
+       * executed action can no longer be rolled back undetected.
+       *
+       * A v1 anchor is NOT treated as corrupt — it verifies exactly what it
+       * claims to. Its reduced coverage is reported instead, so an owner
+       * upgrading Continuum is told to re-bootstrap rather than finding
+       * their product read-only.
+       */
+      const rawPayload = jsonObject(storedJson, 'journal anchor payload');
+      const isV1 = Array.isArray(rawPayload);
+      const storedHeads = this.#parseJournalAnchorHeads(
+        isV1
+          ? storedJson
+          : canonicalJson(
+              (rawPayload as Record<string, unknown>)['heads'] as JsonValue,
+            ),
+      );
       if (
-        canonicalJson(storedHeads as unknown as JsonValue) !==
-          rowString(checkpoint, 'heads_json') ||
-        sha256CanonicalJson(storedHeads as unknown as JsonValue) !==
-          storedDigest
+        canonicalJson(rawPayload) !== storedJson ||
+        sha256CanonicalJson(rawPayload) !== storedDigest
       ) {
         return fail('journal anchor checkpoint digest mismatch');
       }
+      this.#journalAnchorCoverage = isV1
+        ? 'memory_journal_only'
+        : 'all_authority_journals';
       const currentHeads = this.#currentJournalAnchorHeads();
-      if (
-        sha256CanonicalJson(currentHeads as unknown as JsonValue) !==
-        storedDigest
-      ) {
+      const currentDigest = isV1
+        ? sha256CanonicalJson(currentHeads as unknown as JsonValue)
+        : sha256CanonicalJson(this.#journalAnchorPayload(currentHeads));
+      if (currentDigest !== storedDigest) {
         issues.push(
           'external journal anchor does not match the current authority heads; tail truncation, an unanchored write, or the wrong database copy is present',
         );
@@ -1196,6 +1241,54 @@ export class ContinuumSQLiteStore {
       );
     }
     return issues;
+  }
+
+  /**
+   * Heads of every append-only authority journal, not just memory_events.
+   *
+   * The v6 layer originally advanced none of these: an agency declaration,
+   * an executed action, an outcome observation and its gate receipt all
+   * committed without moving the anchor by a byte. Restoring a month-old
+   * snapshot therefore matched the stored digest and opened verified —
+   * silently reverting revoked authority, erasing executed actions, and
+   * releasing every effect-key reservation so the same real-world effects
+   * could run again.
+   *
+   * Each auxiliary journal contributes one synthetic head keyed by table
+   * name, using the same shape as a workspace head so the anchor format
+   * does not change: sequence is the row count and digest is the last
+   * row's digest.
+   */
+  #auxiliaryJournalHeads(): readonly {
+    readonly journal: string;
+    readonly rows: number;
+    readonly tailDigest: string;
+  }[] {
+    const heads: {
+      journal: string;
+      rows: number;
+      tailDigest: string;
+    }[] = [];
+    for (const [table, sequenceColumn, digestColumn] of AUXILIARY_JOURNALS) {
+      const row = this.#database
+        .prepare(
+          `SELECT COUNT(*) AS row_count,
+                  (SELECT ${digestColumn} FROM ${table}
+                    ORDER BY ${sequenceColumn} DESC LIMIT 1) AS tail_digest
+           FROM ${table}`,
+        )
+        .get() as SQLiteRow;
+      const count = rowNumber(row, 'row_count');
+      if (count === 0) continue;
+      heads.push({
+        journal: table,
+        rows: count,
+        tailDigest: rowString(row, 'tail_digest'),
+      });
+    }
+    return heads.sort((left, right) =>
+      left.journal.localeCompare(right.journal),
+    );
   }
 
   #currentJournalAnchorHeads(): readonly JournalAnchorHead[] {
@@ -1216,6 +1309,22 @@ export class ContinuumSQLiteStore {
       sequence: rowNumber(row, 'sequence'),
       digest: Sha256DigestSchema.parse(rowString(row, 'digest')),
     }));
+  }
+
+  /**
+   * The digest the anchor stores. It covers the workspace head vector AND
+   * every auxiliary authority journal, so rolling back an agency
+   * declaration, an executed action, an observation, an impact edge or a
+   * gate receipt is detectable even though none of them advances
+   * memory_events. The head VECTOR keeps its original workspace-only shape,
+   * so the anchor format and its parser are unchanged.
+   */
+  #journalAnchorPayload(heads: readonly JournalAnchorHead[]): JsonValue {
+    return {
+      version: 2,
+      heads,
+      journals: this.#auxiliaryJournalHeads(),
+    } as unknown as JsonValue;
   }
 
   #parseJournalAnchorHeads(rawJson: string): readonly JournalAnchorHead[] {
@@ -1260,7 +1369,13 @@ export class ContinuumSQLiteStore {
   ): void {
     if (this.#journalAnchorPath === null) return;
     const heads = this.#currentJournalAnchorHeads();
-    const headsDigest = sha256CanonicalJson(heads as unknown as JsonValue);
+    // Keep writing whichever payload version this anchor was created with;
+    // silently switching formats would break its own next verification.
+    const payload: JsonValue =
+      this.#journalAnchorCoverage === 'memory_journal_only'
+        ? (heads as unknown as JsonValue)
+        : this.#journalAnchorPayload(heads);
+    const headsDigest = sha256CanonicalJson(payload);
     const latest = this.#database
       .prepare(
         `SELECT heads_digest FROM journal_anchor.anchor_checkpoints
@@ -1282,7 +1397,7 @@ export class ContinuumSQLiteStore {
       )
       .run(
         instanceId,
-        canonicalJson(heads as unknown as JsonValue),
+        canonicalJson(payload),
         headsDigest,
         CanonicalTimestampSchema.parse(createdAt),
       );
@@ -6057,6 +6172,7 @@ export class ContinuumSQLiteStore {
       sqliteVersion,
       fts5: this.#fts5,
       journalAnchorPath: this.#journalAnchorPath,
+      journalAnchorCoverage: this.#journalAnchorCoverage,
       journalTailAnchor:
         this.#mode === 'CLOSED'
           ? 'closed'
