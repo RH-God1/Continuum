@@ -325,7 +325,8 @@ const AUTHORIZING_CAPABILITY_BY_STAGE: Readonly<
  * each other.
  */
 const authorizingCapabilityFor = (event: ActionEvent): string =>
-  event.kind === 'settled' && event.settlement?.reconciled === true
+  (event.kind === 'settled' || event.kind === 'compensation_settled') &&
+  event.settlement?.reconciled === true
     ? 'action.reconcile'
     : (AUTHORIZING_CAPABILITY_BY_STAGE[event.kind] ?? event.capabilityId);
 const ACTION_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -455,6 +456,16 @@ export type StoreMode =
   | 'READ_ONLY_INTEGRITY_FAILURE'
   /** Data is fine; another process holds the write lock. */
   | 'LOCKED_BY_ANOTHER_PROCESS'
+  /**
+   * Read-only inspection of an artifact that verified clean. Distinct from
+   * READ_ONLY_INTEGRITY_FAILURE because inspection previously reported a
+   * perfectly healthy backup as `authorityIntegrity: "failed"` with an
+   * empty issue list — and the tools that consume this (`GET /api/status`
+   * replaces `issues` with a count) had no way to tell a good backup from a
+   * corrupt one. Deciding whether a backup is restorable is the entire
+   * point of the mode.
+   */
+  | 'INSPECTION'
   | 'CLOSED';
 
 export interface SQLiteStoreOptions {
@@ -671,7 +682,13 @@ export interface StoreStatus {
   readonly sqliteVersion: string | null;
   readonly fts5: boolean;
   readonly journalAnchorPath: string | null;
-  readonly journalTailAnchor: 'not_configured' | 'verified' | 'failed' | 'closed';
+  readonly journalTailAnchor:
+    | 'not_configured'
+    | 'verified'
+    | 'failed'
+    /** Configured, but inspection deliberately does not advance or check it. */
+    | 'not_checked'
+    | 'closed';
   /**
    * What the anchor actually protects. A v1 anchor covers the memory
    * journal only; re-bootstrap to extend coverage to the agency, action,
@@ -1006,6 +1023,8 @@ export class ContinuumSQLiteStore {
       const inspectIssues = this.#verifyAuthority();
       this.#issues = inspectIssues;
       this.#inspectedSchemaVersion = userVersion;
+      // A clean artifact reports as clean. Only real issues downgrade it.
+      if (inspectIssues.length === 0) this.#mode = 'INSPECTION';
       return;
     }
     // Released migrations are additive and preserve every authority row:
@@ -1015,7 +1034,7 @@ export class ContinuumSQLiteStore {
     // schema below — no dedicated migration script is needed);
     // v5 gains only the six verifiable-agency tables, again by table
     // creation alone.
-    const migratableFrom = new Set([2, 3, 4, 5]);
+    const migratableFrom = new Set([2, 3, 4, 5, 6]);
     if (
       userVersion !== 0 &&
       userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION &&
@@ -1104,6 +1123,7 @@ export class ContinuumSQLiteStore {
           'gate_receipts',
           'simulation_records',
           'rate_limit_consumptions',
+          'delegation_uses',
           'attention_events',
           'continuum_instance',
           'agency_events',
@@ -1283,6 +1303,46 @@ export class ContinuumSQLiteStore {
         );
       } else {
         this.#journalAnchorVerified = true;
+        /**
+         * Upgrade a v1 anchor in place, under the same explicit
+         * confirmation bootstrap requires.
+         *
+         * A v1 anchor covers memory_events alone. On a schema-v6+ database
+         * that leaves the agency, action, observation, impact and receipt
+         * journals entirely unanchored — they can be rolled back and the
+         * anchor still reports `verified`. Worse, on an instance with no
+         * memory events the v1 payload is the constant `[]`, which matches
+         * every possible database state.
+         *
+         * Bootstrap could not fix it either: it runs only when anchor_meta
+         * is absent, so re-running it reported success and changed nothing,
+         * and the only other escape was deleting the anchor file — which
+         * the backup rules forbid. So the upgrade happens here, appending a
+         * v2 checkpoint to the existing instance-bound anchor. Appending
+         * after a v1 checkpoint is still append-only; nothing is rewritten.
+         */
+        if (
+          allowBootstrap &&
+          this.#journalAnchorCoverage === 'memory_journal_only' &&
+          !this.#inspectOnly
+        ) {
+          this.#database.exec('BEGIN IMMEDIATE');
+          try {
+            this.#journalAnchorCoverage = 'all_authority_journals';
+            this.#appendJournalAnchorCheckpointInTransaction(
+              instanceId,
+              new Date().toISOString(),
+              true,
+            );
+            this.#database.exec('COMMIT');
+          } catch (error) {
+            if (this.#database.isTransaction) this.#database.exec('ROLLBACK');
+            this.#journalAnchorCoverage = 'memory_journal_only';
+            issues.push(
+              `journal anchor coverage upgrade failed: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        }
       }
     } catch (error) {
       issues.push(
@@ -1971,8 +2031,28 @@ export class ContinuumSQLiteStore {
                AND outcome IN ('simulated', 'executed', 'confirmed_executed')`,
           )
           .get(canonical.proposalId) as SQLiteRow | undefined;
-        if (
-          pairedGate === undefined ||
+        if (pairedGate === undefined) {
+          /**
+           * A consumption reserved BEFORE its effect ran has no receipt yet
+           * — the receipt is only knowable once the effect settles. Demanding
+           * one here meant that any interruption between the reservation and
+           * the settlement (a SIGKILL, a lost power cord, a transient
+           * SQLITE_BUSY) permanently sealed the database READ_ONLY, and the
+           * append-only triggers made the row impossible to remove. That is
+           * unrecoverable loss on the only real effects the product has, and
+           * it locked out `action.reconcile` — the capability built to
+           * resolve exactly this situation.
+           *
+           * A pre-effect marker for the same proposal is what distinguishes
+           * "interrupted mid-attempt" from "consumption fabricated with no
+           * decision behind it". The latter still fails closed.
+           */
+          if (!this.#hasPreEffectMarkerForProposal(canonical.proposalId)) {
+            fail(
+              `rate-limit consumption ${String(sequence)} lacks its successful gate receipt`,
+            );
+          }
+        } else if (
           rowString(pairedGate, 'workspace_id') !== canonical.workspaceId ||
           rowString(pairedGate, 'capability_id') !== canonical.capabilityId
         ) {
@@ -4551,7 +4631,7 @@ export class ContinuumSQLiteStore {
       .prepare(
         `SELECT COUNT(*) AS consumption_count
          FROM rate_limit_consumptions
-         WHERE workspace_id = ? AND capability_id = ? AND consumed_at >= ?`,
+         WHERE workspace_id = ? AND capability_id = ? AND consumed_at > ?`,
       )
       .get(parts.workspaceId, parts.capabilityId, since) as SQLiteRow;
     if (rowNumber(row, 'consumption_count') >= parts.cap) {
@@ -5665,20 +5745,39 @@ export class ContinuumSQLiteStore {
       fail(`delegation grant ${grantId} is ${grant.status}`);
     }
     if (grant.maxUses === null) return;
+    /**
+     * Count RESERVATIONS, not receipts.
+     *
+     * Receipts only exist after settlement, so two actions under a
+     * maxUses:1 grant running concurrently both read "0 used" and both ran
+     * their effects — the bound held only for sequential callers. A
+     * reservation row written in this same transaction is what makes it
+     * real. The row for this very proposal is excluded so a retry of the
+     * same decision is not charged twice.
+     */
     const used = this.#database
       .prepare(
-        `SELECT COUNT(*) AS used FROM gate_receipts
-         WHERE workspace_id = ?
-           AND outcome IN ('executed', 'confirmed_executed')
-           AND proposal_id <> ?
-           AND json_extract(decision_json, '$.policyContext.delegationGrantId') = ?`,
+        `SELECT COUNT(*) AS used FROM delegation_uses
+         WHERE workspace_id = ? AND grant_id = ? AND proposal_id <> ?`,
       )
-      .get(workspaceId, proposalId, grantId) as SQLiteRow;
+      .get(workspaceId, grantId, proposalId) as SQLiteRow;
     if (rowNumber(used, 'used') >= grant.maxUses) {
       fail(
         `delegation grant ${grantId} has consumed its ${String(grant.maxUses)} permitted uses`,
       );
     }
+    this.#database
+      .prepare(
+        `INSERT OR IGNORE INTO delegation_uses
+           (grant_id, proposal_id, workspace_id, reserved_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(
+        grantId,
+        proposalId,
+        workspaceId,
+        CanonicalTimestampSchema.parse(this.#clock()),
+      );
   }
 
   listAgencyRecords(
@@ -5845,6 +5944,36 @@ export class ContinuumSQLiteStore {
   }
 
   /** Actions still holding their effect key. */
+  /**
+   * How many of a capability's daily allowance are already spent.
+   *
+   * Exists so a scheduler can stop BEFORE compiling work it cannot emit.
+   * The attention sweep used to compile, decide, and execute every seed
+   * every pass; the over-cap rejection rolled its transaction back but
+   * still appended a durable `failed` gate receipt outside it. An idle
+   * workspace with a backlog therefore wrote thousands of fabricated
+   * "failed authority decisions" per day into an append-only table with no
+   * prune path, and every sweep re-scanned all of them — quadratic in wall
+   * clock, on a machine where nothing was happening.
+   *
+   * A rate limit is a scheduling outcome, not a verdict about a proposal.
+   */
+  countRecentCapabilityConsumptions(
+    rawWorkspaceId: string,
+    capabilityId: string,
+  ): number {
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const since = dayBefore(CanonicalTimestampSchema.parse(this.#clock()));
+    const row = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS consumption_count
+         FROM rate_limit_consumptions
+         WHERE workspace_id = ? AND capability_id = ? AND consumed_at > ?`,
+      )
+      .get(workspaceId, capabilityId, since) as SQLiteRow;
+    return rowNumber(row, 'consumption_count');
+  }
+
   listUnsettledActions(rawWorkspaceId: string): readonly StoredActionState[] {
     return this.listActionStates(rawWorkspaceId, {
       states: ['started', 'completion_unknown', 'reconciling'],
@@ -5939,6 +6068,26 @@ export class ContinuumSQLiteStore {
            AND event_kind IN ('started', 'compensation_started')`,
       )
       .get(actionId, proposalId);
+    return row !== undefined;
+  }
+
+  /**
+   * Whether ANY action recorded a pre-effect marker under this proposal.
+   *
+   * The open-time verifier walks consumptions, which carry a proposal but
+   * no action, so it cannot use the actionId-scoped check above. Used only
+   * to tell an interrupted attempt apart from a fabricated consumption.
+   */
+  #hasPreEffectMarkerForProposal(proposalId: string): boolean {
+    const row = this.#database
+      .prepare(
+        `SELECT 1 AS found FROM action_events
+         WHERE proposal_id = ?
+           AND event_kind IN (${[...PRE_EFFECT_ACTION_KINDS]
+             .map(() => '?')
+             .join(', ')})`,
+      )
+      .get(proposalId, ...PRE_EFFECT_ACTION_KINDS);
     return row !== undefined;
   }
 
@@ -6174,46 +6323,43 @@ export class ContinuumSQLiteStore {
         .get() as SQLiteRow;
       eventCount = rowNumber(countRow, 'event_count');
       workspaceCount = rowNumber(countRow, 'workspace_count');
-      const auxiliaryRow = this.#database
-        .prepare(
-          `SELECT
-             (SELECT COUNT(*) FROM mind_audit_events) AS minds_audit_count,
-             (SELECT COUNT(*) FROM validated_extractions)
-               AS validated_extraction_count,
-             (SELECT COUNT(*) FROM grounded_receipts)
-               AS grounded_receipt_count,
-             (SELECT COUNT(*) FROM gate_receipts) AS gate_receipt_count,
-             (SELECT COUNT(*) FROM simulation_records) AS simulation_count,
-             (SELECT COUNT(*) FROM attention_events) AS attention_event_count,
-             (SELECT COUNT(*) FROM minds_principal_bindings)
-               AS minds_principal_binding_count,
-             (SELECT COUNT(*) FROM agency_events) AS agency_event_count,
-             (SELECT COUNT(*) FROM action_events) AS action_event_count,
-             (SELECT COUNT(*) FROM outcome_observations)
-               AS outcome_observation_count,
-             (SELECT COUNT(*) FROM impact_edges) AS impact_edge_count`,
-        )
-        .get() as SQLiteRow;
-      mindsAuditCount = rowNumber(auxiliaryRow, 'minds_audit_count');
-      validatedExtractionCount = rowNumber(
-        auxiliaryRow,
-        'validated_extraction_count',
+      /**
+       * Count each journal only if its table exists.
+       *
+       * A single combined SELECT threw `no such table: action_events` on
+       * every pre-v6 database opened with `inspectOnly`, and `status()` is
+       * the ONLY accessor for `#issues` — so inspecting an older registered
+       * backup reported nothing at all, and the only remaining way to look
+       * at it was a normal open, which migrates the artifact and changes
+       * the bytes `inspectOnly` exists to preserve. The recovery path is
+       * the last place a silent throw is acceptable, and old backups are
+       * exactly the ones that hit it.
+       */
+      const existingTables = new Set(
+        (
+          this.#database
+            .prepare(`SELECT name FROM sqlite_schema WHERE type = 'table'`)
+            .all() as SQLiteRow[]
+        ).map((row) => rowString(row, 'name')),
       );
-      groundedReceiptCount = rowNumber(auxiliaryRow, 'grounded_receipt_count');
-      gateReceiptCount = rowNumber(auxiliaryRow, 'gate_receipt_count');
-      simulationCount = rowNumber(auxiliaryRow, 'simulation_count');
-      attentionEventCount = rowNumber(auxiliaryRow, 'attention_event_count');
-      mindsPrincipalBindingCount = rowNumber(
-        auxiliaryRow,
-        'minds_principal_binding_count',
-      );
-      agencyEventCount = rowNumber(auxiliaryRow, 'agency_event_count');
-      actionEventCount = rowNumber(auxiliaryRow, 'action_event_count');
-      outcomeObservationCount = rowNumber(
-        auxiliaryRow,
-        'outcome_observation_count',
-      );
-      impactEdgeCount = rowNumber(auxiliaryRow, 'impact_edge_count');
+      const countTable = (table: string): number => {
+        if (!existingTables.has(table)) return 0;
+        const row = this.#database
+          .prepare(`SELECT COUNT(*) AS count FROM ${table}`)
+          .get() as SQLiteRow;
+        return rowNumber(row, 'count');
+      };
+      mindsAuditCount = countTable('mind_audit_events');
+      validatedExtractionCount = countTable('validated_extractions');
+      groundedReceiptCount = countTable('grounded_receipts');
+      gateReceiptCount = countTable('gate_receipts');
+      simulationCount = countTable('simulation_records');
+      attentionEventCount = countTable('attention_events');
+      mindsPrincipalBindingCount = countTable('minds_principal_bindings');
+      agencyEventCount = countTable('agency_events');
+      actionEventCount = countTable('action_events');
+      outcomeObservationCount = countTable('outcome_observations');
+      impactEdgeCount = countTable('impact_edges');
       const versionRow = this.#database
         .prepare('SELECT sqlite_version() AS sqlite_version')
         .get() as SQLiteRow;
@@ -6225,7 +6371,7 @@ export class ContinuumSQLiteStore {
       authorityIntegrity:
         this.#mode === 'CLOSED'
           ? 'closed'
-          : this.#mode === 'READ_WRITE'
+          : this.#mode === 'READ_WRITE' || this.#mode === 'INSPECTION'
             ? 'verified'
             : 'failed',
       issues: this.#issues,
@@ -6249,11 +6395,15 @@ export class ContinuumSQLiteStore {
       journalTailAnchor:
         this.#mode === 'CLOSED'
           ? 'closed'
-          : this.#journalAnchorPath === null
-            ? 'not_configured'
-            : this.#journalAnchorVerified && this.#mode === 'READ_WRITE'
-              ? 'verified'
-              : 'failed',
+          : this.#mode === 'INSPECTION'
+            ? // Inspection never attaches or advances the anchor, so saying
+              // "failed" asserted a check that never ran.
+              (this.#journalAnchorPath === null ? 'not_configured' : 'not_checked')
+            : this.#journalAnchorPath === null
+              ? 'not_configured'
+              : this.#journalAnchorVerified && this.#mode === 'READ_WRITE'
+                ? 'verified'
+                : 'failed',
     });
   }
 

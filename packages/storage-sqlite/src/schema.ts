@@ -24,7 +24,7 @@ export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
  * action_state). No existing row or table changes shape; v5 databases
  * migrate by table creation alone.
  */
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 6;
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 7;
 
 export const CONTINUUM_SQLITE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS continuum_instance (
@@ -337,6 +337,28 @@ CREATE TABLE IF NOT EXISTS rate_limit_consumptions (
 CREATE INDEX IF NOT EXISTS rate_limit_consumptions_window
   ON rate_limit_consumptions (workspace_id, capability_id, consumed_at);
 
+/*
+ * Delegation uses, reserved BEFORE the effect runs (schema v7).
+ *
+ * A grant's maxUses used to be counted from gate_receipts, which do not
+ * exist until settlement — so two actions decided under a maxUses:1 grant
+ * and executed concurrently both read "0 used" and both ran. The bound
+ * existed only for sequential callers. This table is written inside the
+ * same transaction as the pre-effect marker, exactly as the rate limit is,
+ * which is what makes the reservation real under concurrency.
+ */
+CREATE TABLE IF NOT EXISTS delegation_uses (
+  delegation_use_sequence INTEGER PRIMARY KEY,
+  grant_id TEXT NOT NULL,
+  proposal_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  reserved_at TEXT NOT NULL,
+  UNIQUE (grant_id, proposal_id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS delegation_uses_by_grant
+  ON delegation_uses (workspace_id, grant_id);
+
 CREATE TABLE IF NOT EXISTS attention_events (
   attention_sequence INTEGER PRIMARY KEY,
   attention_event_id TEXT NOT NULL UNIQUE,
@@ -413,6 +435,18 @@ CREATE TRIGGER IF NOT EXISTS simulation_records_no_delete
 BEFORE DELETE ON simulation_records
 BEGIN
   SELECT RAISE(ABORT, 'simulation_records is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS delegation_uses_no_update
+BEFORE UPDATE ON delegation_uses
+BEGIN
+  SELECT RAISE(ABORT, 'delegation_uses is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS delegation_uses_no_delete
+BEFORE DELETE ON delegation_uses
+BEGIN
+  SELECT RAISE(ABORT, 'delegation_uses is append-only');
 END;
 
 CREATE TRIGGER IF NOT EXISTS rate_limit_consumptions_no_update

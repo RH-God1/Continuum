@@ -1657,7 +1657,22 @@ export class ProposalGate {
     if (state === null) {
       return finish(receipt('failed', `action ${actionId} does not exist`));
     }
-    if (state.state !== 'completion_unknown' && state.state !== 'started') {
+    /**
+     * `compensation_started` belongs here too. A single transient
+     * SQLITE_BUSY at the compensation settlement — no crash — left the
+     * action in that state with the reversal already applied to the real
+     * world and unrecorded, and every exit refused it: compensate wanted a
+     * verified success, reconcile wanted an unresolved action, re-execute
+     * refused the state, and a fresh request hit the effect key the wedged
+     * action still held. Reconciliation is precisely the capability for
+     * "go look at what is actually true", so it must be able to look here.
+     */
+    const RECONCILABLE_STATES = new Set([
+      'completion_unknown',
+      'started',
+      'compensation_started',
+    ]);
+    if (!RECONCILABLE_STATES.has(state.state)) {
       return finish(
         receipt(
           'failed',
@@ -1665,6 +1680,7 @@ export class ProposalGate {
         ),
       );
     }
+    const reconcilingCompensation = state.state === 'compensation_started';
     const adapter = this.#adapters?.find(state.capabilityId) ?? null;
     if (adapter === null) {
       return finish(
@@ -1729,7 +1745,28 @@ export class ProposalGate {
         occurredAt: now,
       });
     }
-    const matches = verified.observedSha256 === expected.sha256;
+    /**
+     * What counts as success depends on WHICH interruption is being
+     * resolved. Reconciling a forward attempt asks "did the effect land?"
+     * — the referent is the expected outcome. Reconciling an interrupted
+     * compensation asks the opposite question, "is the forward effect
+     * gone?" — and its referent is what the forward effect actually wrote,
+     * for the same reason the compensation path itself uses it: a
+     * recomputed expectation has already moved by then.
+     */
+    const forwardObserved = (() => {
+      const observations = this.#store.listOutcomeObservations(actionId);
+      for (let index = observations.length - 1; index >= 0; index -= 1) {
+        const candidate = observations[index];
+        if (candidate !== undefined && candidate.matchesExpected) {
+          return candidate.observedSha256;
+        }
+      }
+      return null;
+    })();
+    const matches = reconcilingCompensation
+      ? forwardObserved !== null && verified.observedSha256 !== forwardObserved
+      : verified.observedSha256 === expected.sha256;
     const observation: OutcomeObservation = {
       protocol: 'continuum.outcome-observation.v1',
       observationId: deterministicId('obs', 'continuum.outcome-observation.v1', [
@@ -1741,7 +1778,9 @@ export class ProposalGate {
       method: 'reconciliation_read',
       adapterId: adapter.adapterId,
       matchesExpected: matches,
-      expectedSha256: expected.sha256,
+      expectedSha256: reconcilingCompensation
+        ? forwardObserved
+        : expected.sha256,
       observedSha256: verified.observedSha256,
       observedSummary: verified.observedSummary,
       detail: verified.detail,
@@ -1751,12 +1790,24 @@ export class ProposalGate {
       ...base,
       actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
         proposal.proposalId,
-        'settled',
+        reconcilingCompensation ? 'compensation_settled' : 'settled',
       ]),
-      kind: 'settled',
+      kind: reconcilingCompensation ? 'compensation_settled' : 'settled',
       settlement: {
-        outcome: matches ? 'succeeded' : 'failed',
-        detail: `reconciled from ${state.state}: ${verified.observedSummary}`,
+        outcome: matches
+          ? 'succeeded'
+          : reconcilingCompensation && forwardObserved === null
+            ? 'completion_unknown'
+            : 'failed',
+        detail: reconcilingCompensation
+          ? `reconciled an interrupted compensation: ${
+              forwardObserved === null
+                ? 'no settled read-back of the forward effect exists, so the reversal cannot be proven either way'
+                : matches
+                  ? `the target no longer reads as what the forward effect wrote (${verified.observedSummary})`
+                  : `the target still reads as what the forward effect wrote, so it was NOT reversed (${verified.observedSummary})`
+            }`
+          : `reconciled from ${state.state}: ${verified.observedSummary}`,
         observationId: matches ? observation.observationId : null,
         reconciled: true,
       },
@@ -1907,6 +1958,35 @@ export class ProposalGate {
       adapterInput,
       compensationTimeoutMs,
     );
+    /**
+     * Prove the reversal against what the FORWARD effect actually wrote.
+     *
+     * This used to re-derive `adapter.expectedOutcome(...)` from current
+     * store state and call the reversal verified whenever the read-back
+     * differed from it. But compensation's whole trigger is that the facts
+     * changed, so the recomputed expectation had always already moved —
+     * making `reversed` true unconditionally. A no-op `compensate` that
+     * touched nothing settled `succeeded` with the detail "reversal
+     * verified", while the file on disk was byte-identical. The check only
+     * ever fired when compensation had been unnecessary.
+     *
+     * The action's own settled observation is the honest referent: it
+     * records the bytes the forward effect really produced.
+     */
+    const forwardObserved = (() => {
+      try {
+        const observations = this.#store.listOutcomeObservations(actionId);
+        for (let index = observations.length - 1; index >= 0; index -= 1) {
+          const candidate = observations[index];
+          if (candidate !== undefined && candidate.matchesExpected) {
+            return candidate.observedSha256;
+          }
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    })();
     const expected = (() => {
       try {
         return adapter.expectedOutcome(adapterInput);
@@ -1916,14 +1996,15 @@ export class ProposalGate {
     })();
 
     /**
-     * A compensated target must NOT still read as the original expected
-     * outcome. That is the check: reversal means the forward expectation
-     * no longer holds.
+     * Reversal means the target no longer reads as what the forward effect
+     * wrote. With no forward observation to compare against there is
+     * nothing to prove, and the settlement below reports
+     * `completion_unknown` rather than claiming a reversal it cannot show.
      */
     const reversed =
       verified !== null &&
-      expected !== null &&
-      verified.observedSha256 !== expected.sha256;
+      forwardObserved !== null &&
+      verified.observedSha256 !== forwardObserved;
     const succeeded = effect.disposition === 'applied' && reversed;
     const observation: OutcomeObservation | null =
       verified === null
@@ -1957,14 +2038,16 @@ export class ProposalGate {
       settlement: {
         outcome: succeeded
           ? 'succeeded'
-          : verified === null
+          : verified === null || forwardObserved === null
             ? 'completion_unknown'
             : 'failed',
         detail: succeeded
-          ? `${effect.detail}; reversal verified: ${observation?.observedSummary ?? 'n/a'}`
+          ? `${effect.detail}; reversal verified against what the forward effect wrote: ${observation?.observedSummary ?? 'n/a'}`
           : verified === null
             ? `${effect.detail}; the verify path could not run, so the original effect must be assumed to still exist`
-            : `${effect.detail}; the target still reads as the original outcome, so the effect was NOT reversed`,
+            : forwardObserved === null
+              ? `${effect.detail}; this action has no settled read-back of the forward effect, so the reversal cannot be proven either way`
+              : `${effect.detail}; the target still reads as what the forward effect wrote, so the effect was NOT reversed`,
         observationId: succeeded ? (observation?.observationId ?? null) : null,
         reconciled: false,
       },
@@ -2011,15 +2094,39 @@ export class ProposalGate {
     actionId: string,
     at: string,
   ): readonly ImpactEdge[] {
-    let provenance: ReturnType<ActionAdapter['provenance']>;
     try {
-      provenance = adapter.provenance(adapterInput);
+      return this.#buildProvenanceEdges(
+        adapter,
+        adapterInput,
+        proposal,
+        actionId,
+        at,
+      );
     } catch {
-      // Losing provenance costs traceability; losing the settlement would
-      // cost the record of what happened. Never trade the second for the
-      // first.
+      /**
+       * Losing provenance costs traceability; losing the settlement would
+       * cost the record of what happened. Never trade the second for the
+       * first.
+       *
+       * The try used to wrap only `adapter.provenance()`, leaving every
+       * `ImpactEdgeSchema.parse` below it unprotected — so an ordinary long
+       * path (the id cap is 256 chars) threw straight out of
+       * `executeAction` AFTER the file was on disk, stranding the action in
+       * `started` with no settlement and no observation. The boundary
+       * belongs around everything that can throw, not around one call.
+       */
       return [];
     }
+  }
+
+  #buildProvenanceEdges(
+    adapter: ActionAdapter,
+    adapterInput: Parameters<ActionAdapter['provenance']>[0],
+    proposal: ProposalEnvelope,
+    actionId: string,
+    at: string,
+  ): readonly ImpactEdge[] {
+    const provenance = adapter.provenance(adapterInput);
     const edge = (
       to: ImpactEdge['to'],
       edgeKind: ImpactEdge['edgeKind'],
@@ -2040,15 +2147,28 @@ export class ProposalGate {
         proposalId: proposal.proposalId,
         createdAt: at,
       });
+    /**
+     * The consumed set is capped because the whole settlement commits in
+     * one bounded transaction. Silently dropping the tail made a memory
+     * that WAS consumed indistinguishable from one that was not — a
+     * correction to memory #49 traverses, finds nothing, and reports the
+     * artifact clean. So the cap is stated on the produced edge, where a
+     * traversal is guaranteed to see it.
+     */
+    const consumedCap = 48;
+    const consumed = provenance.consumedMemoryIds;
+    const truncated = Math.max(0, consumed.length - consumedCap);
     const edges: ImpactEdge[] = [
       edge(
         { kind: 'external_object', id: provenance.producedObjectId },
         'produced',
-        'the action wrote this object outside Continuum',
+        truncated === 0
+          ? 'the action wrote this object outside Continuum'
+          : `the action wrote this object outside Continuum; ${String(truncated)} of ${String(consumed.length)} consumed memories are NOT recorded as edges (cap ${String(consumedCap)}) — traversal from this action is incomplete`,
         'produced',
       ),
     ];
-    for (const memoryId of provenance.consumedMemoryIds.slice(0, 48)) {
+    for (const memoryId of consumed.slice(0, consumedCap)) {
       edges.push(
         edge(
           { kind: 'memory', id: memoryId },

@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -1238,7 +1239,9 @@ describe('reopen and replay', () => {
     const exportRoot = join(directory, 'exports');
     mkdirSync(exportRoot, { recursive: true });
 
-    const openHarness = (): Harness => {
+    const openHarness = (
+      options: { adapters?: readonly ActionAdapter[] } = {},
+    ): Harness => {
       const store = ContinuumSQLiteStore.open({ databasePath });
       stores.push(store);
       const controller = new CaptureToMemoryController({
@@ -1256,9 +1259,9 @@ describe('reopen and replay', () => {
         gate: new ProposalGate({
           store,
           controller,
-          adapters: new ActionAdapterRegistry([
-            createContinuityBriefExporter(exportRoot),
-          ]),
+          adapters: new ActionAdapterRegistry(
+            options.adapters ?? [createContinuityBriefExporter(exportRoot)],
+          ),
         }),
       };
     };
@@ -1266,32 +1269,117 @@ describe('reopen and replay', () => {
     const first = openHarness();
     const requested = requestExport(first, 'brief.md');
     const actionId = requested.actionId!;
-    // Simulate the crash: record the attempt, then lose the process before
-    // the effect settles.
-    first.store.beginActionAttempt({
-      protocol: 'continuum.action-event.v1',
-      actionEventId: `ace_00000000-0000-4000-8000-${'9'.padStart(12, '0')}`,
-      actionId,
-      workspaceId: WORKSPACE_ID,
-      kind: 'started',
-      capabilityId: 'export.continuity.brief',
-      effectKey: `export.continuity.brief:${WORKSPACE_ID}:brief.md`,
-      attemptNumber: 1,
-      request: null,
-      settlement: null,
-      adapterId: 'continuity-brief-exporter',
-      proposalId: `prp_00000000-0000-4000-8000-${'8'.padStart(12, '0')}`,
-      actorPrincipalId: OWNER_ID,
-      occurredAt: T2,
+
+    /**
+     * Drive the REAL execute path and lose the process inside the effect.
+     *
+     * The previous version of this test called `beginActionAttempt(event)`
+     * with no reservation and a fabricated proposalId — a shape the gate
+     * never uses. It therefore never wrote the pre-effect
+     * `rate_limit_consumptions` row that production writes, and stayed
+     * green while an interrupted real export sealed the database
+     * READ_ONLY_INTEGRITY_FAILURE forever, with the append-only triggers
+     * making the row impossible to remove and `action.reconcile` locked
+     * out. Deleting the entire reservation block left it green too.
+     *
+     * Hanging the adapter reproduces the real sequence: the gate reserves
+     * the budget and writes the marker synchronously, then awaits an effect
+     * that never returns.
+     */
+    let releaseAdapter: (() => void) | null = null;
+    const hanging = new Promise<void>((resolve) => {
+      releaseAdapter = resolve;
     });
+    const stalled = openHarness({
+      adapters: [
+        {
+          ...createContinuityBriefExporter(exportRoot),
+          async execute() {
+            await hanging;
+            throw new Error('the process died before this returned');
+          },
+        },
+      ],
+    });
+    const compiled = stalled.gate.compileActionExecution({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T2,
+    });
+    const decision = stalled.gate.decide(compiled, T2);
+    const inFlight = stalled.gate
+      .executeAction(compiled, decision, {
+        now: T2,
+        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T2 },
+        settledAt: T3,
+      })
+      .catch(() => null);
+    // Let the synchronous reservation + marker land, then lose the process.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const consumptions = stalled.store.countRecentCapabilityConsumptions(
+      WORKSPACE_ID,
+      'export.continuity.brief',
+    );
+    expect(consumptions).toBe(1);
+    expect(stalled.store.getActionState(actionId)?.state).toBe('started');
+    stalled.store.close();
+    releaseAdapter!();
+    await inFlight;
     first.store.close();
 
     const reopened = openHarness();
+    // The interruption must be recoverable, not terminal.
     expect(reopened.store.status().mode).toBe('READ_WRITE');
     expect(reopened.store.status().authorityIntegrity).toBe('verified');
-    // The interrupted attempt is visible for reconciliation, not silent.
+    expect(reopened.store.status().issues).toEqual([]);
     expect(reopened.store.getActionState(actionId)?.state).toBe('started');
     expect(reopened.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(1);
+
+    // And the capability built to resolve it can actually run.
+    const reconcileCompiled = reopened.gate.compileActionReconciliation({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T3,
+    });
+    const reconciled = await reopened.gate.reconcileAction(
+      reconcileCompiled,
+      reopened.gate.decide(reconcileCompiled, T3),
+      {
+        now: T3,
+        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+      },
+    );
+    expect(reconciled.receipt.outcome).toBe('confirmed_executed');
+    expect(reopened.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(0);
+  });
+
+  it('still refuses a rate-limit consumption with no decision behind it', async () => {
+    // The exemption above must not become a hole: a consumption with no
+    // pre-effect marker is still unaccounted-for spending.
+    const directory = freshDirectory('fabricated-consumption');
+    const databasePath = join(directory, 'continuum.sqlite');
+    const seed = ContinuumSQLiteStore.open({ databasePath });
+    seed.close();
+
+    const raw = new DatabaseSync(databasePath);
+    raw.exec(
+      `INSERT INTO rate_limit_consumptions
+         (consumption_sequence, proposal_id, workspace_id, capability_id,
+          consumed_at, consumption_digest)
+       VALUES (1, 'prp_00000000-0000-4000-8000-00000000ffff', '${WORKSPACE_ID}',
+               'export.continuity.brief', '2026-08-08T00:00:00.000Z',
+               'sha256:${'0'.repeat(64)}')`,
+    );
+    raw.close();
+
+    const store = ContinuumSQLiteStore.open({ databasePath });
+    stores.push(store);
+    expect(store.status().mode).toBe('READ_ONLY_INTEGRITY_FAILURE');
+    expect(store.status().issues.join(' ')).toMatch(/rate-limit consumption/u);
   });
 
   it('a tampered exported file does not retroactively change the receipt', async () => {

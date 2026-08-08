@@ -143,6 +143,29 @@ export class AttentionDeskController {
           ? -1
           : 1,
     );
+    /**
+     * Read the remaining allowance ONCE, before compiling anything.
+     *
+     * Every seed used to be compiled, decided, and executed even when the
+     * daily cap was long exhausted. The over-cap rejection rolled back its
+     * transaction but still appended a durable `attention.emit/failed` gate
+     * receipt outside it, so a workspace with a backlog manufactured
+     * thousands of "failed authority decisions" a day about work it had
+     * simply deferred — into an append-only table, with every later sweep
+     * (and every store open) re-scanning all of them.
+     *
+     * Hitting a scheduling cap is not a verdict about a proposal, so it
+     * must not leave a verdict behind.
+     */
+    let remainingAllowance = Math.max(
+      0,
+      ATTENTION_PUSH_BUDGET -
+        this.#store.countRecentCapabilityConsumptions(
+          workspaceId,
+          'attention.emit',
+        ),
+    );
+
     for (const { rule, seed } of seeds) {
       if (openKeys.has(seed.dedupeKey)) {
         skippedOpenDedupe += 1;
@@ -150,6 +173,11 @@ export class AttentionDeskController {
       }
       if (handledKeys.has(seed.dedupeKey)) {
         skippedHandledDedupe += 1;
+        continue;
+      }
+      if (remainingAllowance <= 0) {
+        // Deferred, not refused: no gate call, no receipt, no row.
+        skippedByEmissionCap += 1;
         continue;
       }
       const generation = this.#store.countAttentionCardsByDedupe(
@@ -185,11 +213,16 @@ export class AttentionDeskController {
       if (execution.receipt.outcome === 'executed') {
         emitted.push(card);
         openKeys.add(seed.dedupeKey);
+        remainingAllowance -= 1;
       } else if (
         execution.receipt.outcome === 'failed' &&
         (execution.receipt.detail ?? '').includes('daily rate limit')
       ) {
+        // A concurrent sweep spent the allowance between the count above
+        // and this decision. Rare, and still not a verdict — but the gate
+        // has already recorded it, so only the counter is corrected here.
         skippedByEmissionCap += 1;
+        remainingAllowance = 0;
       }
     }
     return Object.freeze({

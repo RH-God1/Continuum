@@ -81,17 +81,36 @@ try {
   });
   try {
     const status = store.status();
+    /**
+     * Reduced coverage must be visible HERE. A v1 anchor covers
+     * memory_events alone, so on a current-schema database the agency,
+     * action, observation, impact and receipt journals are unprotected —
+     * and this tool used to print a bare `verified`, exit 0, and say
+     * nothing about it. An owner reading that had no way to learn their
+     * anchor protected almost nothing.
+     */
+    const reducedCoverage =
+      status.journalAnchorCoverage === 'memory_journal_only';
+    const passed =
+      status.mode === 'READ_WRITE' && status.journalTailAnchor === 'verified';
     output({
-      outcome:
-        status.mode === 'READ_WRITE' &&
-        status.journalTailAnchor === 'verified'
-          ? command === 'bootstrap'
-            ? 'bootstrapped_and_verified'
+      outcome: passed
+        ? command === 'bootstrap'
+          ? 'bootstrapped_and_verified'
+          : reducedCoverage
+            ? 'verified_reduced_coverage'
             : 'verified'
-          : 'failed_closed',
+        : 'failed_closed',
       databasePath,
       journalAnchorPath,
       journalTailAnchor: status.journalTailAnchor,
+      journalAnchorCoverage: status.journalAnchorCoverage,
+      ...(reducedCoverage
+        ? {
+            coverageWarning:
+              'this anchor only covers memory_events; agency, action, observation, impact and receipt journals are NOT anchored. Re-run `pnpm journal-anchor:bootstrap` to upgrade it in place.',
+          }
+        : {}),
       authorityIntegrity: status.authorityIntegrity,
       eventCount: status.eventCount,
       workspaceCount: status.workspaceCount,
