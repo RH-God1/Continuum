@@ -8,6 +8,7 @@ import {
   MemoryCandidateSchema,
   MemoryProposalSchema,
   MemoryRecordSchema,
+  MANUAL_CANDIDATE_RECEIPT_VERBS,
   MemoryScopePathSchema,
   MindsPrincipalBindingSchema,
   ReconciliationObservationSchema,
@@ -768,5 +769,19 @@ describe('MindsPrincipalBinding contract', () => {
     expect(() =>
       MindsPrincipalBindingSchema.parse({ ...valid, apiKey: 'nope' }),
     ).toThrow();
+  });
+});
+
+describe('the manual candidate receipt vocabulary is a persisted wire format', () => {
+  it('pins the exact tokens already written into committed receipts', () => {
+    // These strings live in `gate_receipts.detail` rows on real disks, and the
+    // store parses them at open to re-identify the memory each receipt
+    // produced. Changing one does not fail a same-run test — it fails the
+    // NEXT launch, by refusing to open a database whose receipts it can no
+    // longer read. Treat a change here as a migration, not an edit.
+    expect(MANUAL_CANDIDATE_RECEIPT_VERBS).toEqual({
+      'simulation.promote': { fresh: 'promoted', replayed: 'replayed promotion' },
+      'memory.note.capture': { fresh: 'captured note', replayed: 'replayed note' },
+    });
   });
 });

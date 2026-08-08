@@ -14,7 +14,11 @@
   header { padding:16px 24px 12px; border-bottom:1px solid var(--line); }
   header .toprow { display:flex; gap:14px; align-items:baseline; flex-wrap:wrap; }
   header h1 { font-size:18px; margin:0; letter-spacing:.02em; }
-  header .sub { color:var(--dim); font-size:13px; }
+  /* Secondary text is secondary everywhere, not only in the header. Scoping
+     this to `header` left every explanatory line in the page body rendering
+     at full body weight, so nothing read as subordinate. */
+  .sub { color:var(--dim); font-size:13px; }
+  .cardhead { font-weight:600; margin-bottom:2px; }
   #intro { margin-top:8px; color:var(--dim); font-size:13px; max-width:1080px; }
   #intro b { color:var(--text); font-weight:600; }
   main { max-width:1080px; margin:0 auto; padding:16px 24px 90px; }
@@ -59,6 +63,15 @@
     background:#232c36; border:1px solid var(--line); border-radius:9px;
     padding:10px 16px; font-size:13.5px; display:none; max-width:80%; }
   code { color:var(--accent); font-size:12.5px; word-break:break-all; }
+  .banner { max-width:1080px; margin:12px auto 0; padding:12px 16px; border-radius:10px;
+            font-size:13.5px; border:1px solid var(--line); background:var(--panel); }
+  .banner.bad { border-color:var(--bad); }
+  .banner.warn { border-color:var(--warn); }
+  .banner .sub { color:var(--dim); font-size:12.5px; margin-top:4px; }
+  button[disabled] { opacity:.55; cursor:progress; }
+  .hint { color:var(--dim); font-size:13px; }
+  .hint ol { margin:6px 0 0; padding-left:20px; }
+  .hint li { margin:3px 0; }
   footer { max-width:1080px; margin:30px auto 0; padding:14px 24px 30px;
            color:var(--dim); font-size:12.5px; border-top:1px solid var(--line); }
 </style>
@@ -75,18 +88,51 @@
     每个按钮走同一道 Proposal Gate，风险与是否需要确认来自与 AI 共用的能力目录，动作完成后立刻显示回执。
   </div>
 </header>
+<div id="banner"></div>
+<div id="stale"></div>
 <main>
   <section id="sec-desk">
     <h2>现在需要你</h2>
     <p class="secnote">来源：待审候选（权威决定）与确定性规则派生的注意力卡片。每张卡都说明触发原因、涉及的记忆与证据、动作后果。</p>
     <div class="row" style="margin:0 0 10px">
       <div class="actionbox">
-        <button class="primary" onclick="sweep()" id="btn-sweep">运行确定性扫描</button>
+        <button class="primary" onclick="run(this, sweep)" id="btn-sweep">运行确定性扫描</button>
         <span class="exp" id="exp-sweep"></span>
       </div>
       <span class="sub" id="att-note"></span>
     </div>
     <div id="desk"></div>
+  </section>
+
+  <section id="sec-note">
+    <h2>记一条</h2>
+    <p class="secnote" id="exp-note"></p>
+    <div class="card">
+      <div class="row">
+        <input id="note-subject" placeholder="关于什么，例如：桌面启动器的端口约定">
+        <select id="note-type">
+          <option value="decision">决定</option>
+          <option value="preference">偏好</option>
+          <option value="constraint">约束</option>
+          <option value="commitment">承诺</option>
+          <option value="project_state">项目状态</option>
+          <option value="design_rationale">设计理由</option>
+          <option value="method">方法</option>
+          <option value="mistake">教训</option>
+        </select>
+      </div>
+      <div class="row">
+        <textarea id="note-claim" rows="2" placeholder="要记住的那句话本身。写成一句可以被后来的你判断真假的断言。"></textarea>
+      </div>
+      <div class="row">
+        <input id="note-note" placeholder="为什么重要（可留空）">
+        <input id="note-scope" placeholder="scope，默认 /" value="/">
+        <div class="actionbox">
+          <button class="primary" onclick="run(this, captureNote)">记下来</button>
+          <span class="exp" id="exp-note-btn"></span>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="sec-continue">
@@ -95,7 +141,7 @@
     <div class="row">
       <input id="brief" placeholder="任务简报，例如：继续推进下一章" value="">
       <div class="actionbox">
-        <button class="primary" onclick="runContinue()">生成延续草稿</button>
+        <button class="primary" onclick="run(this, runContinue)">生成延续草稿</button>
         <span class="exp">零消耗 stub 主体 · 结果只进模拟空间</span>
       </div>
     </div>
@@ -114,7 +160,7 @@
         <input id="intent-forbidden" placeholder="禁止做的事（用；分隔）">
         <input id="intent-scope" placeholder="scope，默认 /" value="/">
         <input id="intent-reason" placeholder="理由">
-        <button class="primary" onclick="declareIntentFromForm()">声明意图</button>
+        <button class="primary" onclick="run(this, declareIntentFromForm)">声明意图</button>
         <span class="sub">两侧信封都要写：只写禁止会让后来的读者把「X 受限」读成「凡与 X 相关皆禁」。</span>
       </div>
     </div>
@@ -130,7 +176,7 @@
           <option value="FORBIDDEN">裁决上限：禁止</option>
           <option value="none">仅声明（不参与机器裁决）</option>
         </select>
-        <button class="primary" onclick="declareConstraintFromForm()">声明约束</button>
+        <button class="primary" onclick="run(this, declareConstraintFromForm)">声明约束</button>
         <span class="sub">上限只会收紧裁决，永远不会放宽。</span>
       </div>
     </div>
@@ -151,7 +197,7 @@
       <div class="row">
         <input id="act-title" placeholder="简报标题" value="连续性简报">
         <input id="act-file" placeholder="文件名，小写 .md" value="brief.md">
-        <button class="primary" onclick="requestExportAction()">请求动作</button>
+        <button class="primary" onclick="run(this, requestExportAction)">请求动作</button>
         <span class="sub">请求只是占用 effectKey 并取得授权；真实写入要在下面再确认一次。</span>
       </div>
     </div>
@@ -192,15 +238,63 @@ let CAPS = {};
 const el = (id) => document.getElementById(id);
 const esc = (value) => String(value).replace(/[&<>"']/g,
   (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/**
+ * Canonical timestamps are UTC ISO strings — correct for the journal, unreadable
+ * on a desk. Show local time, and keep the exact value in the title attribute
+ * so an audit can still read the canonical form.
+ */
+const localTime = (iso) => {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime())
+    ? String(iso)
+    : at.toLocaleString("zh-Hans", { hour12: false });
+};
+const timeCell = (iso) => `<span title="${esc(iso)}">${esc(localTime(iso))}</span>`;
 const toast = (message) => {
   const node = el("toast");
   node.textContent = message; node.style.display = "block";
   setTimeout(() => { node.style.display = "none"; }, 4200);
 };
+/**
+ * The API answers errors as `{error: <code>, detail?, issues?}`. Rendering
+ * `JSON.stringify(payload.error)` showed the owner `"invalid_request"` and
+ * dropped the issues that say which field was wrong — so every failure looked
+ * the same. This turns the body into one sentence a person can act on.
+ */
+const ERROR_HINT = {
+  invalid_request: "输入不符合合同校验",
+  not_found: "服务端没有这个入口（界面与 API 版本可能不一致，请重启 Continuum.app）",
+  host_not_loopback: "请求的 Host 不是回环地址；请从 Continuum.app 打开界面",
+  cross_origin_refused: "请求带着外部 Origin，已被拒绝",
+  unsupported_media_type: "写入请求必须是 application/json",
+  "request body is not valid JSON": "请求体不是合法 JSON",
+};
+class ApiError extends Error {
+  constructor(status, body) {
+    const code = typeof body?.error === "string" ? body.error : `http_${status}`;
+    const issues = Array.isArray(body?.issues)
+      ? body.issues.slice(0, 3)
+          .map((i) => `${(i.path ?? []).join(".") || "(根)"}：${i.message}`).join("；")
+      : "";
+    super([ERROR_HINT[code] ?? code, body?.detail, issues].filter(Boolean).join(" — "));
+    this.code = code;
+    this.status = status;
+  }
+}
 const api = async (path, options) => {
-  const response = await fetch(path, options);
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error ? JSON.stringify(payload.error) : response.status);
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    // fetch only rejects when the surface is gone — the owner needs to be told
+    // the服务 stopped, not to watch a button do nothing.
+    throw new ApiError(0, { error: "offline", detail: "本地服务没有响应；请确认 Continuum.app 仍在运行" });
+  }
+  const text = await response.text();
+  let payload = null;
+  try { payload = text ? JSON.parse(text) : null; } catch { /* handled below */ }
+  if (!response.ok) throw new ApiError(response.status, payload ?? { detail: text.slice(0, 200) });
+  if (payload === null) throw new ApiError(response.status, { error: "empty_response" });
   return payload;
 };
 const post = (path, body) => api(path, {
@@ -210,7 +304,62 @@ const post = (path, body) => api(path, {
 });
 const wsPath = (rest) => `/api/workspaces/${encodeURIComponent(WS)}${rest}`;
 
+/**
+ * Every button runs through here. It disables the control while the call is in
+ * flight — on an authorized action a second click is a second attempt, not a
+ * no-op — and turns a rejection into a sentence. Before this, six handlers had
+ * no catch at all: a refused sweep or an expired decision produced an unhandled
+ * rejection and a desk that looked idle.
+ */
+async function run(button, task) {
+  if (button?.disabled) return;
+  const label = button ? button.textContent : null;
+  if (button) { button.disabled = true; button.textContent = "处理中…"; }
+  try {
+    await task();
+  } catch (error) {
+    toast(error instanceof ApiError ? `未完成：${error.message}` : `未完成：${error.message ?? error}`);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = label; }
+  }
+}
+
 const RISK_LABEL = { high: "高风险", medium: "中风险", low: "低风险" };
+/**
+ * The gate refuses inside a 200 response, so a refusal is not an error — it is
+ * an outcome. Showing the raw enum made "void_stale" look like a crash; these
+ * say what happened and what to do next.
+ */
+const OUTCOME_LABEL = {
+  executed: "已执行",
+  confirmed_executed: "已确认并执行",
+  simulated: "只进了模拟空间",
+  rejected_forbidden: "被你声明的约束禁止",
+  void_stale: "作废：确认之后状态已变化，请重新发起",
+  void_expired: "作废：确认已超时，请重新发起",
+  failed: "执行失败",
+};
+const VERDICT_LABEL = {
+  ALLOW: "允许", CONFIRM_REQUIRED: "需要你确认",
+  SIMULATION_ONLY: "只允许模拟", FORBIDDEN: "禁止",
+};
+const outcomeLabel = (outcome) => OUTCOME_LABEL[outcome] ?? outcome;
+/** Action states in the owner's language, with what each one means for them. */
+const ACTION_STATE_LABEL = {
+  requested: "已请求，等待授权",
+  authorized: "已授权，等待你执行",
+  started: "已开始，结果未知",
+  settled_succeeded: "已完成",
+  settled_failed: "已失败（可重试）",
+  completion_unknown: "结果未知，需要对账",
+  reconciling: "正在对账",
+  compensation_started: "撤销进行中，结果未知",
+  compensated: "已撤销",
+  cancelled: "已取消",
+};
+/** Receipts carry a `detail` explaining a refusal; the desk used to drop it. */
+const receiptText = (receipt) =>
+  `${outcomeLabel(receipt?.outcome)}${receipt?.detail ? ` — ${receipt.detail}` : ""}`;
 const cap = (id) => CAPS[id] ?? null;
 const riskPill = (id) => {
   const c = cap(id);
@@ -238,42 +387,98 @@ const WHY_BY_KIND = {
 const whyForCard = (card) =>
   `${WHY_BY_KIND[card.kind] ?? "注册规则从当前事件状态确定性派生了这张卡"}（规则 ${card.ruleId}@${card.ruleVersion}，非模型臆测）`;
 
+let MANIFEST_VERSION = "";
+/**
+ * The header counters are the product's claim that its numbers are real, so
+ * they must not be read once at boot and left there: approving a memory used
+ * to leave the line still reading 事件 0 over a store with five events.
+ */
+const renderStoreLine = (store) => {
+  el("storeline").textContent =
+    `事件 ${store.eventCount} · 回执 ${store.gateReceiptCount}` +
+    ` · 完整性 ${store.authorityIntegrity} · 能力目录 ${MANIFEST_VERSION}`;
+  return store.authorityIntegrity;
+};
+
+/** A blocked start must stay on screen: a toast that fades leaves a blank desk. */
+const fatal = (message, detail) => {
+  el("banner").innerHTML =
+    `<div class="banner bad"><b>Continuum 无法打开工作台</b><div>${esc(message)}</div>` +
+    (detail ? `<div class="sub">${esc(detail)}</div>` : "") +
+    `<div class="row"><button class="primary" onclick="run(this, boot)">重试</button></div></div>`;
+};
+
 async function boot() {
+  el("banner").innerHTML = "";
   const [status, manifest] = await Promise.all([api("/api/status"), api("/api/capabilities")]);
   WS = status.defaultWorkspaceId;
   OPERATOR = status.operatorUserId ?? null;
   CAPS = Object.fromEntries(manifest.capabilities.map((c) => [c.capabilityId, c]));
-  el("storeline").textContent =
-    `事件 ${status.store.eventCount} · 回执 ${status.store.gateReceiptCount} · 完整性 ${status.store.authorityIntegrity} · 能力目录 ${manifest.manifestVersion}`;
+  MANIFEST_VERSION = manifest.manifestVersion;
+  const integrity = renderStoreLine(status.store);
   el("exp-sweep").innerHTML = actionExplainer("attention.emit", "从当前状态确定性派生注意力卡片");
+  el("exp-note").textContent =
+    "直接写下你想记住的事：本机、零消耗、不经过任何模型。写下不等于相信——它先成为候选，仍要你在上面批准。";
+  el("exp-note-btn").innerHTML = actionExplainer("memory.note.capture",
+    "把你写的这句话变成待审候选");
   el("exp-plan").innerHTML = actionExplainer("export.continuity.brief",
     "真实动作在执行后由独立读回路径复验；读回不一致就不会被记为成功。");
   el("exp-continue").innerHTML = actionExplainer("simulation.continue",
     "让座席在模拟空间起草延续方向；草稿永远不会直接触及权威记忆——采纳后也要先经你的审批。");
   if (!WS) {
-    document.querySelector("main").innerHTML =
-      '<p class="empty">未配置 CONTINUUM_WORKSPACE_ID；请通过 Continuum.app 或按 docs/DEMO.md 启动。</p>';
+    fatal("未配置 CONTINUUM_WORKSPACE_ID。",
+      "请通过 Continuum.app 打开，或按 docs/DEMO.md 设置环境变量后重启服务。");
     return;
+  }
+  // Integrity is the one status that must not scroll past as a grey number.
+  if (integrity !== "verified") {
+    el("banner").innerHTML =
+      `<div class="banner warn"><b>Store 完整性不是 verified（${esc(integrity)}）</b>` +
+      `<div class="sub">在恢复完整性之前不要写入权威数据；`
+      + `请按 BACKUP_MANIFEST.md 成对恢复数据库与 Anchor，再运行 pnpm journal-anchor:verify。</div></div>`;
   }
   await refresh();
 }
 
+/** key → workspace sub-path. Each panel renders from its own response, so one
+ *  failing endpoint degrades that panel instead of blanking the whole desk. */
+const PANELS = [
+  ["pending", "/pending"], ["attention", "/attention"], ["agency", "/agency"],
+  ["repairs", "/repairs"], ["plan", "/plan"], ["actions", "/actions"],
+  ["simulations", "/simulations"], ["memories", "/memories"],
+  ["seat", "/binding"], ["receipts", "/receipts"],
+];
+
 async function refresh() {
-  const [attention, pending, simulations, memories, receipts, seat, agency, plan, actions] =
-    await Promise.all([
-      api(wsPath("/attention")), api(wsPath("/pending")), api(wsPath("/simulations")),
-      api(wsPath("/memories")), api(wsPath("/receipts")), api(wsPath("/binding")),
-      api(wsPath("/agency")), api(wsPath("/plan")), api(wsPath("/actions")),
-    ]);
-  const repairs = await api(wsPath("/repairs"));
-  renderDesk(pending.pending ?? [], attention);
-  renderAgency(agency);
-  renderRepairs(repairs.repairs ?? []);
-  renderPlan(plan, actions);
-  renderSimulations(simulations.simulations ?? []);
-  renderMemories(memories.memories ?? []);
-  renderSeat(seat);
-  renderReceipts(receipts.receipts ?? []);
+  const settled = await Promise.allSettled([
+    ...PANELS.map(([, path]) => api(wsPath(path))),
+    api("/api/status"),
+  ]);
+  const data = {};
+  const failed = [];
+  PANELS.forEach(([key], index) => {
+    const outcome = settled[index];
+    if (outcome.status === "fulfilled") data[key] = outcome.value;
+    else failed.push(`${key}（${outcome.reason?.message ?? outcome.reason}）`);
+  });
+  const status = settled[PANELS.length];
+  if (status.status === "fulfilled") renderStoreLine(status.value.store);
+  else failed.push(`状态（${status.reason?.message ?? status.reason}）`);
+  const stale = el("stale");
+  stale.innerHTML = failed.length
+    ? `<div class="banner warn"><b>${failed.length} 个面板没有刷新，显示的是上一次的数据</b>` +
+      `<div class="sub">${esc(failed.join("；"))}</div>` +
+      `<div class="row"><button onclick="run(this, refresh)">重新刷新</button></div></div>`
+    : "";
+  if (data.memories) MEMORY_COUNT = (data.memories.memories ?? []).length;
+  if (data.pending && data.attention) renderDesk(data.pending.pending ?? [], data.attention);
+  if (data.agency) renderAgency(data.agency);
+  if (data.repairs) renderRepairs(data.repairs.repairs ?? []);
+  if (data.plan && data.actions) renderPlan(data.plan, data.actions);
+  if (data.simulations) renderSimulations(data.simulations.simulations ?? []);
+  if (data.memories) renderMemories(data.memories.memories ?? []);
+  if (data.seat) renderSeat(data.seat);
+  if (data.receipts) renderReceipts(data.receipts.receipts ?? []);
 }
 
 const LIVE_STATUSES = new Set(["active", "open", "acquiring", "proposed", "shadow_tested"]);
@@ -303,8 +508,7 @@ async function declareIntentFromForm() {
   const forbidden = el("intent-forbidden").value.trim();
   const allowed = el("intent-allowed").value.trim();
   if (!title || !goal) { toast("标题与目标必填"); return; }
-  try {
-    const result = await declareRecord({
+  const result = await declareRecord({
       protocol: "continuum.intent-record.v1",
       intentId: newId("itn"),
       workspaceId: WS,
@@ -314,12 +518,12 @@ async function declareIntentFromForm() {
       forbidden: forbidden ? forbidden.split("；").map((s) => s.trim()).filter(Boolean) : [],
       reason: el("intent-reason").value.trim() || "由所有者在连续性工作台声明。",
       evidenceMemoryIds: [], sourceEventId: null, status: "active",
-      supersedesIntentId: null, declaredBy: OPERATOR, createdAt: new Date().toISOString(),
-    });
-    toast(`意图已声明（${result.outcome}）`);
-    ["intent-title","intent-goal","intent-allowed","intent-forbidden","intent-reason"].forEach((id) => { el(id).value = ""; });
-    await refresh();
-  } catch (error) { toast(`声明失败：${error.message}`); }
+    supersedesIntentId: null, declaredBy: OPERATOR, createdAt: new Date().toISOString(),
+  });
+  toast(`意图已声明：${outcomeLabel(result.outcome)}`);
+  ["intent-title","intent-goal","intent-allowed","intent-forbidden","intent-reason"]
+    .forEach((id) => { el(id).value = ""; });
+  await refresh();
 }
 
 async function declareConstraintFromForm() {
@@ -327,28 +531,26 @@ async function declareConstraintFromForm() {
   if (!statement) { toast("约束内容必填"); return; }
   const cap = el("cns-cap").value;
   const prefix = el("cns-prefix").value.trim();
-  try {
-    const result = await declareRecord({
-      protocol: "continuum.constraint-record.v1",
-      constraintId: newId("cns"),
-      workspaceId: WS,
-      statement,
-      scope: {
-        principalKinds: [], capabilityIds: [],
-        capabilityPrefixes: prefix ? [prefix] : [],
-        scopePath: el("cns-scope").value.trim() || "/",
-      },
-      effect: cap === "none" ? "inform" : "forbid",
-      machineCheck: cap === "none" ? { kind: "declarative_only" } : { kind: "verdict_cap", cap },
-      exceptions: [], relations: [], intentId: null,
-      evidenceMemoryIds: [], sourceEventId: null, status: "active",
-      supersedesConstraintId: null, declaredBy: OPERATOR,
-      createdAt: new Date().toISOString(),
-    });
-    toast(`约束已声明（${result.outcome}）`);
-    el("cns-statement").value = "";
-    await refresh();
-  } catch (error) { toast(`声明失败：${error.message}`); }
+  const result = await declareRecord({
+    protocol: "continuum.constraint-record.v1",
+    constraintId: newId("cns"),
+    workspaceId: WS,
+    statement,
+    scope: {
+      principalKinds: [], capabilityIds: [],
+      capabilityPrefixes: prefix ? [prefix] : [],
+      scopePath: el("cns-scope").value.trim() || "/",
+    },
+    effect: cap === "none" ? "inform" : "forbid",
+    machineCheck: cap === "none" ? { kind: "declarative_only" } : { kind: "verdict_cap", cap },
+    exceptions: [], relations: [], intentId: null,
+    evidenceMemoryIds: [], sourceEventId: null, status: "active",
+    supersedesConstraintId: null, declaredBy: OPERATOR,
+    createdAt: new Date().toISOString(),
+  });
+  toast(`约束已声明：${outcomeLabel(result.outcome)}`);
+  el("cns-statement").value = "";
+  await refresh();
 }
 
 async function requestExportAction() {
@@ -357,17 +559,15 @@ async function requestExportAction() {
     toast("文件名需为小写 .md，且不含路径分隔符"); return;
   }
   const params = { title: el("act-title").value.trim() || "连续性简报", fileName };
-  try {
-    const result = await post(wsPath("/actions/request"), {
-      capabilityId: "export.continuity.brief",
-      params,
-      renderedContextSha256: await actionRequestHash("export.continuity.brief", params),
-    });
-    toast(result.outcome === "confirmed_executed"
-      ? "动作已请求并授权，可在下方执行"
-      : `请求未通过：${result.outcome}`);
-    await refresh();
-  } catch (error) { toast(`请求失败：${error.message}`); }
+  const result = await post(wsPath("/actions/request"), {
+    capabilityId: "export.continuity.brief",
+    params,
+    renderedContextSha256: await actionRequestHash("export.continuity.brief", params),
+  });
+  toast(result.outcome === "confirmed_executed"
+    ? "动作已请求并授权，可在下方「计划与真实动作」中执行"
+    : `请求未通过：${receiptText(result.receipt ?? { outcome: result.outcome })}`);
+  await refresh();
 }
 
 /**
@@ -381,27 +581,20 @@ async function actionRequestHash(capabilityId, params) {
 }
 
 async function recoverAction(actionId, renderedContextSha256, path, label) {
-  try {
-    const result = await post(wsPath(path), { actionId, renderedContextSha256 });
-    toast(`${label}：${result.action?.state ?? result.outcome}`);
-    await refresh();
-  } catch (error) { toast(`${label}失败：${error.message}`); }
+  const result = await post(wsPath(path), { actionId, renderedContextSha256 });
+  toast(`${label}：${ACTION_STATE_LABEL[result.action?.state] ?? result.action?.state ?? outcomeLabel(result.outcome)}`);
+  await refresh();
 }
 
 async function runAction(actionId, renderedContextSha256) {
-  try {
-    // The hash comes from the server's own rendering of this action, read
-    // in the same response that drew this row — the page never invents it.
-    const result = await post(wsPath("/actions/execute"),
-      { actionId, renderedContextSha256 });
-    const verified = result?.result?.verified;
-    toast(verified
-      ? "动作已执行，并由独立读回路径复验一致"
-      : `动作已结算：${result?.action?.state ?? result.outcome}（未取得复验一致）`);
-    await refresh();
-  } catch (error) {
-    toast(`执行失败：${error.message}`);
-  }
+  // The hash comes from the server's own rendering of this action, read in the
+  // same response that drew this row — the page never invents it.
+  const result = await post(wsPath("/actions/execute"), { actionId, renderedContextSha256 });
+  const state = result?.action?.state;
+  toast(result?.result?.verified
+    ? "动作已执行，并由独立读回路径复验一致"
+    : `动作已结算：${ACTION_STATE_LABEL[state] ?? state ?? outcomeLabel(result.outcome)}（未取得复验一致）`);
+  await refresh();
 }
 
 function renderRepairs(repairs) {
@@ -437,7 +630,7 @@ function renderAgency(agency) {
     ["目标", agency.goals ?? [], (r) => `${esc(r.title)}：${esc(r.objective)}`,
       (r) => `完成条件：${esc(r.completionCondition)}`],
     ["授权", agency.grants ?? [], (r) => `${esc(r.granteeKind)} ${esc(r.granteePrincipalId)}`,
-      (r) => `能力 ${(r.capabilityIds ?? []).map(esc).join("、")} · 至 ${esc(r.expiresAt)} · scope ${esc(r.scopePath)}`],
+      (r) => `能力 ${(r.capabilityIds ?? []).map(esc).join("、")} · 至 ${timeCell(r.expiresAt)} · scope ${esc(r.scopePath)}`],
     ["能力缺口", agency.gaps ?? [], (r) => `${esc(r.requiredCapabilityId)}（${esc(r.availability)}）`,
       (r) => esc(r.detail)],
   ];
@@ -481,14 +674,14 @@ function renderPlan(plan, actions) {
     const runnable = a.state === "authorized" || a.state === "settled_failed";
     const unresolved = a.state === "completion_unknown" || a.state === "started";
     const button = runnable
-      ? `<button class="primary" onclick="runAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}')">执行并读回复验</button>`
+      ? `<button class="primary" onclick="run(this, () => runAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}'))">执行并读回复验</button>`
       : unresolved
-        ? `<button class="primary" onclick="recoverAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}','/actions/reconcile','对账')">按真实状态对账</button>`
+        ? `<button class="primary" onclick="run(this, () => recoverAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}','/actions/reconcile','对账'))">按真实状态对账</button>`
         : a.state === "settled_succeeded"
-          ? `<button onclick="recoverAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}','/actions/compensate','撤销')">撤销并复验</button>`
+          ? `<button onclick="run(this, () => recoverAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}','/actions/compensate','撤销'))">撤销并复验</button>`
           : "";
     return `<div class="row"><div><code>${esc(a.capabilityId)}</code> · 状态 <strong>${esc(a.state)}</strong> · ${a.verified ? "已独立读回复验" : "未取得复验证据"} ${button}</div>` +
-      `<div class="sub">effectKey <code>${esc(a.effectKey)}</code> · 尝试 ${a.attemptNumber} 次 · 更新于 ${esc(a.updatedAt)}</div></div>`;
+      `<div class="sub">effectKey <code>${esc(a.effectKey)}</code> · 尝试 ${a.attemptNumber} 次 · 更新于 ${timeCell(a.updatedAt)}</div></div>`;
   });
   const unsettled = (actions.unsettled ?? []).length;
   el("actions").innerHTML = rows.length
@@ -516,11 +709,11 @@ function pendingCard(memory) {
     <div class="meta">${evidenceLine(memory)}</div>
     <div class="row">
       <div class="actionbox">
-        <button class="primary" onclick="review('${memory.memoryId}',${memory.version},'APPROVE','${memory.reviewContextSha256.APPROVE}')">批准 → 成为权威</button>
+        <button class="primary" onclick="run(this, () => review('${memory.memoryId}',${memory.version},'APPROVE','${memory.reviewContextSha256.APPROVE}'))">批准 → 成为权威</button>
         <span class="exp">${actionExplainer("memory.review.approve", "把这条候选提升为 Active 权威记忆")}</span>
       </div>
       <div class="actionbox">
-        <button class="danger" onclick="review('${memory.memoryId}',${memory.version},'REJECT','${memory.reviewContextSha256.REJECT}')">拒绝</button>
+        <button class="danger" onclick="run(this, () => review('${memory.memoryId}',${memory.version},'REJECT','${memory.reviewContextSha256.REJECT}'))">拒绝</button>
         <span class="exp">${actionExplainer("memory.review.reject", "把这条候选置为 rejected 终态")}</span>
       </div>
     </div>
@@ -538,18 +731,18 @@ function attentionCard(entry) {
     <div class="title" style="margin-top:6px">${esc(card.title)}</div>
     <div class="body">${esc(card.body)}</div>
     <div class="why"><b>为什么现在：</b>${esc(whyForCard(card))}</div>
-    <div class="meta">TTL 至 ${esc(card.expiresAt)} · <code>${esc(card.cardId)}</code>${related ? " · 涉及 " + related : ""}${card.relatedSimulationId ? " · 模拟 <code>" + esc(card.relatedSimulationId) + "</code>" : ""}</div>
+    <div class="meta">TTL 至 ${timeCell(card.expiresAt)} · <code>${esc(card.cardId)}</code>${related ? " · 涉及 " + related : ""}${card.relatedSimulationId ? " · 模拟 <code>" + esc(card.relatedSimulationId) + "</code>" : ""}</div>
     <div class="row">
       <div class="actionbox">
-        <button onclick="actCard('${card.cardId}','acted')">已处理</button>
+        <button onclick="run(this, () => actCard('${card.cardId}','acted'))">已处理</button>
         <span class="exp">${actionExplainer("attention.dismiss", "标记你已在别处完成了这件事")}</span>
       </div>
       <div class="actionbox">
-        <button onclick="snoozeCard('${card.cardId}')">暂缓 4 小时</button>
+        <button onclick="run(this, () => snoozeCard('${card.cardId}'))">暂缓 4 小时</button>
         <span class="exp">4 小时后按持久事件自动复浮，不会丢</span>
       </div>
       <div class="actionbox">
-        <button class="danger" onclick="actCard('${card.cardId}','dismissed')">驳回</button>
+        <button class="danger" onclick="run(this, () => actCard('${card.cardId}','dismissed'))">驳回</button>
         <span class="exp">驳回会在 7 天内降低同类卡片的排序（回流学习）</span>
       </div>
     </div>
@@ -562,10 +755,22 @@ function renderDesk(pendingItems, attention) {
   el("att-note").textContent =
     `${pendingItems.length} 条候选等待审批 · ${pushed.length} 张卡片推送中 · ${(attention.queryable ?? []).length} 张预算外可查询`;
   const parts = [...pendingItems.map(pendingCard), ...pushed.map(attentionCard)];
-  el("desk").innerHTML = parts.length === 0
-    ? '<p class="empty">现在没有需要你的事。运行扫描可从当前状态重新派生卡片。</p>'
-    : parts.join("");
+  if (parts.length > 0) { el("desk").innerHTML = parts.join(""); return; }
+  // An empty desk on a fresh workspace used to offer only a scan — which has
+  // nothing to derive from until something exists. Say what to do first.
+  el("desk").innerHTML = MEMORY_COUNT === 0
+    ? `<div class="card hint"><b>还没有任何记忆，所以这里是空的。</b>
+        <ol>
+          <li>在下面「记一条」写下第一条你想让 Continuum 记住的事；</li>
+          <li>它会作为候选回到这里，等你批准；</li>
+          <li>批准之后它才成为权威记忆，并开始参与冲突裁决与延续工作。</li>
+        </ol>
+        <div class="sub" style="margin-top:6px">扫描只从既有事件派生卡片，空工作区扫不出东西——这不是故障。</div>
+      </div>`
+    : '<p class="empty">现在没有需要你的事。运行扫描可从当前状态重新派生卡片。</p>';
 }
+/** Whether the workspace holds anything at all; drives the first-run guidance. */
+let MEMORY_COUNT = 0;
 
 function renderSimulations(records) {
   el("simulations").innerHTML = records.length === 0
@@ -580,10 +785,10 @@ function renderSimulations(records) {
           <div class="body"><strong>${index + 1}. ${esc(concept.title)}</strong><br>${esc(concept.description)}
           <div class="meta">尊重 ${(concept.respectsMemoryIds ?? []).length} 条权威 · 挑战 ${(concept.challengesMemoryIds ?? []).length} 条${(concept.constraintWarnings ?? []).length ? " · ⚠ " + esc(concept.constraintWarnings.join("；")) : ""}</div>
           <div class="row"><div class="actionbox">
-            <button onclick="promote('${record.simulationId}',${index})">采纳方向 ${index + 1}</button>
+            <button onclick="run(this, () => promote('${record.simulationId}',${index}))">采纳方向 ${index + 1}</button>
             <span class="exp">${actionExplainer("simulation.promote", "把这个方向变成待审候选（仍需你在上方批准）")}</span>
           </div></div></div>`).join("")}
-        <div class="meta"><code>${esc(record.simulationId)}</code> · ${esc(record.createdAt)}</div>
+        <div class="meta"><code>${esc(record.simulationId)}</code> · ${timeCell(record.createdAt)}</div>
       </div>`).join("");
 }
 
@@ -596,7 +801,7 @@ function renderMemories(memories) {
         <span class="pill">${esc(memory.type)}</span>
         <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
         <div class="body">${esc(memory.canonicalClaim)}</div>
-        <div class="meta">${evidenceLine(memory)} · 批准于 ${esc(memory.updatedAt)}</div>
+        <div class="meta">${evidenceLine(memory)} · 批准于 ${timeCell(memory.updatedAt)}</div>
       </div>`).join("");
 }
 
@@ -615,31 +820,46 @@ function renderSeat(seat) {
     <span class="pill">${esc(b.capabilityManifestVersion)}</span>
     <span class="pill">${esc(b.policyVersion)}</span>
     <div class="title" style="margin-top:6px">Mind <code>${esc(b.mindId)}</code></div>
-    <div class="meta">操作者 <code>${esc(b.operatorUserId)}</code> · 绑定于 ${esc(b.boundAt)} · <code>${esc(b.bindingId)}</code></div>
+    <div class="meta">操作者 <code>${esc(b.operatorUserId)}</code> · 绑定于 ${timeCell(b.boundAt)} · <code>${esc(b.bindingId)}</code></div>
     <div class="body">允许的出站通道：${b.permittedOutboundTasks.map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}
       <span class="pill bad">其余一律拒绝</span></div>
-    <div class="why"><b>授权依据：</b>${evidenceLabel} · 确认时间 ${esc(b.introduceAuthorization.acknowledgedAt)} · tenet 哈希 <code>${esc(b.introduceAuthorization.tenetSha256.slice(0, 23))}…</code></div>
+    <div class="why"><b>授权依据：</b>${evidenceLabel} · 确认时间 ${timeCell(b.introduceAuthorization.acknowledgedAt)} · tenet 哈希 <code>${esc(b.introduceAuthorization.tenetSha256.slice(0, 23))}…</code></div>
     <details><summary>长期原则（tenet）摘要</summary><div class="body">${esc(b.introduceAuthorization.tenetSummary)}</div></details>
     <details><summary>任务通道别名（确定性派生）</summary><div class="body">${Object.entries(b.taskAliases).map(([task, alias]) => `${esc(task)} → <code>${esc(alias)}</code>`).join("<br>")}</div></details>
     <div class="meta" style="margin-top:8px">边界：座席只能产出提案与模拟；激活记忆、裁决冲突、改权限、对外发送、装配 Skill/App、加入 Circle、写外部系统永远不会自动完成。</div>
   </div>`;
 }
 
+const RECEIPT_PAGE = 12;
+let receiptLimit = RECEIPT_PAGE;
+const showMoreReceipts = () => { receiptLimit += RECEIPT_PAGE; return refresh(); };
+
 function renderReceipts(receipts) {
-  const rows = receipts.slice().reverse().slice(0, 12);
-  el("receipts").innerHTML = rows.length === 0
-    ? '<p class="empty">还没有门回执。</p>'
-    : rows.map((entry) => {
-        const c = cap(entry.proposal.capabilityId);
-        return `<div class="card">
-        <span class="pill">${c ? esc(c.title) : esc(entry.proposal.capabilityId)}</span>
-        <span class="pill">${esc(entry.proposal.principal.kind)} 主体</span>
-        <span class="pill ${entry.receipt.outcome.includes("void") || entry.receipt.outcome === "failed" || entry.receipt.outcome === "rejected_forbidden" ? "bad" : "ok"}">${esc(entry.receipt.outcome)}</span>
-        <span class="pill">${esc(entry.decision.verdict)}</span>
-        <span class="pill">taint ${esc(entry.decision.evidenceTaint)}</span>
-        <div class="meta" style="margin-top:6px"><code>${esc(entry.proposal.proposalId)}</code> · ${esc(entry.receipt.completedAt)} · 事件 ${(entry.receipt.eventIds ?? []).length} 条</div>
-      </div>`;
-      }).join("");
+  const ordered = receipts.slice().reverse();
+  const rows = ordered.slice(0, receiptLimit);
+  if (rows.length === 0) {
+    el("receipts").innerHTML = '<p class="empty">还没有门回执。你在这里做的第一个动作就会留下第一条。</p>';
+    return;
+  }
+  // The audit trail used to stop at 12 rows with nothing saying so, which reads
+  // as "that is all there was".
+  const remaining = ordered.length - rows.length;
+  el("receipts").innerHTML = rows.map((entry) => {
+    const c = cap(entry.proposal.capabilityId);
+    const bad = ["failed", "rejected_forbidden", "void_stale", "void_expired"]
+      .includes(entry.receipt.outcome);
+    return `<div class="card">
+      <span class="pill">${c ? esc(c.title) : esc(entry.proposal.capabilityId)}</span>
+      <span class="pill">${esc(entry.proposal.principal.kind)} 主体</span>
+      <span class="pill ${bad ? "bad" : "ok"}">${esc(outcomeLabel(entry.receipt.outcome))}</span>
+      <span class="pill">${esc(VERDICT_LABEL[entry.decision.verdict] ?? entry.decision.verdict)}</span>
+      <span class="pill">证据污点 ${esc(entry.decision.evidenceTaint)}</span>
+      ${entry.receipt.detail ? `<div class="body">${esc(entry.receipt.detail)}</div>` : ""}
+      <div class="meta" style="margin-top:6px"><code>${esc(entry.proposal.proposalId)}</code> · ${timeCell(entry.receipt.completedAt)} · 事件 ${(entry.receipt.eventIds ?? []).length} 条</div>
+    </div>`;
+  }).join("") + (remaining > 0
+    ? `<div class="row"><button onclick="run(this, showMoreReceipts)">还有 ${remaining} 条，继续显示</button></div>`
+    : `<p class="empty">已显示全部 ${ordered.length} 条回执。</p>`);
 }
 
 const showReceipt = (anchorId, html) => {
@@ -648,44 +868,81 @@ const showReceipt = (anchorId, html) => {
 };
 
 async function sweep() {
-  const result = await post(wsPath("/attention/sweep"));
-  toast(`扫描完成：新发射 ${result.sweep.emitted.length} · 过期 ${result.sweep.expiredCardIds.length} · 复浮 ${result.sweep.resurfacedCardIds.length}`);
+  const { sweep: s } = await post(wsPath("/attention/sweep"));
+  const moved = s.emitted.length + s.expiredCardIds.length + s.resurfacedCardIds.length;
+  // "Nothing derived" and "the daily budget deferred real cards" are different
+  // facts; reporting the second as the first tells the owner there is nothing
+  // to see on precisely the day there is.
+  const deferred = s.skippedByEmissionCap ?? 0;
+  const deduped = (s.skippedOpenDedupe ?? 0) + (s.skippedHandledDedupe ?? 0);
+  toast(moved === 0 && deferred === 0
+    ? `扫描完成：当前状态没有派生出新卡片${deduped ? `（${deduped} 张与已在面上的重复）` : ""}`
+    : `扫描完成：新发射 ${s.emitted.length} · 过期 ${s.expiredCardIds.length} · 复浮 ${s.resurfacedCardIds.length}` +
+      (deferred ? ` · ${deferred} 张已达每日预算，改为可查询（不会丢）` : "") +
+      (deduped ? ` · ${deduped} 张与已在面上的重复` : ""));
   await refresh();
 }
 async function actCard(cardId, action) {
   const result = await post(wsPath(`/attention/${cardId}`), { action, snoozedUntil: null });
-  showReceipt(cardId, `<b>回执</b> ${esc(result.outcome)} · 提案 <code>${esc(result.receipt.proposalId)}</code>`);
-  toast(`卡片 ${action}：${result.outcome}`);
+  showReceipt(cardId, `<b>回执</b> ${esc(receiptText(result.receipt ?? { outcome: result.outcome }))} · 提案 <code>${esc(result.receipt.proposalId)}</code>`);
+  toast(`卡片处理：${outcomeLabel(result.outcome)}`);
   await refresh();
 }
 async function snoozeCard(cardId) {
   const until = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
   const result = await post(wsPath(`/attention/${cardId}`), { action: "snoozed", snoozedUntil: until });
-  toast(`已暂缓至 ${until}：${result.outcome}`);
+  toast(`已暂缓至 ${localTime(until)}：${outcomeLabel(result.outcome)}`);
   await refresh();
 }
 async function review(memoryId, expectedVersion, action, renderedContextSha256) {
   const result = await post(wsPath("/review"), {
     memoryId, expectedVersion, action, rationale: null, renderedContextSha256,
   });
-  showReceipt(memoryId, `<b>回执</b> ${esc(result.outcome)} · 裁决 ${esc(result.verdict)} · taint ${esc(result.evidenceTaint)} · 记忆现状 ${esc(result.memory?.status ?? "?")}`);
-  toast(`审批 ${action}：${result.outcome}（verdict ${result.verdict}）`);
+  showReceipt(memoryId, `<b>回执</b> ${esc(outcomeLabel(result.outcome))} · 裁决 ${esc(VERDICT_LABEL[result.verdict] ?? result.verdict)} · 证据污点 ${esc(result.evidenceTaint)} · 记忆现状 ${esc(result.memory?.status ?? "?")}`);
+  toast(`${action === "APPROVE" ? "批准" : "拒绝"}：${outcomeLabel(result.outcome)}`);
   await refresh();
 }
 async function runContinue() {
   const brief = el("brief").value.trim();
   if (!brief) { toast("先填写任务简报"); return; }
   const result = await post(wsPath("/continue-work"), { brief, scopePath: "/" });
-  toast(`延续：${result.outcome}${result.replayed ? "（幂等重放）" : ""}`);
+  toast(`延续：${outcomeLabel(result.outcome)}${result.replayed ? "（同一简报的幂等重放，未重复生成）" : ""}`);
   await refresh();
 }
-async function promote(simulationId, conceptIndex) {
-  const result = await post(wsPath("/promote"), { simulationId, conceptIndex });
-  toast(`已采纳为候选（${result.replayed ? "重放" : "新建"}）：${result.memoryId} → 回到「现在需要你」等待审批`);
+async function captureNote() {
+  const subject = el("note-subject").value.trim();
+  const claim = el("note-claim").value.trim();
+  if (!subject || !claim) { toast("「关于什么」和内容都要写"); return; }
+  const note = {
+    subject, claim,
+    type: el("note-type").value,
+    scopePath: el("note-scope").value.trim() || "/",
+    note: el("note-note").value.trim() || null,
+  };
+  // Same two-step confirm as every other authority write: the server renders
+  // the note and publishes the hash; the page never computes it.
+  const published = await post(wsPath("/notes/presentation"), note);
+  const result = await post(wsPath("/notes"),
+    { ...note, renderedContextSha256: published.renderedContextSha256 });
+  toast(result.replayed
+    ? "这条已经记过了，没有重复创建 → 在「现在需要你」等待审批"
+    : "已记下 → 到「现在需要你」批准后才成为权威记忆");
+  ["note-subject", "note-claim", "note-note"].forEach((id) => { el(id).value = ""; });
   await refresh();
 }
 
-boot().catch((error) => toast(`初始化失败：${error.message}`));
+async function promote(simulationId, conceptIndex) {
+  // /promote demands a confirmation hash. The page used to send none, so
+  // every 「采纳方向」 click returned 400; the hash comes from the server's
+  // own rendering, like every other confirmed write.
+  const published = await post(wsPath("/promote/presentation"), { simulationId, conceptIndex });
+  const result = await post(wsPath("/promote"),
+    { simulationId, conceptIndex, renderedContextSha256: published.renderedContextSha256 });
+  toast(`已采纳为候选${result.replayed ? "（重放，未重复创建）" : ""} → 回到「现在需要你」等待你的审批`);
+  await refresh();
+}
+
+boot().catch((error) => fatal("初始化失败。", error?.message ?? String(error)));
 </script>
 </body>
 </html>

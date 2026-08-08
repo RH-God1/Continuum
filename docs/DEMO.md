@@ -35,7 +35,7 @@ pnpm build
 CONTINUUM_DB_PATH=/absolute/path/to/continuum.sqlite \
 CONTINUUM_JOURNAL_ANCHOR_PATH=/absolute/path/to/continuum-anchor.sqlite \
 CONTINUUM_OPERATOR_USER_ID=usr_00000000-0000-4000-8000-000000000001 \
-CONTINUUM_WORKSPACE_ID=ws_00000000-0000-4000-8000-000000000001 \
+CONTINUUM_WORKSPACE_ID=wsp_00000000-0000-4000-8000-000000000001 \
 CONTINUUM_MIND_ID=<configured-platform-mind-id> \
 node apps/api/dist/src/main.js
 ```

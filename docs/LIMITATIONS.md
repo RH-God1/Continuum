@@ -13,12 +13,14 @@
 2. API 只适用于本机演示。它在回环监听之外验证 Host、Origin 和 JSON 媒体类型，
    但没有账户登录、会话、RBAC、CSRF token、TLS、反向代理或远程部署安全模型；
    不得直接暴露到局域网或互联网。
-3. 常驻 Worker 的**扫描逻辑**已实现并有单元证据（`apps/worker/src/scanner.ts`：
-   确定性 pass、latch 停止、最小间隔、错误上报不抛出），但它**目前没有任何调用方**：
-   没有进程入口、没有 bin、没有被 API 或脚本实例化，因此是 `UNIT_VERIFIED` 的库，
-   不是在运行的 Worker。当前真正被 API/CLI 触发的是
-   `AttentionDeskController.sweep`（另一个包中的另一个组件）。进程管理、服务注册、
-   开机自启、告警、任务调度、持久卷、升级编排、部署回滚和灾难恢复均未实现。
+3. 常驻 Worker 是**真实进程**：`apps/worker/src/bin.ts` → `main()`，`continuum-worker`
+   bin，`corepack pnpm worker:start` 启动，SIGTERM 优雅停机，由根门中一个真实
+   `spawn` 测试断言。它现在要求 `CONTINUUM_JOURNAL_ANCHOR_PATH`：无锚点的写入会
+   让下一次带锚点开库变成 `READ_ONLY_INTEGRITY_FAILURE`（2026-08-08 实测），因此
+   写入方必须能证明自己的写入已被锚定。**仍未实现**：进程守护与重启策略、服务注册、
+   开机自启、告警、任务调度、持久卷、升级编排、部署回滚和灾难恢复。此前本条曾称
+   Worker「没有任何调用方、没有进程入口、没有 bin」——那在进程落地后仍留了五个
+   提交，是本轮更正的文档漂移。
 4. Schema v6 迁移先在真实 live 库的隔离副本上演练，随后于 2026-08-08 在**真实
    live 库**上有人值守地执行并复验：`user_version` 5→6、`quick_check=ok`、
    `authorityIntegrity: verified`、`journalTailAnchor: verified`、8 条权威事件与
@@ -124,13 +126,12 @@
     真实付费 Minds 路径本轮**未**重新执行；capture／continue-work／introduce 的
     付费腿仍以历史证据为准。
 
-33. `ActionAdapter.compensate` 已声明并在导出器上实现，但**没有任何调用方**，
-    也没有 `compensation_started`／`compensation_settled` 事件的产生路径。
-    存储状态机与可靠性计数器为它预留了位置，执行器不会到达它。补偿因此是
-    `WRITTEN`，不是已验证机制。
-34. `PolicyObligations.notifyOwner` 由多个能力声明为 true 并随决策发布，但
-    **没有任何实现读取它**。与之并列的 `requireRenderedContextHash` 与
-    `rateLimitPerDay` 都被强制执行，这一项目前只是元数据。
+33. ~~补偿没有调用方~~ **已过时，本轮更正**：`compensateAction` 由 `action.compensate`
+    能力经 `/actions/compensate` 与桌面「撤销并复验」抵达，`compensation_started`／
+    `compensated` 都有产生路径。仍然成立的残余限制见第 52 条：补偿没有自动重试。
+34. ~~`notifyOwner` 无人读取~~ **已过时，本轮更正**：由注册的注意力规则
+    （`attention-rules.ts`）强制执行并有回归测试。此前本条与同一文件第 48 条、
+    `docs/CLAIMS.md` 的「完成轮新增」段落互相矛盾。
 35. `beginActionAttempt` 校验状态合法性、身份与尝试序号，但不校验 `proposalId`
     确实对应某个提案（此时回执尚不存在，无法校验）。伪造的 `started` 记录会以
     未结算动作的形式出现，可由 `reconcileAction` 清除，但在此之前会占用其
@@ -198,3 +199,78 @@
 52. **`compensation_started` 现在可对账，但仍无自动重试**：需要操作员显式发起
     `action.reconcile`。扫描器会把它列为未结算并可发卡，但不会自行修复。
 
+## 本轮（2026-08-08 产品与真实行为轮）新增与更正
+
+53. **`pnpm worker:start` 曾能锁死所有者的数据库。** Worker 把
+    `CONTINUUM_JOURNAL_ANCHOR_PATH` 当作可选：缺它时照常打开并写入，而无锚点的
+    写入推进日志头却不推进锚点，下一次带锚点开库（即所有者的桌面）就变成
+    `READ_ONLY_INTEGRITY_FAILURE`，启动器随即建议从备份恢复。已实测复现
+    （见 `.agent-tmp` 探针与 `refuses to start without a journal anchor` 回归测试），
+    现已改为必填。**这类缺陷在全绿测试下存在过**：既有测试恰好断言
+    `journalAnchorPath === null`，把缺陷写成了期望。
+54. **桌面的「采纳方向 N」是一个死按钮。** `/promote` 要求确认哈希，页面从不发送，
+    因此每次点击都是 400；API 测试自己算了哈希，所以套件一直是绿的。现已新增
+    `/promote/presentation`，页面先取哈希再提交，并有一条断言「旧载荷仍得 400」
+    的回归测试。
+55. **`docs/DEMO.md` 的启动示例给了合同拒绝的 workspace id**（`ws_` 而非 `wsp_`）。
+    照抄的人会得到十个面板全部 400 的工作台。已更正，并让 `apps/api/src/main.ts`
+    在启动时校验 `CONTINUUM_WORKSPACE_ID` 与 `CONTINUUM_MIND_ID`，失败即退出 2
+    并说明期望形状，而不是把坏值发到每一条路由。
+56. **授权用量规则曾有三份实现，其中两份在决策路径上。** 存储层按预留计数
+    （本任务早前的修复），而门的 policy context 与桌面的能力清单仍各自按**已结算
+    回执**计数。后果：一次已预留未结算的用量对二者读作 0，它们会放行并展示一个
+    存储层随后拒绝的能力。现已统一到 `store.delegationUsesByGrantId()`，两份副本删除。
+57. **桌面的失败是静默的。** `sweep`／`actCard`／`snoozeCard`／`review`／
+    `runContinue`／`promote` 六个处理器没有任何 catch：被拒的扫描或过期的决策产生
+    未处理的 Promise 拒绝，页面看上去毫无反应。现在每个按钮都经同一个 `run()`
+    守卫：飞行中禁用（避免二次提交变成第二次尝试）、失败转成一句话。
+58. **错误信息此前不可行动。** 页面渲染 `JSON.stringify(payload.error)`，所以
+    Zod 校验失败只显示 `"invalid_request"`，而指出哪个字段错了的 `issues` 被丢弃；
+    回执的 `detail`（拒绝原因）从不显示。现已全部呈现。
+59. **扫描曾把「预算推迟」报告成「无事发生」。** 达到每日发射上限时卡片被推迟为
+    可查询而非丢弃，但摘要只数 emitted/expired/resurfaced，于是恰好在有事的那天
+    告诉所有者没事。现在分别报告推迟与去重数量。
+60. **表头计数只在启动时读一次。** 批准一条记忆后，表头仍显示「事件 0 · 回执 0」，
+    而库里已有 5 条事件。现在每次刷新都重读 `/api/status`。
+61. **`.sub` 与 `.cardhead` 两个类此前没有 CSS 规则**（`.sub` 只在 `header` 下定义）：
+    页面正文里所有次要说明都以正文字号渲染，没有层级。已补。
+62. **本轮新增 `memory.note.capture`**：所有者可以在桌面直接写下一条记忆。此前
+    工作台没有任何输入路径——只能由模拟草稿采纳而来，而模拟需要座席。新能力是
+    本机、零 Cognition、无第三方，走同一道门，落在 `pending_review`，仍需另一轮
+    人工审批。它与采纳共用一个 `buildManualCandidatePlan`；两条流水线的确定性
+    身份命名空间由 golden 值测试钉住。
+63. **本轮发现并修复的自造缺陷**：笔记身份最初未纳入 `scopePath` 与 `type`，
+    于是同一主题在不同 scope 下会重放成同一条记忆（两个不同的东西被折叠成一个）。
+    由「不同 scope 必须分开」这条碰撞测试当场发现。
+64. **仍未处理的效率事实（如实登记，未优化）**：Anchor v2 让每次写入提交都对六张
+    辅助日志各做一次 `COUNT(*)` 全表统计，成本随行数线性增长；`listGateReceipts`
+    是无过滤全表载入且有多个热点调用方。本机单用户数据量下没有观察到实际影响，
+    也**没有做过测量**，因此本轮不做没有依据的优化。
+65. **根级 `tests/desktop-launcher.test.ts` 探测固定端口 8791**：本机若有其他进程
+    占用该端口，`serverAlreadyRunning` 断言会失败。本轮实际遇到过一次（本地预览
+    服务器占用）。这是测试隔离缺陷，不是产品缺陷，尚未修复。
+66. `independent_review: not_performed`。本轮的审查代理在会话用量上限处中断
+    （52 个中 12 个完成），其余结论均由本执行主体亲自核对代码或实测复现后采用；
+    未经核对的代理结论没有进入本文件。
+
+## 本轮收尾时的两项如实说明
+
+67. **本仓库在本轮收尾时有第二个 Claude Code 会话并发工作。** 它于
+    2026-08-08 17:22 取了自己的已验证基线
+    （`CONTINUUM-TRUST-LENS-BASELINE-20260808-172235-c5be1ce5`，覆盖当时全部
+    tracked/untracked 改动，含本轮的在制品），并在 `packages/bazaar-trust-lens/`
+    构建一个只读的 Bazaar 能力尽调模块；其源文件在本轮验证期间仍在被写入
+    （`normalize.ts` 在两次读取之间从 10,638 增长到 11,811 字节）。本轮**没有
+    读取、修改或删除**该目录的任何文件，也没有回退它对 `BACKUP_MANIFEST.md`、
+    `BACKUP_POLICY.md` 与 `pnpm-lock.yaml` 的追加，并且只提交了本轮自己改动的
+    明确路径。
+68. **因此本轮没有一次覆盖全仓库的绿色 `pnpm check`。** 最后一次全绿全量门禁在
+    17:49（该模块落地之前）。此后 `corepack pnpm -r typecheck` 会因
+    `packages/bazaar-trust-lens/src/analyze.ts` 的在制品类型错误而失败——那是另一个
+    会话尚未完成的工作，不是本轮引入的缺陷。本轮改动的范围已逐包验证：
+    contracts 54、storage-sqlite 57、controller 162、agency 26、memory-kernel 23、
+    memory-domain 14、minds-adapter 61、reconciliation 10、api 24、worker 14，
+    根级 21，加 `scripts/operational-smoke.ts` 全步骤通过。
+    **`docs/STATUS.md` 因此保持在上一次全量门禁的投影上，未重新生成**：它是
+    `pnpm check` 的投影，在无法取得全仓库绿色门禁时重新生成会写入一个不成立的
+    数字。这一条在另一会话完成后应当由一次真实的 `pnpm status:generate` 消除。

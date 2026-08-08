@@ -168,7 +168,7 @@
 | path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
 |---|---|---|---|---|---|---|---|---|---|
 | `.gitignore` | config | 保留 `data/README.md`，继续忽略 live 数据 | CONTINUUM-AUDIT-REMEDIATION-20260806 | Git | Git/tools | no | yes | local_gate_passed | CONTINUUM-BASELINE-20260806-224334-2294d79f |
-| `README.md` | guide | 当前能力、事实等级、Schema v4 与验证入口 | CONTINUUM-AUDIT-REMEDIATION-20260806 | implementation/docs | users/developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `README.md` | guide | 当前能力、事实等级、Schema v7 与验证入口 | CONTINUUM-AUDIT-REMEDIATION-20260806 | implementation/docs | users/developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `PROJECT_STRUCTURE.md` | map | 当前目录、入口、数据与恢复边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | repository | all work | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `FILE_REGISTRY.md` | registry | 本轮非生成文件增量登记 | CONTINUUM-AUDIT-REMEDIATION-20260806 | repository | task reports | no | yes | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `BACKUP_POLICY.md` | policy | 当前恢复点、v4 Anchor 与成对恢复规则 | CONTINUUM-AUDIT-REMEDIATION-20260806 | global protocol | high-risk work | no | owner-approved | active | CONTINUUM-BASELINE-20260806-224334-2294d79f |
@@ -203,7 +203,7 @@
 | `packages/continuum-memory-domain/src/evidence.ts` | source | Evidence Workspace 一致性 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/kernel | controller | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/continuum-memory-domain/src/recall.ts` | source | Recall Eligibility 强制 Workspace | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts | grounded recall | no | yes with tests | unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/continuum-memory-domain/test/domain-invariants.test.ts` | test | 跨 Workspace Recall/Evidence 回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | memory domain | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
-| `packages/storage-sqlite/src/schema.ts` | source | Schema v4：rate ledger、instance identity 与迁移 | CONTINUUM-AUDIT-REMEDIATION-20260806 | node:sqlite | store open | no | yes with migration review | live_db_migrated | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/storage-sqlite/src/schema.ts` | source | Schema v7：rate ledger、instance identity、agency/action/observation/impact 日志、delegation_uses 与迁移 | CONTINUUM-AUDIT-REMEDIATION-20260806 | node:sqlite | store open | no | yes with migration review | live_db_migrated | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/storage-sqlite/src/store.ts` | source | Savepoint、原子 authority receipt、Workspace 重放、Anchor、可信限速与完整性 | CONTINUUM-AUDIT-REMEDIATION-20260806 | schema/kernel/domain | controllers/apps/scripts | no | yes with tests | integrated_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/storage-sqlite/test/sqlite-store.test.ts` | test | Anchor、尾部截断、迁移、事务和查询回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/storage-sqlite/test/principal-tables.test.ts` | test | v4 Gate／Simulation／Attention／Rate／Anchor 表合同 | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage/contracts | Vitest | no | yes | passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
@@ -236,13 +236,13 @@
 | `packages/continuum-memory-domain/README.md` | index | Workspace 证据与 Recall 领域边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | domain/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/memory-kernel/README.md` | index | 未配对 surrogate 等严格 JSON 边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | kernel/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/minds-adapter/README.md` | index | 六 Alias、echo、signal 与 live 证据等级 | CONTINUUM-AUDIT-REMEDIATION-20260806 | adapter/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
-| `packages/storage-sqlite/README.md` | index | Schema v4、原子提交、Rate Ledger 与 Anchor | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage/tests | developers/operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `packages/storage-sqlite/README.md` | index | Schema v7、原子提交、Rate Ledger 与 Anchor | CONTINUUM-AUDIT-REMEDIATION-20260806 | storage/tests | developers/operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `packages/controller/README.md` | index | 当前 Controller、Gate 与未完成部署边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller/tests | developers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `apps/api/README.md` | index | Host／Origin／JSON、Anchor 与本地启动边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | API/tests | operators | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `apps/web/README.md` | index | 同源本地 Web 与服务端确认摘要 | CONTINUUM-AUDIT-REMEDIATION-20260806 | web/API | users | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `apps/worker/README.md` | index | 规则逻辑已本地验证、常驻进程未实现 | CONTINUUM-AUDIT-REMEDIATION-20260806 | controller | future worker | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `docs/CAPABILITY_GAP_MAP.md` | roadmap evidence | 七项缺口到当前已建／后置能力的事实映射 | CONTINUUM-AUDIT-REMEDIATION-20260806 | architecture/runtime | roadmap reviews | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
-| `docs/MEMORY_MODEL.md` | design | Schema v4、Gate 原子审阅与 Journal Head 边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/domain/storage | developers/reviewers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
+| `docs/MEMORY_MODEL.md` | design | Schema v7、Gate 原子审阅与 Journal Head 边界 | CONTINUUM-AUDIT-REMEDIATION-20260806 | contracts/domain/storage | developers/reviewers | no | yes | evidence_aligned | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `scripts/lib/sqlite-verification-snapshot.ts` | source | 用 SQLite backup API 为 verify 建立一致副本，源文件只读 | CONTINUUM-AUDIT-REMEDIATION-20260806 | node:sqlite, .agent-tmp | journal-anchor CLI | no | yes with tests | new_unit_verified | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 | `tests/sqlite-verification-snapshot.test.ts` | test | 一致副本逻辑内容、源字节不变与清理回归 | CONTINUUM-AUDIT-REMEDIATION-20260806 | snapshot helper, node:sqlite | root tests | no | yes | new_passing | CONTINUUM-BASELINE-20260806-224334-2294d79f |
 
@@ -356,7 +356,7 @@
 | `packages/controller/src/agency-desk.ts` | source | 读取侧：可达能力、计划推导、双向可靠性、上下文编译、修复提案、能力缺口 | CONTINUUM-AGENCY-20260808 | store/agency | api/worker | no | yes | INTEGRATED | 同上 |
 | `packages/controller/test/action-plane.test.ts` | test | 行动平面 17 例：真实导出与独立读回、谎报成功被拒、completion_unknown、effectKey 占用、约束/授权治理、同步路径拒绝真实效果、重开重放、声明碰撞 | CONTINUUM-AGENCY-20260808 | controller | check | no | yes | UNIT_VERIFIED | 同上 |
 | `packages/controller/test/behavioral-ci.test.ts` | test | 行为回归 16 例：范围压缩、取代、Worker 触及范围、无适配器能力、决策取代保留否决理由 | CONTINUUM-AGENCY-20260808 | controller/agency | check | no | yes | UNIT_VERIFIED | 同上 |
-| `apps/worker/**` | app | 有界常驻扫描器：确定性 pass、latch 停止、硬上限、最小间隔、unref 定时器、错误上报不抛出（6 例测试） | CONTINUUM-AGENCY-20260808 | controller/store/agency | operator | no | yes | UNIT_VERIFIED | 同上 |
+| `apps/worker/**` | app | 常驻扫描进程：bin 入口、必填 Journal Anchor、确定性 pass、latch 停止、硬上限、最小间隔、SIGTERM 优雅停机（14 例测试，含真实 spawn） | CONTINUUM-AGENCY-20260808 | controller/store/agency | operator | no | yes | UNIT_VERIFIED | 同上 |
 | `apps/api/src/server.ts` | source | agency/plan/actions/reliability/impact/context 只读路由 + declare/repair/actions.request/actions.execute 经门变更路由；exportRoot 选项 | CONTINUUM-AGENCY-20260808 | controller/store | web/desktop | no | yes | LOCAL_OPERABLE | 同上 |
 | `apps/api/test/agency-api.test.ts` | test | HTTP 端到端：声明→约束→计划→请求→真实执行→读回复验→可靠性→修复提案→上下文包 | CONTINUUM-AGENCY-20260808 | api | check | no | yes | UNIT_VERIFIED | 同上 |
 | `apps/web/index.html` | source | Continuity Desk 新增治理层面板与计划/真实动作面板（记录状态 vs 推导状态、是否经独立读回复验） | CONTINUUM-AGENCY-20260808 | api | operator | no | yes | LOCAL_OPERABLE | 同上 |
@@ -371,3 +371,8 @@
 | `apps/api/src/server.ts` | source | 新增 `/repairs` 只读、`/agency/presentation` 与 `/actions/presentation` 两步确认、`/actions/reconcile` 与 `/actions/compensate` 恢复路由；status 暴露 operatorUserId | CONTINUUM-AGENCY-COMPLETION-20260808 | controller/store | web/desktop | no | yes | LOCAL_OPERABLE | 同上 |
 | `apps/web/index.html` | source | 治理声明表单、真实动作请求/执行/对账/撤销控件、修复面板、记录状态可见并降级非生效记录 | CONTINUUM-AGENCY-COMPLETION-20260808 | api | operator | no | yes | LOCAL_OPERABLE | 同上 |
 | `packages/storage-sqlite/src/store.ts` | source | 完成轮：阶段→授权能力映射、前置标记需已授权、预算前置预留、effectKey 只在进行中占用、锚点载荷版本化（v1 兼容并上报覆盖范围）、`inspectOnly` 只读检查 | CONTINUUM-AGENCY-COMPLETION-20260808 | contracts/kernel | controller/api/worker | no | yes | INTEGRATED | 同上 |
+| `packages/controller/src/manual-candidate.ts` | source | 本机「所有者文本 → 待审候选」唯一计划构建器：verifyCaptureProposal 深校验、内容身份、重放识别、四事件原子批；命名空间由调用方冻结传入 | CONTINUUM-PRODUCT-ROUND-20260808 | contracts/domain/kernel/store | promote-simulation/capture-note | no | yes | UNIT_VERIFIED | CONTINUUM-BASELINE-20260808-152359-eaa640fd |
+| `packages/controller/src/capture-note.ts` | source | `memory.note.capture` 计划：所有者直接写下的记忆，本机零消耗，落在 pending_review；身份含 workspace/scope/type/subject/claim/note | CONTINUUM-PRODUCT-ROUND-20260808 | manual-candidate/contracts | proposal-gate/api | no | yes | INTEGRATED | 同上 |
+| `packages/controller/test/note-capture.test.ts` | test | 笔记 11 例：落在待审、证据绑定原话、无 Minds 审计行、重放不重复、不同内容不同身份、同主题碰撞、不同 scope 分离、golden 身份钉住、requestId 不入身份 | CONTINUUM-PRODUCT-ROUND-20260808 | controller | check | no | yes | UNIT_VERIFIED | 同上 |
+| `packages/agency/README.md` | index | agency 包职责表、用量必须来自存储层预留计数的原因、已登记限制与测试入口 | CONTINUUM-PRODUCT-ROUND-20260808 | agency | developers | no | yes | evidence_aligned | 同上 |
+| `apps/worker/README.md` | index | 重写：常驻进程说明、必需环境变量、为什么 Journal Anchor 不是可选的、尚未实现清单（此前误称本目录为不含代码的占位） | CONTINUUM-PRODUCT-ROUND-20260808 | worker | operators | no | yes | evidence_aligned | 同上 |

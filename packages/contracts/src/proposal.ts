@@ -229,3 +229,28 @@ export type PolicyStoredContext = z.infer<typeof PolicyStoredContextSchema>;
 export type PolicyDecision = z.infer<typeof PolicyDecisionSchema>;
 export type ExecutionOutcome = z.infer<typeof ExecutionOutcomeSchema>;
 export type ExecutionReceipt = z.infer<typeof ExecutionReceiptSchema>;
+
+/**
+ * The receipt `detail` for a manual candidate is a WIRE FORMAT, not prose.
+ *
+ * The storage layer's open-time authority verification parses it to
+ * re-identify the memory a receipt claims to have produced, and refuses to
+ * open a database whose receipt it cannot read. Committed rows carry these
+ * exact tokens, so changing one orphans real receipts — a refactor that
+ * reworded the promotion detail turned a healthy database into
+ * READ_ONLY_INTEGRITY_FAILURE while the whole suite stayed green, because no
+ * in-memory test reopens a file. It lives here because the gate writes it and
+ * the store reads it, and a second copy is how the two would drift apart.
+ */
+export const MANUAL_CANDIDATE_RECEIPT_VERBS: Readonly<
+  Record<string, { readonly fresh: string; readonly replayed: string }>
+> = Object.freeze({
+  'simulation.promote': Object.freeze({
+    fresh: 'promoted',
+    replayed: 'replayed promotion',
+  }),
+  'memory.note.capture': Object.freeze({
+    fresh: 'captured note',
+    replayed: 'replayed note',
+  }),
+});

@@ -46,7 +46,7 @@ const requireAbsolute = (name: string, value: string | undefined): string => {
 
 export interface WorkerConfig {
   readonly databasePath: string;
-  readonly journalAnchorPath: string | null;
+  readonly journalAnchorPath: string;
   readonly workspaceIds: readonly string[];
   readonly operatorUserId: string;
   readonly exportRoot: string | null;
@@ -65,13 +65,32 @@ export const readWorkerConfig = (
   if (!existsSync(databasePath)) {
     fail(`CONTINUUM_DB_PATH does not exist: ${databasePath}`);
   }
-  const anchor = env['CONTINUUM_JOURNAL_ANCHOR_PATH'];
+  /**
+   * Required, not optional. The scanner writes (every attention emission is
+   * a gated authority write), and a write made with no anchor attached
+   * advances the journal head without advancing the anchor. The next
+   * anchored open — the owner's desk — then sees a head the anchor does not
+   * cover, opens READ_ONLY_INTEGRITY_FAILURE, and tells the owner to restore
+   * from backup. A writer that cannot prove its writes are anchored must not
+   * write. Verified by `refuses to start without a journal anchor` and by
+   * the probe in `worker-anchor.test.ts`.
+   */
+  const anchor = requireAbsolute(
+    'CONTINUUM_JOURNAL_ANCHOR_PATH',
+    env['CONTINUUM_JOURNAL_ANCHOR_PATH'],
+  );
   const workspaceIds = (env['CONTINUUM_WORKSPACE_ID'] ?? '')
     .split(',')
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
   if (workspaceIds.length === 0) {
     fail('CONTINUUM_WORKSPACE_ID is required (comma-separated for several)');
+  }
+  const malformed = workspaceIds.filter(
+    (entry) => !/^wsp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(entry),
+  );
+  if (malformed.length > 0) {
+    fail(`CONTINUUM_WORKSPACE_ID must be wsp_ identities: ${malformed.join(', ')}`);
   }
   const operatorUserId = env['CONTINUUM_OPERATOR_USER_ID'] ?? '';
   if (!/^usr_[0-9a-f-]{36}$/u.test(operatorUserId)) {
@@ -89,10 +108,7 @@ export const readWorkerConfig = (
   }
   return {
     databasePath,
-    journalAnchorPath:
-      anchor === undefined || anchor.length === 0
-        ? null
-        : requireAbsolute('CONTINUUM_JOURNAL_ANCHOR_PATH', anchor),
+    journalAnchorPath: anchor,
     workspaceIds,
     operatorUserId,
     exportRoot: env['CONTINUUM_EXPORT_ROOT'] ?? null,
@@ -117,9 +133,7 @@ export const startWorker = (
 ): RunningWorker => {
   const store = ContinuumSQLiteStore.open({
     databasePath: config.databasePath,
-    ...(config.journalAnchorPath === null
-      ? {}
-      : { journalAnchorPath: config.journalAnchorPath }),
+    journalAnchorPath: config.journalAnchorPath,
   });
   const status = store.status();
   if (status.mode !== 'READ_WRITE') {

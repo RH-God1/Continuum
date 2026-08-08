@@ -245,6 +245,33 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     failureRecovery: '失败不产生记录；stub 零成本重试，live 重试重新计费',
   },
   {
+    capabilityId: 'memory.note.capture',
+    title: '记录一条候选记忆',
+    summary:
+      '所有者在工作台直接写下一条记忆：本机、零 Cognition、无第三方；进入 pending_review，仍需另一轮人工审批。',
+    effectDomain: 'memory_authority',
+    reversibility: 'compensable',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    // The owner's own words carry no external taint by construction, but the
+    // ceiling stays declared so a future non-human caller cannot slip past it.
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+    inputContract:
+      'ProposalGate.compileNoteCapture — { subject, claim, type, scopePath, note }',
+    outputContract: '四事件原子批 + pending_review 候选（写下不等于相信）',
+    prerequisiteState: '确认哈希等于服务端渲染的这条笔记原文；同 scope 同 subject 的冲突键会与既有记忆碰撞并进入冲突裁决',
+    expectedEvents: [
+      'memory_events：manual source + proposed + evidence_bound + pending_review',
+      'gate_receipts：confirmed_executed',
+    ],
+    idempotencyRule:
+      '确定性记忆身份来自 workspace + 内容：同一条笔记重复提交命中重放，零新事件',
+    failureRecovery: '原子批：要么四事件全部落地，要么零事件',
+  },
+  {
     capabilityId: 'simulation.promote',
     title: '采纳模拟概念为候选记忆',
     summary:

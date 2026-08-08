@@ -19,6 +19,7 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 | `source.capture` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
 | `recall.answer` | high | external_egress | irreversible | owner_human | human | SIMULATION_ONLY | 15m | — | dedicated-flow |
 | `simulation.continue` | low | simulation | reversible | none | human, mind | — | 15m | 64 | gate |
+| `memory.note.capture` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `simulation.promote` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `attention.emit` | low | attention | reversible | none | worker | SIMULATION_ONLY | 15m | 7 | gate |
 | `attention.dismiss` | low | attention | reversible | none | human | — | 15m | — | gate |
@@ -112,6 +113,20 @@ Step 10：在模拟空间生成延续草稿；永不触及权威记忆。
 - 失败与恢复：失败不产生记录；stub 零成本重试，live 重试重新计费
 - 义务：决策 TTL 15 分钟；每日上限 64
 - 污点：不敏感（本能力不消费证据内容）
+
+## `memory.note.capture` — 记录一条候选记忆
+
+所有者在工作台直接写下一条记忆：本机、零 Cognition、无第三方；进入 pending_review，仍需另一轮人工审批。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileNoteCapture — { subject, claim, type, scopePath, note }
+- 输出合同：四事件原子批 + pending_review 候选（写下不等于相信）
+- 前置状态：确认哈希等于服务端渲染的这条笔记原文；同 scope 同 subject 的冲突键会与既有记忆碰撞并进入冲突裁决
+- 预期持久记录：memory_events：manual source + proposed + evidence_bound + pending_review；gate_receipts：confirmed_executed
+- 幂等规则：确定性记忆身份来自 workspace + 内容：同一条笔记重复提交命中重放，零新事件
+- 失败与恢复：原子批：要么四事件全部落地，要么零事件
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
 ## `simulation.promote` — 采纳模拟概念为候选记忆
 

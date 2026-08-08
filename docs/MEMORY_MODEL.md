@@ -45,7 +45,7 @@ Memory，而不是让旧记录回到 Proposed。Simulation 只允许 `proposed` 
 - Scope 使用规范层级路径；`/projects/a` 与 `/projects/ab` 不重叠。
 - Recall 必须同时满足 Active、Human Approved、有效期、Scope、证据完整和完整性通过。
 
-SQLite Schema v4 已把状态变化持久化为 `memory_events` 只追加权威，并把当前
+SQLite Schema v7 已把状态变化持久化为 `memory_events` 只追加权威，并把当前
 Memory、Source、Evidence、Conflict 和 FTS5 作为可重建投影。事件追加与投影更新
 位于同一最外层事务；每次打开文件都会验证哈希链并重放全部 Workspace 投影。带
 Anchor 运行时，排序后的全 Workspace Journal Head Vector 同事务写入仓库外锚点。

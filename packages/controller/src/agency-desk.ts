@@ -146,21 +146,13 @@ export class AgencyDeskController {
     const dispatchable = new Set(this.#gate.reachableCapabilityIds());
     const grants = this.grants(workspaceId);
     // An exhausted grant is not a live one. Omitting the use counts here
-    // made the desk advertise a capability the gate would refuse.
-    const usesByGrantId: Record<string, number> = {};
-    if (principal.kind !== 'human') {
-      for (const receipt of this.#store.listGateReceipts(workspaceId)) {
-        const grantId =
-          receipt.decision.policyContext?.delegationGrantId ?? null;
-        if (
-          grantId !== null &&
-          (receipt.receipt.outcome === 'executed' ||
-            receipt.receipt.outcome === 'confirmed_executed')
-        ) {
-          usesByGrantId[grantId] = (usesByGrantId[grantId] ?? 0) + 1;
-        }
-      }
-    }
+    // made the desk advertise a capability the gate would refuse — and
+    // counting them here rather than asking the store made it advertise
+    // one whose last use was reserved but not yet settled.
+    const usesByGrantId =
+      principal.kind === 'human'
+        ? {}
+        : this.#store.delegationUsesByGrantId(workspaceId);
     return CAPABILITY_REGISTRY.filter((capability) => {
       if (!dispatchable.has(capability.capabilityId)) return false;
       // The real policy decides what a principal may ask for. Re-deriving

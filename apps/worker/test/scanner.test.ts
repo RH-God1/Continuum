@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -165,17 +165,31 @@ describe('the bounded scanner', () => {
 describe('the worker process shape', () => {
   const TEMP = fileURLToPath(new URL('../../../.agent-tmp/', import.meta.url));
 
+  /**
+   * The anchor lives beside the database directory, not inside it — the same
+   * arrangement the API and the launcher use.
+   */
+  const anchors = new Map<string, string>();
+
   const freshDatabase = (label: string): string => {
     const directory = mkdtempSync(join(TEMP, `worker-main-${label}-`));
     directories.push(directory);
-    const databasePath = join(directory, 'continuum.sqlite');
-    const seed = ContinuumSQLiteStore.open({ databasePath });
+    const databasePath = join(directory, 'db', 'continuum.sqlite');
+    mkdirSync(join(directory, 'db'), { recursive: true });
+    const journalAnchorPath = join(directory, 'anchor.sqlite');
+    const seed = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
     seed.close();
+    anchors.set(databasePath, journalAnchorPath);
     return databasePath;
   };
 
   const baseEnv = (databasePath: string): NodeJS.ProcessEnv => ({
     CONTINUUM_DB_PATH: databasePath,
+    CONTINUUM_JOURNAL_ANCHOR_PATH: anchors.get(databasePath) ?? '',
     CONTINUUM_WORKSPACE_ID: WORKSPACE_ID,
     CONTINUUM_OPERATOR_USER_ID: OPERATOR_ID,
     CONTINUUM_WORKER_INTERVAL_MS: '1000',
@@ -189,7 +203,7 @@ describe('the worker process shape', () => {
     expect(config.workspaceIds).toEqual([WORKSPACE_ID]);
     expect(config.intervalMs).toBe(1_000);
     expect(config.maxPasses).toBe(1);
-    expect(config.journalAnchorPath).toBe(null);
+    expect(config.journalAnchorPath).toBe(anchors.get(databasePath));
   });
 
   it('parses several workspaces from one variable', () => {
@@ -237,6 +251,64 @@ describe('the worker process shape', () => {
     expect(() =>
       startWorker(readWorkerConfig(baseEnv(databasePath))),
     ).toThrow(/refusing to run/u);
+  });
+
+  /**
+   * The scanner writes. A write made with no anchor attached advances the
+   * journal head without advancing the anchor, and the owner's next anchored
+   * open is then READ_ONLY_INTEGRITY_FAILURE — a bricked desk produced by
+   * starting a worker with one variable missing. The config must refuse
+   * first. Spawned, because refusing means exiting the process.
+   */
+  it('refuses to start without a journal anchor rather than unanchoring the store', async () => {
+    const databasePath = freshDatabase('no-anchor');
+    const binPath = fileURLToPath(new URL('../dist/src/bin.js', import.meta.url));
+    const env = { ...process.env, ...baseEnv(databasePath) };
+    delete env['CONTINUUM_JOURNAL_ANCHOR_PATH'];
+    const child = spawn(process.execPath, [binPath], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const stderr: string[] = [];
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr.push(chunk.toString('utf8'));
+    });
+    const code = await new Promise<number | null>((resolve) => {
+      child.on('exit', resolve);
+    });
+    expect(code).toBe(2);
+    expect(stderr.join('')).toContain('worker_not_configured');
+    expect(stderr.join('')).toContain('CONTINUUM_JOURNAL_ANCHOR_PATH');
+
+    // And the database it declined to open is still writable.
+    const reopened = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath: anchors.get(databasePath) as string,
+    });
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    reopened.close();
+  });
+
+  it('refuses a workspace id that is not a wsp_ identity', async () => {
+    const databasePath = freshDatabase('bad-ws');
+    const binPath = fileURLToPath(new URL('../dist/src/bin.js', import.meta.url));
+    const child = spawn(process.execPath, [binPath], {
+      env: {
+        ...process.env,
+        ...baseEnv(databasePath),
+        CONTINUUM_WORKSPACE_ID: 'ws_00000000-0000-4000-8000-000000000001',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const stderr: string[] = [];
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr.push(chunk.toString('utf8'));
+    });
+    const code = await new Promise<number | null>((resolve) => {
+      child.on('exit', resolve);
+    });
+    expect(code).toBe(2);
+    expect(stderr.join('')).toContain('must be wsp_ identities');
   });
 
   it('runs as a real process and shuts down on SIGTERM', async () => {

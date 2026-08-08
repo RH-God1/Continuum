@@ -11,7 +11,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
 
 本轮刻意**不**使用 `LANDED`：该阶段没有部署验证，行动平面只有一个本机适配器，
-常驻 Worker 尚无进程入口。按 `docs/INVARIANTS.md` 的事实等级，
+常驻 Worker 没有守护、重启策略或告警。按 `docs/INVARIANTS.md` 的事实等级，
 `LOCAL_OPERABLE` 是当前证据支持的最高等级。
 
 当前代码已经形成可在本机运行和重启恢复的产品切片：

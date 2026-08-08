@@ -14,6 +14,7 @@ import {
   CanonicalTimestampSchema,
   ImpactNodeSchema,
   MemoryScopePathSchema,
+  MemoryTypeSchema,
   Sha256DigestSchema,
   WorkspaceIdSchema,
   type MemoryRecord,
@@ -267,13 +268,42 @@ const RepairBodySchema = z
   })
   .strict();
 
-const PromoteBodySchema = z
+const PromotePresentationBodySchema = z
   .object({
-    renderedContextSha256: Sha256DigestSchema,
     simulationId: z.string(),
     conceptIndex: z.number().int().min(0).max(2),
   })
   .strict();
+
+const PromoteBodySchema = PromotePresentationBodySchema.extend({
+  renderedContextSha256: Sha256DigestSchema,
+}).strict();
+
+/** What the owner typed. The confirmation covers this exact text. */
+const NoteBodySchema = z
+  .object({
+    claim: z.string().trim().min(1).max(2_000),
+    subject: z.string().trim().min(1).max(250),
+    type: MemoryTypeSchema.exclude(['simulation']),
+    scopePath: MemoryScopePathSchema.default('/'),
+    note: z.string().trim().max(1_000).nullable().default(null),
+  })
+  .strict();
+
+const NoteCaptureBodySchema = NoteBodySchema.extend({
+  renderedContextSha256: Sha256DigestSchema,
+}).strict();
+
+const noteCapturePresentation = (
+  note: z.infer<typeof NoteBodySchema>,
+): Readonly<Record<string, unknown>> => ({
+  kind: 'note.capture',
+  claim: note.claim,
+  subject: note.subject,
+  type: note.type,
+  scopePath: note.scopePath,
+  note: note.note,
+});
 
 export interface ContinuumApiOptions {
   readonly databasePath: string;
@@ -788,6 +818,85 @@ export const createContinuumApiServer = (
             ),
             record: parsed.record,
             kind: parsed.kind,
+          },
+        };
+      }
+      case rest === '/promote/presentation': {
+        // Adoption needs the same two-step confirm as everything else, and
+        // without this route the desk had no way to obtain the hash
+        // `/promote` demands — the 「采纳方向」 button 400'd on every click.
+        const parsed = PromotePresentationBodySchema.parse(await body());
+        const record = store
+          .listSimulationRecords(workspaceId)
+          .find((entry) => entry.simulationId === parsed.simulationId);
+        if (record === undefined) {
+          throw new HttpError(404, 'simulation not found');
+        }
+        if (record.concepts[parsed.conceptIndex] === undefined) {
+          throw new HttpError(404, 'concept index not found');
+        }
+        return {
+          status: 200,
+          payload: {
+            renderedContextSha256: sha256CanonicalJson(
+              simulationPromotionPresentation(record, parsed.conceptIndex),
+            ),
+          },
+        };
+      }
+      case rest === '/notes/presentation': {
+        const parsed = NoteBodySchema.parse(await body());
+        return {
+          status: 200,
+          payload: {
+            renderedContextSha256: sha256CanonicalJson(
+              noteCapturePresentation(parsed),
+            ),
+          },
+        };
+      }
+      case rest === '/notes': {
+        // The owner writing something down: local, zero Cognition, and it
+        // lands in pending_review like every other candidate. Writing it
+        // down is not the same as believing it.
+        const parsed = NoteCaptureBodySchema.parse(await body());
+        const at = nowIso();
+        requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          noteCapturePresentation(parsed),
+          'note capture',
+        );
+        const compiled = gate.compileNoteCapture({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          note: {
+            claim: parsed.claim,
+            subject: parsed.subject,
+            type: parsed.type,
+            scopePath: parsed.scopePath,
+            note: parsed.note,
+          },
+          principal: humanPrincipal(workspaceId),
+          at,
+        });
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: sha256CanonicalJson(
+              noteCapturePresentation(parsed),
+            ),
+          },
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            ...(execution.result as Record<string, unknown> | null),
           },
         };
       }

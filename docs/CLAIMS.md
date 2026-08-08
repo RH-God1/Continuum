@@ -170,9 +170,8 @@
 - 没有远程／第三方动作能力；没有本轮真实付费 Minds 调用；没有生产部署；
 - 没有独立审查（`independent_review: not_performed`）；本轮的对抗性代码审查与
   文档核查由同一系统内的子智能体执行，属自审查，不是独立第三方审查；
-- 补偿路径（`compensate`）已写入但**无调用方**，属 `WRITTEN`，不是已验证机制；
-- `notifyOwner` 义务被声明但无实现；
-- 常驻 Worker 的扫描器**没有调用方**，是 `UNIT_VERIFIED` 的库而非在运行的进程；
+- 补偿没有自动重试：`compensation_started` 需要所有者显式发起 `action.reconcile`
+  才会推进（见 `docs/LIMITATIONS.md` 第 52 条）；
 - 没有在真实 live 数据库上产生任何 agency／action 记录（迁移只创建空表，
   `agencyEventCount` 与 `actionEventCount` 均为 0）。
 

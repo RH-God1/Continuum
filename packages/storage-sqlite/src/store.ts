@@ -7,6 +7,7 @@ import {
   ActionEventSchema,
   AgencyEventSchema,
   AgencyRecordSchema,
+  MANUAL_CANDIDATE_RECEIPT_VERBS,
   AttentionCardSchema,
   AttentionLifecycleEventSchema,
   CanonicalTimestampSchema,
@@ -2737,23 +2738,31 @@ export class ContinuumSQLiteStore {
     core: Omit<ParsedGateReceiptBundle, 'executionInput'>,
     receiptSequence: number,
   ): void {
-    if (core.proposal.capabilityId !== 'simulation.promote') return;
+    const verbs = MANUAL_CANDIDATE_RECEIPT_VERBS[core.proposal.capabilityId];
+    if (verbs === undefined) return;
     if (core.receipt.outcome !== 'confirmed_executed') return;
 
-    const detailMatch = /^(replayed promotion|promoted) (mem_[0-9a-f-]+)$/u.exec(
-      core.receipt.detail ?? '',
-    );
+    /**
+     * The receipt detail is a wire format the gate and this verifier share;
+     * see MANUAL_CANDIDATE_RECEIPT_VERBS. Both local pipelines that turn the
+     * owner's own text into a candidate — adopting a simulation concept and
+     * capturing a note — get the identical structural check.
+     */
+    const detailMatch = new RegExp(
+      `^(${verbs.replayed}|${verbs.fresh}) (mem_[0-9a-f-]+)$`,
+      'u',
+    ).exec(core.receipt.detail ?? '');
     if (detailMatch === null) {
       return fail(
-        `simulation promotion receipt ${String(receiptSequence)} does not identify its result`,
+        `manual candidate receipt ${String(receiptSequence)} does not identify its result`,
       );
     }
     const memoryId = MemoryIdSchema.parse(detailMatch[2]);
     const eventIds = core.receipt.eventIds;
     if (eventIds.length === 0) {
-      if (detailMatch[1] !== 'replayed promotion') {
+      if (detailMatch[1] !== verbs.replayed) {
         fail(
-          `simulation promotion receipt ${String(receiptSequence)} claims no authority events without being a replay`,
+          `manual candidate receipt ${String(receiptSequence)} claims no authority events without being a replay`,
         );
       }
       const proposedRows = this.#database
@@ -2775,15 +2784,15 @@ export class ContinuumSQLiteStore {
       });
       if (!found) {
         fail(
-          `simulation promotion replay ${String(receiptSequence)} names an absent memory`,
+          `manual candidate replay ${String(receiptSequence)} names an absent memory`,
         );
       }
       return;
     }
 
-    if (detailMatch[1] !== 'promoted' || eventIds.length !== 4) {
+    if (detailMatch[1] !== verbs.fresh || eventIds.length !== 4) {
       fail(
-        `simulation promotion receipt ${String(receiptSequence)} does not name the exact four-event authority transition`,
+        `manual candidate receipt ${String(receiptSequence)} does not name the exact four-event authority transition`,
       );
     }
     const expectedTypes: readonly MemoryDomainEventType[] = [
@@ -5778,6 +5787,34 @@ export class ContinuumSQLiteStore {
         workspaceId,
         CanonicalTimestampSchema.parse(this.#clock()),
       );
+  }
+
+  /**
+   * Reservations consumed per delegation grant — the same rows
+   * `#consumeDelegationUseInTransaction` enforces against.
+   *
+   * Callers that need to predict whether a grant still admits a proposal
+   * (the gate's policy context, the desk's capability list) must ask here
+   * rather than recount. Both used to count settled gate receipts, which
+   * undercounts by every use that is reserved but not yet settled: they
+   * would admit and advertise a capability the commit then refuses.
+   */
+  delegationUsesByGrantId(
+    rawWorkspaceId: string,
+  ): Readonly<Record<string, number>> {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT grant_id, COUNT(*) AS used FROM delegation_uses
+         WHERE workspace_id = ? GROUP BY grant_id`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    const uses: Record<string, number> = {};
+    for (const row of rows) {
+      uses[rowString(row, 'grant_id')] = rowNumber(row, 'used');
+    }
+    return Object.freeze(uses);
   }
 
   listAgencyRecords(

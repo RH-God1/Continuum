@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { WorkspaceIdSchema } from '@continuum/contracts';
+import { z } from 'zod';
+
 import { createContinuumApiServer } from './server.js';
 
 /**
@@ -31,6 +34,46 @@ if (
   process.exit(2);
 }
 
+/**
+ * Fail closed on a malformed workspace id rather than shipping it into every
+ * route. Without this the surface starts, `/api/status` answers, and then all
+ * ten workspace panels return 400 — a desk that looks broken rather than one
+ * that says what is misconfigured. docs/DEMO.md shipped a `ws_` example that
+ * did exactly this.
+ */
+const refuseConfigured = (
+  error: string,
+  expected: string,
+  received: string,
+): never => {
+  console.error(
+    JSON.stringify({ outcome: 'not_configured', error, expected, received }),
+  );
+  process.exit(2);
+};
+
+const workspaceId = process.env['CONTINUUM_WORKSPACE_ID'] ?? null;
+if (workspaceId !== null && !WorkspaceIdSchema.safeParse(workspaceId).success) {
+  refuseConfigured(
+    'CONTINUUM_WORKSPACE_ID is not a valid workspace identity',
+    'wsp_<uuid-v4>, for example wsp_00000000-0000-4000-8000-000000000001',
+    workspaceId,
+  );
+}
+
+// A Mind id is a bare UUID, not a prefixed identifier. Unvalidated, a wrong
+// one starts a healthy-looking surface where only Continue Work fails, with a
+// Zod message about principal.mindId that names neither the variable nor the
+// shape it wanted.
+const mindId = process.env['CONTINUUM_MIND_ID'] ?? null;
+if (mindId !== null && !z.string().uuid().safeParse(mindId).success) {
+  refuseConfigured(
+    'CONTINUUM_MIND_ID is not a valid Mind identity',
+    'a bare UUID (no prefix), for example 11111111-1111-4111-8111-111111111111',
+    mindId,
+  );
+}
+
 const webIndexPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../web/index.html',
@@ -40,8 +83,8 @@ const api = createContinuumApiServer({
   databasePath,
   journalAnchorPath,
   operatorUserId,
-  defaultWorkspaceId: process.env['CONTINUUM_WORKSPACE_ID'] ?? null,
-  mindId: process.env['CONTINUUM_MIND_ID'] ?? null,
+  defaultWorkspaceId: workspaceId,
+  mindId,
   webIndexPath: existsSync(webIndexPath) ? webIndexPath : null,
 });
 

@@ -4,7 +4,7 @@
 
 ## `live/`
 
-- `continuum.sqlite`：Schema v4 权威事件数据库，包含窄范围真实合同证据；
+- `continuum.sqlite`：Schema v7 权威事件数据库，包含窄范围真实合同证据；
 - `live-identity.json`：操作使用的非秘密身份记录；
 - SQLite 的 `-wal`／`-shm`（若运行时出现）是数据库协调文件，服务运行期间不得复制、
   删除或手工修改。

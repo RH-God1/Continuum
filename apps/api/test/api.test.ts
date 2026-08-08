@@ -325,6 +325,84 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(status.store.simulationCount).toBe(2);
   });
 
+  /**
+   * The desk's own flow, end to end. `/promote` requires a confirmation hash
+   * and the page sent none, so 「采纳方向」 returned 400 on every click while
+   * this suite passed — it had been computing the hash by hand. The route the
+   * page now uses must exist and must agree with the one the gate demands.
+   */
+  it('publishes the promotion hash the desk needs, and refuses without it', async () => {
+    const { simulations } = await get(ws('/simulations'));
+    const simulationId = simulations[0].simulationId;
+
+    const published = await post(ws('/promote/presentation'), {
+      simulationId,
+      conceptIndex: 0,
+    });
+    expect(published.renderedContextSha256).toBe(
+      await promotionHash(simulationId, 0),
+    );
+
+    // The exact payload the page used to send.
+    const withoutHash = await fetch(`${base}${ws('/promote')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ simulationId, conceptIndex: 0 }),
+    });
+    expect(withoutHash.status).toBe(400);
+  });
+
+  it('captures a note the owner typed and leaves it awaiting review', async () => {
+    const note = {
+      subject: 'API 端口',
+      claim: '端口只从 live-identity.json 读取。',
+      type: 'decision',
+      scopePath: '/',
+      note: null,
+    };
+    const published = await post(ws('/notes/presentation'), note);
+    const captured = await post(ws('/notes'), {
+      ...note,
+      renderedContextSha256: published.renderedContextSha256,
+    });
+    expect(captured.outcome).toBe('confirmed_executed');
+    expect(captured.memoryStatus).toBe('pending_review');
+
+    const { pending } = await get(ws('/pending'));
+    expect(
+      pending.some((entry: any) => entry.memoryId === captured.memoryId),
+    ).toBe(true);
+
+    // Same note again: a replay, not a second candidate.
+    const again = await post(ws('/notes'), {
+      ...note,
+      renderedContextSha256: published.renderedContextSha256,
+    });
+    expect(again.replayed).toBe(true);
+    expect(again.memoryId).toBe(captured.memoryId);
+  });
+
+  it('refuses a note whose confirmation does not cover the text being written', async () => {
+    const note = {
+      subject: 'API 端口',
+      claim: '端口写死在启动器里。',
+      type: 'decision',
+      scopePath: '/',
+      note: null,
+    };
+    const published = await post(ws('/notes/presentation'), note);
+    const swapped = await fetch(`${base}${ws('/notes')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...note,
+        claim: '完全不同的一句话。',
+        renderedContextSha256: published.renderedContextSha256,
+      }),
+    });
+    expect(swapped.status).toBe(409);
+  });
+
   it('rejects malformed bodies and unknown routes cleanly', async () => {
     const bad = await fetch(`${base}${ws('/review')}`, {
       method: 'POST',

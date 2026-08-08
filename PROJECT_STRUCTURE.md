@@ -27,7 +27,7 @@
 | `packages/memory-kernel` | 严格 JSON、Canonical JSON、SHA-256、事件链 | UNIT_VERIFIED |
 | `packages/contracts` | 跨层 Zod 合同与 branded identifiers | UNIT_VERIFIED |
 | `packages/continuum-memory-domain` | 证据、状态、冲突、Recall／Simulation 规则 | UNIT_VERIFIED |
-| `packages/storage-sqlite` | Schema v6、事件／投影、审计／回执、座席绑定、agency／action／observation／impact 日志、重放、锚点 | INTEGRATED |
+| `packages/storage-sqlite` | Schema v7、事件／投影、审计／回执、座席绑定、agency／action／observation／impact 日志、重放、锚点 | INTEGRATED |
 | `packages/minds-adapter` | 第一方 Minds Transport、降敏错误边界和可验证 Adapter | READONLY_HEALTH_VERIFIED |
 | `packages/controller` | Capture、Gate、Review、Recall、Continue、Attention、Promotion | INTEGRATED |
 | `packages/agency` | 确定性智能体引擎：约束图、上下文编译器、计划推导、授权解析、影响传播与修复、双向可靠性 | UNIT_VERIFIED |
@@ -41,7 +41,7 @@
 | `apps/api/src/main.ts` | 打开主库和预建锚点，启动 127.0.0.1 API 并服务 Web；SIGTERM/SIGINT 优雅停机释放 SQLite 对 | 本地 SQLite 写入；无 Minds 调用 |
 | `apps/web/index.html` | Continuity Desk：需要你的事按触发原因排队；按钮自述来自 `GET /api/capabilities` 共享能力目录；审批提交动作特定的服务端展示摘要 | 仅调用同源本地 API |
 | `apps/desktop/launcher-template.zsh` | 桌面启动器唯一事实源；构建时替换项目根占位符 | 生成 `Continuum.app`；运行期启动/停止本地 API 并打开浏览器 |
-| `apps/worker/src/scanner.ts` | 有界扫描**库**（尚无调用方与进程入口）：确定性 pass、latch 停止、最小间隔、unref 定时器、错误上报不抛出 | 被调用时仅经门写入（注意力发射）；自身不产生外部效果 |
+| `apps/worker/src/bin.ts` → `main.ts` → `scanner.ts` | 常驻扫描进程（`corepack pnpm worker:start`）：环境配置失败关闭（含必填 Journal Anchor）、拒绝在非 READ_WRITE 上运行、首轮立即执行、确定性 pass、latch 停止、最小间隔、SIGTERM/SIGINT 优雅停机 | 仅经门写入（注意力发射）；无网络、不读 API Key |
 | `scripts/check.ts` | 根级结构、边界、测试、类型和构建门禁；步骤无法运行或失败时显式报告 | 无网络；生成包 `dist/` |
 | `scripts/build-desktop-app.ts` | 组装 `Continuum.app`（Info.plist、启动器、zsh/plutil 校验），可安装到指定目录 | 写 `apps/desktop/dist` 与安装目标；仅替换自有标识的旧 Bundle |
 | `scripts/lib/nested-pnpm.ts` | 嵌套 pnpm 调用解析（npm_execpath → corepack → 裸 pnpm） | 无 |
@@ -53,7 +53,7 @@
 
 ## 数据与恢复边界
 
-- `data/live/continuum.sqlite`：Schema v6（2026-08-08 有人值守迁移并复验）、本机真实合同证据；不得直接用 sqlite
+- `data/live/continuum.sqlite`：Schema v7（2026-08-08 有人值守迁移并复验）、本机真实合同证据；不得直接用 sqlite
   命令修改业务表。
 - `data/live/live-identity.json`：live Workspace／User／Request 身份、匹配
   Anchor 路径与 API 端口的非秘密记录（桌面启动器的唯一配置来源）；不得放

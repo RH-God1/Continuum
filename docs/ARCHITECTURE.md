@@ -28,7 +28,7 @@ Simulation 或自然语言回答，不拥有记忆批准权。SQLite Append-only
 | `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；不提供 Cognition 消耗接口；信号驱动优雅停机 |
 | `apps/web` | REQUIRED | LOCAL_OPERABLE | Continuity Desk：事件/意图驱动的连续性工作台；按钮自述来自共享能力目录 |
 | `apps/desktop` | REQUIRED（桌面落地目标） | LOCAL_OPERABLE | `Continuum.app` 薄壳启动器：读取非秘密身份记录，启动/打开/停止本地面；不读秘密、不复制数据 |
-| `apps/worker` | REQUIRED | UNIT_VERIFIED | 有界常驻扫描器：确定性 pass、latch 停止、最小间隔、错误上报不抛出；只经门写入 |
+| `apps/worker` | REQUIRED | OPERABLE | 常驻扫描进程（bin + SIGTERM 优雅停机，真实 spawn 测试断言）：确定性 pass、latch 停止、最小间隔、错误上报不抛出；Journal Anchor 必填；只经门写入 |
 | deployment/operations | REQUIRED_FOR_PRODUCTION | NOT_IMPLEMENTED | 认证、服务管理、持久卷、监控、告警、升级、回滚 |
 
 ## 3. 权威数据流

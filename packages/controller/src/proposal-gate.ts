@@ -8,7 +8,9 @@ import {
   ConflictResolutionActionSchema,
   ExecutionReceiptSchema,
   InteractionIdSchema,
+  MANUAL_CANDIDATE_RECEIPT_VERBS,
   MemoryScopePathSchema,
+  MemoryTypeSchema,
   NullableRationaleSchema,
   MemoryIdSchema,
   PolicyDecisionSchema,
@@ -70,6 +72,10 @@ import {
 } from './attention-rules.js';
 import { CaptureToMemoryController } from './capture-controller.js';
 import { assembleCreativeSlice } from './creative-slice.js';
+import {
+  NOTE_CAPTURE_CONTROLLER_SERVICE_ID,
+  buildNoteCapturePlan,
+} from './capture-note.js';
 import { deterministicId } from './ids.js';
 import { evaluateProposal, type PolicyStoredInputs } from './policy.js';
 import {
@@ -227,6 +233,24 @@ export const GateSimulationPromotionRequestSchema = z
   })
   .strict();
 
+export const GateNoteCaptureRequestSchema = z
+  .object({
+    requestId: RequestIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    note: z
+      .object({
+        subject: z.string().trim().min(1).max(250),
+        claim: z.string().trim().min(1).max(2_000),
+        type: MemoryTypeSchema.exclude(['simulation']),
+        scopePath: MemoryScopePathSchema,
+        note: z.string().trim().max(1_000).nullable(),
+      })
+      .strict(),
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict();
+
 export const GateAttentionEmissionRequestSchema = z
   .object({
     requestId: RequestIdSchema,
@@ -302,6 +326,9 @@ export type GateContinuationRequest = z.infer<
 >;
 export type GateSimulationPromotionRequest = z.infer<
   typeof GateSimulationPromotionRequestSchema
+>;
+export type GateNoteCaptureRequest = z.infer<
+  typeof GateNoteCaptureRequestSchema
 >;
 export type GateAttentionEmissionRequest = z.infer<
   typeof GateAttentionEmissionRequestSchema
@@ -486,21 +513,11 @@ export class ProposalGate {
       principalKind: proposal.principal.kind,
       scopePath,
     });
-    const usesByGrantId: Record<string, number> = {};
-    // Humans hold no grants, so the (linear) receipt scan is pure cost on
-    // the most common path.
-    for (const receipt of proposal.principal.kind === 'human'
-      ? []
-      : this.#store.listGateReceipts(proposal.workspaceId)) {
-      const grantId = receipt.decision.policyContext?.delegationGrantId ?? null;
-      if (
-        grantId !== null &&
-        (receipt.receipt.outcome === 'executed' ||
-          receipt.receipt.outcome === 'confirmed_executed')
-      ) {
-        usesByGrantId[grantId] = (usesByGrantId[grantId] ?? 0) + 1;
-      }
-    }
+    // Humans hold no grants, so the lookup is pure cost on the common path.
+    const usesByGrantId =
+      proposal.principal.kind === 'human'
+        ? {}
+        : this.#store.delegationUsesByGrantId(proposal.workspaceId);
     const delegation = resolveDelegation(grants, {
       principalId: proposal.principal.principalId,
       principalKind: proposal.principal.kind,
@@ -709,6 +726,27 @@ export class ProposalGate {
       input,
       evidenceMemoryIds,
       evidence,
+    });
+  }
+
+  /**
+   * The owner writing something down. No cited memories, so no evidence to
+   * inherit taint from: the source is the owner's own act, which is
+   * user_authored by construction.
+   */
+  compileNoteCapture(rawRequest: GateNoteCaptureRequest): CompiledProposal {
+    const request = GateNoteCaptureRequestSchema.parse(rawRequest);
+    const input = cloneAndFreezeJson({
+      kind: 'memory.note.capture',
+      requestId: request.requestId,
+      ...request.note,
+    }) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: 'memory.note.capture',
+      input,
+      evidenceMemoryIds: [],
+      evidence: { sourceIds: [], taint: 'user_authored' },
     });
   }
 
@@ -1316,8 +1354,11 @@ export class ProposalGate {
         finish,
       });
     }
-    if (proposal.capabilityId === 'simulation.promote') {
-      return this.#dispatchSimulationPromotion({
+    if (
+      proposal.capabilityId === 'simulation.promote' ||
+      proposal.capabilityId === 'memory.note.capture'
+    ) {
+      return this.#dispatchManualCandidate({
         proposal,
         decision,
         input: executionInput,
@@ -2513,7 +2554,13 @@ export class ProposalGate {
   }
 
   /** Promotion authority events and their receipt land in one transaction. */
-  #dispatchSimulationPromotion(parts: {
+  /**
+   * The two local paths from the owner's own text to a candidate awaiting
+   * review — adopting a simulation concept, and writing a note. Both build a
+   * plan first and commit it in one atomic batch beside the receipt, so a
+   * failure leaves zero events rather than half a candidate.
+   */
+  #dispatchManualCandidate(parts: {
     readonly proposal: ProposalEnvelope;
     readonly decision: PolicyDecision;
     readonly input: JsonValue;
@@ -2528,29 +2575,52 @@ export class ProposalGate {
       result?: unknown,
     ) => GateExecution;
   }): GateExecution {
+    const isNote = parts.proposal.capabilityId === 'memory.note.capture';
+    const what = isNote ? 'note capture' : 'simulation promotion';
     if (parts.confirmation === null) {
-      return fail('simulation promotion dispatch requires confirmation');
+      return fail(`${what} dispatch requires confirmation`);
     }
     const record = parts.input as Record<string, unknown>;
     try {
-      const plan = buildSimulationPromotionPlan(
-        {
-          store: this.#store,
-          controllerServiceId: SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID,
-        },
-        {
-          requestId: record['requestId'] as string,
-          workspaceId: parts.proposal.workspaceId,
-          simulationId: record['simulationId'] as string,
-          conceptIndex: record['conceptIndex'] as number,
-          promotedBy: parts.confirmation.confirmedBy,
-          at: parts.confirmation.confirmedAt,
-        },
-      );
+      const plan = isNote
+        ? buildNoteCapturePlan(
+            {
+              store: this.#store,
+              controllerServiceId: NOTE_CAPTURE_CONTROLLER_SERVICE_ID,
+            },
+            {
+              requestId: record['requestId'] as string,
+              workspaceId: parts.proposal.workspaceId,
+              subject: record['subject'] as string,
+              claim: record['claim'] as string,
+              type: record['type'] as 'decision',
+              scopePath: record['scopePath'] as string,
+              note: record['note'] as string | null,
+              capturedBy: parts.confirmation.confirmedBy,
+              at: parts.confirmation.confirmedAt,
+            },
+          )
+        : buildSimulationPromotionPlan(
+            {
+              store: this.#store,
+              controllerServiceId: SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID,
+            },
+            {
+              requestId: record['requestId'] as string,
+              workspaceId: parts.proposal.workspaceId,
+              simulationId: record['simulationId'] as string,
+              conceptIndex: record['conceptIndex'] as number,
+              promotedBy: parts.confirmation.confirmedBy,
+              at: parts.confirmation.confirmedAt,
+            },
+          );
       const eventIds = plan.events.map((event) => event.eventId);
+      const verbs =
+        MANUAL_CANDIDATE_RECEIPT_VERBS[parts.proposal.capabilityId] ??
+        fail(`${what} has no receipt vocabulary`);
       const built = parts.receipt(
         'confirmed_executed',
-        `${plan.result.replayed ? 'replayed promotion' : 'promoted'} ${plan.result.memoryId}`,
+        `${plan.result.replayed ? verbs.replayed : verbs.fresh} ${plan.result.memoryId}`,
         eventIds,
       );
       if (plan.events.length === 0) {
@@ -2570,7 +2640,7 @@ export class ProposalGate {
           'failed',
           error instanceof Error
             ? error.message.slice(0, 1_024)
-            : 'simulation promotion failed',
+            : `${what} failed`,
         ),
       );
     }
@@ -2770,6 +2840,18 @@ export class ProposalGate {
                 capabilityId: state.capabilityId,
               }) as unknown as JsonValue,
         ) as JsonValue,
+      );
+    }
+    if (proposal.capabilityId === 'memory.note.capture') {
+      // A note cites nothing, so the only stored state its decision depends
+      // on is whether an identical note already landed — which is exactly
+      // what makes a repeat a replay rather than a duplicate.
+      return sha256CanonicalJson(
+        cloneAndFreezeJson({
+          subject: record['subject'],
+          claim: record['claim'],
+          scopePath: record['scopePath'],
+        } as unknown as JsonValue) as JsonValue,
       );
     }
     if (proposal.capabilityId === 'simulation.promote') {

@@ -5,8 +5,6 @@ import {
   UserIdSchema,
   WorkspaceIdSchema,
   type MemoryCandidate,
-  type MemoryRecord,
-  type MemoryTransitionRequest,
   type SimulationRecord,
   type SourceEvent,
 } from '@continuum/contracts';
@@ -16,19 +14,14 @@ import {
   sha256Utf8,
   type JsonValue,
 } from '@continuum/memory-kernel';
-import {
-  bindEvidenceToMemory,
-  materializeProposal,
-  transitionMemory,
-  verifyCaptureProposal,
-} from '@continuum/memory-domain';
-import {
-  ContinuumSQLiteStore,
-  type AppendDomainEventInput,
-} from '@continuum/storage-sqlite';
+import { ContinuumSQLiteStore, type AppendDomainEventInput } from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
 import { deterministicId } from './ids.js';
+import {
+  buildManualCandidatePlan,
+  type ManualCandidateNamespaces,
+} from './manual-candidate.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -128,7 +121,6 @@ export const buildSimulationPromotionPlan = (
       occurredAt: input.at,
       createdAt: input.at,
     };
-
     const quote = concept.title;
     const startOffset = rawText.indexOf(quote);
     const candidate: MemoryCandidate = {
@@ -144,174 +136,42 @@ export const buildSimulationPromotionPlan = (
       offsetUnit: 'utf16_code_unit',
       rationale: `由所有者采纳自 ${record.provider} 模拟 ${record.simulationId}(概念 ${String(input.conceptIndex + 1)})`,
     };
-    // The same deep validator the Minds path uses guards the local path.
-    verifyCaptureProposal(source, {
-      protocol: 'continuum.memory.v1',
-      sourceEventId,
-      candidates: [candidate],
-    });
-
-    const candidateDigest = sha256CanonicalJson(
-      cloneAndFreezeJson(candidate) as JsonValue,
-    );
-    // Keep the v1 memory identity stable for promotions already committed by
-    // earlier Continuum builds. Simulation IDs are globally unique and the
-    // stored memory is still workspace-checked below, so adding workspaceId
-    // here would only orphan valid historical promotions on replay.
-    const memoryId = deterministicId('mem', 'continuum.promotion.memory.v1', [
-      record.simulationId,
-      input.conceptIndex,
-      candidateDigest,
-    ]);
-
     // Promotion identity is the selected concept, not whichever request ID
-    // happened to carry it. A second request therefore adopts the exact
-    // existing result, while any incomplete legacy prefix is refused rather
-    // than reported as a successful replay with an "unknown" memory.
-    const existing = options.store.getMemory(memoryId);
-    if (existing !== null) {
-      if (existing.workspaceId !== input.workspaceId) {
-        return fail('promotion replay crosses a workspace boundary');
-      }
-      const existingSource = options.store.getProposalSourceEvent(memoryId);
-      if (
-        existingSource === null ||
-        existingSource.workspaceId !== input.workspaceId ||
-        existingSource.rawText !== rawText ||
-        existingSource.rawTextSha256 !== source.rawTextSha256
-      ) {
-        return fail('promotion replay does not match its stored source evidence');
-      }
-      return Object.freeze({
-        result: Object.freeze({
-          replayed: true,
-          sourceEventId: existingSource.sourceEventId,
-          memoryId,
-          memoryStatus: existing.status,
-        }),
-        events: Object.freeze([]),
-      });
-    }
-    if (options.store.getSource(sourceEventId) !== null) {
-      return fail(
-        'promotion source exists without its derived memory; integrity recovery is required',
-      );
-    }
-
-    const eventBase: readonly JsonValue[] = [
-      input.workspaceId,
-      record.simulationId,
-      input.conceptIndex,
-      memoryId,
-    ];
-    const sourceOperationId = deterministicId(
-      'op',
-      'continuum.promotion.source-operation.v1',
-      eventBase,
-    );
-
-    const proposed = materializeProposal({
-      memoryId,
-      workspaceId: input.workspaceId,
-      candidate,
-      createdAt: input.at,
-    });
-    const evidenceBound = bindEvidenceToMemory(
-      proposed,
-      source,
-      candidate,
-      controllerTransition(
-        options.controllerServiceId,
-        proposed,
-        'evidence_bound',
-        input.at,
-      ),
-    );
-    const pendingReview = transitionMemory(
-      evidenceBound.memory,
-      controllerTransition(
-        options.controllerServiceId,
-        evidenceBound.memory,
-        'pending_review',
-        input.at,
-      ),
-    );
-
-    const events: readonly AppendDomainEventInput[] = [{
-      workspaceId: input.workspaceId,
-      eventId: deterministicId('evt', 'continuum.promotion.source-event.v1', [
-        sourceEventId,
-      ]),
-      operationId: sourceOperationId,
-      actorId: source.authorId,
-      eventType: 'SOURCE_CAPTURED',
-      createdAt: source.createdAt,
-      payload: { source },
-    },
+    // happened to carry it, and the v1 namespaces below are frozen: changing
+    // one would give a promotion already committed by an earlier build a
+    // different identity, orphaning it on replay.
+    return buildManualCandidatePlan(
       {
-        workspaceId: input.workspaceId,
-        eventId: deterministicId(
-          'evt',
-          'continuum.promotion.memory-proposed-event.v1',
-          eventBase,
-        ),
-        operationId: deterministicId(
-          'op',
-          'continuum.promotion.memory-proposed-operation.v1',
-          eventBase,
-        ),
-        actorId: options.controllerServiceId,
-        eventType: 'MEMORY_PROPOSED',
-        createdAt: input.at,
-        payload: { sourceEventId, memory: proposed },
+        store: options.store,
+        controllerServiceId: options.controllerServiceId,
+        label: 'promotion',
+        namespaces: PROMOTION_NAMESPACES,
       },
       {
         workspaceId: input.workspaceId,
-        eventId: deterministicId(
-          'evt',
-          'continuum.promotion.evidence-bound-event.v1',
-          eventBase,
-        ),
-        operationId: deterministicId(
-          'op',
-          'continuum.promotion.evidence-bound-operation.v1',
-          eventBase,
-        ),
-        actorId: options.controllerServiceId,
-        eventType: 'EVIDENCE_BOUND',
-        createdAt: input.at,
-        payload: {
-          memory: evidenceBound.memory,
-          binding: evidenceBound.binding,
-        },
+        at: input.at,
+        source,
+        candidate,
+        // Simulation IDs are globally unique and the stored memory is still
+        // workspace-checked on replay, so adding workspaceId to the memory
+        // identity would only orphan valid historical promotions.
+        memoryIdentityParts: [record.simulationId, input.conceptIndex],
+        eventIdentityParts: [input.workspaceId, record.simulationId, input.conceptIndex],
       },
-      {
-        workspaceId: input.workspaceId,
-        eventId: deterministicId(
-          'evt',
-          'continuum.promotion.pending-review-event.v1',
-          eventBase,
-        ),
-        operationId: deterministicId(
-          'op',
-          'continuum.promotion.pending-review-operation.v1',
-          eventBase,
-        ),
-        actorId: options.controllerServiceId,
-        eventType: 'MEMORY_SUBMITTED_FOR_REVIEW',
-        createdAt: input.at,
-        payload: { memory: pendingReview },
-      },
-    ];
-    return Object.freeze({
-      result: Object.freeze({
-        replayed: false,
-        sourceEventId,
-        memoryId,
-        memoryStatus: pendingReview.status,
-      }),
-      events: Object.freeze(events),
-    });
+    );
+};
+
+/** Frozen v1 identity namespaces — see `manual-candidate-identity.test.ts`. */
+const PROMOTION_NAMESPACES: ManualCandidateNamespaces = {
+  memory: 'continuum.promotion.memory.v1',
+  sourceEvent: 'continuum.promotion.source-event.v1',
+  sourceOperation: 'continuum.promotion.source-operation.v1',
+  memoryProposedEvent: 'continuum.promotion.memory-proposed-event.v1',
+  memoryProposedOperation: 'continuum.promotion.memory-proposed-operation.v1',
+  evidenceBoundEvent: 'continuum.promotion.evidence-bound-event.v1',
+  evidenceBoundOperation: 'continuum.promotion.evidence-bound-operation.v1',
+  pendingReviewEvent: 'continuum.promotion.pending-review-event.v1',
+  pendingReviewOperation: 'continuum.promotion.pending-review-operation.v1',
 };
 
 const conflictKey = (
@@ -320,24 +180,4 @@ const conflictKey = (
 ): string => {
     const hex = record.simulationId.slice('sim_'.length).replaceAll('-', '');
     return `continuation.${hex.slice(0, 12)}.c${String(conceptIndex)}`;
-};
-
-const controllerTransition = (
-  controllerServiceId: string,
-  memory: MemoryRecord,
-  toStatus: 'evidence_bound' | 'pending_review',
-  occurredAt: string,
-): MemoryTransitionRequest => {
-    return {
-      memoryId: memory.memoryId,
-      expectedVersion: memory.version,
-      fromStatus: memory.status,
-      toStatus,
-      actor: {
-        kind: 'controller',
-        actorId: controllerServiceId,
-      },
-      occurredAt,
-      supersededBy: null,
-    };
 };

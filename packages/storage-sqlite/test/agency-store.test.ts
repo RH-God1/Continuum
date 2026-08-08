@@ -910,7 +910,18 @@ describe('a delegation bound that does not depend on settlement', () => {
 
     const firstAction = freshId('acn');
     const secondAction = freshId('acn');
+    expect(store.delegationUsesByGrantId(WORKSPACE)[grantId]).toBeUndefined();
     reserve(firstAction, `${EFFECT_KEY}:a`);
+
+    /**
+     * The same window seen from outside the transaction. The gate's policy
+     * context and the desk's capability list both predict whether a grant
+     * still admits a proposal; when they counted settled receipts they read
+     * "0 used" here and went on to admit and advertise a capability this
+     * store would then refuse at commit.
+     */
+    expect(store.delegationUsesByGrantId(WORKSPACE)[grantId]).toBe(1);
+
     // No settlement, therefore no receipt — exactly the concurrent window.
     expect(() => {
       reserve(secondAction, `${EFFECT_KEY}:b`);
