@@ -51,7 +51,14 @@ const checks: readonly (readonly [string, readonly string[]])[] = [
   ['pnpm', ['--filter', '@continuum/api', 'build']],
   // The capability doc claims to be a projection of the registry; this is
   // what makes that claim true rather than aspirational.
-  ['node', ['scripts/generate-capability-docs.ts', '--check']]
+  ['node', ['scripts/generate-capability-docs.ts', '--check']],
+  // Last, because it needs every dist/ above: the suites run in-process
+  // against ':memory:', so nothing before this point proves a real
+  // file-backed database survives a stop and restart, that an effect lands
+  // on a real disk, or that the worker can attach to the same files. Its
+  // first run falsified a documented claim about concurrent openers, which
+  // is the argument for keeping it in the gate rather than beside it.
+  ['node', ['scripts/operational-smoke.ts']]
 ];
 
 const nestedPnpm = resolveNestedPnpm(process.env, process.execPath);

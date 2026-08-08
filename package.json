@@ -16,6 +16,7 @@
     "docs:capabilities": "node scripts/generate-capability-docs.ts",
     "docs:capabilities:check": "node scripts/generate-capability-docs.ts --check",
     "worker:start": "corepack pnpm --filter @continuum/worker build && node apps/worker/dist/src/bin.js",
+    "smoke": "node scripts/operational-smoke.ts",
     "journal-anchor:bootstrap": "node scripts/journal-anchor.ts bootstrap --confirm-verified-recovery-baseline",
     "journal-anchor:verify": "node scripts/journal-anchor.ts verify",
     "status:generate": "node scripts/generate-status.ts",

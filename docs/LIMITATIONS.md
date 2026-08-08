@@ -3,9 +3,13 @@
 > updated: 2026-08-08（可验证智能体阶段收尾）
 > rule: 已实现能力、历史一次性 live 证据和仍待验证范围分别陈述
 
-1. 当前是单机、单写入者优先的 SQLite 产品切片。写事务使用
-   `BEGIN IMMEDIATE` 与 5 秒 busy timeout；没有跨进程压力、网络文件系统或高并发
-   部署证据。
+1. 当前是单机 SQLite 产品切片。写事务使用 `BEGIN IMMEDIATE` 与 5 秒 busy
+   timeout。**已实测**：两个进程同时打开同一数据库时都会正常获得 `READ_WRITE`，
+   交错写入互相可见（投影全部从 SQL 表读取，不在进程内缓存），重新打开后完整性
+   校验通过（`scripts/operational-smoke.ts` 第 8 步）。因此
+   `LOCKED_BY_ANOTHER_PROCESS` 是 SQLITE_BUSY 争用时的回退报告，不是「拒绝第二个
+   实例」的保证——早期文档曾如此描述，已更正。**仍未验证**：跨进程高并发压力、
+   网络文件系统（NFS/SMB）、多机部署。
 2. API 只适用于本机演示。它在回环监听之外验证 Host、Origin 和 JSON 媒体类型，
    但没有账户登录、会话、RBAC、CSRF token、TLS、反向代理或远程部署安全模型；
    不得直接暴露到局域网或互联网。

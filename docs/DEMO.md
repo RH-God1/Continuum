@@ -96,5 +96,10 @@ CONTINUUM_WORKER_INTERVAL_MS=300000 \
 corepack pnpm worker:start
 ```
 
-同一数据库同时被另一个 Continuum 打开时，第二个进程会报告
-`LOCKED_BY_ANOTHER_PROCESS` 并说明关闭哪一个——这不是完整性失败。
+关于同时打开同一个数据库：第二个进程**通常会正常打开为 `READ_WRITE`**。
+SQLite 的回滚日志模式允许多个连接共存，写入由文件锁串行化，投影全部从 SQL 表
+读取而不缓存在进程内，因此 API 与 Worker 并行写入同一数据库时不会互相看不见，
+重新打开后完整性校验仍然通过（`scripts/operational-smoke.ts` 第 8 步实测）。
+`LOCKED_BY_ANOTHER_PROCESS` 是在真正出现 SQLITE_BUSY 争用时的**回退报告**——
+它把「另一个进程正拿着写锁」与「日志被篡改」区分开，而不是一个「拒绝第二个
+实例启动」的保证。真正未验证的是跨进程高并发与网络文件系统，见 LIMITATIONS 第 1 条。
