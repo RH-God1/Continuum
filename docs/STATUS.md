@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-08T07:30:01.042Z
-> git: 789cbce (dirty working tree) — Regression tests that fail when the fix is reverted, and two lies removed from the manifest
+> generated_at: 2026-08-08T07:31:31.869Z
+> git: 3d7f3c2 — Register the pre-migration backup, migrate live to v7, and record what the coverage report revealed
 - root gate: **PASS**
 - formal structure paths verified: 209
 - tests: root 21 + packages 427 = **448**
