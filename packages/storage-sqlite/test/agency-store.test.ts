@@ -615,6 +615,33 @@ describe('agency journal storage', () => {
     );
   });
 
+  it('reports a busy database as locked, not as damaged', () => {
+    // Launching the app twice used to tell the owner their append-only
+    // journal may have been tampered with.
+    const databasePath = freshDatabasePath('busy');
+    const holder = openStore(databasePath);
+    declareIntent(holder, intentRecord());
+
+    // Hold a write transaction open from another connection.
+    const blocker = new DatabaseSync(databasePath);
+    blocker.exec('PRAGMA busy_timeout = 0');
+    blocker.exec('BEGIN IMMEDIATE');
+    try {
+      const second = ContinuumSQLiteStore.open({
+        databasePath,
+        timeoutMs: 1,
+      });
+      stores.push(second);
+      expect(second.status().mode).toBe('LOCKED_BY_ANOTHER_PROCESS');
+      expect(second.status().issues.join(' ')).toMatch(/not reporting damage/u);
+      // Crucially NOT reported as an integrity failure.
+      expect(second.status().mode).not.toBe('READ_ONLY_INTEGRITY_FAILURE');
+    } finally {
+      blocker.exec('ROLLBACK');
+      blocker.close();
+    }
+  });
+
   it('inspects a database without changing a single byte of it', () => {
     // Opening a registered backup to look at it used to migrate it,
     // convert the journal to WAL and rewrite every projection row — so the

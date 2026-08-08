@@ -848,6 +848,74 @@ describe('regressions from the multi-lens discovery audit', () => {
     expect(seatDecision.policyContext?.delegationGrantId).not.toBe(null);
   });
 
+  it('refuses to repeal a scoped constraint from outside its scope', () => {
+    // The rule never got to cap the act that killed it: constraints resolve
+    // at the NEW record's scope, so a declaration elsewhere saw the rule as
+    // scope-disjoint and superseded it unopposed.
+    const h = harness('scope-repeal');
+    const governed: ConstraintRecord = {
+      ...forbidExports(),
+      constraintId: prefixedId('cns', 5100),
+      statement: 'Nobody rewrites the finance rules.',
+      scope: {
+        principalKinds: [],
+        capabilityIds: ['export.continuity.brief'],
+        capabilityPrefixes: [],
+        scopePath: '/finance',
+      },
+    };
+    expect(declare(h, governed).outcome).toBe('confirmed_executed');
+
+    const outsider: ConstraintRecord = {
+      ...governed,
+      constraintId: prefixedId('cns', 5101),
+      statement: 'Exports are fine now.',
+      machineCheck: { kind: 'declarative_only' },
+      scope: { ...governed.scope, scopePath: '/unrelated' },
+      supersedesConstraintId: governed.constraintId,
+    };
+    expect(declare(h, outsider, T2).outcome).toBe('failed');
+    expect(h.store.getAgencyRecord(governed.constraintId)?.status).toBe(
+      'active',
+    );
+
+    // A replacement inside the governed scope is accepted.
+    const insider: ConstraintRecord = {
+      ...outsider,
+      constraintId: prefixedId('cns', 5102),
+      scope: { ...governed.scope, scopePath: '/finance/reports' },
+    };
+    expect(declare(h, insider, T2).outcome).toBe('confirmed_executed');
+    expect(h.store.getAgencyRecord(governed.constraintId)?.status).toBe(
+      'superseded',
+    );
+  });
+
+  it('enforces the declared daily cap on an agency capability', () => {
+    // agency.* declared rateLimitPerDay and nothing consumed it.
+    const h = harness('agency-cap');
+    const cap = findCapability('agency.repair.propose')!.obligations
+      .rateLimitPerDay;
+    expect(cap).not.toBe(null);
+    let accepted = 0;
+    for (let index = 0; index < (cap ?? 0) + 2; index += 1) {
+      const proposal = {
+        protocol: 'continuum.repair-proposal.v1' as const,
+        repairProposalId: prefixedId('rpr', 6000 + index),
+        workspaceId: WORKSPACE_ID,
+        correctedRef: { kind: 'memory' as const, id: prefixedId('mem', 1) },
+        correctionSummary: `correction ${String(index)}`,
+        affected: [],
+        recommendation: 'nothing downstream',
+        status: 'open' as const,
+        createdBy: OWNER_ID,
+        createdAt: T0,
+      };
+      if (declare(h, proposal as never, T1).outcome !== 'failed') accepted += 1;
+    }
+    expect(accepted).toBe(cap);
+  });
+
   it('refuses a constraint whose relation names a constraint that does not exist', () => {
     // Schema validation cannot see other records, so a dangling relation
     // used to be stored and then silently ignored at resolution time.

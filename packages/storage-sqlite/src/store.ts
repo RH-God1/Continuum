@@ -932,8 +932,33 @@ export class ContinuumSQLiteStore {
       store.#initialize(options.allowJournalAnchorBootstrap === true);
       return store;
     } catch (error) {
+      /**
+       * Contention can surface anywhere in the open sequence — the
+       * journal-mode pragma, the schema exec, the projection rebuild. A
+       * busy database is not a damaged one, and reporting it as an
+       * authority integrity failure told the owner their journal may have
+       * been tampered with when they had simply left the app running.
+       */
+      if (isDatabaseBusy(error)) {
+        store.#markLockedByAnotherProcess();
+        return store;
+      }
       database.close();
       throw error;
+    }
+  }
+
+  /** Contention, not damage: the data is fine and another process has it. */
+  #markLockedByAnotherProcess(): void {
+    this.#mode = 'LOCKED_BY_ANOTHER_PROCESS';
+    this.#issues = [
+      'another process holds the write lock on this database; Continuum is not reporting damage — close the other Continuum (API, desktop app, worker, or CLI) and reopen',
+    ];
+    try {
+      this.#database.exec('PRAGMA query_only = ON');
+    } catch {
+      // Even the pragma can be refused while locked; the mode is what
+      // callers act on.
     }
   }
 
@@ -1062,13 +1087,7 @@ export class ContinuumSQLiteStore {
     this.#database.exec('PRAGMA trusted_schema = OFF');
     this.#database.enableDefensive(true);
     if (this.#lockedByAnotherProcess && authorityIssues.length === 0) {
-      // Distinct from an integrity failure: nothing is wrong with the data,
-      // another process simply holds the write lock.
-      this.#mode = 'LOCKED_BY_ANOTHER_PROCESS';
-      this.#issues = [
-        'another process holds the write lock on this database; Continuum is not reporting damage — close the other Continuum (API, desktop app, worker, or CLI) and reopen',
-      ];
-      this.#database.exec('PRAGMA query_only = ON');
+      this.#markLockedByAnotherProcess();
     } else if (authorityIssues.length > 0) {
       this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
       this.#issues = authorityIssues;
