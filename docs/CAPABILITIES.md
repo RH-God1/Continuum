@@ -25,6 +25,8 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 | `agency.declare` | medium | agency_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `agency.repair.propose` | low | agency_authority | reversible | none | human, service | CONFIRM_REQUIRED | 15m | 32 | gate |
 | `action.request` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `action.reconcile` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `action.compensate` | medium | local_effect | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | 24 | gate |
 | `export.continuity.brief` | medium | local_effect | compensable | owner_human | human, mind, service | CONFIRM_REQUIRED | 15m | 24 | gate |
 
 ## `memory.review.approve` — 批准候选记忆
@@ -158,7 +160,7 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 把 Intent、Constraint、Decision、Goal、Task、Delegation、Gap、Acquisition 声明写入只追加的 agency 日志；纠正表达为 update 或 supersession，永不改写。
 
 - 风险等级：medium（由效果域/可逆性/批准者推导）
-- 输入合同：AgencyController.compileDeclaration — { record, kind: declared|updated, changeSummary?, impactEdges? }
+- 输入合同：ProposalGate.compileAgencyDeclaration — { record, kind: declared|updated, changeSummary? }；影响边由记录自身确定性派生，不接受调用方提供
 - 输出合同：ExecutionReceipt + agency_records 投影中的新／更新记录
 - 前置状态：声明的记录尚未存在（更新则必须已存在且身份不变）；supersession 必须在同一批次内翻转旧记录；确认哈希等于服务端渲染摘要
 - 预期持久记录：agency_events：declared/updated（含完整记录快照）；impact_edges：声明附带的依赖边；gate_receipts：confirmed_executed
@@ -195,6 +197,34 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
+## `action.reconcile` — 对账未确定的动作
+
+对 completion_unknown 或中断在 started 的动作重新执行独立读回，按真实世界状态结算；读回仍不可用时拒绝猜测。
+
+- 风险等级：medium（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileActionReconciliation — { actionId }
+- 输出合同：ExecutionReceipt + action_events（reconciling? + settled）+ OutcomeObservation（读回一致时）
+- 前置状态：动作处于 completion_unknown 或 started；其能力有已注册适配器；确认哈希绑定服务端渲染的动作状态
+- 预期持久记录：action_events：reconciling（自 completion_unknown 时）与 settled；outcome_observations：method=reconciliation_read（读回一致时与结算同事务）；gate_receipts
+- 幂等规则：按当前状态推导；已结算的动作被拒绝，不会重复结算
+- 失败与恢复：读回路径仍不可用时只留失败回执，动作保持未结算并继续占用 effectKey，可稍后再对账
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `action.compensate` — 撤销已验证的真实动作
+
+对一个已验证成功的动作执行适配器声明的补偿路径，并以独立读回确认补偿本身真的落地；补偿失败或读回不一致时原效果仍视为存在。
+
+- 风险等级：medium（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileActionCompensation — { actionId }
+- 输出合同：ExecutionReceipt + action_events（compensation_started + compensation_settled）+ OutcomeObservation
+- 前置状态：动作处于 settled_succeeded；其能力的适配器声明了 compensate；确认哈希绑定服务端渲染
+- 预期持久记录：action_events：compensation_started（先于效果，回执尚不可知）、compensation_settled；outcome_observations：补偿后的独立读回（与结算同事务）；rate_limit_consumptions；gate_receipts
+- 幂等规则：同一动作只能补偿一次（compensation_started 只能离开 settled_succeeded）
+- 失败与恢复：补偿失败或读回不一致时状态回到 settled_succeeded：原效果仍然存在，不得当作已撤销；读回路径本身不可用时结算为 completion_unknown，同样按「原效果仍存在」处理
+- 义务：决策 TTL 15 分钟；每日上限 24；通知所有者；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
 ## `export.continuity.brief` — 导出连续性简报（真实本机效果）
 
 把当前 Workspace 的连续性简报写入本机文件；执行后由独立读回路径验证，只有读回一致才记为 VERIFIED_SUCCESS。
@@ -206,5 +236,5 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 预期持久记录：action_events：started、settled；outcome_observations：独立读回结果（与结算同事务）；rate_limit_consumptions；gate_receipts
 - 幂等规则：effectKey 决定目标文件；同一动作重放读回既有文件；重试递增 attemptNumber
 - 失败与恢复：写入超时或不确定时结算为 completion_unknown（绝不当作失败），进入 reconciling 由读回决定真实状态；读回不匹配的成功声明被拒绝
-- 义务：决策 TTL 15 分钟；每日上限 24；通知所有者
+- 义务：决策 TTL 15 分钟；每日上限 24；通知所有者；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED

@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-08T05:20:49.496Z
-> git: 4fbc9fa — Correction propagation reaches the real artifact; the anchor covers the whole layer
+> generated_at: 2026-08-08T05:39:44.094Z
+> git: 7f5a590 (dirty working tree) — The desk becomes operable: governance and real actions are reachable by a person
 - root gate: **PASS**
 - formal structure paths verified: 208
 - tests: root 21 + packages 414 = **435**
