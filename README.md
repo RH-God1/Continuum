@@ -19,7 +19,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - 第一方 Memory Kernel：严格 Plain JSON、Canonical JSON、SHA-256、只追加事件链；
 - Zod 合同与 Memory Domain：Source、Proposal、Evidence、Memory、Grounding、
   Simulation、Commitment、Conflict 与 Reconciliation；
-- SQLite Schema v6：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
+- SQLite Schema v7：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
   回执、模拟、注意力事件、可信时钟限速账本、不可变实例身份；
 - 仓库外日志头锚点：真实本地库已绑定到
   `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`，

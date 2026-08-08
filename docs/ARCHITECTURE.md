@@ -20,7 +20,7 @@ Simulation 或自然语言回答，不拥有记忆批准权。SQLite Append-only
 | `packages/memory-kernel` | REQUIRED | UNIT_VERIFIED | 严格 JSON、Canonical JSON、SHA-256、事件摘要与哈希链 |
 | `packages/contracts` | REQUIRED | UNIT_VERIFIED | Source／Proposal／Memory／Grounding／Simulation／Principal／Receipt 等 Zod 合同 |
 | `packages/continuum-memory-domain` | REQUIRED | UNIT_VERIFIED | 证据绑定、状态机、冲突候选、召回防火墙、诚实和入选规则 |
-| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v6 权威事件、审计／回执、agency／action／observation／impact 日志、投影、事务、重放、完整性和日志头锚点 |
+| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v7 权威事件、审计／回执、agency／action／observation／impact 日志、投影、事务、重放、完整性和日志头锚点 |
 | `packages/minds-adapter` | FOUNDATIONAL | CONTRACT_VERIFIED | 第一方 HTTP Transport、Alias、隐私出站、预算、回复恢复与严格输出验证 |
 | `packages/controller` | REQUIRED | INTEGRATED | Capture、审阅／裁决、Grounded Recall、Gate、Continue Work、Attention、Promotion、Live Gates |
 | `packages/agency` | REQUIRED | UNIT_VERIFIED | 确定性智能体引擎：约束图、上下文编译、计划推导、授权解析、影响传播、双向可靠性 |
@@ -125,7 +125,7 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
 规则 Worker 不是任意写入主体。`attention.emit` 必须由已注册的 ruleId／version
 确定性推导完全相同的 Card；规则内容或版本漂移会作废执行。
 
-## 5. SQLite v6、重放与外部日志头锚点
+## 5. SQLite v7、重放与外部日志头锚点
 
 主库保存：
 

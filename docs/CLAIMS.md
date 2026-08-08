@@ -16,7 +16,7 @@
 
 ### 权威记忆与持久化
 
-- SQLite Schema v6 以 `memory_events` 为权威事实；Current、Evidence、Conflict、
+- SQLite Schema v7 以 `memory_events` 为权威事实；Current、Evidence、Conflict、
   FTS5 与 Attention Item 均为可重建投影或派生状态。
 - Capture COMPLETED 审计与 Validated Extraction、Grounded COMPLETED 审计与
   Grounded Receipt 都以单事务提交，并在每次开库时执行双向配对、序列和摘要校验。
