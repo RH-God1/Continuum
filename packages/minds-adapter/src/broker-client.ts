@@ -14,11 +14,14 @@ import {
 
 import {
   MindsApiError,
+  WAIT_FINAL_PASS_ATTEMPTS,
   asMindsRecord,
   isMindReplyEvent,
+  isRetryableWaitPollFailure,
   parseMindsCognitionBalance,
   parseMindsConversation,
   sanitizeMindsMessageRecord,
+  waitSignalAborted,
   type BuilderMindSummary,
 } from './http-client.js';
 import type {
@@ -321,16 +324,40 @@ export class BrokerMindsClient implements MindsInvocationScopedClientPort {
     readonly afterFingerprint?: string;
   }): Promise<MindsWaitOutcome> {
     const deadline = this.#now() + input.timeoutMs;
+    // A failed poll is retried instead of aborting the wait (live
+    // 2026-08-11: one transport-failed history GET turned an already-paid,
+    // about-to-land reply into COMPLETION_UNKNOWN). Polls are read-only and
+    // cannot re-spend; the deadline bounds in-budget retries and the final
+    // post-deadline pass gets WAIT_FINAL_PASS_ATTEMPTS before the failure
+    // surfaces as the wait's outcome. Operator aborts and untyped errors
+    // are never swallowed.
+    let finalPassAttempts = 0;
     for (;;) {
-      if (input.signal?.aborted === true) return { timedOut: true };
+      if (waitSignalAborted(input.signal)) return { timedOut: true };
       const startedAfterDeadline = this.#now() >= deadline;
-      const history = await this.getHistory(input.alias, {
-        limit: 50,
-        ...(input.afterFingerprint === undefined
-          ? {}
-          : { after: input.afterFingerprint }),
-        ...(input.signal === undefined ? {} : { signal: input.signal }),
-      });
+      let history: readonly MindsMessage[];
+      try {
+        history = await this.getHistory(input.alias, {
+          limit: 50,
+          ...(input.afterFingerprint === undefined
+            ? {}
+            : { after: input.afterFingerprint }),
+          ...(input.signal === undefined ? {} : { signal: input.signal }),
+        });
+      } catch (error) {
+        if (
+          waitSignalAborted(input.signal) ||
+          !isRetryableWaitPollFailure(error)
+        ) {
+          throw error;
+        }
+        if (startedAfterDeadline) {
+          finalPassAttempts += 1;
+          if (finalPassAttempts >= WAIT_FINAL_PASS_ATTEMPTS) throw error;
+        }
+        await this.#sleep(REPLY_POLL_INTERVAL_MS);
+        continue;
+      }
       const reply = history.find((row) =>
         isMindReplyEvent(row, {
           alias: input.alias,

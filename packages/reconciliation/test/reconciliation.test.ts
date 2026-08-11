@@ -265,6 +265,36 @@ describe('cognition usage reconciliation report', () => {
     expect(report.assessment.attributionLimit).toMatch(/异步/u);
   });
 
+  it('projects the live {items:[{bucket,value}]} usage shape instead of calling it unrecognised', () => {
+    // Observed live 2026-08-11 from /v1/minds/{id}/cognition/usage called
+    // with no query parameters. Before this shape was recognised the report
+    // said usageShapeUnrecognized, which read as "the platform gave us
+    // nothing usable" when the platform had in fact answered with real
+    // daily buckets.
+    const report = buildCognitionUsageReport({
+      windowStart: T1,
+      windowEnd: '2026-08-05T12:00:00.000Z',
+      audits: [audit(1, 'COMPLETED', 'explanation', T2, 30.1)],
+      balanceNow: 21.5,
+      platformUsage: {
+        msg: null,
+        result: 'Query completed',
+        items: [
+          { bucket: '2026-08-10T00:00:00', value: 7.110373605087058 },
+          { bucket: '2026-08-11T00:00:00', value: 8.655503579719761 },
+        ],
+      },
+    });
+    expect(report.platform.usageShapeUnrecognized).toBe(false);
+    expect(report.platform.usageEntryCount).toBe(2);
+    expect(report.platform.usageRows).toEqual([
+      { bucket: '2026-08-10T00:00:00', value: 7.110373605087058 },
+      { bucket: '2026-08-11T00:00:00', value: 8.655503579719761 },
+    ]);
+    // Unbounded sibling fields of the envelope are still stripped.
+    expect(JSON.stringify(report)).not.toContain('Query completed');
+  });
+
   it('tracks COMPLETION_UNKNOWN separately and clears it on later settlement', () => {
     const unsettled = buildCognitionUsageReport({
       windowStart: T1,

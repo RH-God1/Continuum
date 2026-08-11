@@ -1071,11 +1071,16 @@ const reconcile = async (): Promise<number> => {
     let platformUsage: unknown = null;
     let usageUnavailableReason: string | null = null;
     try {
-      platformUsage = await client.getCognitionUsage(config.mindId, {
-        interval: 'day',
-        startTime: windowStart,
-        endTime: windowEnd,
-      });
+      // Called with no query parameters, deliberately. Observed live
+      // 2026-08-11: this endpoint answers 400 for `interval`, `startTime`
+      // and `endTime` in every combination tried, and answers 200 with
+      // daily buckets when asked bare. Sending a window also never reached
+      // the platform at all, because Continuum's ISO timestamps carry
+      // milliseconds and the Broker's ISO8601 validator rejects fractional
+      // seconds (INVALID_START_TIME) — so the previous "platform returned
+      // no rows" reading was really two local faults stacked. The report
+      // states its own window; the rows are labelled per day.
+      platformUsage = await client.getCognitionUsage(config.mindId);
     } catch (error) {
       const shaped = error as { code?: unknown };
       usageUnavailableReason =

@@ -1379,3 +1379,88 @@ reconcile                                completedByTask {explanation:1} · dang
 - 结算目前只支持 `explanation` 任务。
 - 启发式不再匹配非 `eyJ` 前缀的点分 token 形态；该权衡已在源码注释与本报告披露。
 - `independent_review: not_performed`；无生产部署、无第三方安全审查。
+
+## 16. 付费等待轮询硬化与第二次真实付费对话（CONTINUUM-ADAPTER-POLL-HARDENING-20260812）
+
+### 16.1 离线门禁
+
+```
+命令                                      NO_COLOR=1 corepack pnpm check
+退出码                                    0
+测试                                      800（root 88 + packages 712）；上一轮 789
+失败／跳过／todo                          0 / 0 / 0
+formal_paths_checked                     361
+operational-smoke                        smoke_passed
+secret-broker 自检                        self_test_passed · keyValuesRead 0 · keyExposed false
+```
+
+新增回归 12 项：轮询瞬断后恢复（broker/http/adapter 三处）、有界耗尽后如实上抛、
+操作者中止立即上抛、未定型错误不吞、确定性 200 判定不自旋、真实平台用量形状投影、
+STATUS 落地提交投影与漂移检测。
+
+### 16.2 对抗探针（针对真实 dist，非测试替身）
+
+```
+方法      按 scripts/live-minds.ts 与 apps/api/src/live-trust-lens.ts 的真实接线，
+          直接 import 已构建的 packages/minds-adapter/dist
+探针      14 项，全部通过
+P1        live 侧 createError 构造的 broker_transport_failed 确实被判定为可重试
+          （跨包 instanceof 身份问题读代码无法确认，必须执行）
+P2        12 项分类边界：status 0 与 429/502/503/504 可重试；aborted、
+          protocol_shape(200)、credits_protocol_drift(200)、401、404、
+          普通 Error 均不可重试
+P3        复现 2026-08-11 真实故障：callBroker 在轮询中途死一次 → 已付费回复被恢复
+          （brokerCalls=2，timedOut=false），而非被放弃
+P4        传输永久中断仍以定型错误终止（不会无限等待）
+```
+
+### 16.3 真实付费运行（生产 API，两步精确确认）
+
+```
+候选                                      supabase_mcp v1.0.0（tier wild），与上一轮不同
+interactionId                             min_049bba48-6b3d-41dd-9ded-5f9f7d032554
+payloadSha256                             sha256:40eed728…
+renderedContextSha256                     sha256:c01e3ddb…
+审计相位                                  STARTED → COMPLETED    ← 只有两行
+COMPLETION_UNKNOWN                        无
+是否调用结算工具                          否
+墙钟                                      79 秒（18:44:56Z 发起 → 18:46:15Z COMPLETED）
+回复                                      schema 合规 · fit=insufficient_context ·
+                                          uncertainty=high · 引用只落在已批准 ID 内 ·
+                                          boundary 常量完整 · 未回显 correctExample
+配对                                      tle_2dfb5201… 与 COMPLETED 审计同毫秒
+journal-anchor verify                     verified · all_authority_journals · issues 0
+API 冷重启回放                            2 条付费解释均可重放 · 干净停止
+reconcile                                 completedByTask {explanation:2} · dangling 0 · unknown 0
+平台用量                                  usageUnavailableReason null · 8 个真实按日 bucket
+余额                                      swarm 1347.38 → 1342.14（含调用与前后只读探测）
+运行后活动对                              DB cd7342b5… (630784B) · Anchor 7fe372f9… (94208B) ·
+                                          quick_check ok · user_version 13 · 审计行 9
+Keychain ACL 新批准次数                   0（本轮未重建 Broker）
+```
+
+与上一轮同一路径的直接对照：`min_5fb7e3ef…` 为
+`STARTED → COMPLETION_UNKNOWN → COMPLETED`（需事后人工 `settle-unknown`），
+本轮为 `STARTED → COMPLETED`（带内）。
+
+### 16.4 本轮修复的缺陷
+
+1. 付费等待被单次只读轮询失败中止（上一轮披露的根因）——已修复并经真实付费调用验证。
+2. 本轮自己引入、并由本轮对抗审查抓到的重试分类过宽（确定性 200 判定会自旋满
+   280s 付费等待）——已收窄。
+3. 平台用量三层叠加缺陷（Broker 拒毫秒 ISO 致请求从未离开本机；端点只接受裸调用；
+   投影 schema 形状不符）——已修复调用侧与投影，纠正了上一轮对平台的错误归因。
+4. STATUS 生成被继承的颜色环境阻断——门禁子进程钉定无颜色环境。
+5. STATUS 元数据在每个干净检出上都判定过期——接受落地提交投影，其余仍判 stale。
+
+### 16.5 残余披露
+
+- 耗尽有界重试后仍诚实落 `COMPLETION_UNKNOWN`；280s 付费等待预算不变，传输完全
+  中断时现在会吸收到该上限才上抛（发送后钱已付出，为有意取舍）。
+- 结算仍只支持 `explanation` 任务。
+- Broker 的 `validISO8601` 仍拒绝小数秒，应在本来就需要重建 Broker 的轮次中放宽。
+- 每次调用级扣费归因仍不成立（bucket 按日聚合且异步入账）。
+- `settle-unknown` 的 history 读未接入新的有界重试（操作者驱动、可重复执行）。
+- `independent_review: not_performed`；无生产部署、无第三方安全审查。
+
+机器可读全量证据见 `docs/LIVE-MINDS-INBAND-COMPLETION-EVIDENCE-2026-08-11.json`。

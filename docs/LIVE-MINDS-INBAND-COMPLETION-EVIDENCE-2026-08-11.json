@@ -1,0 +1,193 @@
+{
+  "protocol": "continuum.live-minds-conversation-evidence.v1",
+  "taskId": "CONTINUUM-ADAPTER-POLL-HARDENING-20260812",
+  "date": "2026-08-11 (UTC; 2026-08-12 local UTC+8)",
+  "objective": "Close the root cause disclosed by the previous round — one transport-failed history poll aborting a live paid wait — and then prove it by running the entire real execution path against the production Minds environment until a paid conversation completes in band, with no COMPLETION_UNKNOWN and no settlement step.",
+  "authorization": "Owner instructed this session to proceed until Continuum has run against the real Minds environment and the entire real execution path completes without issues, and delegated the remaining decisions. Scope: one paid conversation plus free read-only probes, inside the daily cap and balance floor. No top-ups, payments, Equip/Circle, publishing, deployment, or push.",
+  "rootCauseClosed": {
+    "statement": "waitForReply in both transports, and the adapter's post-wait history-recovery read, propagated the first transport failure out of an already-paid wait. A single failed read-only poll therefore forfeited a reply the operator had already been charged for and forced the interaction to COMPLETION_UNKNOWN.",
+    "repair": "Reply polls are retried instead of abandoning the paid wait: unlimited inside the caller's own reply deadline, then WAIT_FINAL_PASS_ATTEMPTS=3 for the mandatory post-deadline pass; the adapter's recovery read gets HISTORY_RECOVERY_ATTEMPTS=3. Retries are read-only and cannot re-spend.",
+    "retryClassifier": {
+      "function": "isRetryableWaitPollFailure",
+      "rule": "A typed MindsApiError with status 0 (no HTTP answer ever arrived) or status in {429,502,503,504}. Never an operator abort, never an untyped error, and never a verdict derived from a response that did arrive (protocol_shape and credits_protocol_drift carry status 200).",
+      "reasonForNarrowing": "Found during this round's adversarial pass: the first implementation retried any non-abort MindsApiError, so a deterministic protocol-shape rejection would have spun for the entire 280s paid wait before surfacing an error the old code raised in about a second. That would have been a regression introduced by the fix."
+    },
+    "unchangedByDesign": [
+      "The pre-send history watermark read is still not retried: it fails before dispatch, costs nothing, and correctly records a retry-safe FAILED.",
+      "Exhausting the bounded attempts still surfaces COMPLETION_UNKNOWN. The honesty of the unknown state is preserved; only its frequency is reduced."
+    ]
+  },
+  "offlineVerification": {
+    "rootGate": "PASS, exit 0",
+    "tests": 800,
+    "testsBefore": 789,
+    "formalPathsChecked": 361,
+    "newRegressionTests": [
+      "broker-client: retries a transient poll failure inside the wait budget instead of aborting the paid wait",
+      "broker-client: bounds post-deadline poll retries and then surfaces the transport failure",
+      "broker-client: surfaces a failing poll immediately once the operator aborts",
+      "broker-client: never spins on a deterministic protocol verdict that a re-read cannot change",
+      "broker-client: never swallows an untyped poll error",
+      "http-client: retries a failed in-budget poll instead of aborting the paid wait",
+      "http-client: bounds post-deadline poll retries and surfaces the transport failure",
+      "minds-adapter: retries a transient recovery poll and adopts the already-paid reply",
+      "minds-adapter: surfaces COMPLETION_UNKNOWN honestly when every bounded recovery attempt fails",
+      "minds-adapter: never retries an untyped recovery error",
+      "reconciliation: projects the live {items:[{bucket,value}]} usage shape instead of calling it unrecognised",
+      "status-transcript: status metadata accepts the landing-commit projection and still catches drift"
+    ],
+    "adversarialProbes": {
+      "method": "Executed against the real built dist, wired exactly as scripts/live-minds.ts and apps/api/src/live-trust-lens.ts wire it — because class identity across the package boundary and the classification of the actual live failure code cannot be settled by reading.",
+      "count": 14,
+      "result": "all passed",
+      "keyProbe": "P3 reproduced the 2026-08-11 failure through createMindsBrokerInvoker with a callBroker that dies once mid-poll; the paid reply is now recovered instead of forfeited (2 broker calls, timedOut=false). P4 confirmed a permanently dead transport still terminates with the typed failure."
+    }
+  },
+  "liveRun": {
+    "surface": "production API /api/workspaces/{id}/trust-lens/prepare + /trust-lens/explain, two-step exact-digest confirmation, started from the real built apps/api entry point",
+    "brokerChain": {
+      "keychainAclGrantsNeeded": 0,
+      "reason": "No broker rebuild was performed this round, so the signature-bound Keychain ACL stayed valid and no native SecurityAgent approval was required.",
+      "secretBrokerVerify": "passed, 0 problems, keyValuesReadByVerifier=0, keyExposed=false",
+      "doctor": "healthy (exit 0): store READ_WRITE, Mind listed and enabled, balance above floor, balance unchanged across the read-only probe, preflight unblocked"
+    },
+    "workspaceId": "wsp_995fae4a-bc84-4210-a429-98c64e5487db",
+    "operatorUserId": "usr_cb98da89-2c2e-40d2-8b6a-b60e2b3629e7",
+    "mindId": "e1b5463e-f36b-1410-8466-00039ce7df11",
+    "candidate": {
+      "kind": "app",
+      "id": "326c9aad-d731-f111-ad1d-0ea9a5017e89",
+      "name": "supabase_mcp",
+      "version": "1.0.0",
+      "tier": "wild",
+      "observableSurfaceFingerprint": "sha256:50f741c35cabeeb2c25e206d676059329886f9764b152618b1756ac80246611d",
+      "chosenBecause": "A different candidate from the previous round's Animoca Minds Auth, and one whose observable surface (insert/update_rows/delete_rows/rpc_invoke/auth_sign_up) genuinely tensions the workspace's active memory that authoritative memory may only be produced by human approval."
+    },
+    "requestId": "req_c54c5a90-a508-4208-9114-11bb67daff32",
+    "interactionId": "min_049bba48-6b3d-41dd-9ded-5f9f7d032554",
+    "alias": "ctm-1eb87edec66f97cbf8db-explanation",
+    "approvedContext": {
+      "activeMemoryIds": ["mem_b398a470-f3db-46af-8a51-ff923c6b098a"],
+      "operatorStatements": 2,
+      "sentFields": ["candidate", "deterministic_findings", "approved_context", "question"]
+    },
+    "payloadSha256": "sha256:40eed728a870864846d8c1761fbb032a58d5dc2dfe36183cbec9531c2dc9b569",
+    "renderedContextSha256": "sha256:c01e3ddbfad8851ef4126d183dc00a7ebf4f5a155d53a7827153d1ae9e48289d",
+    "timeline": {
+      "startedAudit": "2026-08-11T18:44:58.043Z",
+      "httpRequestIssued": "2026-08-11T18:44:56Z",
+      "completedAudit": "2026-08-11T18:46:15.141Z",
+      "wallClockSeconds": 79
+    },
+    "auditPhases": ["STARTED", "COMPLETED"],
+    "completionUnknownOccurred": false,
+    "settlementRequired": false,
+    "comparisonWithPreviousRound": {
+      "previousInteraction": "min_5fb7e3ef-b9e0-4b4f-b1a1-512c08a0407e",
+      "previousPhases": ["STARTED", "COMPLETION_UNKNOWN", "COMPLETED"],
+      "previousCompletionMechanism": "manual live-minds settle-unknown, 53 minutes after the reply landed",
+      "thisInteractionPhases": ["STARTED", "COMPLETED"],
+      "thisCompletionMechanism": "in band, inside the original paid wait"
+    },
+    "reply": {
+      "replyFingerprint": "sha256:7ff0dc38308c3e3ff5aebffc10b3391e8c39c217af2b46da66a876adf2058f58",
+      "schemaConformant": true,
+      "fit": "insufficient_context",
+      "recommendation": "need_more_information",
+      "uncertainty": "high",
+      "boundaryConstantIntact": true,
+      "citesOnlySuppliedEvidenceAndContext": true,
+      "echoesCorrectExample": false,
+      "substance": "Identified 5 write tools and 1 explicit delete tool on the candidate's observed surface, tied them directly to the operator's human-approval memory, stated that catalog evidence cannot distinguish 'wired behind an approval gate' from 'wired directly', and declined to give a trust verdict on that basis."
+    },
+    "postFlight": {
+      "fusedPairVerified": "trust_lens_explanations row tle_2dfb5201-ef88-41c7-822e-8e71a8fbc8e3 and the COMPLETED audit share interaction id and created_at 2026-08-11T18:46:15.141Z exactly",
+      "journalAnchorVerify": {
+        "outcome": "verified",
+        "coverage": "all_authority_journals",
+        "issues": 0,
+        "schemaVersion": 13
+      },
+      "coldRestartReplay": {
+        "cleanStop": true,
+        "explanationsServedAfterRestart": 2,
+        "thisRoundsExplanationIncluded": true
+      },
+      "reconcile": {
+        "outcome": "reconciled",
+        "completedByTask": { "explanation": 2 },
+        "danglingStartedIds": 0,
+        "completionUnknownIds": 0
+      },
+      "liveAuthorityPairAfterRun": {
+        "databaseSha256": "cd7342b52992f5867c663b37de9f94cd8f6ac4ae035b813aa297749f832023b5",
+        "databaseBytes": 630784,
+        "anchorSha256": "7fe372f9cc8383b5639e01b343a6b1680ef3b2862b352cd5a70e936493cfbf2f",
+        "anchorBytes": 94208,
+        "sqliteQuickCheck": "ok",
+        "userVersion": 13,
+        "mindAuditEventCount": 9
+      }
+    },
+    "cognition": {
+      "balanceBeforePaidCall_swarm": 1347.37706149,
+      "balanceAfterRun_swarm": 1342.14016692,
+      "observedDeclineAcrossRunAndReads": 5.23689457,
+      "attributionLimit": "Platform billing is asynchronous; the decline spans the paid call and the read-only probes around it and is not attributed to a single call."
+    }
+  },
+  "preSpendRecoveryPoint": {
+    "backupId": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17",
+    "exactPath": "/Users/r/Backups/Continuum/live-data-presnapshots/continuum-live-v13（备份）__20260812-023648__CONTINUUM-ADAPTER-POLL-HARDENING-20260812__f67abf17",
+    "verified": true,
+    "verification": "every source/copy pair byte-identical by SHA-256; snapshot DB reopens read-only with quick_check=ok and user_version=13; snapshot DB+Anchor pair verifies with all_authority_journals and 0 issues"
+  },
+  "defectsFoundAndRepairedThisTask": [
+    {
+      "id": "PAID_WAIT_ABORTED_BY_ONE_FAILED_POLL",
+      "severity": "high",
+      "statement": "A single transport-failed read-only history poll aborted an already-paid wait and forced COMPLETION_UNKNOWN. This is the root cause the previous round disclosed and deferred.",
+      "repair": "Bounded retry in BrokerMindsClient.waitForReply, HttpMindsClient.waitForReply, and VerifiableMindsAdapter's post-wait recovery read.",
+      "regression": "10 failure-injection tests across the three sites, plus 14 executable probes against the real dist",
+      "liveProof": "This round's paid conversation completed STARTED → COMPLETED in band in 79s with no COMPLETION_UNKNOWN row."
+    },
+    {
+      "id": "RETRY_CLASSIFIER_TOO_BROAD",
+      "severity": "medium",
+      "statement": "Introduced by this round's own first implementation and caught by its adversarial pass: retrying every non-abort MindsApiError meant a deterministic protocol-shape rejection (status 200) would spin for the whole 280s paid wait instead of surfacing in about a second.",
+      "repair": "isRetryableWaitPollFailure narrowed to status 0 plus {429,502,503,504}.",
+      "regression": "broker-client 'never spins on a deterministic protocol verdict that a re-read cannot change' + probe P2's 12 classification boundaries"
+    },
+    {
+      "id": "PLATFORM_USAGE_NEVER_REACHED_THE_PLATFORM",
+      "severity": "medium",
+      "statement": "Reconciliation's platform-usage leg had three stacked faults, two of them ours. (1) Continuum sends ISO timestamps with milliseconds and the Broker's validISO8601 uses ISO8601DateFormatter() with default options, which rejects fractional seconds — so the request was blocked locally with INVALID_START_TIME and keychainAccessed=false, never reaching the platform. (2) The endpoint answers HTTP 400 for startTime, endTime and interval in every combination tried, and 200 only when called bare. (3) The projection schema expected {data:[{interval,total}]} while the live shape is {items:[{bucket,value}]}, so even a successful payload would have been reported as usageShapeUnrecognized.",
+      "correctsPriorClaim": "The previous round's evidence and LIMITATIONS attributed this to the platform returning no recognizable in-window rows. That was wrong: the platform had been answering with real daily usage buckets all along.",
+      "repair": "reconcile now calls getCognitionUsage with no query parameters; PlatformUsageEntrySchema recognises bucket/value; PlatformUsagePayloadSchema accepts the {items:[…]} envelope while still stripping unbounded sibling fields.",
+      "regression": "packages/reconciliation 'projects the live {items:[{bucket,value}]} usage shape instead of calling it unrecognised' (16/16)",
+      "liveProof": "reconcile now returns usageUnavailableReason=null with 8 real daily buckets projected from the platform."
+    },
+    {
+      "id": "STATUS_GENERATION_BLOCKED_BY_INHERITED_COLOR_ENV",
+      "severity": "low",
+      "statement": "A color-forcing launcher environment (FORCE_COLOR, which forces color even when set to the empty string, plus CLICOLOR/CLICOLOR_FORCE) wrapped the tool summary lines in ANSI escapes and defeated the strict transcript parser, so STATUS generation reported an unparseable transcript even though the gate itself had passed.",
+      "repair": "generate-status.ts pins the gate child's environment: NO_COLOR=1 with the three color-forcing variables removed. The parser is unchanged.",
+      "regression": "Proven by running `FORCE_COLOR=1 pnpm status:generate`, which previously blocked and now generates cleanly."
+    },
+    {
+      "id": "STATUS_METADATA_STALE_ON_EVERY_CLEAN_CHECKOUT",
+      "severity": "low",
+      "statement": "The STATUS metadata gate demanded a line naming HEAD, but a projection generated as the last step before a landing commit necessarily records '<parent> (dirty working tree)' — that commit does not exist yet. Every clean checkout of a landing commit therefore failed the gate until STATUS was regenerated, which is how `pnpm check` was red at 250ba1a on entry to this session.",
+      "repair": "statusGitLineDisposition accepts exactly that one projection — clean tree, docs/STATUS.md introduced by HEAD, line equal to parent+dirty — and calls everything else stale. Any post-commit edit dirties the tree and only the exact HEAD line is accepted again.",
+      "regression": "tests/status-transcript.test.ts 'status metadata accepts the landing-commit projection and still catches drift' (6 assertions incl. grandparent line, carried-over STATUS, and missing line)"
+    }
+  ],
+  "residualDisclosures": [
+    "Settlement still supports the explanation task only. If a capture/recall/creation call ever lands in COMPLETION_UNKNOWN, its only path remains the acknowledge-and-retry flow, which re-spends. Deferred deliberately: extending fused settlement touches every controller's commit path at once, which is the historical shape of this project's worst regressions.",
+    "The Broker's validISO8601 still rejects fractional-second timestamps. Continuum no longer sends any, so nothing is broken today, but the validator remains stricter than RFC 3339 and should be widened in a round that already requires a Broker rebuild (a rebuild revokes the signature-bound Keychain ACL and needs a fresh native owner approval).",
+    "Per-call billing attribution is still not claimed. Daily platform buckets are now real data, but they are daily and asynchronous; the report continues to state local completion counts and observed balance change without attributing a difference to a specific call.",
+    "scripts/live-minds.ts settle-unknown reads history without the new bounded retry. It is operator-driven and idempotently re-runnable, so a transient failure there is visible and costs nothing.",
+    "The 280s paid wait is unchanged, so a dead transport is now absorbed for up to that budget before surfacing, where a single failure used to surface at once. This is intended: after dispatch the money is already spent and the reply is worth waiting for.",
+    "independent_review: not_performed. The adversarial pass, its 14 probes and the narrowing finding are all this same session's work."
+  ]
+}

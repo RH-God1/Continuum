@@ -49,11 +49,16 @@ export const PlatformUsageEntrySchema = z
   .object({
     interval: PlatformUsageLabelSchema.optional(),
     day: PlatformUsageLabelSchema.optional(),
+    // The live endpoint labels each daily row `bucket` and carries its
+    // number in `value` (observed 2026-08-11). Both are projected under the
+    // same bounded-field allowlist as the previously assumed names.
+    bucket: PlatformUsageLabelSchema.optional(),
     timestamp: PlatformUsageLabelSchema.optional(),
     startTime: PlatformUsageLabelSchema.optional(),
     endTime: PlatformUsageLabelSchema.optional(),
     total: z.number().finite().nonnegative().optional(),
     cognition: z.number().finite().nonnegative().optional(),
+    value: z.number().finite().nonnegative().optional(),
   })
   .strip()
   .refine((entry) => Object.keys(entry).length > 0, {
@@ -67,7 +72,19 @@ const PlatformUsagePayloadSchema = z.union([
   z
     .object({ data: z.array(PlatformUsageEntrySchema).max(4_096) })
     .strip(),
+  // Live shape: { result, msg, items: [{ bucket, value }] }.
+  z
+    .object({ items: z.array(PlatformUsageEntrySchema).max(4_096) })
+    .strip(),
 ]);
+
+const usageEntriesOf = (
+  payload: z.infer<typeof PlatformUsagePayloadSchema>,
+): readonly z.infer<typeof PlatformUsageEntrySchema>[] => {
+  if (Array.isArray(payload)) return payload;
+  if ('data' in payload) return payload.data;
+  return payload.items;
+};
 
 const fingerprintPlatformUsage = (value: unknown): Sha256Digest | null => {
   if (value === null) return null;
@@ -158,16 +175,16 @@ export const buildCognitionUsageReport = (input: {
     input.platformUsage !== null &&
     typeof input.platformUsage === 'object'
   ) {
-    const data = (input.platformUsage as Record<string, unknown>)['data'];
-    if (Array.isArray(data)) usageEntryCount = data.length;
+    const record = input.platformUsage as Record<string, unknown>;
+    const rows = record['data'] ?? record['items'];
+    if (Array.isArray(rows)) usageEntryCount = rows.length;
   }
   const projectedUsage = PlatformUsagePayloadSchema.safeParse(input.platformUsage);
   if (projectedUsage.success) {
     usageRows = Object.freeze(
-      (Array.isArray(projectedUsage.data)
-        ? projectedUsage.data
-        : projectedUsage.data.data
-      ).map((entry) => Object.freeze({ ...entry })),
+      usageEntriesOf(projectedUsage.data).map((entry) =>
+        Object.freeze({ ...entry }),
+      ),
     );
     usageShapeUnrecognized = false;
   }

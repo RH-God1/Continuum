@@ -1,8 +1,8 @@
 # Continuum File Registry
 
-> current_task: CONTINUUM-MINDS-FULL-LANDING-20260811
+> current_task: CONTINUUM-ADAPTER-POLL-HARDENING-20260812
 > generated: false
-> current_pre_mutation_backup: CONTINUUM-MINDS-LIVE-CONVERSATION-PRESPEND-20260811-212423-7ede7f34
+> current_pre_mutation_backup: CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17
 > severance_note: ADR-004（2026-08-06）全面切断——原以前身命名的内核包更名为 `packages/memory-kernel`；全部来源证据与对照验证器已整束外移出仓库（archive_id `SEV-BUNDLE-20260806`，绝对路径与校验见 `ARCHIVE_MANIFEST.md`），仓库工作树不再含任何前身名称文件，不参与任何验证或运行时。
 
 `backup_reference` 指向首次核心修改前逐文件验证的外部基线。该恢复点位于
@@ -623,3 +623,21 @@ Non-claims。本轮只冻结候选安全/证据规范与具名独立审查包；
 | `docs/TEST_REPORT.md`、`docs/STATUS.md` | evidence/generated projection | 两轮根门、缺陷修复、依赖审计、live 未变与最终 642 测试证据；STATUS 仅由生成器写入 | 同上 | actual commands/results | readers/final report | mixed | TEST_REPORT evidence-controlled; STATUS generated only | FINAL_EVIDENCE_CURRENT | 同上 |
 | `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 2267 文件、10,718,757 bytes、live v10 DB 与匹配 Anchor 的经验证基线；秘密排除、成对恢复已演练 | 同上 | external backup root | restore work | no | owner-approved/registry | VERIFIED | 同上 |
 | `FILE_REGISTRY.md` | registry | 本任务全部非生成正式文件增量登记 | 同上 | repository/actual evidence | task report | no | yes | CURRENT | 同上 |
+
+## CONTINUUM-ADAPTER-POLL-HARDENING-20260812（付费等待轮询硬化与第二次真实付费对话）
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/minds-adapter/src/http-client.ts` | transport/classifier | 新增 `isRetryableWaitPollFailure`（status 0 与 429/502/503/504）、`waitSignalAborted`、`WAIT_FINAL_PASS_ATTEMPTS`；`waitForReply` 轮询失败改为有界重试而非中止已付费等待 | CONTINUUM-ADAPTER-POLL-HARDENING-20260812 | MindsApiError/fetch | adapter、broker-client | no | yes | LIVE_VERIFIED | CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17 |
+| `packages/minds-adapter/src/broker-client.ts` | transport | Broker 传输的 `waitForReply` 同样有界重试；这是真实付费路径实际使用的 transport | 同上 | http-client 分类器 | VerifiableMindsAdapter | no | yes | LIVE_VERIFIED | 同上 |
+| `packages/minds-adapter/src/adapter.ts` | adapter | 等待后 history 恢复读改为 `#recoverHistoryAfterWait` 有界重试（3 次）；新增可注入 `sleep` 测试缝；耗尽后仍诚实落 `COMPLETION_UNKNOWN` | 同上 | 分类器/MindsClientPort | 控制器、API trust-lens | no | yes | LIVE_VERIFIED | 同上 |
+| `packages/minds-adapter/test/broker-client.test.ts`、`test/http-client.test.ts`、`test/minds-adapter.test.ts` | test | 10 项故障注入回归：瞬断后恢复、有界耗尽、操作者中止、未定型错误、确定性 200 判定不自旋 | 同上 | vitest | `pnpm check` | no | yes | PASSING | 同上 |
+| `packages/reconciliation/src/usage-reconciliation.ts` | reconciliation | 识别真实平台用量形状 `{items:[{bucket,value}]}`，仍剥离无界同级字段 | 同上 | zod | `live-minds reconcile` | no | yes | LIVE_VERIFIED | 同上 |
+| `packages/reconciliation/test/reconciliation.test.ts` | test | 新增真实 bucket/value 投影回归 | 同上 | vitest | `pnpm check` | no | yes | PASSING | 同上 |
+| `scripts/live-minds.ts` | operator entry | `reconcile` 改为裸调用 usage 端点（实测唯一返回 200 的形状） | 同上 | broker client | operator | no | yes | LIVE_VERIFIED | 同上 |
+| `scripts/generate-status.ts` | generator | 门禁子进程钉定无颜色环境（`NO_COLOR=1`，移除 FORCE_COLOR/CLICOLOR/CLICOLOR_FORCE）；元数据检查改用 `statusGitLineDisposition` | 同上 | status-transcript lib、git | `pnpm check`、`status:generate` | no | yes | CURRENT | 同上 |
+| `scripts/lib/status-transcript.ts` | gate lib | 新增 `statusGitLine`／`statusGitLineDisposition`：接受落地提交投影，其余一律 stale | 同上 | — | generate-status、root test | no | yes | CURRENT | 同上 |
+| `tests/status-transcript.test.ts` | root test | 落地提交投影与漂移检测的 6 项断言回归 | 同上 | node:test | `pnpm check` | no | yes | PASSING | 同上 |
+| `docs/LIVE-MINDS-INBAND-COMPLETION-EVIDENCE-2026-08-11.json` | evidence | 本轮机器证据：根因修复、14 项对抗探针、真实付费对话带内 `STARTED → COMPLETED`、事后验证与全部残留披露 | 同上 | 真实运行输出 | readers/final report | no | evidence-controlled | LIVE_VERIFIED | 同上 |
+| `docs/LIMITATIONS.md`、`docs/CLAIMS.md` | policy/evidence | 137 条标记为已修复并给出 live 证据；纠正 140 条对平台的错误归因；新增 142—144 条 | 同上 | 实测结果 | readers | no | evidence-controlled | CORRECTED_CURRENT | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md`、`FILE_REGISTRY.md` | policy/registry | 登记本轮 pre-spend 已验证快照并把头指针指向它 | 同上 | external backup root | restore work / `verify:structure` | no | owner-approved/registry | VERIFIED | 同上 |

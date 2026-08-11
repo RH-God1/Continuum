@@ -10,7 +10,10 @@ import { fileURLToPath } from 'node:url';
 
 import {
   parseStatusTranscript,
+  statusGitLine,
+  statusGitLineDisposition,
   sumTestDispositionCounts,
+  type StatusGitReference,
 } from './lib/status-transcript.ts';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,10 +30,12 @@ const git = (args: readonly string[]): string => {
   return result.stdout.trim();
 };
 
-const head = git(['rev-parse', '--short', 'HEAD']);
-const headSubject = git(['log', '-1', '--pretty=%s']);
+const head: StatusGitReference = {
+  shortHash: git(['rev-parse', '--short', 'HEAD']),
+  subject: git(['log', '-1', '--pretty=%s']),
+};
 const dirty = git(['status', '--porcelain']).length > 0;
-const expectedGitLine = `> git: ${head}${dirty ? ' (dirty working tree)' : ''} — ${headSubject}`;
+const expectedGitLine = statusGitLine(head, dirty);
 
 if (process.argv.length === 3 && process.argv[2] === '--check-metadata') {
   const statusPath = resolve(projectRoot, 'docs/STATUS.md');
@@ -41,7 +46,37 @@ if (process.argv.length === 3 && process.argv[2] === '--check-metadata') {
   } catch {
     actualGitLine = null;
   }
-  if (actualGitLine !== expectedGitLine) {
+  let parent: StatusGitReference | null = null;
+  try {
+    parent = {
+      shortHash: git(['rev-parse', '--short', 'HEAD~1']),
+      subject: git(['log', '-1', '--pretty=%s', 'HEAD~1']),
+    };
+  } catch {
+    parent = null;
+  }
+  let statusIntroducedByHead = false;
+  try {
+    const statusCommit = git([
+      'log',
+      '-1',
+      '--pretty=%H',
+      '--',
+      'docs/STATUS.md',
+    ]);
+    statusIntroducedByHead =
+      statusCommit.length > 0 && statusCommit === git(['rev-parse', 'HEAD']);
+  } catch {
+    statusIntroducedByHead = false;
+  }
+  const disposition = statusGitLineDisposition({
+    actualGitLine,
+    head,
+    dirty,
+    parent,
+    statusIntroducedByHead,
+  });
+  if (disposition === 'stale') {
     console.error(
       JSON.stringify(
         {
@@ -59,7 +94,8 @@ if (process.argv.length === 3 && process.argv[2] === '--check-metadata') {
     JSON.stringify(
       {
         outcome: 'status_metadata_current',
-        git: expectedGitLine.slice('> git: '.length),
+        disposition,
+        git: (actualGitLine ?? expectedGitLine).slice('> git: '.length),
       },
       null,
       2,
@@ -88,6 +124,18 @@ const expectedPackageSuites = ['apps', 'packages'].reduce(
   0,
 );
 
+// The transcript parser reads exact tool summary lines. A color-forcing
+// launcher environment (FORCE_COLOR — which forces color even when set to an
+// empty string — CLICOLOR_FORCE, CLICOLOR) wraps those lines in ANSI escapes
+// and defeats the strict parse, so the gate child always runs with a pinned
+// no-color environment instead of inheriting whatever shell spawned the
+// generator (observed 2026-08-11: the gate passed but generation was blocked
+// as "unparseable" until NO_COLOR was set by hand).
+const gateEnvironment: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+delete gateEnvironment['FORCE_COLOR'];
+delete gateEnvironment['CLICOLOR'];
+delete gateEnvironment['CLICOLOR_FORCE'];
+
 const check = spawnSync(
   process.execPath,
   [resolve(projectRoot, 'scripts/check.ts'), '--status-generation'],
@@ -96,6 +144,7 @@ const check = spawnSync(
     encoding: 'utf8',
     shell: false,
     maxBuffer: 64 * 1024 * 1024,
+    env: gateEnvironment,
   },
 );
 if (check.error !== undefined) {
@@ -153,7 +202,7 @@ const lines = [
   '',
   '> GENERATED from a live `pnpm check` run — do not edit by hand.',
   `> generated_at: ${generatedAt}`,
-  `> git: ${head}${dirty ? ' (dirty working tree)' : ''} — ${headSubject}`,
+  expectedGitLine,
   '',
   `- root gate: **${status}**`,
   `- formal structure paths present: ${paths}`,

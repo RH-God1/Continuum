@@ -205,6 +205,134 @@ describe('BrokerMindsClient', () => {
     expect(reads).toBe(2);
   });
 
+  it('retries a transient poll failure inside the wait budget instead of aborting the paid wait', async () => {
+    // Live 2026-08-11: one transport-failed history GET aborted the in-band
+    // wait 17 seconds before the paid reply landed. The wait must absorb it.
+    let now = 0;
+    let reads = 0;
+    const invoke: MindsBrokerInvoker = async () => {
+      reads += 1;
+      if (reads === 1) {
+        throw new MindsApiError({
+          status: 0,
+          code: 'broker_transport_failed',
+          message: 'Minds Broker transport failed (broker_transport_failed)',
+        });
+      }
+      return result([
+        {
+          fingerprint: 'fp-2',
+          alias: ALIAS,
+          messageText: '{"ok":true}',
+          senderType: 0,
+          senderId: MIND_ID,
+        },
+      ]);
+    };
+    const client = new BrokerMindsClient({
+      invoke,
+      now: () => now,
+      sleep: async (milliseconds) => {
+        now += milliseconds;
+      },
+    });
+
+    await expect(
+      client.waitForReply({
+        alias: ALIAS,
+        timeoutMs: 30_000,
+        sentMessageText: MESSAGE,
+        afterFingerprint: 'fp-1',
+      }),
+    ).resolves.toMatchObject({
+      timedOut: false,
+      reply: { fingerprint: 'fp-2', senderId: MIND_ID },
+    });
+    expect(reads).toBe(2);
+  });
+
+  it('bounds post-deadline poll retries and then surfaces the transport failure', async () => {
+    let now = 0;
+    let reads = 0;
+    const invoke: MindsBrokerInvoker = async () => {
+      reads += 1;
+      throw new MindsApiError({
+        status: 0,
+        code: 'broker_transport_failed',
+        message: 'Minds Broker transport failed (broker_transport_failed)',
+      });
+    };
+    const client = new BrokerMindsClient({
+      invoke,
+      now: () => now,
+      sleep: async (milliseconds) => {
+        now += milliseconds;
+      },
+    });
+
+    await expect(
+      client.waitForReply({ alias: ALIAS, timeoutMs: 4_000 }),
+    ).rejects.toMatchObject({ code: 'broker_transport_failed', status: 0 });
+    // One in-budget failure, then exactly WAIT_FINAL_PASS_ATTEMPTS
+    // post-deadline attempts before the failure becomes the outcome.
+    expect(reads).toBe(4);
+  });
+
+  it('surfaces a failing poll immediately once the operator aborts', async () => {
+    const controller = new AbortController();
+    let reads = 0;
+    const invoke: MindsBrokerInvoker = async () => {
+      reads += 1;
+      controller.abort();
+      throw new MindsApiError({
+        status: 0,
+        code: 'broker_transport_failed',
+        message: 'Minds Broker transport failed (broker_transport_failed)',
+      });
+    };
+    const client = new BrokerMindsClient({ invoke });
+
+    await expect(
+      client.waitForReply({
+        alias: ALIAS,
+        timeoutMs: 30_000,
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ code: 'broker_transport_failed' });
+    expect(reads).toBe(1);
+  });
+
+  it('never spins on a deterministic protocol verdict that a re-read cannot change', async () => {
+    // A response DID arrive and was rejected on its shape. Retrying cannot
+    // change that verdict, so it must surface at once rather than consume
+    // the whole paid wait window.
+    let reads = 0;
+    const invoke: MindsBrokerInvoker = async () => {
+      reads += 1;
+      return result({ notAnArray: true });
+    };
+    const client = new BrokerMindsClient({ invoke });
+
+    await expect(
+      client.waitForReply({ alias: ALIAS, timeoutMs: 300_000 }),
+    ).rejects.toMatchObject({ code: 'protocol_shape', status: 200 });
+    expect(reads).toBe(1);
+  });
+
+  it('never swallows an untyped poll error', async () => {
+    let reads = 0;
+    const invoke: MindsBrokerInvoker = async () => {
+      reads += 1;
+      throw new Error('local bug, not a transport condition');
+    };
+    const client = new BrokerMindsClient({ invoke });
+
+    await expect(
+      client.waitForReply({ alias: ALIAS, timeoutMs: 30_000 }),
+    ).rejects.toThrow('local bug, not a transport condition');
+    expect(reads).toBe(1);
+  });
+
   it('fails closed on malformed Mind detail and pre-aborted reads', async () => {
     const malformed = new BrokerMindsClient({
       invoke: async () => result({ isEnabled: true }),

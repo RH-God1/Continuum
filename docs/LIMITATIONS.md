@@ -65,8 +65,11 @@
     continue-work、displacement-probe 与 introduce 的付费路径仍未在修复后
     重发；真实 401／429、长 SSE 中断、多记忆大上下文、并发与长期协议漂移
     仍无付费 live 证据。
-15. 平台 usage 参数形状在历史 live 检查中返回 Bad Request；本地对账仍可报告已完成
-    任务、悬空 STARTED 和余额观察，但不能把平台异步计费精确归因到每个请求。
+15. 平台 usage 端点只接受**不带任何查询参数**的调用（2026-08-11 live 实测：
+    `interval`、`startTime`、`endTime` 的每种组合都返回 400，裸调用返回 200 与
+    按日 bucket）。对账现已按该形状取到真实平台用量；但 bucket 按日聚合、平台
+    计费异步入账，因此仍不能把消费精确归因到每个请求。此前把该缺口归因于
+    「平台没有返回可识别行」是错误的，见第 142 条。
 16. 当前依赖在现有安装／缓存环境通过构建与测试；没有针对当前完整锁文件执行全新
     空 pnpm Store 的离线安装证明。
 17. 真实本地库保存的是单用户窄范围证据，不能当成生产数据规模、隐私评估或多租户
@@ -536,16 +539,46 @@
      宿主 verifier PASS；充值后 doctor 余额门通过（adapter 按设计把 `/credits`
      的 `swarm` 映射为 cognition）；一次真实付费 explanation 已完成并结算。
      这三条旧条目保留为历史快照。
-137. **live 等待对单次轮询传输失败仍脆弱。** 本轮 `message.send` 成功后，一次
-     history 轮询在传输层失败即中止等待（比回复到达早 17 秒），调用落为
-     `COMPLETION_UNKNOWN`。`settle-unknown` 把损害收敛为「事后无消费收养」；
-     adapter 内轮询重试硬化仍是未完成工作。
+137. ~~**live 等待对单次轮询传输失败仍脆弱。**~~ **已修复并经真实付费调用验证
+     （2026-08-11，`CONTINUUM-ADAPTER-POLL-HARDENING-20260812`）。** 两个
+     transport 的 `waitForReply` 与 adapter 的等待后 history 恢复读，现在对
+     **只读**轮询失败做有界重试（截止时间内不限次、截止后 3 次、恢复读 3 次）；
+     重试是只读 GET，不可能再次消费。分类器 `isRetryableWaitPollFailure` 只接受
+     status 0（从未收到 HTTP 应答）与 {429,502,503,504}；操作者中止、未定型错误、
+     以及基于确实收到的响应得出的确定性判定（`protocol_shape` 等 status 200）
+     一律立即上抛。live 证据：`min_049bba48-…` 在 79 秒内以
+     `STARTED → COMPLETED` 带内完成，无 `COMPLETION_UNKNOWN`、无需结算，
+     对比上一轮 `min_5fb7e3ef-…` 的 `STARTED → COMPLETION_UNKNOWN → COMPLETED`。
+     残留：耗尽有界重试后仍诚实落为 `COMPLETION_UNKNOWN`；280s 付费等待预算不变，
+     因此传输完全中断时现在会吸收到该上限才上抛（发送后钱已付出，这是有意取舍）。
 138. **结算范围目前只有 explanation。** 其他任务出现 `COMPLETION_UNKNOWN` 时
      仍只能按 `--acknowledge-dangling` 重试路径处理（重试会再次消费）。
 139. **凭据启发式权衡已改变。** `jwtLike` 现在锚定 `eyJ` 前缀：不再改写
      Continuum 自身的点分标识符（这曾破坏 requestSha 归因），代价是不再匹配
      非 JWT 形态的三段点分 token；精确 Key 删除与凭据字段名遮蔽保持不变。
-140. **扣费仍是观测性陈述。** 平台 usage 端点在本轮窗口内没有返回可识别行；
-     `swarm 1354.29 → 1350.02` 的下降不能逐调用归因（LIMITATIONS 7 继续有效）。
+140. ~~**扣费仍是观测性陈述（因为平台没有返回可识别行）。**~~ **该归因是错误的，
+     见第 142 条。** 扣费本身仍是观测性陈述，但原因不是平台。
 141. **独立审查仍未执行。** 本轮修复、结算工具、Broker 重装与全部验证仍由同一
      执行主体完成；`independent_review: not_performed`。
+
+## 带内完成硬化后的当前边界（2026-08-11 晚，`CONTINUUM-ADAPTER-POLL-HARDENING-20260812`）
+
+142. **平台用量此前从未真正到达平台——两层是我们自己的缺陷。** 第 140 条把缺口
+     归因于「平台没有返回可识别行」，实测证明这是错的。三层叠加：
+     (1) Continuum 发送的 ISO 时间戳带毫秒，而 Broker 的 `validISO8601` 使用默认
+     `ISO8601DateFormatter()`，不接受小数秒，请求被**本机**以
+     `INVALID_START_TIME` 拦下（`keychainAccessed: false`），从未离开这台机器；
+     (2) 即使发送秒级 ISO，该端点对 `startTime`／`endTime`／`interval` 的每种
+     组合都返回 400，只有**裸调用**返回 200；
+     (3) 投影 schema 期待 `{data:[{interval,total}]}`，而真实形状是
+     `{items:[{bucket,value}]}`，因此即便取到载荷也会被报成
+     `usageShapeUnrecognized`。
+     已修复 (1) 的调用侧与 (2)(3)：`reconcile` 现在裸调用该端点，schema 识别
+     `bucket`／`value` 与 `{items:[…]}` 信封（仍剥离无界同级字段）。
+     live 证据：`usageUnavailableReason: null`，取到 8 个真实按日 bucket。
+143. **Broker 的 `validISO8601` 仍比 RFC 3339 严格。** 它拒绝小数秒。Continuum
+     已不再发送这种时间戳，因此当前没有功能受损；但该校验应在某个**本来就需要
+     重建 Broker** 的轮次中放宽——重建会吊销签名绑定的 Keychain ACL，必须由所有者
+     重新原生批准，不应仅为此单独触发。
+144. **`settle-unknown` 的 history 读没有接入新的有界重试。** 它是操作者驱动、
+     可重复执行的命令，传输瞬断会直接可见且不产生消费，因此按现状保留。

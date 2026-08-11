@@ -638,6 +638,44 @@ describe('waitForReply', () => {
     expect(scripted.requests).toHaveLength(2);
   });
 
+  it('retries a failed in-budget poll instead of aborting the paid wait', async () => {
+    // Each transport-level getHistory failure consumes two scripted fetches:
+    // the rejected attempt plus the client's single same-slot connection
+    // retry. The wait loop must then absorb the surfaced network_error and
+    // poll again rather than forfeiting the already-paid reply.
+    const { port, scripted, time } = client([
+      textResponse('stream down', 500),
+      jsonResponse([]),
+      new Error('connection reset'),
+      new Error('connection reset'),
+      jsonResponse([
+        { messageText: 'the answer', partyType: 2, fingerprint: 'f7' },
+      ]),
+    ]);
+    const outcome = await port.waitForReply({
+      alias: 'a',
+      timeoutMs: 10_000,
+      sentMessageText: 'prompt',
+      afterFingerprint: 'f5',
+    });
+    expect(outcome.timedOut).toBe(false);
+    if (!outcome.timedOut) expect(outcome.reply.fingerprint).toBe('f7');
+    expect(scripted.requests).toHaveLength(5);
+    expect(time.sleeps).toEqual([2_000, 250, 2_000]);
+  });
+
+  it('bounds post-deadline poll retries and surfaces the transport failure', async () => {
+    const { port, scripted } = client([
+      textResponse('stream down', 500),
+      ...Array.from({ length: 6 }, () => new Error('connection reset')),
+    ]);
+    await expect(
+      port.waitForReply({ alias: 'a', timeoutMs: 0 }),
+    ).rejects.toMatchObject({ code: 'network_error', status: 0 });
+    // SSE leg + 3 post-deadline getHistory attempts × 2 fetches each.
+    expect(scripted.requests).toHaveLength(7);
+  });
+
   it('honours an aborted caller signal in the polling loop', async () => {
     const controller = new AbortController();
     controller.abort();

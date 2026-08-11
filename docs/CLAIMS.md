@@ -418,7 +418,38 @@ provider label 证明发布者身份、已观察真实 OAuth scopes／租户策�
 - 本轮暴露并修复三项真实缺陷（UNKNOWN 无结算写入者、Broker 凭据启发式改写
   合法载荷、reconciliation 缺 UNKNOWN 相位），各自带回归测试。
 
-当前**不能**声称：平台扣费已逐调用对账（usage 端点窗口内无可识别行）；结算
-覆盖 explanation 以外的任务；live 等待路径已对轮询传输失败硬化；本轮经过独立
-模型／人员／第三方安全审查（`independent_review: not_performed`）；系统已生产
-部署。
+当前**不能**声称：平台扣费已逐调用对账；结算覆盖 explanation 以外的任务；
+本轮经过独立模型／人员／第三方安全审查（`independent_review: not_performed`）；
+系统已生产部署。
+
+（上一段「live 等待路径已对轮询传输失败硬化」这一条**已于下一轮完成并实测**，
+见下节；「usage 端点窗口内无可识别行」这一归因**是错误的**，同见下节。）
+
+## 带内完成硬化与第二次真实付费对话（2026-08-11 晚）
+
+以下有当前实测、只追加审计与
+`docs/LIVE-MINDS-INBAND-COMPLETION-EVIDENCE-2026-08-11.json` 机器证据支持：
+
+- 上一轮的根因已修复：两个 transport 的 `waitForReply` 与 adapter 的等待后
+  history 恢复读，现在对**只读**轮询失败做有界重试；重试不可能再次消费。
+  分类器只接受 status 0 与 {429,502,503,504}，操作者中止、未定型错误与
+  status 200 的确定性判定一律立即上抛。
+- 第二次真实付费对话（候选 `supabase_mcp`，与上一轮不同的候选）经生产 API
+  两步精确确认完成，并在 **79 秒内以 `STARTED → COMPLETED` 带内完成**：
+  审计只有两行，**没有 `COMPLETION_UNKNOWN`，没有调用结算工具**。
+  这与上一轮同一路径的 `STARTED → COMPLETION_UNKNOWN → COMPLETED`（需事后
+  人工 `settle-unknown`）构成直接对照。
+- 回复完全符合固定 schema，`fit=insufficient_context`、`uncertainty=high`，
+  引用只落在已批准的 evidence/context ID 内，boundary 常量完整，未回显
+  correctExample。
+- 事后：`journal-anchor:verify` verified／`all_authority_journals`／issues 0；
+  解释记录与 COMPLETED 审计在同一毫秒配对（融合事务不变量成立）；API 冷重启后
+  两条付费解释均可重放并干净停止；reconcile 报 `completedByTask {explanation:2}`、
+  dangling 0、unknown 0。
+- 平台用量首次真正取到：`usageUnavailableReason: null`，8 个真实按日 bucket。
+- 本轮暴露并修复五项真实缺陷（付费等待被单次轮询失败中止、本轮自己引入的
+  重试分类过宽、平台用量三层叠加缺陷、STATUS 生成被继承的颜色环境阻断、
+  STATUS 元数据在每个干净检出上都判定过期），各自带回归测试。
+
+当前**仍不能**声称：平台扣费已逐调用对账（bucket 按日聚合且异步入账）；结算
+覆盖 explanation 以外的任务；本轮经过独立审查；系统已生产部署。

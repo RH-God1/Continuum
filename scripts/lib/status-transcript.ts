@@ -53,6 +53,62 @@ const parseVitestSummary = (summary: string): TestDispositionCounts | null => {
   return total === 0 ? null : { ...counts, total };
 };
 
+export interface StatusGitReference {
+  readonly shortHash: string;
+  readonly subject: string;
+}
+
+export interface StatusGitLineInput {
+  /** The `> git: …` line found in docs/STATUS.md, or null when absent. */
+  readonly actualGitLine: string | null;
+  readonly head: StatusGitReference;
+  readonly dirty: boolean;
+  /** HEAD's first parent, or null at a root commit. */
+  readonly parent: StatusGitReference | null;
+  /** True when the docs/STATUS.md in the tree was committed by HEAD itself. */
+  readonly statusIntroducedByHead: boolean;
+}
+
+export type StatusGitLineDisposition =
+  | 'current'
+  | 'landing_commit_projection'
+  | 'stale';
+
+export const statusGitLine = (
+  reference: StatusGitReference,
+  dirty: boolean,
+): string =>
+  `> git: ${reference.shortHash}${dirty ? ' (dirty working tree)' : ''} — ${reference.subject}`;
+
+/**
+ * Whether the recorded STATUS git line still describes the working tree.
+ *
+ * A projection generated as the last step before a landing commit necessarily
+ * records "<parent> (dirty working tree)": the commit that will contain it
+ * does not exist yet. At that commit — clean tree, docs/STATUS.md introduced
+ * by HEAD — the line is the landing projection, not drift (before this rule
+ * every fresh checkout failed the metadata gate until STATUS was regenerated,
+ * observed 2026-08-12 at 250ba1a). Any edit after the commit dirties the tree
+ * and only the exact HEAD line is accepted again, so in-session drift is
+ * still caught immediately.
+ */
+export const statusGitLineDisposition = (
+  input: StatusGitLineInput,
+): StatusGitLineDisposition => {
+  if (input.actualGitLine === statusGitLine(input.head, input.dirty)) {
+    return 'current';
+  }
+  if (
+    !input.dirty &&
+    input.statusIntroducedByHead &&
+    input.parent !== null &&
+    input.actualGitLine === statusGitLine(input.parent, true)
+  ) {
+    return 'landing_commit_projection';
+  }
+  return 'stale';
+};
+
 export const parseStatusTranscript = (
   transcript: string,
   expectedPackageSuiteCount: number,

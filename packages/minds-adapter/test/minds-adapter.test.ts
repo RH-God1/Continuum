@@ -19,6 +19,7 @@ import {
 import {
   InMemoryMindsAuditSink,
   MindsAdapterError,
+  MindsApiError,
   MindsRuntimeControl,
   VerifiableMindsAdapter,
   conversationAlias,
@@ -200,10 +201,14 @@ class FakeMindsPort implements MindsClientPort {
       : ({ timedOut: false, reply: this.waitReply } as const);
   }
 
+  /** Per-call fault hook: call 1 is the pre-send watermark sample. */
+  onGetHistory: ((call: number) => void) | null = null;
+
   async getHistory() {
     this.calls.push('getHistory');
     this.#maybeFail();
     this.#historyCalls += 1;
+    this.onGetHistory?.(this.#historyCalls);
     return this.#historyCalls === 1
       ? [...this.historyBefore]
       : [...this.history];
@@ -227,6 +232,7 @@ const harness = (
     maxCallsPerWindow?: number;
     maxPromptUtf8Bytes?: number;
     admission?: ConstructorParameters<typeof VerifiableMindsAdapter>[0]['admission'];
+    sleep?: (milliseconds: number) => Promise<void>;
   } = {},
 ): Harness => {
   const audit = new InMemoryMindsAuditSink();
@@ -246,6 +252,7 @@ const harness = (
     timeoutMs: 5_000,
     now: () => new Date(T1),
     interactionIdFactory: () => prefixedId('min', 100 + ++interaction),
+    ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
   });
   return { adapter, audit, control };
 };
@@ -1404,5 +1411,98 @@ describe('reply freshness watermark (live silent-Mind misattribution, 2026-08-06
     );
     expect(result.receipt.deliveryPath).toBe('history_recovery');
     expect(result.receipt.historyFingerprintBefore).toBe('fp-m');
+  });
+});
+
+describe('history recovery poll resilience (live 2026-08-11 transport-failed poll)', () => {
+  const transportFailure = () =>
+    new MindsApiError({
+      status: 0,
+      code: 'broker_transport_failed',
+      message: 'Minds Broker transport failed (broker_transport_failed)',
+    });
+
+  const lateReply = (): MindsMessage => ({
+    fingerprint: 'fp-late',
+    messageText: canonicalJson(proposal()),
+    senderType: 0,
+    senderId: MIND_ID,
+  });
+
+  it('retries a transient recovery poll and adopts the already-paid reply', async () => {
+    const port = new FakeMindsPort();
+    port.waitReply = null;
+    port.history = [lateReply()];
+    // Call 1 is the pre-send watermark; call 2 is the first recovery read.
+    port.onGetHistory = (call) => {
+      if (call === 2) throw transportFailure();
+    };
+    const sleeps: number[] = [];
+    const { adapter, audit } = harness(port, {
+      sleep: async (milliseconds) => {
+        sleeps.push(milliseconds);
+      },
+    });
+    const result = await adapter.extractMemory(
+      source,
+      authorization('capture', source),
+    );
+    expect(result.receipt.deliveryPath).toBe('history_recovery');
+    expect(result.receipt.replyFingerprint).toBeDefined();
+    expect(sleeps).toEqual([2_000]);
+    expect(port.calls.filter((call) => call === 'getHistory')).toHaveLength(3);
+    // The failure never produced a terminal audit: the invocation completed.
+    expect(
+      audit.records().map((record) => record.phase),
+    ).toEqual(['STARTED']);
+  });
+
+  it('surfaces COMPLETION_UNKNOWN honestly when every bounded recovery attempt fails', async () => {
+    const port = new FakeMindsPort();
+    port.waitReply = null;
+    port.onGetHistory = (call) => {
+      if (call >= 2) throw transportFailure();
+    };
+    const sleeps: number[] = [];
+    const { adapter, audit } = harness(port, {
+      sleep: async (milliseconds) => {
+        sleeps.push(milliseconds);
+      },
+    });
+    await expectAdapterCode(
+      adapter.extractMemory(source, authorization('capture', source)),
+      'BROKER_UNAVAILABLE',
+    );
+    expect(audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+      'COMPLETION_UNKNOWN',
+    ]);
+    // Watermark read + exactly HISTORY_RECOVERY_ATTEMPTS bounded attempts.
+    expect(port.calls.filter((call) => call === 'getHistory')).toHaveLength(4);
+    expect(sleeps).toEqual([2_000, 2_000]);
+  });
+
+  it('never retries an untyped recovery error', async () => {
+    const port = new FakeMindsPort();
+    port.waitReply = null;
+    port.onGetHistory = (call) => {
+      if (call >= 2) throw new Error('local bug, not a transport condition');
+    };
+    const sleeps: number[] = [];
+    const { adapter, audit } = harness(port, {
+      sleep: async (milliseconds) => {
+        sleeps.push(milliseconds);
+      },
+    });
+    await expectAdapterCode(
+      adapter.extractMemory(source, authorization('capture', source)),
+      'UPSTREAM',
+    );
+    expect(audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+      'COMPLETION_UNKNOWN',
+    ]);
+    expect(port.calls.filter((call) => call === 'getHistory')).toHaveLength(2);
+    expect(sleeps).toEqual([]);
   });
 });

@@ -76,6 +76,48 @@ export class MindsApiError extends Error {
   }
 }
 
+/**
+ * Wait-loop poll resilience (live 2026-08-11): one history GET died at the
+ * transport level 17 seconds before the paid reply landed, and the whole
+ * in-band wait aborted into COMPLETION_UNKNOWN. Reply polls are read-only,
+ * so repeating one can never re-spend, while abandoning the wait forfeits a
+ * reply that is already paid for. Within the reply deadline every typed
+ * Minds transport failure is therefore retried; only the operator's own
+ * abort — or an untyped error, which signals a local bug rather than a
+ * transport condition — surfaces immediately.
+ */
+/** Upstream statuses whose whole meaning is "ask again later". */
+const RETRYABLE_WAIT_POLL_STATUSES = new Set([429, 502, 503, 504]);
+
+export const isRetryableWaitPollFailure = (error: unknown): boolean => {
+  if (!(error instanceof MindsApiError)) return false;
+  if (error.code === 'aborted') return false;
+  // status 0 means no HTTP answer was ever received — a reset, a dead
+  // socket, a Broker that could not complete the round trip. Retrying is
+  // the only way to learn the real outcome. Every verdict derived from a
+  // response that DID arrive keeps that response's status, so deterministic
+  // protocol-shape rejections (status 200) are excluded here: re-reading
+  // cannot change them, and spinning on one would burn the entire paid wait
+  // window before surfacing an error the old code raised in a second.
+  return error.status === 0 || RETRYABLE_WAIT_POLL_STATUSES.has(error.status);
+};
+
+/**
+ * Abort probe used inside wait loops. A helper (not a direct property read)
+ * because an AbortSignal flips underneath `await` points and TypeScript's
+ * control-flow narrowing would otherwise pin `aborted` to its loop-top value.
+ */
+export const waitSignalAborted = (
+  signal: AbortSignal | undefined,
+): boolean => signal?.aborted === true;
+
+/**
+ * After the deadline the mandatory final history pass gets this many
+ * attempts before its failure surfaces as the wait's outcome. Bounded so a
+ * dead transport cannot pin the wait forever once the reply budget is spent.
+ */
+export const WAIT_FINAL_PASS_ATTEMPTS = 3;
+
 const RECOGNIZED_UPSTREAM_ERROR_CODES = new Set([
   'bad_alias',
   'conflict',
@@ -591,17 +633,37 @@ export class HttpMindsClient implements MindsClientPort {
     // The contract requires at least one history pass that STARTS strictly
     // after the deadline: a reply landing in the final sub-interval window
     // must still be adopted. The loop polls while budget remains, then runs
-    // exactly one post-deadline pass and gives up.
+    // the post-deadline pass and gives up. A poll whose transport fails is
+    // retried — in budget for as long as the deadline allows, after the
+    // deadline WAIT_FINAL_PASS_ATTEMPTS times — because the paid request is
+    // already in flight and abandoning the wait forfeits its reply.
+    let finalPassAttempts = 0;
     for (;;) {
-      if (input.signal?.aborted === true) return { timedOut: true };
+      if (waitSignalAborted(input.signal)) return { timedOut: true };
       const startedAfterDeadline = remaining() <= 0;
-      const history = await this.getHistory(input.alias, {
-        limit: 50,
-        ...(input.afterFingerprint === undefined
-          ? {}
-          : { after: input.afterFingerprint }),
-        ...(input.signal === undefined ? {} : { signal: input.signal }),
-      });
+      let history: readonly MindsMessage[];
+      try {
+        history = await this.getHistory(input.alias, {
+          limit: 50,
+          ...(input.afterFingerprint === undefined
+            ? {}
+            : { after: input.afterFingerprint }),
+          ...(input.signal === undefined ? {} : { signal: input.signal }),
+        });
+      } catch (error) {
+        if (
+          waitSignalAborted(input.signal) ||
+          !isRetryableWaitPollFailure(error)
+        ) {
+          throw error;
+        }
+        if (startedAfterDeadline) {
+          finalPassAttempts += 1;
+          if (finalPassAttempts >= WAIT_FINAL_PASS_ATTEMPTS) throw error;
+        }
+        await this.#sleep(REPLY_POLL_INTERVAL_MS);
+        continue;
+      }
       for (const row of history) {
         if (isMindReplyEvent(row, context)) {
           return { timedOut: false, reply: row };

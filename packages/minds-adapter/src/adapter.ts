@@ -33,6 +33,10 @@ import { z } from 'zod';
 
 import type { MindsAuditSink } from './audit.js';
 import type { MindsRuntimeControl } from './control.js';
+import {
+  isRetryableWaitPollFailure,
+  waitSignalAborted,
+} from './http-client.js';
 import { parseSingleJsonReply } from './json.js';
 import type {
   MindsClientPort,
@@ -117,6 +121,8 @@ export interface VerifiableMindsAdapterOptions {
   readonly admission: MindsInvocationAdmission;
   readonly now?: () => Date;
   readonly interactionIdFactory?: () => string;
+  /** Test seam for the bounded history-recovery retry delay. */
+  readonly sleep?: (milliseconds: number) => Promise<void>;
 }
 
 export interface MindsInvocationAdmissionInput {
@@ -151,6 +157,14 @@ const MIN_TIMEOUT_MS = 1_000;
 const MAX_TIMEOUT_MS = 300_000;
 const MAX_EGRESS_APPROVAL_MS = 60 * 60 * 1_000;
 const MAX_PROMPT_UTF8_BYTES = 1_048_576;
+/**
+ * Post-wait history recovery is the last read before an invocation surfaces
+ * COMPLETION_UNKNOWN, so a transient transport failure there gets a bounded
+ * number of read-only attempts (they cannot re-spend) instead of forfeiting
+ * an already-paid reply on the first failed GET.
+ */
+const HISTORY_RECOVERY_ATTEMPTS = 3;
+const HISTORY_RECOVERY_RETRY_DELAY_MS = 2_000;
 
 const taskPurpose = (task: MindsTask): MindsTask => task;
 
@@ -387,6 +401,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
   readonly #admission: MindsInvocationAdmission;
   readonly #now: () => Date;
   readonly #interactionIdFactory: () => string;
+  readonly #sleep: (milliseconds: number) => Promise<void>;
 
   constructor(options: VerifiableMindsAdapterOptions) {
     this.#mindId = UUID_SCHEMA.parse(options.mindId);
@@ -409,6 +424,10 @@ export class VerifiableMindsAdapter implements MindsAdapter {
     this.#now = options.now ?? (() => new Date());
     this.#interactionIdFactory =
       options.interactionIdFactory ?? (() => `min_${randomUUID()}`);
+    this.#sleep =
+      options.sleep ??
+      ((milliseconds) =>
+        new Promise((resolveSleep) => setTimeout(resolveSleep, milliseconds)));
   }
 
   async extractMemory(
@@ -931,11 +950,12 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         reply = wait.reply;
         deliveryPath = 'wait_for_reply';
       } else {
-        const history = await client.getHistory(alias, {
-          limit: 50,
-          ...(before === undefined ? {} : { after: before }),
-          ...(signal === undefined ? {} : { signal }),
-        });
+        const history = await this.#recoverHistoryAfterWait(
+          client,
+          alias,
+          before,
+          signal,
+        );
         const candidates = history.filter(
           (row) =>
             isMindReply(row, this.#mindId, alias, prompt) && freshEnough(row),
@@ -1044,6 +1064,39 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         );
       }
       throw error;
+    }
+  }
+
+  /**
+   * One bounded-retry read of post-send history. Retries only the typed
+   * transient transport failures (isRetryableWaitPollFailure); an operator
+   * abort or an untyped local error surfaces immediately, and exhausting the
+   * attempts surfaces the last failure — which the invocation then records
+   * honestly as COMPLETION_UNKNOWN.
+   */
+  async #recoverHistoryAfterWait(
+    client: MindsClientPort,
+    alias: string,
+    before: string | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<readonly MindsMessage[]> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await client.getHistory(alias, {
+          limit: 50,
+          ...(before === undefined ? {} : { after: before }),
+          ...(signal === undefined ? {} : { signal }),
+        });
+      } catch (error) {
+        if (
+          waitSignalAborted(signal) ||
+          attempt >= HISTORY_RECOVERY_ATTEMPTS ||
+          !isRetryableWaitPollFailure(error)
+        ) {
+          throw error;
+        }
+        await this.#sleep(HISTORY_RECOVERY_RETRY_DELAY_MS);
+      }
     }
   }
 
