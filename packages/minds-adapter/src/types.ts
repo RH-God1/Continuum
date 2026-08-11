@@ -3,12 +3,13 @@ import {
   CanonicalTimestampSchema,
   CommitmentSchema,
   GroundedAnswerSchema,
-  GroundedMemoryContextSchema,
   InteractionIdSchema,
   MemoryConflictSchema,
   MemoryIdSchema,
   MemoryProposalSchema,
   MemoryRecordSchema,
+  PersonalTrustLensContextSchema,
+  PersonalTrustLensExplanationSchema,
   Sha256DigestSchema,
   SimulationProposalSchema,
   SourceEventSchema,
@@ -18,6 +19,8 @@ import {
   type GroundedAnswer,
   type GroundedMemoryContext,
   type MemoryProposal,
+  type PersonalTrustLensContext,
+  type PersonalTrustLensExplanation,
   type SimulationProposal,
   type SourceEvent,
 } from '@continuum/contracts';
@@ -145,6 +148,7 @@ export const NativeRecallProbeResultSchema = z
 
 export const MindsAuditPhaseSchema = z.enum([
   'STARTED',
+  'COMPLETION_UNKNOWN',
   'COMPLETED',
   'FAILED',
   'REJECTED',
@@ -218,6 +222,11 @@ export interface MindsAdapter {
     authorization: MindsCallAuthorization,
   ): Promise<MindsInvocationResult<ConflictExplanation>>;
 
+  explainBazaarCandidate(
+    context: PersonalTrustLensContext,
+    authorization: MindsCallAuthorization,
+  ): Promise<MindsInvocationResult<PersonalTrustLensExplanation>>;
+
   continueCreativeWork(
     context: CreativeContext,
     authorization: MindsCallAuthorization,
@@ -240,6 +249,11 @@ export type ConflictExplanationInput = z.infer<
   typeof ConflictExplanationInputSchema
 >;
 export type ConflictExplanation = z.infer<typeof ConflictExplanationSchema>;
+export {
+  PersonalTrustLensContextSchema,
+  PersonalTrustLensExplanationSchema,
+};
+export type { PersonalTrustLensContext, PersonalTrustLensExplanation };
 export type CreativeContext = z.infer<typeof CreativeContextSchema>;
 export type FollowUpContext = z.infer<typeof FollowUpContextSchema>;
 export type NativeRecallProbe = z.infer<typeof NativeRecallProbeSchema>;

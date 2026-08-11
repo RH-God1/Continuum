@@ -4,10 +4,15 @@ import {
   GroundedAnswerSchema,
   GroundedMemoryContextSchema,
   MemoryProposalSchema,
+  PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
+  PersonalTrustLensContextSchema,
+  PersonalTrustLensExplanationSchema,
   SourceEventSchema,
   WorkspaceIdSchema,
   type GroundedAnswer,
   type MemoryProposal,
+  type PersonalTrustLensContext,
+  type PersonalTrustLensExplanation,
   type SimulationProposal,
 } from '@continuum/contracts';
 import {
@@ -272,6 +277,11 @@ interface InvocationContext<Output> {
   readonly workspaceId: string;
 }
 
+type HistoryWatermark =
+  | { readonly state: 'empty' }
+  | { readonly state: 'watermark'; readonly value: string }
+  | { readonly state: 'unusable' };
+
 const unique = (values: readonly string[]): readonly string[] =>
   Object.freeze([...new Set(values)].sort());
 
@@ -468,6 +478,112 @@ export class VerifiableMindsAdapter implements MindsAdapter {
     );
   }
 
+  async explainBazaarCandidate(
+    rawContext: PersonalTrustLensContext,
+    authorization: MindsCallAuthorization,
+  ): Promise<MindsInvocationResult<PersonalTrustLensExplanation>> {
+    const context = PersonalTrustLensContextSchema.parse(rawContext);
+    const evidenceIds = new Set(
+      [
+        ...context.evidence.observed,
+        ...context.evidence.inferred,
+        ...context.evidence.unknown,
+      ].map((entry) => entry.id),
+    );
+    const contextIds = new Set(
+      context.approvedContext.map((entry) => entry.contextId),
+    );
+    const firstEvidenceId = [...evidenceIds][0];
+    const firstContextId = [...contextIds][0];
+    const example = PersonalTrustLensExplanationSchema.parse({
+      protocol: 'continuum.personal-trust-lens-explanation.v1',
+      candidateId: context.candidate.id,
+      candidateFingerprint: context.candidate.observableSurfaceFingerprint,
+      summary:
+        'The catalog evidence suggests a conditional fit; review the observed capabilities and unresolved unknowns before considering equip.',
+      fit: 'conditional_fit',
+      recommendation: 'equip_only_with_conditions',
+      benefits:
+        firstEvidenceId === undefined
+          ? []
+          : [
+              {
+                text: 'One observed capability may support the stated goal.',
+                evidenceIds: [firstEvidenceId],
+                contextIds:
+                  firstContextId === undefined ? [] : [firstContextId],
+              },
+            ],
+      concerns: [],
+      conditions: [],
+      unknowns: [],
+      uncertainty: 'partial',
+      boundary: PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
+    });
+    const activeMemoryIds = context.approvedContext.flatMap((entry) =>
+      entry.sourceKind === 'active_memory' && entry.sourceId !== null
+        ? [entry.sourceId]
+        : [],
+    );
+    return this.#invoke(
+      {
+        task: 'explanation',
+        workspaceId: context.workspaceId,
+        input: context,
+        inputSchema: PersonalTrustLensContextSchema,
+        outputSchema: PersonalTrustLensExplanationSchema,
+        example,
+        allowedMemoryIds: activeMemoryIds,
+        prohibitedMemoryIds: [],
+        validateOutput: (output) => {
+          if (
+            output.candidateId !== context.candidate.id ||
+            output.candidateFingerprint !==
+              context.candidate.observableSurfaceFingerprint
+          ) {
+            throw new Error(
+              'personal Trust Lens explanation names a different candidate surface',
+            );
+          }
+          const points = [
+            ...output.benefits,
+            ...output.concerns,
+            ...output.conditions,
+            ...output.unknowns,
+          ];
+          if (
+            points.some(
+              (point) =>
+                point.evidenceIds.some((id) => !evidenceIds.has(id)) ||
+                point.contextIds.some((id) => !contextIds.has(id)),
+            )
+          ) {
+            throw new Error(
+              'personal Trust Lens explanation cites evidence or context outside the approved payload',
+            );
+          }
+          if (
+            evidenceIds.size > 0 &&
+            !points.some((point) => point.evidenceIds.length > 0)
+          ) {
+            throw new Error(
+              'personal Trust Lens explanation must cite supplied deterministic evidence',
+            );
+          }
+          if (
+            contextIds.size > 0 &&
+            !points.some((point) => point.contextIds.length > 0)
+          ) {
+            throw new Error(
+              'personal Trust Lens explanation must use at least one approved personal context fact',
+            );
+          }
+        },
+      },
+      authorization,
+    );
+  }
+
   async continueCreativeWork(
     rawContext: CreativeContext,
     authorization: MindsCallAuthorization,
@@ -633,6 +749,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
     };
 
     let started = false;
+    let remoteSubmissionAttempted = false;
     let cognitionBalanceBefore: number | null = null;
     let observedReplySha256: Sha256Digest | null = null;
     try {
@@ -710,15 +827,32 @@ export class VerifiableMindsAdapter implements MindsAdapter {
       // newer than it are ever attributed to this invocation, on both the
       // SSE path and the recovery path. Without this, a silent Mind caused
       // the previous thread reply to be misattributed to the new prompt.
-      const before = await this.#maxHistoryFingerprint(alias, signal);
+      const historyWatermark = await this.#historyWatermark(alias, signal);
+      if (historyWatermark.state === 'unusable') {
+        throw new MindsAdapterError(
+          'PROTOCOL_INVALID',
+          'Minds history contains rows but no usable freshness fingerprint; refusing to send',
+        );
+      }
+      const before =
+        historyWatermark.state === 'watermark'
+          ? historyWatermark.value
+          : undefined;
       const freshEnough = (row: MindsMessage): boolean => {
-        if (before === undefined) return true;
+        if (historyWatermark.state === 'empty') return true;
         const fingerprint =
           typeof row.fingerprint === 'string' && row.fingerprint.length > 0
             ? row.fingerprint
             : undefined;
-        return fingerprint !== undefined && fingerprint > before;
+        return (
+          fingerprint !== undefined &&
+          fingerprint > historyWatermark.value
+        );
       };
+      // Once dispatch begins, a transport error cannot prove that the remote
+      // service did not accept and spend the request. Any later no-reply path
+      // is therefore COMPLETION_UNKNOWN, never a retry-safe FAILED terminal.
+      remoteSubmissionAttempted = true;
       await this.#client.sendMessage({
         alias,
         messageText: prompt,
@@ -737,7 +871,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
       if (
         !wait.timedOut &&
         isMindReply(wait.reply, this.#mindId, alias, prompt) &&
-        (wait.reply.fingerprint === undefined || freshEnough(wait.reply))
+        freshEnough(wait.reply)
       ) {
         reply = wait.reply;
         deliveryPath = 'wait_for_reply';
@@ -838,7 +972,11 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         await this.#appendAudit(
           this.#auditRecord(
             invocation,
-            started ? 'FAILED' : 'REJECTED',
+            started
+              ? remoteSubmissionAttempted && observedReplySha256 === null
+                ? 'COMPLETION_UNKNOWN'
+                : 'FAILED'
+              : 'REJECTED',
             failedAt,
             {
               ...(observedReplySha256 === null
@@ -859,21 +997,24 @@ export class VerifiableMindsAdapter implements MindsAdapter {
     }
   }
 
-  async #maxHistoryFingerprint(
+  async #historyWatermark(
     alias: string,
     signal: AbortSignal | undefined,
-  ): Promise<string | undefined> {
+  ): Promise<HistoryWatermark> {
     const rows = await this.#client.getHistory(alias, {
       limit: 50,
       ...(signal === undefined ? {} : { signal }),
     });
+    if (rows.length === 0) return { state: 'empty' };
     let max: string | undefined;
     for (const row of rows) {
       const fingerprint = row.fingerprint;
       if (typeof fingerprint !== 'string' || fingerprint.length === 0) continue;
       if (max === undefined || fingerprint > max) max = fingerprint;
     }
-    return max;
+    return max === undefined
+      ? { state: 'unusable' }
+      : { state: 'watermark', value: max };
   }
 
   #verifyEgressApproval(

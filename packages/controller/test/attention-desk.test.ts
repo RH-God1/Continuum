@@ -205,7 +205,7 @@ const openHarness = (): Harness => {
         confirmation: {
           confirmedBy: REVIEWER_ID,
           confirmedAt: T3,
-          renderedContextSha256: digest(7),
+          renderedContextSha256: compiled.confirmationPresentationSha256,
         },
       });
       if (execution.receipt.outcome !== 'confirmed_executed') {
@@ -501,6 +501,27 @@ describe('Step 11: attention desk', () => {
     expect(
       ranked.every((entry) => entry.item.card.expiresAt > T_PAST_SIM_TTL),
     ).toBe(true);
+    harness.store.close();
+  });
+
+  it('retires a card as soon as its deterministic source condition disappears', async () => {
+    const harness = openHarness();
+    const memoryId = await harness.capture(1);
+    const first = harness.desk.sweep(WORKSPACE_ID, T5);
+    expect(first.emitted).toHaveLength(1);
+    const cardId = first.emitted[0]!.cardId;
+
+    harness.approve(memoryId, 7_250);
+    const second = harness.desk.sweep(WORKSPACE_ID, T6);
+    expect(second.retiredCardIds).toEqual([cardId]);
+    expect(second.expiredCardIds).toEqual([]);
+    expect(harness.store.getAttentionItem(cardId)?.state).toBe('expired');
+    expect(harness.desk.ranked(WORKSPACE_ID, T6)).toHaveLength(0);
+    const retirement = harness.store
+      .listAttentionEvents(WORKSPACE_ID)
+      .find((event) => event.cardId === cardId && event.kind === 'expired');
+    expect(retirement?.occurredAt).toBe(T6);
+    expect(retirement?.actorPrincipalId).toBeNull();
     harness.store.close();
   });
 

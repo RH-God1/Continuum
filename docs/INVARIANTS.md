@@ -1,6 +1,6 @@
 # Continuum Invariants
 
-> updated: 2026-08-08（完成轮）
+> updated: 2026-08-10（Colophon Seal 实验实现与自审轮）
 
 1. **独立仓库**：正式代码、配置、脚本与测试不得通过路径、链接、Submodule、
    `file:`／`link:` 依赖或运行时读取到达任何外部仓库；ADR-004 命名边界失败关闭。
@@ -38,8 +38,9 @@
 16. **浏览器回环不是单独边界**：API 除 127.0.0.1 监听外，还必须验证完整 Host、
     同源 Origin 和 JSON 媒体类型；API 永不暴露 Cognition 消耗路由。
 17. **Journal Head 外部锚定**：带锚点运行的主库必须绑定不可变实例身份；全
-    Workspace Head Vector 不得倒退或不匹配。锚点位于主库目录之外、同文件系统，
-    仅保护 Memory Journal Head 的已声明范围。
+    Workspace Head Vector 不得倒退或不匹配。锚点位于主库目录之外、同文件系统；
+    v2 同时覆盖全部已登记 authority journal heads，v1 只能按
+    `memory_journal_only` 的较窄范围如实报告。
 18. **完整性先于能力**：任何哈希链、投影、配对、回执序列、实例或锚点失败都必须
     在装配上下文、调用 Provider 或接受写入前失败关闭。
 19. **测试清单失败关闭**：根级 runner 必须先把发现结果解析成具体测试文件；空目录
@@ -120,4 +121,79 @@
 50. **降级的锚点覆盖必须可见且可升级**：v1 锚点在当前 Schema 下如实上报
     `verified_reduced_coverage` 并给出升级指引；在 bootstrap 确认下可原地追加
     v2 检查点升级覆盖度，不需要、也不允许删除锚点文件。
-
+51. **Colophon 只有一个权威谱系**：`colophon_lineage_events` 是唯一谱系权威；
+    `colophon_projects`、Web 时间线和摘要均可重建，不得反向覆盖事件。
+52. **Colophon 写入必须由人类确认**：创建、披露回执、贡献观察、审批、争议、
+    发布观察、边界变化/复核和 recall 核对全部是 human-only 高风险能力；Mind 不得
+    批准、删除、发布或改写谱系。
+53. **Capsule 预览先于披露且零权威写入**：形成可复制 Payload 前必须校验范围、
+    Artifact 摘要、lease 与父 Capsule 单调收窄；预览本身不得写事件或 Receipt。
+54. **私有 creator context 只能单调收窄**：父→子非公开 creator context 不得新增、
+    变形或复活；删除必须有 exclusion，继承的 exclusion 不得遗忘。
+55. **人工交接不伪造 Provider 控制**：operator-mediated Receipt 固定
+    `retention_status=provider_unknown`、`propagation_status=unknown`、
+    `lease_enforcement=not_enforceable_externally`。
+56. **每个 Capsule 最多支持一个 observed contribution**：贡献必须绑定已登记
+    Capsule、同一 Mind/Alias、精确输入 Artifact 摘要、新输出 Artifact 摘要与单一
+    controller-derived 边；人工观察不得冒充 controller-observed interaction。
+57. **谱系批次与回执原子配对**：同 proposal 的完整有序 Colophon 事件批次与恰好
+    一条 capability-matched 成功 Gate Receipt 同事务提交；任何部分写入、孤儿事件或
+    孤儿成功回执使开库失败关闭。
+58. **边界改变只暂停未来交接**：`boundary_changed` 必须原子伴随
+    `future_handoffs_paused` 与 `review_required`；既有 Artifact、贡献、审批、争议和
+    发布事件不得删除或失效，复核只能追加恢复状态事件。
+59. **Claim 不得升级**：Colophon 只声明
+    `Machine-verifiable Observed Contribution Lineage`；
+    `legalAuthorshipCertified` 恒 false，publication 只记录外部观察且 external effect
+    恒 false，recall reconciliation 恒非权威。
+60. **Colophon API 不隐式获得 Minds 权限**：本地 preview/prepare/execute 路径不
+    实例化付费 Transport、不自动 Circle/Equip/发送/发布；任何未来 live 路径仍需新的
+    精确出站、Cognition 与 Provider 合同决定。
+61. **内部 Gate 不等于交易对手签名**：Proposal Gate 和 `approved` Event 只证明
+    Continuum 内部授权路径；没有由交易对手控制凭据形成的有效签名证据时，不得达到
+    `A1_unilateral_attested` 或 `A2_mutually_attested`。
+62. **本机 Anchor 不等于独立透明度收据**：Journal Anchor 可检测本机权威日志头回退，
+    但与主库处于同一运营边界；没有受信外部 Transparency Service/Witness Receipt 时，
+    不得达到 `A3_transparency_anchored`。
+63. **共同确认按角色而非数量**：Assurance 必须满足 Claim Profile 要求的全部不同
+    Principal/Role；无资格签名数量增加不能补足缺失交易对手。
+64. **历史有效与当前状态分开**：旧 Bundle 的签名/包含证明可以继续有效，但状态过期、
+    被争议、撤回、替代或密钥妥协时必须显示 `STALE`/`PARTIAL`/非当前权威，不能总绿。
+65. **Bundle 不携带自己的信任根或唯一法官**：`.colophon-seal` 是纯数据；Bundle 内
+    Key、策略、脚本和 HTML 一律不自动受信。Verifier 与 Trust Store 必须由独立可信
+    通道获得，Presentation 不能改变验证结果。
+66. **模型不批准密码学安全**：模型审查恒为 `adversarial_review_only`；在具名专家
+    完成规范和实现审查前，`production_security_approval=false`，不得声称 SCITT 合规、
+    生产防分叉或法律作者认证。
+67. **A2 至少有两个不同主体**：一个 Principal 即使拥有多个 Key 或多个角色，也只能
+    形成单方 A1；A2 必须由策略要求的至少两个不同 Principal 覆盖全部精确 role/principal
+    pair，且每条签名都绑定同一 Claim Digest。
+68. **泄漏报告不能由编译器自报**：当前 Profile 能从 Bundle 机械观察到的计数、精确
+    时间、树大小、主体/Key 可链接性下界、关系、opening 与 hidden commitment 数量必须
+    重新推导；低报或隐藏 mandatory Non-claims 使 Bundle 失败关闭。
+69. **验证记录保留 Bundle、隔离 Trust Store**：人工确认导入会保存完整纯数据 Bundle、
+    报告和摘要以供审计，但不保存 Trust Store 公钥或任何私钥；普通列表不返回 Bundle。
+    没有摘要相同的外部 Trust Store 时，重开只能验证结构/链/配对，不能重演签名判断。
+70. **进程分离不冒充独立实现**：CLI 禁网络/SQLite/私钥并与 Bundle/Trust Store 分文件，
+    但它复用同一核心；只有不同实现或独立人员/具名专家才可称独立验证或独立审查。
+71. **保证轴正交**：A、N、D、T 与密码学审查分别报告；任何一轴不得由另一轴或总分
+    推导，A3/A4 本地证据不自动获得 external/production 资格。
+72. **最高保证门失败关闭**：A3 external 至少需要 A3+N2+D2+独立设计审查；A4 external
+    还需要新鲜 supersession/key/anchor、D4、T2 和实现审查；跨组织不信任使用至少 T2。
+73. **向量来源决定规范权**：只有 normative spec、independent Oracle、adversarial
+    reject 向量定义 conformance；regression/fuzz 不能静默改变规范。
+74. **负向覆盖是规则闭包**：Reject Coverage Matrix 必须精确覆盖 required rule set、
+    每行绑定合格 reject vector 与真实测试；禁止用可操纵分母的百分比替代。
+75. **Witness 先验证再签名**：安全 Producer 不接受调用方填写 root、sequence、
+    protected checkpoint fields 或 `consistency_validated`；它从已验证 Bundle 与 proof
+    推导完整负载。bare root 和运营方同控制边界的橡皮图章不足以建立 N2。
+76. **Checkpoint 不得越级变绿**：生命周期只能 constructed→locally_verified→
+    pending_non_equivocation→externally_anchored→usable；N1/N2 是后两步最低证据，之后
+    的 superseded/disputed/key_compromised 只能追加表达。
+77. **Verifier 分歧必须隔离**：不同 decision transcript 时进入 quarantine，禁止人工
+    覆盖、多数票或偏爱官方实现；只能通过版本化澄清/勘误和重新验证处理。
+78. **旧解释不追溯升级**：冻结 v0.1 Bundle 规范保持原字节；v0.2 使用 supplement、
+    profile history、clarification 和 errata。旧报告缺失的保证轴不得回填更高等级。
+79. **报告与外部证据共同绑定**：报告全部决策字段进入 transcript digest；单独提供的
+    Non-equivocation policy/receipts 进入 verification identity 和持久化 context，删改
+    任一部分都必须失败关闭。

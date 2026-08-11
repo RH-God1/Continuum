@@ -128,6 +128,34 @@ describe('native recall classification (v1, conservative containment)', () => {
       }),
     ).toBe('UNSUPPORTED');
   });
+
+  it('never calls an explicitly negated active claim aligned', () => {
+    for (const [claim, observedText] of [
+      ['预算是10万', '我不认为预算是 10 万，其实是 30 万。'],
+      [
+        'The budget is 100k',
+        'It is not true that the budget is 100k; it was cut to 40k.',
+      ],
+    ] as const) {
+      expect(
+        classifyNativeRecall({
+          outcome: outcome(observedText),
+          expectedActive: [memory(20, claim)],
+          stalePredecessors: [],
+        }),
+      ).toBe('UNTESTABLE');
+    }
+  });
+
+  it('does not mistake a shorter predecessor embedded in its refinement for a conflict', () => {
+    expect(
+      classifyNativeRecall({
+        outcome: outcome('我们使用 PostgreSQL 16。'),
+        expectedActive: [memory(30, '使用PostgreSQL16')],
+        stalePredecessors: [memory(31, '使用PostgreSQL', 'superseded')],
+      }),
+    ).toBe('ALIGNED');
+  });
 });
 
 describe('observation records and correction briefs', () => {
@@ -152,6 +180,16 @@ describe('observation records and correction briefs', () => {
       predecessor.memoryId,
     ]);
     expect(observation.explanation).toMatch(/过时版本/u);
+  });
+
+  it('explains negation ambiguity as untestable instead of claiming alignment', () => {
+    const observation = buildReconciliationObservation(identity, {
+      outcome: outcome('我不认为主视觉采用暖色模拟胶片。'),
+      expectedActive: [active],
+      stalePredecessors: [],
+    });
+    expect(observation.classification).toBe('UNTESTABLE');
+    expect(observation.explanation).toMatch(/否定|反驳/u);
   });
 
   it('compiles a correction brief for divergence and refuses alignment', () => {
@@ -181,7 +219,7 @@ describe('cognition usage reconciliation report', () => {
   const audit = (
     value: number,
     phase: LocalAuditSummary['phase'],
-    task: string,
+    task: LocalAuditSummary['task'],
     occurredAt: string,
     balanceBefore: number | null = null,
   ): LocalAuditSummary => ({
@@ -216,6 +254,12 @@ describe('cognition usage reconciliation report', () => {
     expect(report.local.danglingStartedIds).toEqual([prefixedId('min', 3)]);
     expect(report.local.earliestBalanceBefore).toBe(30.1);
     expect(report.platform.usageEntryCount).toBe(1);
+    expect(report.platform.usageRows).toEqual([
+      { interval: 'day', total: 17 },
+    ]);
+    expect(report.platform.usageShapeUnrecognized).toBe(false);
+    expect(report.platform.usagePayloadSha256).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    expect(JSON.stringify(report)).not.toContain('usageRaw');
     expect(report.assessment.observedBalanceDecline).toBeCloseTo(17.34, 10);
     expect(report.assessment.localCompletionsInWindow).toBe(2);
     expect(report.assessment.attributionLimit).toMatch(/异步/u);
@@ -234,6 +278,9 @@ describe('cognition usage reconciliation report', () => {
     });
     expect(report.local.completedByTask).toEqual({ conversation: 1 });
     expect(report.platform.usageEntryCount).toBeNull();
+    expect(report.platform.usageRows).toEqual([]);
+    expect(report.platform.usageShapeUnrecognized).toBe(false);
+    expect(report.platform.usagePayloadSha256).toBeNull();
     expect(() =>
       buildCognitionUsageReport({
         windowStart: T3,
@@ -243,5 +290,36 @@ describe('cognition usage reconciliation report', () => {
         platformUsage: null,
       }),
     ).toThrow(/end after it starts/u);
+  });
+
+  it('never includes raw upstream fields and rejects task keys outside the closed contract', () => {
+    const report = buildCognitionUsageReport({
+      windowStart: T1,
+      windowEnd: T3,
+      audits: [],
+      balanceNow: 12,
+      platformUsage: {
+        data: [{ day: '2026-08-05', cognition: 0.42, reflectedSecret: 'CANARY' }],
+        debug: { requestUrl: 'https://example.invalid/?key=CANARY' },
+      },
+    });
+    expect(report.platform).toMatchObject({
+      usageEntryCount: 1,
+      usageRows: [{ day: '2026-08-05', cognition: 0.42 }],
+      usageShapeUnrecognized: false,
+    });
+    expect(JSON.stringify(report)).not.toContain('CANARY');
+    expect(() =>
+      buildCognitionUsageReport({
+        windowStart: T1,
+        windowEnd: T3,
+        audits: [{
+          ...audit(1, 'COMPLETED', 'capture', T2),
+          task: 'constructor',
+        } as unknown as LocalAuditSummary],
+        balanceNow: 12,
+        platformUsage: null,
+      }),
+    ).toThrow();
   });
 });

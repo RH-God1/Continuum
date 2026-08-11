@@ -44,6 +44,9 @@ const GET_BAD_GATEWAY_RETRY_DELAYS_MS = [300, 600] as const;
  * outside the operator's abort signal. The SSE leg has its own deadline.
  */
 const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_JSON_RESPONSE_BYTES = 4 * 1_024 * 1_024;
+const MAX_ERROR_RESPONSE_BYTES = 64 * 1_024;
+const MAX_SSE_BUFFER_BYTES = 1 * 1_024 * 1_024;
 /**
  * One bounded same-request retry for idempotent GETs whose fetch itself
  * rejects (connection reset before or during the response). Observed live
@@ -73,12 +76,74 @@ export class MindsApiError extends Error {
   }
 }
 
-const SAFE_ERROR_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
+const RECOGNIZED_UPSTREAM_ERROR_CODES = new Set([
+  'bad_alias',
+  'conflict',
+  'exists',
+  'forbidden',
+  'insufficient_credits',
+  'invalid_request',
+  'not_found',
+  'rate_limit',
+  'unauthorized',
+  'validation_error',
+]);
+const UPSTREAM_ERROR_CODE_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 
-const safeErrorCode = (value: unknown): string | undefined =>
-  typeof value === 'string' && SAFE_ERROR_CODE.test(value)
+const safeErrorCode = (value: unknown): string | undefined => {
+  if (typeof value !== 'string' || !UPSTREAM_ERROR_CODE_SHAPE.test(value)) {
+    return undefined;
+  }
+  return RECOGNIZED_UPSTREAM_ERROR_CODES.has(value)
     ? value
-    : undefined;
+    : 'unrecognized_upstream_code';
+};
+
+const boundedResponseText = async (
+  response: Response,
+  maximumBytes: number,
+): Promise<string> => {
+  const contentLength = response.headers.get('content-length');
+  if (
+    contentLength !== null &&
+    /^[0-9]+$/u.test(contentLength) &&
+    Number(contentLength) > maximumBytes
+  ) {
+    throw new MindsApiError({
+      status: response.status,
+      code: 'response_too_large',
+      message: 'Minds response exceeded the local byte limit',
+    });
+  }
+  if (response.body === null) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let total = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maximumBytes) {
+        throw new MindsApiError({
+          status: response.status,
+          code: 'response_too_large',
+          message: 'Minds response exceeded the local byte limit',
+        });
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // A body-limit verdict does not depend on transport teardown succeeding.
+    }
+  }
+};
 
 /**
  * Upstream bodies are untrusted and may reflect request headers. We extract
@@ -539,8 +604,8 @@ export class HttpMindsClient implements MindsClientPort {
   /**
    * Read-only usage rows for Step 12 billing reconciliation. Not part of
    * MindsClientPort — the adapter's invocation path never consults usage;
-   * only the reconcile flow does, and it passes the payload through
-   * unreshaped because the report layer owns interpretation.
+   * only the reconcile flow does. The report layer projects a small field
+   * allowlist and a payload fingerprint; it must never print this raw value.
    */
   async getCognitionUsage(
     mindId: string,
@@ -621,6 +686,10 @@ export class HttpMindsClient implements MindsClientPort {
     try {
       response = await this.#fetchImpl(url.toString(), {
         method: 'GET',
+        // A redirect could replay a paid POST on another origin and forward
+        // X-Api-Key. Host changes are configuration changes, never an
+        // upstream-controlled transport decision.
+        redirect: 'error',
         headers: {
           Accept: 'text/event-stream',
           [BUILDER_API_KEY_HEADER]: this.#builderApiKey,
@@ -645,6 +714,9 @@ export class HttpMindsClient implements MindsClientPort {
         // scan correct even when separators arrive as '\r\n\r\n' or split
         // across chunks.
         buffer = buffer.replace(/\r\n/gu, '\n');
+        if (Buffer.byteLength(buffer, 'utf8') > MAX_SSE_BUFFER_BYTES) {
+          return null;
+        }
         let separatorIndex: number;
         while ((separatorIndex = buffer.indexOf('\n\n')) >= 0) {
           const frame = buffer.slice(0, separatorIndex);
@@ -710,6 +782,7 @@ export class HttpMindsClient implements MindsClientPort {
       try {
         response = await this.#fetchImpl(url.toString(), {
           method,
+          redirect: 'error',
           headers,
           ...(body === undefined ? {} : { body }),
           signal: attemptSignal,
@@ -741,11 +814,16 @@ export class HttpMindsClient implements MindsClientPort {
         if (response.status === 204) return undefined;
         const contentType = response.headers.get('content-type') ?? '';
         try {
+          const responseText = await boundedResponseText(
+            response,
+            MAX_JSON_RESPONSE_BYTES,
+          );
           if (contentType.includes('application/json')) {
-            return await response.json();
+            return JSON.parse(responseText) as unknown;
           }
-          return await response.text();
-        } catch {
+          return responseText;
+        } catch (error) {
+          if (error instanceof MindsApiError) throw error;
           throw new MindsApiError({
             status: 0,
             code: 'network_error',
@@ -755,8 +833,9 @@ export class HttpMindsClient implements MindsClientPort {
       }
       let errorBody: string;
       try {
-        errorBody = await response.text();
-      } catch {
+        errorBody = await boundedResponseText(response, MAX_ERROR_RESPONSE_BYTES);
+      } catch (error) {
+        if (error instanceof MindsApiError) throw error;
         errorBody = '';
       }
       lastError = errorFromResponse(response.status, errorBody);

@@ -16,6 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@continuum/colophon": "workspace:*",
+    "@continuum/colophon-seal": "workspace:*",
     "@continuum/contracts": "workspace:*",
     "@continuum/memory-kernel": "workspace:*",
     "@continuum/memory-domain": "workspace:*",

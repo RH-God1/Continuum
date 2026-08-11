@@ -43,7 +43,6 @@ const OTHER_WORKSPACE_ID = prefixedId('wsp', 2);
 const OWNER_ID = prefixedId('usr', 1);
 const CONTROLLER_ID = prefixedId('svc', 1);
 const AT = '2026-08-08T04:00:00.000Z';
-const RENDERED_DIGEST = `sha256:${'c'.repeat(64)}` as const;
 
 /** Golden values. See the frozen-identity suite at the bottom of this file. */
 const GOLDEN_NOTE_SOURCE_ID = 'src_236093d4-8d3b-4279-896e-6e5d717f2aec';
@@ -115,7 +114,7 @@ const captureThroughGate = (
     confirmation: {
       confirmedBy: OWNER_ID,
       confirmedAt: AT,
-      renderedContextSha256: RENDERED_DIGEST,
+      renderedContextSha256: compiled.confirmationPresentationSha256,
     },
   });
   return {

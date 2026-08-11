@@ -4,7 +4,7 @@ import {
 } from './types.js';
 
 /**
- * Persists STARTED / FAILED / REJECTED phases during an invocation.
+ * Persists STARTED / COMPLETION_UNKNOWN / FAILED / REJECTED phases during an invocation.
  * COMPLETED records are never persisted by the adapter itself: they are
  * returned to the caller inside MindsInvocationResult and must be committed
  * atomically together with the caller's downstream result (for capture,

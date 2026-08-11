@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -21,6 +21,7 @@ import {
 
 import {
   CONTINUUM_SQLITE_SCHEMA_VERSION,
+  CONTINUUM_SQLITE_V3_TO_V4,
   ContinuumSQLiteStore,
 } from '../src/index.js';
 
@@ -37,7 +38,6 @@ const WORKSPACE_ID = prefixedId('wsp', 1);
 const T0 = '2026-08-05T10:00:00.000Z';
 const T1 = '2026-08-05T10:01:00.000Z';
 const T2 = '2026-08-05T10:02:00.000Z';
-const T3 = '2026-08-05T10:03:00.000Z';
 const T_TTL = '2026-08-06T10:00:00.000Z';
 
 const principal = {
@@ -302,6 +302,61 @@ afterEach(() => {
   }
 });
 
+const replaceSimulationRecordsWithReleasedV3Shape = (
+  database: DatabaseSync,
+): void => {
+  database.exec(`
+    DROP TABLE simulation_records;
+    CREATE TABLE simulation_records (
+      simulation_sequence INTEGER PRIMARY KEY,
+      simulation_id TEXT NOT NULL UNIQUE,
+      request_id TEXT NOT NULL UNIQUE,
+      proposal_id TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      provider TEXT NOT NULL CHECK (provider IN ('stub', 'mind', 'human', 'stateless')),
+      principal_kind TEXT NOT NULL,
+      principal_id TEXT NOT NULL,
+      brief_sha256 TEXT NOT NULL,
+      interaction_id TEXT,
+      record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+      record_digest TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      CHECK ((provider = 'mind') = (interaction_id IS NOT NULL))
+    ) STRICT;
+    CREATE INDEX simulation_records_workspace
+      ON simulation_records (workspace_id, created_at, simulation_id);
+    CREATE UNIQUE INDEX simulation_records_interaction
+      ON simulation_records (interaction_id)
+      WHERE interaction_id IS NOT NULL;
+  `);
+};
+
+const replaceGateReceiptsWithReleasedV3Shape = (
+  database: DatabaseSync,
+): void => {
+  database.exec(`
+    DROP TABLE gate_receipts;
+    CREATE TABLE gate_receipts (
+      receipt_sequence INTEGER PRIMARY KEY,
+      proposal_id TEXT NOT NULL,
+      request_id TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      capability_id TEXT NOT NULL,
+      principal_kind TEXT NOT NULL,
+      principal_id TEXT NOT NULL,
+      verdict TEXT NOT NULL,
+      outcome TEXT NOT NULL,
+      proposal_json TEXT NOT NULL CHECK (json_valid(proposal_json)),
+      proposal_digest TEXT NOT NULL,
+      decision_json TEXT NOT NULL CHECK (json_valid(decision_json)),
+      decision_digest TEXT NOT NULL,
+      receipt_json TEXT NOT NULL CHECK (json_valid(receipt_json)),
+      receipt_digest TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    ) STRICT;
+  `);
+};
+
 describe('principal-system tables (schema v4)', () => {
   it('refuses receipts whose outcome, taint, workspace, or time cannot follow from the bound decision', () => {
     const store = memoryStore();
@@ -364,6 +419,10 @@ describe('principal-system tables (schema v4)', () => {
     expect(trail[0]?.receipt.executionInputSha256).toBe(
       sha256CanonicalJson(fixture.executionInput),
     );
+    expect(store.listGateReceipts(WORKSPACE_ID, { since: T2 })).toHaveLength(1);
+    expect(
+      store.listGateReceipts(WORKSPACE_ID, { since: T_TTL }),
+    ).toHaveLength(0);
     store.close();
   });
 
@@ -610,7 +669,10 @@ describe('principal-system tables (schema v4)', () => {
     raw.exec('PRAGMA user_version = 2');
     raw.close();
 
-    const migrated = ContinuumSQLiteStore.open({ databasePath });
+    const migrated = ContinuumSQLiteStore.open({
+      databasePath,
+      allowSchemaMigration: true,
+    });
     expect(migrated.status().mode).toBe('READ_WRITE');
     const fixture = bundle(1);
     migrated.commitSimulationRecord({ ...fixture, completedAudit: null });
@@ -642,27 +704,8 @@ describe('principal-system tables (schema v4)', () => {
       detail: 'legacy v3 failed dispatch',
     };
     const raw = new DatabaseSync(databasePath);
-    raw.exec('DROP TABLE gate_receipts');
-    raw.exec(`
-      CREATE TABLE gate_receipts (
-        receipt_sequence INTEGER PRIMARY KEY,
-        proposal_id TEXT NOT NULL,
-        request_id TEXT NOT NULL,
-        workspace_id TEXT NOT NULL,
-        capability_id TEXT NOT NULL,
-        principal_kind TEXT NOT NULL,
-        principal_id TEXT NOT NULL,
-        verdict TEXT NOT NULL,
-        outcome TEXT NOT NULL,
-        proposal_json TEXT NOT NULL CHECK (json_valid(proposal_json)),
-        proposal_digest TEXT NOT NULL,
-        decision_json TEXT NOT NULL CHECK (json_valid(decision_json)),
-        decision_digest TEXT NOT NULL,
-        receipt_json TEXT NOT NULL CHECK (json_valid(receipt_json)),
-        receipt_digest TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      ) STRICT
-    `);
+    replaceGateReceiptsWithReleasedV3Shape(raw);
+    replaceSimulationRecordsWithReleasedV3Shape(raw);
     raw
       .prepare(
         `INSERT INTO gate_receipts (
@@ -692,7 +735,10 @@ describe('principal-system tables (schema v4)', () => {
     raw.exec('PRAGMA user_version = 3');
     raw.close();
 
-    const migrated = ContinuumSQLiteStore.open({ databasePath });
+    const migrated = ContinuumSQLiteStore.open({
+      databasePath,
+      allowSchemaMigration: true,
+    });
     expect(migrated.status().mode).toBe('READ_WRITE');
     const legacy = migrated.listGateReceipts(WORKSPACE_ID);
     expect(legacy[0]).toMatchObject({
@@ -712,6 +758,81 @@ describe('principal-system tables (schema v4)', () => {
     migrated.close();
   });
 
+  it('atomically stamps v4 and recovers the exact historical committed-v4/stale-v3 state', () => {
+    mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+    const root = mkdtempSync(join(TASK_TEMP_ROOT, 'principal-v3-stale-stamp-'));
+    tempRoots.push(root);
+    const databasePath = join(root, 'continuum.sqlite');
+    const seeded = ContinuumSQLiteStore.open({ databasePath });
+    seeded.close();
+
+    const raw = new DatabaseSync(databasePath);
+    replaceGateReceiptsWithReleasedV3Shape(raw);
+    replaceSimulationRecordsWithReleasedV3Shape(raw);
+    raw.exec('PRAGMA user_version = 3');
+    raw.exec(CONTINUUM_SQLITE_V3_TO_V4);
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+
+    // Reproduce the state made possible by the historical two-transaction
+    // implementation: the v4 transaction committed, then the process died
+    // before the separate version write.
+    raw.exec('PRAGMA user_version = 3');
+    raw.close();
+    const beforeInspection = readFileSync(databasePath);
+
+    const inspected = ContinuumSQLiteStore.open({
+      databasePath,
+      inspectOnly: true,
+    });
+    expect(inspected.status()).toMatchObject({
+      mode: 'READ_ONLY_INTEGRITY_FAILURE',
+      authorityIntegrity: 'failed',
+    });
+    expect(inspected.status().issues.join('\n')).toMatch(
+      /v4 migration transaction is already committed/u,
+    );
+    inspected.close();
+    expect(readFileSync(databasePath).equals(beforeInspection)).toBe(true);
+
+    expect(() => ContinuumSQLiteStore.open({ databasePath })).toThrow(
+      /requires explicit allowSchemaMigration authorization/u,
+    );
+    const recovered = ContinuumSQLiteStore.open({
+      databasePath,
+      allowSchemaMigration: true,
+    });
+    expect(recovered.status().mode).toBe('READ_WRITE');
+    recovered.close();
+
+    const verification = new DatabaseSync(databasePath, { readOnly: true });
+    expect(verification.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: CONTINUUM_SQLITE_SCHEMA_VERSION,
+    });
+    verification.close();
+  });
+
+  it('rejects a mixed v3/v4 migration shape instead of guessing', () => {
+    mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+    const root = mkdtempSync(join(TASK_TEMP_ROOT, 'principal-v3-mixed-'));
+    tempRoots.push(root);
+    const databasePath = join(root, 'continuum.sqlite');
+    const seeded = ContinuumSQLiteStore.open({ databasePath });
+    seeded.close();
+    const raw = new DatabaseSync(databasePath);
+    // Released-v3 Gate table combined with a v4 Simulation table is neither
+    // released v3 nor the exact historical post-commit recovery shape.
+    replaceGateReceiptsWithReleasedV3Shape(raw);
+    raw.exec('PRAGMA user_version = 3');
+    raw.close();
+
+    expect(() =>
+      ContinuumSQLiteStore.open({
+        databasePath,
+        allowSchemaMigration: true,
+      }),
+    ).toThrow(/inconsistent gate\/simulation migration shape/u);
+  });
+
   it('still refuses databases older than the released migration path', () => {
     mkdirSync(TASK_TEMP_ROOT, { recursive: true });
     const root = mkdtempSync(join(TASK_TEMP_ROOT, 'principal-refuse-'));
@@ -722,7 +843,12 @@ describe('principal-system tables (schema v4)', () => {
     const raw = new DatabaseSync(databasePath);
     raw.exec('PRAGMA user_version = 1');
     raw.close();
-    expect(() => ContinuumSQLiteStore.open({ databasePath })).toThrow(
+    expect(() =>
+      ContinuumSQLiteStore.open({
+        databasePath,
+        allowSchemaMigration: true,
+      }),
+    ).toThrow(
       /no released migration path/u,
     );
   });
@@ -767,7 +893,9 @@ describe('minds principal bindings (schema v5)', () => {
 
   const freshDatabasePath = (label: string): string => {
     mkdirSync(TASK_TEMP_ROOT, { recursive: true });
-    return join(mkdtempSync(join(TASK_TEMP_ROOT, `${label}-`)), 'db.sqlite');
+    const root = mkdtempSync(join(TASK_TEMP_ROOT, `${label}-`));
+    tempRoots.push(root);
+    return join(root, 'db.sqlite');
   };
 
   it('records, reads back, counts, and survives reopen verification', () => {
@@ -867,7 +995,10 @@ describe('minds principal bindings (schema v5)', () => {
     raw.exec('DROP TABLE minds_principal_bindings');
     raw.exec('PRAGMA user_version = 4');
     raw.close();
-    const migrated = ContinuumSQLiteStore.open({ databasePath });
+    const migrated = ContinuumSQLiteStore.open({
+      databasePath,
+      allowSchemaMigration: true,
+    });
     expect(migrated.status().mode).toBe('READ_WRITE');
     expect(migrated.status().mindsPrincipalBindingCount).toBe(0);
     migrated.recordMindsPrincipalBinding(bindingFixture(1));

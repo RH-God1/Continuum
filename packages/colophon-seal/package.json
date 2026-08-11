@@ -1,0 +1,22 @@
+{
+  "name": "@continuum/colophon-seal",
+  "version": "0.2.0-experimental",
+  "private": true,
+  "type": "module",
+  "description": "Experimental, non-production Colophon Seal evidence core and verifier library",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@continuum/memory-kernel": "workspace:*",
+    "zod": "4.4.3"
+  }
+}

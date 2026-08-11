@@ -40,6 +40,15 @@ export const AcquisitionCandidateIdSchema = prefixedUuid('acq');
 export const DelegationGrantIdSchema = prefixedUuid('dlg');
 export const AgencyEventIdSchema = prefixedUuid('agy');
 export const ContextPackageIdSchema = prefixedUuid('ctx');
+export const TrustLensExplanationIdSchema = prefixedUuid('tle');
+export const ColophonProjectIdSchema = prefixedUuid('clp');
+export const ColophonArtifactIdSchema = prefixedUuid('art');
+export const ContributionCapsuleIdSchema = prefixedUuid('cpc');
+export const ObservedContributionIdSchema = prefixedUuid('ctr');
+export const DisclosureReceiptIdSchema = prefixedUuid('dsr');
+export const ArtifactDerivationIdSchema = prefixedUuid('drv');
+export const LineageDisputeIdSchema = prefixedUuid('lnd');
+export const ContributionRecallIdSchema = prefixedUuid('clr');
 
 /** Registered deterministic worker rule identity (ADR-002). */
 export const RuleIdSchema = z
@@ -54,10 +63,16 @@ export const Sha256DigestSchema = z
   .string()
   .regex(/^sha256:[0-9a-f]{64}$/u);
 
-export const CanonicalTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, 'timestamp must be canonical UTC ISO-8601 with milliseconds');
+export const CanonicalTimestampSchema = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u,
+    'timestamp must use a four-digit year and canonical UTC milliseconds',
+  )
+  .refine((value) => {
+    const timestamp = Date.parse(value);
+    return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+  }, 'timestamp must be canonical UTC ISO-8601 with milliseconds');
 
 export const MemoryScopePathSchema = z
   .string()
@@ -81,3 +96,11 @@ export type MemoryId = z.infer<typeof MemoryIdSchema>;
 export type UserId = z.infer<typeof UserIdSchema>;
 export type ServiceId = z.infer<typeof ServiceIdSchema>;
 export type Sha256Digest = z.infer<typeof Sha256DigestSchema>;
+export type ColophonProjectId = z.infer<typeof ColophonProjectIdSchema>;
+export type ColophonArtifactId = z.infer<typeof ColophonArtifactIdSchema>;
+export type ContributionCapsuleId = z.infer<
+  typeof ContributionCapsuleIdSchema
+>;
+export type ObservedContributionId = z.infer<
+  typeof ObservedContributionIdSchema
+>;

@@ -178,7 +178,11 @@ export const ATTENTION_RULE_REGISTRY: readonly AttentionRuleDefinition[] =
       allowedCardKinds: Object.freeze(['effect_notice'] as const),
       derive: ({ store, workspaceId, nowIso }: AttentionRuleContext) =>
         store
-          .listGateReceipts(workspaceId)
+          .listGateReceipts(workspaceId, {
+            since: new Date(
+              Date.parse(nowIso) - NOTIFY_WINDOW_MS,
+            ).toISOString(),
+          })
           .filter(
             (entry) =>
               entry.decision.obligations.notifyOwner &&

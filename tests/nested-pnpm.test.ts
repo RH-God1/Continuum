@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import test, { after } from 'node:test';
+import {
+  chmodSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +20,10 @@ const scratchRoot = resolve(projectRoot, '.agent-tmp');
 mkdirSync(scratchRoot, { recursive: true });
 const scratch = mkdtempSync(join(scratchRoot, 'nested-pnpm-'));
 const fakeNode = '/fake/bin/node';
+
+after(() => {
+  rmSync(scratch, { recursive: true, force: true });
+});
 
 test('npm_execpath naming a pnpm JS CLI re-enters it through Node', () => {
   const cli = join(scratch, 'pnpm.cjs');

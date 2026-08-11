@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type {
   ActionEvent,
   ConstraintRecord,
+  DecisionRecord,
   DelegationGrant,
+  GoalRecord,
   ImpactEdge,
   IntentRecord,
   PlanTaskRecord,
@@ -97,6 +99,46 @@ const task = (overrides: Partial<PlanTaskRecord> = {}): PlanTaskRecord => ({
   status: 'pending',
   blockers: [],
   completionEvidence: null,
+  createdBy: OWNER,
+  createdAt: T0,
+  ...overrides,
+});
+
+const decision = (
+  overrides: Partial<DecisionRecord> = {},
+): DecisionRecord => ({
+  protocol: 'continuum.decision-record.v1',
+  decisionRecordId: id('dcr'),
+  workspaceId: WORKSPACE,
+  question: 'Which export format should be used?',
+  alternatives: [
+    { key: 'markdown', summary: 'Markdown', whyNot: null },
+    { key: 'plain-text', summary: 'Plain text', whyNot: 'Less structured.' },
+  ],
+  selectedKey: 'markdown',
+  reason: 'Markdown preserves structure.',
+  confidence: 'high',
+  evidenceMemoryIds: [],
+  intentIds: [],
+  constraintIds: [],
+  status: 'active',
+  supersedesDecisionRecordId: null,
+  decidedBy: OWNER,
+  createdAt: T0,
+  ...overrides,
+});
+
+const goal = (overrides: Partial<GoalRecord> = {}): GoalRecord => ({
+  protocol: 'continuum.goal-record.v1',
+  goalId: id('gol'),
+  workspaceId: WORKSPACE,
+  title: 'Produce a continuity brief',
+  objective: 'Export a verified continuity brief.',
+  completionCondition: 'The brief has a verified read-back.',
+  intentIds: [],
+  decisionRecordIds: [],
+  evidenceMemoryIds: [],
+  status: 'open',
   createdBy: OWNER,
   createdAt: T0,
   ...overrides,
@@ -327,6 +369,121 @@ describe('context compiler', () => {
     const pkg = compileContextPackage({ ...baseInput(), unknowns: many });
     expect(pkg.unknowns).toHaveLength(32);
     expect(pkg.unknowns.at(-1)).toMatch(/further unknown entries omitted/u);
+    expect(
+      pkg.excluded.filter((entry) =>
+        entry.ref.id.startsWith('context-budget:unknown:'),
+      ),
+    ).toHaveLength(9);
+  });
+
+  it('narrows goal-linked authority to the requested goal', () => {
+    const targetIntent = intent({ scope: { scopePath: '/', objects: [] } });
+    const unrelatedIntent = intent({ scope: { scopePath: '/', objects: [] } });
+    const targetDecision = decision({ intentIds: [targetIntent.intentId] });
+    const unrelatedDecision = decision({ intentIds: [unrelatedIntent.intentId] });
+    const targetGoal = goal({
+      intentIds: [targetIntent.intentId],
+      decisionRecordIds: [targetDecision.decisionRecordId],
+    });
+    const unrelatedGoal = goal({
+      intentIds: [unrelatedIntent.intentId],
+      decisionRecordIds: [unrelatedDecision.decisionRecordId],
+    });
+    const targetTask = task({ goalId: targetGoal.goalId });
+    const unrelatedTask = task({ goalId: unrelatedGoal.goalId });
+    const pkg = compileContextPackage({
+      ...baseInput(),
+      goalId: targetGoal.goalId,
+      intents: [targetIntent, unrelatedIntent],
+      decisions: [targetDecision, unrelatedDecision],
+      goals: [targetGoal, unrelatedGoal],
+      tasks: [targetTask, unrelatedTask],
+      capabilityGaps: [
+        {
+          protocol: 'continuum.capability-gap.v1',
+          gapId: id('cgp'),
+          workspaceId: WORKSPACE,
+          requiredCapabilityId: 'export.continuity.brief',
+          availability: 'gated',
+          neededForGoalId: targetGoal.goalId,
+          neededForTaskId: targetTask.taskId,
+          detail: 'Target gap.',
+          status: 'open',
+          createdBy: OWNER,
+          createdAt: T0,
+        },
+        {
+          protocol: 'continuum.capability-gap.v1',
+          gapId: id('cgp'),
+          workspaceId: WORKSPACE,
+          requiredCapabilityId: 'external.publish',
+          availability: 'absent',
+          neededForGoalId: unrelatedGoal.goalId,
+          neededForTaskId: unrelatedTask.taskId,
+          detail: 'Unrelated gap.',
+          status: 'open',
+          createdBy: OWNER,
+          createdAt: T0,
+        },
+      ],
+    });
+
+    expect(pkg.activeIntents.map((entry) => entry.intentId)).toEqual([
+      targetIntent.intentId,
+    ]);
+    expect(pkg.relevantDecisions.map((entry) => entry.decisionRecordId)).toEqual([
+      targetDecision.decisionRecordId,
+    ]);
+    expect(pkg.openGoals.map((entry) => entry.goalId)).toEqual([
+      targetGoal.goalId,
+    ]);
+    expect(pkg.openTasks.map((entry) => entry.taskId)).toEqual([
+      targetTask.taskId,
+    ]);
+    expect(pkg.capabilityGaps).toHaveLength(1);
+    expect(pkg.capabilityGaps[0]?.neededForGoalId).toBe(targetGoal.goalId);
+    expect(pkg.excluded.map((entry) => entry.ref.id)).toEqual(
+      expect.arrayContaining([
+        unrelatedIntent.intentId,
+        unrelatedDecision.decisionRecordId,
+        unrelatedGoal.goalId,
+        unrelatedTask.taskId,
+      ]),
+    );
+  });
+
+  it('records exclusions for attention and capability budget slices', () => {
+    const openAttentionCardIds = Array.from({ length: 34 }, (_, index) =>
+      `atc_00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    );
+    const capabilities = Array.from({ length: 66 }, (_, index) => ({
+      capabilityId: `capability.test${String(index)}`,
+      riskLevel: 'low' as const,
+      mindVerdictPreview: 'ALLOW' as const,
+    }));
+    const droppedCapabilityIds = [...capabilities]
+      .sort((left, right) => left.capabilityId.localeCompare(right.capabilityId))
+      .slice(64)
+      .map((entry) => entry.capabilityId);
+    const pkg = compileContextPackage({
+      ...baseInput(),
+      openAttentionCardIds,
+      capabilities,
+    });
+
+    expect(pkg.openAttentionCardIds).toHaveLength(32);
+    expect(pkg.availableCapabilities).toHaveLength(64);
+    const budgetRefs = pkg.excluded
+      .filter((entry) => entry.reason === 'budget')
+      .map((entry) => entry.ref.id);
+    expect(budgetRefs).toEqual(
+      expect.arrayContaining([
+        `attention:${openAttentionCardIds[32]}`,
+        `attention:${openAttentionCardIds[33]}`,
+        `capability:${droppedCapabilityIds[0]}`,
+        `capability:${droppedCapabilityIds[1]}`,
+      ]),
+    );
   });
 
   it('produces a stable content hash for identical stored state', () => {
@@ -345,6 +502,51 @@ describe('context compiler', () => {
 });
 
 describe('planning engine', () => {
+  it('blocks an unresolved manual precondition until explicit evidence is supplied', () => {
+    const statement = 'The owner has reviewed the final recipient list.';
+    const guarded = task({
+      preconditions: [{ kind: 'manual', statement }],
+    });
+    const environment = {
+      registeredCapabilityIds: [],
+      reachableCapabilityIds: [],
+      verifiedObservationsByTask: {},
+    };
+
+    const unresolved = derivePlanState([guarded], environment)[0];
+    expect(unresolved?.derivedStatus).toBe('blocked');
+    expect(unresolved?.unmetManualPreconditions).toEqual([statement]);
+
+    const satisfied = derivePlanState([guarded], {
+      ...environment,
+      manualPreconditionEvidenceByTask: {
+        [guarded.taskId]: [{ statement, evidenceId: 'obs_manual_review' }],
+      },
+    })[0];
+    expect(satisfied?.derivedStatus).toBe('ready');
+    expect(satisfied?.unmetManualPreconditions).toEqual([]);
+  });
+
+  it('re-derives a stale stored blocked status once no blocker remains', () => {
+    const stale = task({
+      status: 'blocked',
+      blockers: [
+        {
+          statement: 'The external review was previously unavailable.',
+          since: T0,
+        },
+      ],
+    });
+    const [derived] = derivePlanState([stale], {
+      registeredCapabilityIds: [],
+      reachableCapabilityIds: [],
+      verifiedObservationsByTask: {},
+    });
+    expect(derived?.currentStatus).toBe('blocked');
+    expect(derived?.derivedStatus).toBe('ready');
+    expect(derived?.reasons.join(' ')).toMatch(/stored status is blocked/u);
+  });
+
   it('blocks on unmet dependencies and distinguishes absent from unreachable capabilities', () => {
     const goalId = id('gol');
     const first = task({ goalId, status: 'in_progress' });

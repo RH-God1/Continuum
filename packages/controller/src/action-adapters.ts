@@ -1,12 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import {
+  chmodSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import type { Stats } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
+import { WorkspaceIdSchema } from '@continuum/contracts';
 import { sha256Utf8 } from '@continuum/memory-kernel';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
@@ -55,6 +61,8 @@ export interface ActionAdapterInput {
   readonly workspaceId: string;
   readonly params: Readonly<Record<string, unknown>>;
   readonly now: string;
+  /** Aborted when the gate's wall-clock bound expires. Adapters must honor it. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -100,21 +108,111 @@ const requireString = (
 /** Absolute, non-traversing destination inside an operator-chosen root. */
 const resolveExportPath = (
   exportRoot: string,
+  workspaceId: string,
   fileName: string,
 ): string => {
   if (!isAbsolute(exportRoot)) {
     throw new Error('the export root must be an absolute path');
   }
+  const workspace = WorkspaceIdSchema.parse(workspaceId);
   if (!/^[a-z0-9][a-z0-9._-]{0,127}\.md$/u.test(fileName)) {
     throw new Error(
       'the export file name must be a simple lowercase .md name with no path separators',
     );
   }
-  const target = resolve(exportRoot, fileName);
+  const target = resolve(exportRoot, workspace, fileName);
   if (!target.startsWith(`${resolve(exportRoot)}/`)) {
     throw new Error('the export target escaped its configured root');
   }
   return target;
+};
+
+const pathState = (path: string): Stats | null => {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (
+      error !== null &&
+      typeof error === 'object' &&
+      (error as { code?: unknown }).code === 'ENOENT'
+    ) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+const assertSafeExportPaths = (
+  exportRoot: string,
+  workspaceId: string,
+  target: string,
+): void => {
+  const rootState = pathState(exportRoot);
+  if (
+    rootState !== null &&
+    (!rootState.isDirectory() || rootState.isSymbolicLink())
+  ) {
+    throw new Error('the export root must be a real directory, not a symbolic link');
+  }
+  const workspaceDirectory = resolve(exportRoot, WorkspaceIdSchema.parse(workspaceId));
+  const workspaceState = pathState(workspaceDirectory);
+  if (
+    workspaceState !== null &&
+    (!workspaceState.isDirectory() || workspaceState.isSymbolicLink())
+  ) {
+    throw new Error(
+      'the Workspace export directory must be a real directory, not a symbolic link',
+    );
+  }
+  const targetState = pathState(target);
+  if (
+    targetState !== null &&
+    (!targetState.isFile() || targetState.isSymbolicLink())
+  ) {
+    throw new Error('the export target must be a regular file, not a link or device');
+  }
+};
+
+const prepareExportTarget = (
+  exportRoot: string,
+  workspaceId: string,
+  fileName: string,
+): string => {
+  const target = resolveExportPath(exportRoot, workspaceId, fileName);
+  assertSafeExportPaths(exportRoot, workspaceId, target);
+  mkdirSync(exportRoot, { recursive: true, mode: 0o700 });
+  const workspaceDirectory = dirname(target);
+  if (pathState(workspaceDirectory) === null) {
+    mkdirSync(workspaceDirectory, { recursive: false, mode: 0o700 });
+  }
+  assertSafeExportPaths(exportRoot, workspaceId, target);
+  return target;
+};
+
+const writeAtomicPrivateFile = (target: string, contents: string): void => {
+  const staging = resolve(
+    dirname(target),
+    `.${target.slice(target.lastIndexOf('/') + 1)}.${randomUUID()}.partial`,
+  );
+  try {
+    writeFileSync(staging, contents, {
+      encoding: 'utf8',
+      flag: 'wx',
+      mode: 0o600,
+    });
+    renameSync(staging, target);
+    chmodSync(target, 0o600);
+  } catch (error) {
+    // The staging file belongs to this exact attempt and is fully
+    // regenerable. If rename already consumed it, ENOENT is a safe no-op.
+    try {
+      unlinkSync(staging);
+    } catch {
+      // Cleanup must not overwrite the original filesystem failure or make
+      // a claim about whether the final target landed.
+    }
+    throw error;
+  }
 };
 
 /**
@@ -194,7 +292,8 @@ export const createContinuityBriefExporter = (
     const fileName = requireString(input.params, 'fileName');
     // Validate the destination here, at request time: an unusable target
     // must be refused before an attempt is recorded, not after.
-    resolveExportPath(exportRoot, fileName);
+    const target = resolveExportPath(exportRoot, input.workspaceId, fileName);
+    assertSafeExportPaths(exportRoot, input.workspaceId, target);
     return `export.continuity.brief:${input.workspaceId}:${fileName}`;
   },
 
@@ -205,6 +304,7 @@ export const createContinuityBriefExporter = (
 
   provenance(input) {
     const fileName = requireString(input.params, 'fileName');
+    const target = resolveExportPath(exportRoot, input.workspaceId, fileName);
     return {
       // Exactly the memories the rendered brief asserts, so correcting one
       // reaches this export and the file it wrote.
@@ -212,21 +312,24 @@ export const createContinuityBriefExporter = (
         .listMemories(input.workspaceId)
         .filter((memory) => memory.status === 'active')
         .map((memory) => memory.memoryId),
-      producedObjectId: `file:${resolveExportPath(exportRoot, fileName)}`,
+      // Absolute paths are host-private and unbounded. Commit the exact
+      // target into a stable, bounded identity instead of copying the path
+      // into an authority node that caps IDs at 256 characters.
+      producedObjectId: `file:${digestOf(target)}`,
     };
   },
 
   async execute(input) {
     const fileName = requireString(input.params, 'fileName');
-    const target = resolveExportPath(exportRoot, fileName);
+    const target = prepareExportTarget(exportRoot, input.workspaceId, fileName);
     const rendered = renderContinuityBrief(input);
-    mkdirSync(dirname(target), { recursive: true });
+    if (input.signal?.aborted === true) {
+      return { disposition: 'unknown', detail: 'export was aborted before writing' };
+    }
     // Write-then-rename: a reader never observes a partial brief, and an
     // interrupted export leaves either the old file or the new one.
-    const staging = `${target}.partial`;
     try {
-      writeFileSync(staging, rendered.body, { encoding: 'utf8', flag: 'w' });
-      renameSync(staging, target);
+      writeAtomicPrivateFile(target, rendered.body);
     } catch (error) {
       // The rename may or may not have landed; say so rather than guessing.
       return {
@@ -242,7 +345,8 @@ export const createContinuityBriefExporter = (
 
   async verify(input) {
     const fileName = requireString(input.params, 'fileName');
-    const target = resolveExportPath(exportRoot, fileName);
+    const target = resolveExportPath(exportRoot, input.workspaceId, fileName);
+    assertSafeExportPaths(exportRoot, input.workspaceId, target);
     // Independent read: the file on disk, not the buffer we just wrote.
     let contents: string;
     try {
@@ -264,14 +368,19 @@ export const createContinuityBriefExporter = (
 
   async compensate(input) {
     const fileName = requireString(input.params, 'fileName');
-    const target = resolveExportPath(exportRoot, fileName);
+    const target = prepareExportTarget(exportRoot, input.workspaceId, fileName);
     // Compensation supersedes rather than deletes: project data is never
     // removed by an agent, so the reversal is a withdrawal marker.
     try {
-      writeFileSync(
+      if (input.signal?.aborted === true) {
+        return {
+          disposition: 'unknown',
+          detail: 'withdrawal was aborted before writing',
+        };
+      }
+      writeAtomicPrivateFile(
         target,
         `# Withdrawn\n\nThis export was withdrawn at ${input.now} because the facts it was built from were corrected.\n`,
-        { encoding: 'utf8', flag: 'w' },
       );
     } catch (error) {
       return {

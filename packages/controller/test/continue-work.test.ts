@@ -192,7 +192,7 @@ const openHarness = async (
       confirmation: {
         confirmedBy: REVIEWER_ID,
         confirmedAt: T3,
-        renderedContextSha256: digest(7),
+        renderedContextSha256: compiled.confirmationPresentationSha256,
       },
     });
     if (execution.receipt.outcome !== 'confirmed_executed') {
@@ -584,7 +584,7 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
       confirmation: {
         confirmedBy: REVIEWER_ID,
         confirmedAt: T3,
-        renderedContextSha256: digest(7),
+        renderedContextSha256: compiled.confirmationPresentationSha256,
       },
     });
     const result = await continueWork.continueWork(

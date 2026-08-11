@@ -14,13 +14,16 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const storageModule = await import(
   resolve(projectRoot, 'packages/storage-sqlite/dist/src/index.js')
 );
-const { ContinuumSQLiteStore } = storageModule;
+const { CONTINUUM_SQLITE_SCHEMA_VERSION, ContinuumSQLiteStore } = storageModule;
 
 const command = process.argv[2];
 const databasePath = process.env['CONTINUUM_DB_PATH'];
 const journalAnchorPath = process.env['CONTINUUM_JOURNAL_ANCHOR_PATH'];
 const confirmBootstrap = process.argv.includes(
   '--confirm-verified-recovery-baseline',
+);
+const confirmReplacement = process.argv.includes(
+  '--confirm-anchor-replacement',
 );
 
 const output = (payload: Record<string, unknown>): void => {
@@ -31,7 +34,7 @@ if (command !== 'bootstrap' && command !== 'verify') {
   output({
     outcome: 'invalid_command',
     usage:
-      'node scripts/journal-anchor.ts <bootstrap|verify> [--confirm-verified-recovery-baseline]',
+      'node scripts/journal-anchor.ts <bootstrap|verify> [--confirm-verified-recovery-baseline] [--confirm-anchor-replacement]',
   });
   process.exit(2);
 }
@@ -60,6 +63,41 @@ if (command === 'bootstrap' && !confirmBootstrap) {
   process.exit(3);
 }
 
+let inspectionStatus: ReturnType<InstanceType<typeof ContinuumSQLiteStore>['status']>;
+let schemaVersionBefore: number | null;
+try {
+  const inspection = ContinuumSQLiteStore.open({
+    databasePath,
+    inspectOnly: true,
+  });
+  try {
+    inspectionStatus = inspection.status();
+    schemaVersionBefore = inspection.inspectedSchemaVersion;
+  } finally {
+    inspection.close();
+  }
+} catch (error) {
+  output({
+    outcome: 'inspection_failed',
+    error: error instanceof Error ? error.message : String(error),
+    externalEffects: 'source SQLite file opened read-only; no Anchor or network write',
+  });
+  process.exit(1);
+}
+if (schemaVersionBefore !== CONTINUUM_SQLITE_SCHEMA_VERSION) {
+  output({
+    outcome: 'migration_required',
+    schemaVersionBefore,
+    schemaVersionRequired: CONTINUUM_SQLITE_SCHEMA_VERSION,
+    authorityIntegrity: inspectionStatus.authorityIntegrity,
+    issues: inspectionStatus.issues,
+    remediation:
+      'create and verify a fresh paired database/Anchor recovery point, then run the separately approved schema migration before bootstrapping or verifying this Anchor',
+    externalEffects: 'source SQLite file opened read-only; no Anchor or network write',
+  });
+  process.exit(4);
+}
+
 let verificationSnapshot:
   | Awaited<ReturnType<typeof createSQLiteVerificationSnapshot>>
   | undefined;
@@ -76,7 +114,12 @@ try {
     journalAnchorPath:
       verificationSnapshot?.journalAnchorPath ?? journalAnchorPath,
     ...(command === 'bootstrap'
-      ? { allowJournalAnchorBootstrap: true }
+      ? {
+          allowJournalAnchorBootstrap: true,
+          ...(confirmReplacement
+            ? { allowJournalAnchorReplacement: true }
+            : {}),
+        }
       : {}),
   });
   try {
@@ -90,7 +133,8 @@ try {
      * anchor protected almost nothing.
      */
     const reducedCoverage =
-      status.journalAnchorCoverage === 'memory_journal_only';
+      status.journalAnchorCoverage === 'memory_journal_only' ||
+      status.journalAnchorCoverage === 'registered_authority_journals_v2';
     const passed =
       status.mode === 'READ_WRITE' && status.journalTailAnchor === 'verified';
     output({
@@ -108,13 +152,17 @@ try {
       ...(reducedCoverage
         ? {
             coverageWarning:
-              'this anchor only covers memory_events; agency, action, observation, impact and receipt journals are NOT anchored. Re-run `pnpm journal-anchor:bootstrap` to upgrade it in place.',
+              status.journalAnchorCoverage === 'memory_journal_only'
+                ? 'this v1 anchor only covers memory_events. Re-run the explicitly confirmed bootstrap on the current schema to append a v3 checkpoint.'
+                : 'this v2 anchor covers only its registered subset and excludes several spend/attention/delegation journals. Re-run the explicitly confirmed bootstrap on the current schema to append a v3 checkpoint.',
           }
         : {}),
       authorityIntegrity: status.authorityIntegrity,
       eventCount: status.eventCount,
       workspaceCount: status.workspaceCount,
       issues: status.issues,
+      schemaVersionBefore,
+      schemaVersionAfter: CONTINUUM_SQLITE_SCHEMA_VERSION,
       verificationMode:
         command === 'verify'
           ? 'consistent read-only source snapshots; temporary copies removed'

@@ -64,7 +64,7 @@ export const buildAgencyDeclarationPlan = (
     fail('agency declaration crosses the workspace boundary');
   }
 
-  const existing = store.getAgencyRecord(recordId);
+  const existing = store.getAgencyRecord(input.workspaceId, recordId);
   if (input.kind === 'declared' && existing !== null) {
     /**
      * Record ids are caller-supplied, so "already exists" is not by itself
@@ -144,7 +144,7 @@ export const buildAgencyDeclarationPlan = (
   const supersededId = supersededRecordId(record);
   if (input.kind === 'declared' && supersededId !== null) {
     const superseded =
-      store.getAgencyRecord(supersededId) ??
+      store.getAgencyRecord(input.workspaceId, supersededId) ??
       fail(`supersession names an undeclared record ${supersededId}`);
     if (superseded.status === 'superseded') {
       fail(`record ${supersededId} is already superseded`);

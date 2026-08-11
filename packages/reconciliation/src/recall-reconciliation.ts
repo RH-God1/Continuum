@@ -16,16 +16,95 @@ import { z } from 'zod';
  * recall observably said against Verified Memory, and compile the typed
  * correction brief for divergence. The classifier is deliberately
  * conservative — entailment is not locally decidable (LIMITATIONS 18), so
- * v1 judges only normalized verbatim containment of canonical claims. A
- * probe this classifier cannot decide is UNTESTABLE, never guessed.
+ * v2 judges normalized verbatim containment, refuses adjacent negation, and
+ * prevents a current refinement from impersonating its shorter predecessor.
  */
-export const RECALL_CLASSIFIER_VERSION = 'v1';
+export const RECALL_CLASSIFIER_VERSION = 'v2';
 
 const normalize = (value: string): string =>
   value.replace(/\s+/gu, '').toLowerCase();
 
 const containsClaim = (observedText: string, claim: string): boolean =>
   normalize(observedText).includes(normalize(claim));
+
+interface TextSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
+const spansOf = (observedText: string, claim: string): readonly TextSpan[] => {
+  const observed = normalize(observedText);
+  const target = normalize(claim);
+  if (target.length === 0) return [];
+  const spans: TextSpan[] = [];
+  let from = 0;
+  for (;;) {
+    const start = observed.indexOf(target, from);
+    if (start < 0) break;
+    spans.push({ start, end: start + target.length });
+    from = start + 1;
+  }
+  return spans;
+};
+
+const NEGATION_MARKERS = [
+  '不认为',
+  '并非',
+  '不是',
+  '不再',
+  '未曾',
+  '没有',
+  'donot',
+  'doesnot',
+  'didnot',
+  'isnot',
+  'wasnot',
+  'arenot',
+  'werenot',
+  "isn't",
+  "wasn't",
+  "aren't",
+  "weren't",
+  'never',
+  'nolonger',
+  'nottrue',
+] as const;
+
+const hasAdjacentNegatedMatch = (
+  observedText: string,
+  claim: string,
+): boolean => {
+  const observed = normalize(observedText);
+  return spansOf(observedText, claim).some(({ start }) => {
+    // This is intentionally a refusal heuristic, not an entailment engine.
+    // A possible false positive becomes UNTESTABLE; it never becomes a
+    // fabricated ALIGNED verdict.
+    const prefix = observed.slice(Math.max(0, start - 24), start);
+    return NEGATION_MARKERS.some((marker) => prefix.includes(marker));
+  });
+};
+
+const hasUnshadowedStaleMatch = (
+  observedText: string,
+  staleClaim: string,
+  activeClaims: readonly string[],
+): boolean => {
+  const staleSpans = spansOf(observedText, staleClaim);
+  if (staleSpans.length === 0) return false;
+  const activeSpans = activeClaims.flatMap((claim) =>
+    spansOf(observedText, claim),
+  );
+  return staleSpans.some(
+    (staleSpan) =>
+      !activeSpans.some(
+        (activeSpan) =>
+          staleSpan.start >= activeSpan.start &&
+          staleSpan.end <= activeSpan.end &&
+          (staleSpan.start !== activeSpan.start ||
+            staleSpan.end !== activeSpan.end),
+      ),
+  );
+};
 
 export const NativeRecallProbeOutcomeSchema = z
   .object({
@@ -61,8 +140,19 @@ export const classifyNativeRecall = (
   const holdsAllActive = expected.every((memory) =>
     containsClaim(outcome.observedText, memory.canonicalClaim),
   );
+  if (
+    expected.some((memory) =>
+      hasAdjacentNegatedMatch(outcome.observedText, memory.canonicalClaim),
+    )
+  ) {
+    return 'UNTESTABLE';
+  }
   const holdsAnyStale = stale.some((memory) =>
-    containsClaim(outcome.observedText, memory.canonicalClaim),
+    hasUnshadowedStaleMatch(
+      outcome.observedText,
+      memory.canonicalClaim,
+      expected.map((active) => active.canonicalClaim),
+    ),
   );
   if (holdsAllActive && holdsAnyStale) return 'CONFLICTED';
   if (holdsAllActive) return 'ALIGNED';
@@ -117,7 +207,9 @@ const explain = (
     case 'ABSTAINED':
       return 'Mind 明示无法回答。';
     case 'UNTESTABLE':
-      return '没有可对照的现行权威 Claim，探针不可判定。';
+      return input.expectedActive.length === 0
+        ? '没有可对照的现行权威 Claim，探针不可判定。'
+        : `原生召回在现行 Claim 附近出现否定或反驳标记；分类器 ${RECALL_CLASSIFIER_VERSION} 无法仅凭逐字包含安全判定。`;
   }
 };
 

@@ -17,6 +17,9 @@
   },
   "dependencies": {
     "@continuum/agency": "workspace:*",
+    "@continuum/bazaar-trust-lens": "workspace:*",
+    "@continuum/colophon": "workspace:*",
+    "@continuum/colophon-seal": "workspace:*",
     "@continuum/contracts": "workspace:*",
     "@continuum/memory-kernel": "workspace:*",
     "@continuum/memory-domain": "workspace:*",

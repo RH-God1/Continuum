@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrincipalBinding } from '@continuum/contracts';
 import {
+  AgencyDeskController,
   CaptureToMemoryController,
   ProposalGate,
 } from '@continuum/controller';
@@ -22,6 +23,8 @@ import {
 
 const directories: string[] = [];
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -31,6 +34,7 @@ const prefixedId = (prefix: string, value: number): string =>
   `${prefix}_00000000-0000-4000-8000-${String(value).padStart(12, '0')}`;
 
 const WORKSPACE_ID = prefixedId('wsp', 1);
+const SECOND_WORKSPACE_ID = prefixedId('wsp', 2);
 const OPERATOR_ID = prefixedId('usr', 1);
 const CONTROLLER_ID = prefixedId('svc', 1);
 
@@ -48,6 +52,7 @@ const operator: PrincipalBinding = {
 const harness = (
   clock: () => string,
   maxPasses: number | null = null,
+  workspaceIds: readonly string[] = [WORKSPACE_ID],
 ): { scanner: ContinuumScanner; store: ContinuumSQLiteStore } => {
   const store = ContinuumSQLiteStore.open({
     databasePath: ':memory:',
@@ -68,7 +73,7 @@ const harness = (
     scanner: new ContinuumScanner({
       store,
       gate,
-      workspaceIds: [WORKSPACE_ID],
+      workspaceIds,
       operatorPrincipal: operator,
       clock,
       maxPasses,
@@ -87,6 +92,7 @@ describe('the bounded scanner', () => {
     const { scanner } = harness(steppingClock);
     const [pass] = scanner.scanOnce();
     expect(pass?.workspaceId).toBe(WORKSPACE_ID);
+    expect(pass?.workspaceKnown).toBe(false);
     expect(pass?.errors).toEqual([]);
     // An empty workspace has nothing to emit and nothing unresolved — and
     // says so explicitly rather than returning nothing at all.
@@ -111,6 +117,7 @@ describe('the bounded scanner', () => {
     const { scanner } = harness(steppingClock, 2);
     expect(scanner.scanOnce()).toHaveLength(1);
     expect(scanner.scanOnce()).toHaveLength(1);
+    expect(scanner.stopped).toBe(true);
     expect(scanner.scanOnce()).toEqual([]);
     expect(scanner.passes).toBe(2);
   });
@@ -123,6 +130,63 @@ describe('the bounded scanner', () => {
     expect(() => runScannerLoop(scanner, 1.5 as number, () => {})).toThrow(
       /at least 1000ms/u,
     );
+    expect(() =>
+      runScannerLoop(scanner, 2_147_483_648, () => {}),
+    ).toThrow(/safe integer.*2147483647/u);
+    expect(() =>
+      runScannerLoop(scanner, Number.MAX_SAFE_INTEGER + 1, () => {}),
+    ).toThrow(/safe integer.*2147483647/u);
+    const stop = runScannerLoop(scanner, 2_147_483_647, () => {});
+    stop();
+  });
+
+  it('clears the resident loop as soon as the final bounded pass completes', async () => {
+    vi.useFakeTimers();
+    const { scanner } = harness(steppingClock, 2);
+    expect(scanner.scanOnce()).toHaveLength(1);
+    const passes: number[] = [];
+    const stop = runScannerLoop(
+      scanner,
+      1_000,
+      (results) => {
+        passes.push(results.length);
+      },
+      { keepProcessAlive: true },
+    );
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(passes).toEqual([1]);
+    expect(scanner.stopped).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(passes).toEqual([1]);
+    stop();
+  });
+
+  it('binds the operator principal to each workspace being scanned', () => {
+    const observed: Array<{ workspaceId: string; principalWorkspaceId: string }> = [];
+    vi.spyOn(AgencyDeskController.prototype, 'planState').mockImplementation(
+      (workspaceId, principal) => {
+        observed.push({
+          workspaceId,
+          principalWorkspaceId: principal.workspaceId,
+        });
+        return { tasks: [], cycles: [], gapSeeds: [] };
+      },
+    );
+    const { scanner } = harness(steppingClock, null, [
+      WORKSPACE_ID,
+      SECOND_WORKSPACE_ID,
+      WORKSPACE_ID,
+    ]);
+
+    expect(scanner.scanOnce()).toHaveLength(2);
+    expect(observed).toEqual([
+      { workspaceId: WORKSPACE_ID, principalWorkspaceId: WORKSPACE_ID },
+      {
+        workspaceId: SECOND_WORKSPACE_ID,
+        principalWorkspaceId: SECOND_WORKSPACE_ID,
+      },
+    ]);
   });
 
   it('does not hold the host process open when embedded', () => {
@@ -204,15 +268,37 @@ describe('the worker process shape', () => {
     expect(config.intervalMs).toBe(1_000);
     expect(config.maxPasses).toBe(1);
     expect(config.journalAnchorPath).toBe(anchors.get(databasePath));
+    expect(
+      readWorkerConfig({
+        ...baseEnv(databasePath),
+        CONTINUUM_WORKER_INTERVAL_MS: '2147483647',
+      }).intervalMs,
+    ).toBe(2_147_483_647);
   });
 
   it('parses several workspaces from one variable', () => {
     const databasePath = freshDatabase('multi');
     const config = readWorkerConfig({
       ...baseEnv(databasePath),
-      CONTINUUM_WORKSPACE_ID: `${WORKSPACE_ID}, ${prefixedId('wsp', 2)} `,
+      CONTINUUM_WORKSPACE_ID: `${WORKSPACE_ID}, ${SECOND_WORKSPACE_ID}, ${WORKSPACE_ID}, ${SECOND_WORKSPACE_ID} `,
     });
-    expect(config.workspaceIds).toHaveLength(2);
+    expect(config.workspaceIds).toEqual([WORKSPACE_ID, SECOND_WORKSPACE_ID]);
+  });
+
+  it('refuses interval values that Node would overflow or clamp', () => {
+    const databasePath = freshDatabase('bad-interval');
+    expect(() =>
+      readWorkerConfig({
+        ...baseEnv(databasePath),
+        CONTINUUM_WORKER_INTERVAL_MS: '2147483648',
+      }),
+    ).toThrow();
+    expect(() =>
+      readWorkerConfig({
+        ...baseEnv(databasePath),
+        CONTINUUM_WORKER_INTERVAL_MS: '9007199254740992',
+      }),
+    ).toThrow();
   });
 
   it('starts against a real database, runs a pass, and stops cleanly', () => {
@@ -230,8 +316,15 @@ describe('the worker process shape', () => {
     // Stopping twice must not throw — shutdown is not a place for surprises.
     worker.stop();
     // The database really was released.
-    const reopened = ContinuumSQLiteStore.open({ databasePath });
-    expect(reopened.status().mode).toBe('READ_WRITE');
+    const reopened = ContinuumSQLiteStore.open({
+      databasePath,
+      journalAnchorPath: anchors.get(databasePath)!,
+    });
+    const reopenedStatus = reopened.status();
+    expect(
+      reopenedStatus.mode,
+      JSON.stringify(reopenedStatus.issues, null, 2),
+    ).toBe('READ_WRITE');
     reopened.close();
   });
 
@@ -311,8 +404,8 @@ describe('the worker process shape', () => {
     expect(stderr.join('')).toContain('must be wsp_ identities');
   });
 
-  it('runs as a real process and shuts down on SIGTERM', async () => {
-    const databasePath = freshDatabase('spawn');
+  it('exits cleanly when the configured maximum pass count is reached', async () => {
+    const databasePath = freshDatabase('max-passes');
     const binPath = fileURLToPath(new URL('../dist/src/bin.js', import.meta.url));
     if (!existsSync(binPath)) {
       throw new Error(
@@ -323,7 +416,6 @@ describe('the worker process shape', () => {
       env: {
         ...process.env,
         ...baseEnv(databasePath),
-        CONTINUUM_WORKER_MAX_PASSES: '1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -336,8 +428,47 @@ describe('the worker process shape', () => {
       stderr.push(chunk.toString('utf8'));
     });
 
-    // Register the exit handler BEFORE waiting: a fast-exiting child would
-    // otherwise fire it before anyone is listening and hang the test.
+    const exited = new Promise<number | null>((resolve) => {
+      child.on('exit', (code) => {
+        resolve(code);
+      });
+    });
+    const code = await Promise.race([
+      exited,
+      new Promise<never>((_resolve, reject) => {
+        setTimeout(() => reject(new Error('bounded worker did not exit')), 5_000);
+      }),
+    ]);
+    expect(code).toBe(0);
+    expect(stderr.join('')).toBe('');
+    expect(lines.join('')).toContain('"outcome":"scan_pass"');
+    expect(lines.join('')).toContain('"outcome":"worker_started"');
+    expect(lines.join('')).toContain('"outcome":"worker_completed"');
+  }, 20_000);
+
+  it('runs as a resident process and shuts down on SIGTERM', async () => {
+    const databasePath = freshDatabase('spawn');
+    const binPath = fileURLToPath(new URL('../dist/src/bin.js', import.meta.url));
+    if (!existsSync(binPath)) {
+      throw new Error(
+        `the worker bin is not built at ${binPath}; run the package build first`,
+      );
+    }
+    const env = { ...process.env, ...baseEnv(databasePath) };
+    delete env['CONTINUUM_WORKER_MAX_PASSES'];
+    const child = spawn(process.execPath, [binPath], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const lines: string[] = [];
+    child.stdout.on('data', (chunk: Buffer) => {
+      lines.push(chunk.toString('utf8'));
+    });
+    const stderr: string[] = [];
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr.push(chunk.toString('utf8'));
+    });
+
     const exited = new Promise<number | null>((resolve) => {
       child.on('exit', (code) => {
         resolve(code);

@@ -1,4 +1,5 @@
 import { request as httpRequest } from 'node:http';
+import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -45,7 +46,7 @@ const get = async (path: string): Promise<any> => {
 const post = async (path: string, body: unknown): Promise<any> => {
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: base },
     body: JSON.stringify(body),
   });
   const payload = (await response.json()) as any;
@@ -98,6 +99,34 @@ const rawStatus = (host: string): Promise<number> =>
     request.end();
   });
 
+const rawPath = (
+  path: string,
+): Promise<{ readonly status: number; readonly payload: any }> =>
+  new Promise((resolve, reject) => {
+    const target = new URL(base);
+    const request = httpRequest(
+      {
+        hostname: target.hostname,
+        port: Number(target.port),
+        path,
+        method: 'GET',
+        headers: { host: target.host },
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.once('end', () => {
+          resolve({
+            status: response.statusCode ?? 0,
+            payload: JSON.parse(Buffer.concat(chunks).toString('utf8')),
+          });
+        });
+      },
+    );
+    request.once('error', reject);
+    request.end();
+  });
+
 describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
   let simulationId = '';
   let promotedMemoryId = '';
@@ -114,6 +143,61 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(status.store.issues).toBeUndefined();
     expect(status.defaultWorkspaceId).toBe(WORKSPACE_ID);
     expect(status.liveCallsFromApi).toMatch(/CLI-only/u);
+    expect(status.service).toMatchObject({
+      protocol: 'continuum.local-api.status.v1',
+      id: 'continuum-local-api',
+      ready: true,
+      loopbackOnly: true,
+    });
+    expect(api.server.maxConnections).toBe(256);
+    expect(api.server.requestTimeout).toBe(15_000);
+    expect(api.server.headersTimeout).toBe(5_000);
+    expect(api.server.keepAliveTimeout).toBe(5_000);
+    expect(api.server.maxRequestsPerSocket).toBe(100);
+  });
+
+  it('classifies malformed percent-encoding as a bad request, not an invariant failure', async () => {
+    for (const path of [
+      '/api/workspaces/%',
+      `/api/workspaces/${WORKSPACE_ID}/colophon/%`,
+      `/api/workspaces/${WORKSPACE_ID}/colophon/%/seals`,
+    ]) {
+      const response = await rawPath(path);
+      expect(response.status).toBe(400);
+      expect(response.payload).toEqual({
+        error: 'path_segment_invalid_percent_encoding',
+      });
+    }
+  });
+
+  it('serves the real desk with anti-framing and browser hardening headers', async () => {
+    const webServer = createContinuumApiServer({
+      databasePath: ':memory:',
+      allowInMemory: true,
+      operatorUserId: OPERATOR_ID,
+      defaultWorkspaceId: WORKSPACE_ID,
+      mindId: '11111111-1111-4111-8111-111111111111',
+      webIndexPath: fileURLToPath(
+        new URL('../../web/index.html', import.meta.url),
+      ),
+    });
+    const webPort = await webServer.start(0);
+    try {
+      const response = await fetch(`http://127.0.0.1:${String(webPort)}/`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('x-frame-options')).toBe('DENY');
+      expect(response.headers.get('content-security-policy')).toContain(
+        "frame-ancestors 'none'",
+      );
+      expect(response.headers.get('content-security-policy')).toContain(
+        "object-src 'none'",
+      );
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(await response.text()).toContain('<title>Continuum Colophon');
+    } finally {
+      await webServer.stop();
+    }
   });
 
   it('serves the shared capability manifest that also constrains the mind seat', async () => {
@@ -158,10 +242,20 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       headers: { origin: base },
     });
     expect(sameOrigin.status).toBe(200);
+    const crossSiteMetadata = await fetch(`${base}/api/status`, {
+      headers: { 'sec-fetch-site': 'cross-site' },
+    });
+    expect(crossSiteMetadata.status).toBe(403);
+    const missingOrigin = await fetch(`${base}${ws('/continue-work')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ brief: 'must not execute' }),
+    });
+    expect(missingOrigin.status).toBe(403);
     for (const contentType of ['text/plain', 'application/jsonp']) {
       const simpleMutation = await fetch(`${base}${ws('/continue-work')}`, {
         method: 'POST',
-        headers: { 'content-type': contentType },
+        headers: { 'content-type': contentType, origin: base },
         body: JSON.stringify({ brief: 'must not execute' }),
       });
       expect(simpleMutation.status).toBe(415);
@@ -252,7 +346,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     );
     const forged = await fetch(`${base}${ws('/review')}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: base },
       body: JSON.stringify({
         memoryId: memory.memoryId,
         expectedVersion: memory.version,
@@ -262,19 +356,26 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       }),
     });
     expect(forged.status).toBe(409);
+    const reviewPlan = await post(ws('/review/presentation'), {
+      memoryId: memory.memoryId,
+      expectedVersion: memory.version,
+      action: 'APPROVE',
+      rationale: '演示环路验收',
+    });
+    expect(reviewPlan.presentation.rationale).toBe('演示环路验收');
     const result = await post(ws('/review'), {
       memoryId: memory.memoryId,
       expectedVersion: memory.version,
       action: 'APPROVE',
       rationale: '演示环路验收',
-      renderedContextSha256: memory.reviewContextSha256.APPROVE,
+      renderedContextSha256: reviewPlan.renderedContextSha256,
     });
     expect(result.outcome).toBe('confirmed_executed');
     expect(result.verdict).toBe('CONFIRM_REQUIRED');
     expect(result.evidenceTaint).toBe('user_authored');
     expect(result.memory.status).toBe('active');
     expect(result.receipt.renderedContextSha256).toBe(
-      memory.reviewContextSha256.APPROVE,
+      reviewPlan.renderedContextSha256,
     );
 
     const memories = await get(ws('/memories'));
@@ -303,9 +404,18 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(attention.pushed.length).toBeLessThanOrEqual(7);
 
     const card = attention.pushed[0].item.card;
+    const attentionPlan = await post(
+      ws(`/attention/${card.cardId}/presentation`),
+      {
+        action: 'dismissed',
+        snoozedUntil: null,
+      },
+    );
+    expect(attentionPlan.presentation.action).toBe('dismissed');
     const acted = await post(ws(`/attention/${card.cardId}`), {
       action: 'dismissed',
       snoozedUntil: null,
+      renderedContextSha256: attentionPlan.renderedContextSha256,
     });
     expect(['executed', 'confirmed_executed']).toContain(acted.outcome);
   });
@@ -346,7 +456,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     // The exact payload the page used to send.
     const withoutHash = await fetch(`${base}${ws('/promote')}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: base },
       body: JSON.stringify({ simulationId, conceptIndex: 0 }),
     });
     expect(withoutHash.status).toBe(400);
@@ -393,7 +503,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     const published = await post(ws('/notes/presentation'), note);
     const swapped = await fetch(`${base}${ws('/notes')}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: base },
       body: JSON.stringify({
         ...note,
         claim: '完全不同的一句话。',
@@ -406,7 +516,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
   it('rejects malformed bodies and unknown routes cleanly', async () => {
     const bad = await fetch(`${base}${ws('/review')}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: base },
       body: '{"nope":true}',
     });
     expect(bad.status).toBe(400);

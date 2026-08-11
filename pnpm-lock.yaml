@@ -5,8 +5,8 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  nanoid: 3.3.16
-  postcss: 8.5.19
+  nanoid: 3.3.17
+  postcss: 8.5.23
   rollup: 4.62.2
 
 importers:
@@ -28,6 +28,12 @@ importers:
       '@continuum/agency':
         specifier: workspace:*
         version: link:../../packages/agency
+      '@continuum/bazaar-trust-lens':
+        specifier: workspace:*
+        version: link:../../packages/bazaar-trust-lens
+      '@continuum/colophon-seal':
+        specifier: workspace:*
+        version: link:../../packages/colophon-seal
       '@continuum/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -37,12 +43,23 @@ importers:
       '@continuum/memory-kernel':
         specifier: workspace:*
         version: link:../../packages/memory-kernel
+      '@continuum/minds-adapter':
+        specifier: workspace:*
+        version: link:../../packages/minds-adapter
       '@continuum/storage-sqlite':
         specifier: workspace:*
         version: link:../../packages/storage-sqlite
       zod:
         specifier: 4.4.3
         version: 4.4.3
+
+  apps/colophon-verifier:
+    dependencies:
+      '@continuum/colophon-seal':
+        specifier: workspace:*
+        version: link:../../packages/colophon-seal
+
+  apps/secret-broker: {}
 
   apps/worker:
     dependencies:
@@ -74,6 +91,26 @@ importers:
         specifier: workspace:*
         version: link:../memory-kernel
 
+  packages/bazaar-trust-lens: {}
+
+  packages/colophon:
+    dependencies:
+      '@continuum/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@continuum/memory-kernel':
+        specifier: workspace:*
+        version: link:../memory-kernel
+
+  packages/colophon-seal:
+    dependencies:
+      '@continuum/memory-kernel':
+        specifier: workspace:*
+        version: link:../memory-kernel
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
   packages/continuum-memory-domain:
     dependencies:
       '@continuum/contracts':
@@ -94,6 +131,15 @@ importers:
       '@continuum/agency':
         specifier: workspace:*
         version: link:../agency
+      '@continuum/bazaar-trust-lens':
+        specifier: workspace:*
+        version: link:../bazaar-trust-lens
+      '@continuum/colophon':
+        specifier: workspace:*
+        version: link:../colophon
+      '@continuum/colophon-seal':
+        specifier: workspace:*
+        version: link:../colophon-seal
       '@continuum/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -144,6 +190,12 @@ importers:
 
   packages/storage-sqlite:
     dependencies:
+      '@continuum/colophon':
+        specifier: workspace:*
+        version: link:../colophon
+      '@continuum/colophon-seal':
+        specifier: workspace:*
+        version: link:../colophon-seal
       '@continuum/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -567,8 +619,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  nanoid@3.3.16:
-    resolution: {integrity: sha512-bzlKTyNJ7+LdGIIwy8ijFpIqEQIvafahV7eYykJ8Cvh42EdJeODoJ6gUJXpQJvej1BddH8OqTXZNE/KfbWAu8Q==}
+  nanoid@3.3.17:
+    resolution: {integrity: sha512-xQLf0A3HOMlgHq0n247/LRuAOYmB7dXJ/DvAxGvsSBij45XtBSmQycu+F8ODbHwns/XyFZagyL1+J0Offw1E0g==}
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
 
@@ -586,8 +638,8 @@ packages:
     resolution: {integrity: sha512-RvwwcruNjI1ncT5xRakeyS9Lf8lcItv34KD+aif+VH9kduAyfYBipGh12274xtenIPZ119/R9BdTBa8gAwSh0A==}
     engines: {node: '>=12'}
 
-  postcss@8.5.19:
-    resolution: {integrity: sha512-Mz8SaolMd8nB+G13WkORcxQKHZ/NE4xXevtkJHVuG+guo9/wYKlIMTKAqGdEmYOXR2ijPjTYNHssizdaVSUNdQ==}
+  postcss@8.5.23:
+    resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
     engines: {node: ^10 || ^12 || >=14}
 
   rollup@4.62.2:
@@ -1008,7 +1060,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  nanoid@3.3.16: {}
+  nanoid@3.3.17: {}
 
   pathe@2.0.3: {}
 
@@ -1018,9 +1070,9 @@ snapshots:
 
   picomatch@4.0.5: {}
 
-  postcss@8.5.19:
+  postcss@8.5.23:
     dependencies:
-      nanoid: 3.3.16
+      nanoid: 3.3.17
       picocolors: 1.1.1
       source-map-js: 1.2.1
 
@@ -1112,7 +1164,7 @@ snapshots:
       esbuild: 0.28.1
       fdir: 6.5.0(picomatch@4.0.5)
       picomatch: 4.0.5
-      postcss: 8.5.19
+      postcss: 8.5.23
       rollup: 4.62.2
       tinyglobby: 0.2.17
     optionalDependencies:

@@ -13,7 +13,25 @@ Continuum 引擎的本地 HTTP 面。当前状态：`LOCAL_OPERABLE_NOT_DEPLOYED
   动作计算 action-specific 确认摘要；审批时重新计算并拒绝过期、伪造或动作不匹配的
   摘要，客户端不能自行声明另一个已渲染内容；
 - 所有权威变化仍经过 Controller Proposal Gate；
-- API 不读取 Minds Key，也不提供 Cognition 消耗路由。
+- Colophon 提供 Workspace-scoped list/detail/events、Capsule preview、prepare 与
+  execute；preview 0 权威写入，prepare 只产生有界进程内计划，execute 重新绑定
+  Workspace、确认期限、服务端展示摘要和最新权威状态切片。重启会有意丢弃未执行
+  计划，调用方必须重新准备；
+- Colophon 路径不实例化 Minds Transport，不自动发送 Capsule、不发布、不 Equip；
+  响应显式返回 `liveMindsCalls: 0` / `externalEffectsPerformed: 0`；
+- Seal 实验端点提供 `POST /colophon/seals/verify`、`prepare`、`execute` 与项目级
+  `GET /colophon/:projectId/seals`：verify 只读且由服务端决定验证时间；prepare 重新
+  验证并绑定精确 Bundle/Trust Store/可选 Non-equivocation input/Report/展示摘要，
+  execute 只在 human-only 精确
+  二次确认和 Project Slice CAS 仍成立时原子追加验证摘要、Gate Receipt 与 Anchor；
+- Seal 请求不会签名或读取私钥；数据库保留完整纯数据 Bundle 和报告作为审计对象，但
+  不保存 Trust Store 公钥，普通列表响应也不返回 Bundle；
+  它实现 ADR-010/011 的本地 JSON/Ed25519 v0.2 Profile，报告 A/N/D/T 和全部外部门；
+  它不发起 WebAuthn/Steward 共同签名、不联网请求 Witness/Anchor，也不声明
+  SCITT/COSE 合规、现实身份、D4/T2 或独立审查；
+- 公开 Bazaar search/inspect 与 Trust Lens prepare 不需要 Key；API 只在服务端环境
+  完整时启用唯一的 Cognition 消耗路由 `POST .../trust-lens/explain`，并要求当轮
+  payload/presentation 两个精确确认哈希；Key 值永不返回 Web 或写入日志／数据库。
 
 回环监听本身不足以防浏览器跨站简单表单或 DNS rebinding，因此 Host、Origin 和
 媒体类型三道请求级检查都是必要条件。尽管如此，本 API 没有账户认证、TLS、RBAC、
@@ -35,8 +53,26 @@ node apps/api/dist/src/main.js
 `CONTINUUM_DB_PATH`、`CONTINUUM_JOURNAL_ANCHOR_PATH` 和
 `CONTINUUM_OPERATOR_USER_ID` 必需。没有 `CONTINUUM_MIND_ID` 时，Continue Work
 返回 503，避免把不存在的 nil Mind 身份写入 append-only 记录。该端点仍使用零消耗
-Stub Provider；真实 Minds 调用只存在于 `scripts/live-minds.ts`。
+Stub Provider。
+
+要启用 Personal Trust Lens 的真实 Ask Mind，还必须由受信任的终端、Secret Manager
+或服务管理器向**服务端进程**提供 `MINDS_BUILDER_API_KEY`，并确保 active
+`MindsPrincipalBinding` 允许 `explanation`。不要把 Key 写进命令示例、Git、网页或
+普通日志。`CONTINUUM_MIN_COGNITION_FLOOR` 与
+`CONTINUUM_MAX_LIVE_CALLS_PER_DAY` 控制余额下限和 24 小时完成上限。
+
+崩溃留下 STARTED-only interaction 时，默认禁止盲重试。操作者检查持久审计及 Minds
+历史后，可以用逗号分隔的
+`CONTINUUM_ACKNOWLEDGE_DANGLING=min_<uuid>[,...]` 精确确认已审查的旧调用再重启。
+它只恢复后续运行，不删除或伪造旧审计。
 
 静态页面由 `apps/web/index.html` 提供。集成测试通过真实 HTTP socket 走
 continue → promote → review → attention → receipts，并覆盖 Host／Origin／JSON／
-大小限制与 nil Mind 失败路径。精确数量见 `docs/STATUS.md`。
+大小限制与 nil Mind 失败路径；Trust Lens 集成覆盖无 Key 降级、prepare、一次解释、
+SQLite 原子记录和同 requestId 零重复消费回放。Colophon 集成覆盖项目创建、0 写入
+Capsule preview、人工披露回执、贡献/派生、审批、边界复核、发布观察、recall、
+争议、跨 Workspace execute 拒绝与同一确认的一次性消费。Seal 集成另覆盖只读验证
+0 写、未来/非 canonical/跨范围 Bundle 与畸形 Non-equivocation input 拒绝、prepare 后
+状态漂移、精确确认、原子导入、
+重放拒绝以及列表/API 不返回 Trust Store 公钥或原 Bundle。精确数量见
+`docs/STATUS.md`。

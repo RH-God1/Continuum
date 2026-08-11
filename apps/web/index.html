@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Continuum — Continuity Desk</title>
+<title>Continuum Colophon — Verifiable Lineage for Persistent Minds</title>
 <style>
   :root { --bg:#101418; --panel:#1a2027; --line:#2c3540; --text:#e6edf3;
           --dim:#8b98a5; --accent:#5cc8ff; --ok:#4cc38a; --warn:#f0b429; --bad:#ef6a6a;
@@ -54,12 +54,365 @@
   .receiptline { margin-top:10px; padding:8px 10px; border:1px dashed var(--line);
                  border-radius:8px; font-size:12.5px; color:var(--dim); }
   .receiptline b { color:var(--ok); }
-  textarea, input { width:100%; background:#0d1116; color:var(--text);
+  textarea, input, select { width:100%; background:#0d1116; color:var(--text);
     border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:inherit; }
+  select { width:auto; min-width:112px; }
+  label.field, .field-group { display:flex; flex-direction:column; gap:5px; color:var(--dim); font-size:12px; }
+  label.field > input, label.field > textarea, label.field > select { color:var(--text); font-size:14px; }
+  .trust-shell { position:relative; overflow:hidden; padding:0; border-color:#31506a;
+    background:linear-gradient(145deg, rgba(18,64,92,.33), rgba(26,32,39,.96) 42%); }
+  .trust-shell::before { content:""; position:absolute; width:340px; height:340px; right:-180px; top:-210px;
+    border-radius:50%; background:rgba(92,200,255,.1); filter:blur(2px); pointer-events:none; }
+  .trust-mast { padding:18px 18px 14px; border-bottom:1px solid var(--line); position:relative; }
+  .trust-mast .eyebrow { color:var(--accent); text-transform:uppercase; letter-spacing:.13em; font-size:10.5px; }
+  .trust-mast h3 { margin:3px 0 2px; font-size:21px; letter-spacing:-.02em; }
+  .trust-body { padding:16px 18px 18px; }
+  .trust-searchbar { display:grid; grid-template-columns:130px minmax(220px,1fr) auto; gap:9px; align-items:end; }
+  .trust-searchbar button { height:40px; }
+  .trust-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
+  .trust-result { min-height:112px; border:1px solid var(--line); border-radius:9px; padding:11px 12px;
+    background:rgba(13,17,22,.64); transition:border-color .16s, transform .16s; }
+  .trust-result:hover { border-color:#497897; transform:translateY(-1px); }
+  .trust-result.selected { border-color:var(--accent); box-shadow:inset 3px 0 0 var(--accent); }
+  .trust-result button { margin-top:8px; }
+  .trust-report { margin-top:14px; border-top:1px solid var(--line); padding-top:14px; }
+  .trust-report-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:start; }
+  .trust-report-head h3 { margin:0; font-size:20px; }
+  .dimension-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:12px; }
+  .dimension { border:1px solid var(--line); border-radius:9px; padding:10px; background:rgba(13,17,22,.55); }
+  .dimension .meter { height:3px; border-radius:9px; background:#27323d; margin:8px 0; overflow:hidden; }
+  .dimension .meter span { display:block; height:100%; background:var(--accent); }
+  .dimension[data-level="high"] .meter span { background:var(--bad); }
+  .dimension[data-level="medium"] .meter span { background:var(--warn); }
+  .dimension[data-level="none_observed"] .meter span,
+  .dimension[data-level="low"] .meter span { background:var(--ok); }
+  .trust-split { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .trust-facts { border:1px solid var(--line); border-radius:9px; padding:11px 12px; background:rgba(13,17,22,.42); }
+  .trust-facts ul { margin:7px 0 0; padding-left:18px; }
+  .trust-facts li { margin:5px 0; }
+  .trust-ask { margin-top:15px; padding-top:15px; border-top:1px solid var(--line); }
+  .trust-context { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .memory-picker { max-height:184px; overflow:auto; border:1px solid var(--line); border-radius:8px;
+    padding:7px 9px; background:#0d1116; }
+  .memory-choice { display:grid; grid-template-columns:18px 1fr; gap:7px; align-items:start; padding:5px 0; }
+  .memory-choice input { width:15px; margin-top:3px; }
+  .manifest { margin-top:12px; border:1px solid #396887; border-radius:9px; padding:12px;
+    background:rgba(8,30,43,.78); }
+  .manifest-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 14px; margin-top:8px; }
+  .manifest-grid > div { min-width:0; }
+  .manifest .hash { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .explanation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin-top:10px; }
+  .explanation-block { border:1px solid var(--line); border-radius:9px; padding:10px 12px; }
+  .explanation-block ul { margin:6px 0 0; padding-left:18px; }
+  .explanation-block li { margin:5px 0; }
+  .history-record { border-left:3px solid #31506a; }
+  /*
+   * Colophon is a creator-facing proof surface, not another operations panel.
+   * Its paper / ink / vermilion vocabulary keeps the lineage legible as an
+   * editorial object while the dark Continuity Desk remains available below.
+   */
+  .colophon-section { margin-top:4px; scroll-margin-top:18px; }
+  .colophon-shell {
+    --c-paper:#f1eadf; --c-paper-deep:#e5dacb; --c-ink:#181713;
+    --c-muted:#6f685e; --c-line:#c8baa8; --c-red:#b93325;
+    --c-red-dark:#7e2119; --c-green:#255d4c; --c-blue:#234b62;
+    color:var(--c-ink); border:1px solid #403a32; border-radius:3px;
+    overflow:hidden; box-shadow:0 28px 70px rgba(0,0,0,.34);
+    background:
+      linear-gradient(rgba(255,255,255,.24), rgba(255,255,255,0)),
+      repeating-linear-gradient(0deg, rgba(69,57,42,.022) 0, rgba(69,57,42,.022) 1px, transparent 1px, transparent 4px),
+      var(--c-paper);
+  }
+  .colophon-mast { position:relative; min-height:330px; padding:27px 30px 25px;
+    display:grid; grid-template-columns:minmax(0,1.5fr) minmax(230px,.5fr); gap:28px;
+    border-bottom:1px solid var(--c-ink); overflow:hidden; }
+  .colophon-mast::after { content:""; position:absolute; right:-72px; bottom:-135px;
+    width:310px; height:310px; border:2px solid rgba(185,51,37,.28); border-radius:50%;
+    box-shadow:0 0 0 15px rgba(185,51,37,.045), 0 0 0 32px rgba(185,51,37,.028);
+    pointer-events:none; }
+  .colophon-kicker { display:flex; align-items:center; gap:10px; font:700 10px/1.2 ui-monospace, monospace;
+    letter-spacing:.19em; text-transform:uppercase; color:var(--c-red); }
+  .colophon-kicker::before { content:""; width:38px; height:2px; background:var(--c-red); }
+  .colophon-wordmark { position:relative; z-index:1; margin:20px 0 8px;
+    font:400 clamp(53px,9.1vw,104px)/.82 "Iowan Old Style", "Baskerville", "Songti SC", serif;
+    letter-spacing:-.072em; text-transform:none; color:var(--c-ink); }
+  .colophon-wordmark em { color:var(--c-red); font-style:italic; }
+  .colophon-deck { max-width:720px; margin:21px 0 0; font:400 clamp(18px,2.4vw,28px)/1.2
+    "Iowan Old Style", "Baskerville", "Songti SC", serif; letter-spacing:-.018em; }
+  .colophon-standfirst { max-width:700px; margin:13px 0 0; color:var(--c-muted); font-size:13px; }
+  .colophon-folio { position:relative; z-index:1; align-self:stretch; padding-left:20px;
+    border-left:1px solid var(--c-line); display:flex; flex-direction:column; justify-content:space-between; }
+  .colophon-folio-no { font:400 48px/.9 "Iowan Old Style", serif; color:var(--c-red); }
+  .colophon-folio-copy { font-size:12px; color:var(--c-muted); max-width:230px; }
+  .colophon-rule-list { list-style:none; margin:18px 0 0; padding:0; }
+  .colophon-rule-list li { padding:7px 0; border-top:1px solid var(--c-line);
+    font:700 10px/1.35 ui-monospace, monospace; letter-spacing:.06em; text-transform:uppercase; }
+  .colophon-ledgerbar { display:grid; grid-template-columns:1fr 1fr 1fr auto; align-items:center;
+    gap:0; background:var(--c-ink); color:var(--c-paper); }
+  .colophon-ledgerbar > div { padding:11px 14px; border-right:1px solid #49463e; min-width:0; }
+  .colophon-ledgerbar .ledger-label { display:block; color:#a9a092; font:700 9px/1.3 ui-monospace,monospace;
+    letter-spacing:.14em; text-transform:uppercase; }
+  .colophon-ledgerbar strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    font-size:12px; margin-top:2px; }
+  .colophon-ledgerbar button { margin:0 12px; }
+  .colophon-grid { display:grid; grid-template-columns:244px minmax(0,1fr); min-height:540px; }
+  .colophon-index { padding:18px 15px 22px; border-right:1px solid var(--c-line);
+    background:rgba(229,218,203,.68); }
+  .colophon-index-head { display:flex; justify-content:space-between; gap:8px; align-items:center;
+    margin-bottom:12px; }
+  .colophon-smallcap { font:800 10px/1.2 ui-monospace,monospace; text-transform:uppercase;
+    letter-spacing:.14em; color:var(--c-muted); }
+  .colophon-project-list { display:flex; flex-direction:column; gap:7px; }
+  .colophon-project-button { width:100%; padding:11px 10px; border:1px solid transparent;
+    border-bottom-color:var(--c-line); border-radius:0; background:transparent; color:var(--c-ink); }
+  .colophon-project-button:hover { border-color:var(--c-red); }
+  .colophon-project-button.active { background:var(--c-ink); color:var(--c-paper); border-color:var(--c-ink); }
+  .colophon-project-button b { display:block; font:600 16px/1.15 "Iowan Old Style",serif; }
+  .colophon-project-button span { display:block; margin-top:5px; font:700 9px/1.3 ui-monospace,monospace;
+    letter-spacing:.07em; text-transform:uppercase; opacity:.7; }
+  .colophon-index-note { margin:18px 3px 0; padding-top:12px; border-top:1px solid var(--c-line);
+    color:var(--c-muted); font-size:11.5px; }
+  .colophon-workspace { min-width:0; padding:25px 28px 34px; }
+  .colophon-empty { min-height:430px; display:grid; align-content:center; justify-items:start; max-width:610px; }
+  .colophon-empty-mark { width:62px; height:62px; border:2px solid var(--c-red); border-radius:50%;
+    display:grid; place-items:center; color:var(--c-red); font:italic 30px/1 "Iowan Old Style",serif;
+    transform:rotate(-9deg); }
+  .colophon-empty h3, .colophon-create h3 { margin:22px 0 8px; font:400 34px/1
+    "Iowan Old Style", "Songti SC", serif; letter-spacing:-.035em; }
+  .colophon-empty p { color:var(--c-muted); max-width:560px; }
+  .colophon-create { max-width:760px; }
+  .colophon-empty[hidden], .colophon-create[hidden], .colophon-studio[hidden],
+  .capsule-proof[hidden] { display:none; }
+  .colophon-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:13px; margin-top:18px; }
+  .colophon-form-grid .span-2 { grid-column:1 / -1; }
+  .colophon-shell label.field { color:var(--c-muted); font:700 10px/1.25 ui-monospace,monospace;
+    letter-spacing:.07em; text-transform:uppercase; }
+  .colophon-shell label.field > input, .colophon-shell label.field > textarea,
+  .colophon-shell label.field > select { color:var(--c-ink); font:400 14px/1.45 "SF Pro Text","PingFang SC",sans-serif;
+    text-transform:none; letter-spacing:0; background:rgba(255,255,255,.4); border:1px solid var(--c-line);
+    border-radius:2px; }
+  .colophon-shell label.field > input:focus, .colophon-shell label.field > textarea:focus,
+  .colophon-shell label.field > select:focus { outline:2px solid rgba(185,51,37,.28); border-color:var(--c-red); }
+  .colophon-shell select { width:100%; min-width:0; }
+  .c-btn { border:1px solid var(--c-ink); border-radius:1px; padding:8px 13px;
+    background:transparent; color:var(--c-ink); font:800 10px/1.25 ui-monospace,monospace;
+    text-transform:uppercase; letter-spacing:.08em; }
+  .c-btn:hover { border-color:var(--c-red); color:var(--c-red); }
+  .c-btn.primary { background:var(--c-red); border-color:var(--c-red); color:#fff8ef; }
+  .c-btn.primary:hover { background:var(--c-red-dark); border-color:var(--c-red-dark); color:#fff; }
+  .c-btn.ink { background:var(--c-ink); color:var(--c-paper); }
+  .c-btn.ghost { border-color:transparent; padding-left:5px; padding-right:5px; }
+  .c-btn[disabled] { opacity:.45; }
+  .colophon-studio-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px;
+    align-items:start; padding-bottom:20px; border-bottom:1px solid var(--c-ink); }
+  .colophon-studio-head h3 { margin:5px 0 7px; font:400 clamp(32px,5vw,54px)/.94
+    "Iowan Old Style","Songti SC",serif; letter-spacing:-.045em; }
+  .colophon-studio-head p { margin:0; color:var(--c-muted); max-width:610px; }
+  .colophon-seal { min-width:88px; height:88px; padding:8px; border:2px solid var(--c-red);
+    color:var(--c-red); border-radius:50%; display:grid; place-items:center; text-align:center;
+    font:800 9px/1.25 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.08em;
+    transform:rotate(6deg); }
+  .colophon-meta-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px;
+    background:var(--c-line); border:1px solid var(--c-line); margin:14px 0 23px; }
+  .colophon-meta-strip > div { background:var(--c-paper); padding:9px 10px; min-width:0; }
+  .colophon-meta-strip span { display:block; color:var(--c-muted); font:700 8.5px/1.2 ui-monospace,monospace;
+    text-transform:uppercase; letter-spacing:.09em; }
+  .colophon-meta-strip b, .colophon-meta-strip code { display:block; margin-top:4px; color:var(--c-ink);
+    font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .colophon-chapter { margin-top:27px; padding-top:8px; }
+  .colophon-chapter-head { display:flex; justify-content:space-between; gap:12px; align-items:end;
+    border-bottom:1px solid var(--c-ink); padding-bottom:7px; margin-bottom:13px; }
+  .colophon-chapter-head h4 { margin:0; font:400 25px/1 "Iowan Old Style","Songti SC",serif; }
+  .colophon-chapter-head span { color:var(--c-muted); font:700 9px/1.2 ui-monospace,monospace;
+    text-transform:uppercase; letter-spacing:.1em; }
+  .lineage-rail { position:relative; padding-left:28px; }
+  .lineage-rail::before { content:""; position:absolute; left:8px; top:10px; bottom:12px; width:1px;
+    background:var(--c-line); }
+  .lineage-event { position:relative; display:grid; grid-template-columns:102px minmax(0,1fr) auto;
+    gap:12px; padding:0 0 18px; }
+  .lineage-event::before { content:""; position:absolute; left:-24px; top:5px; width:9px; height:9px;
+    border:2px solid var(--c-red); border-radius:50%; background:var(--c-paper); }
+  .lineage-event time { color:var(--c-muted); font:700 9px/1.4 ui-monospace,monospace; }
+  .lineage-event b { font:600 15px/1.2 "Iowan Old Style","Songti SC",serif; }
+  .lineage-event p { margin:4px 0 0; color:var(--c-muted); font-size:11.5px; }
+  .lineage-event code { max-width:125px; color:var(--c-red-dark); white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; font-size:9.5px; }
+  .artifact-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .artifact-sheet { position:relative; border:1px solid var(--c-line); padding:14px; min-height:156px;
+    background:rgba(255,255,255,.28); }
+  .artifact-sheet.selected { border-color:var(--c-red); box-shadow:inset 3px 0 0 var(--c-red); }
+  .artifact-sheet h5 { margin:5px 0 7px; font:600 18px/1.1 "Iowan Old Style","Songti SC",serif; }
+  .artifact-sheet p { margin:0; color:var(--c-muted); font-size:11.5px; white-space:pre-wrap;
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .artifact-sheet code { color:var(--c-red-dark); font-size:9.5px; }
+  .artifact-sheet .row { margin-top:11px; }
+  .colophon-work-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .colophon-work-card { border:1px solid var(--c-line); padding:15px; background:rgba(255,255,255,.22); }
+  .colophon-work-card.full { grid-column:1 / -1; }
+  .colophon-work-card h5 { margin:0 0 5px; font:600 19px/1.15 "Iowan Old Style","Songti SC",serif; }
+  .colophon-work-card > p { margin:0 0 12px; color:var(--c-muted); font-size:11.5px; }
+  .colophon-mini-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  .colophon-mini-grid .span-2 { grid-column:1 / -1; }
+  .capsule-proof { margin-top:12px; padding:13px; background:var(--c-ink); color:var(--c-paper); }
+  .capsule-proof .proof-head { display:flex; justify-content:space-between; gap:10px; align-items:start; }
+  .capsule-proof strong { color:#fff7e9; }
+  .capsule-proof code { color:#f4a99e; font-size:10px; }
+  .capsule-proof pre, .colophon-confirm pre { max-height:310px; overflow:auto; padding:10px;
+    background:#0e0e0c; border:1px solid #444138; color:#ded3c2; font:10.5px/1.5 ui-monospace,monospace;
+    white-space:pre-wrap; word-break:break-word; }
+  .capsule-proof label { color:#ded3c2; font-size:11.5px; display:grid; grid-template-columns:18px 1fr;
+    gap:7px; align-items:start; margin-top:10px; }
+  .capsule-proof input[type="checkbox"] { width:15px; margin:2px 0 0; }
+  .boundary-banner { padding:12px 14px; border:1px solid var(--c-red); background:rgba(185,51,37,.07);
+    color:var(--c-red-dark); margin-bottom:14px; }
+  .boundary-banner b { font-family:"Iowan Old Style","Songti SC",serif; font-size:17px; }
+  .colophon-shell details { border-top:1px solid var(--c-line); padding:10px 0 0; margin-top:12px; }
+  .colophon-shell details summary { color:var(--c-red-dark); font:800 10px/1.3 ui-monospace,monospace;
+    text-transform:uppercase; letter-spacing:.08em; }
+  .colophon-shell .c-muted { color:var(--c-muted); }
+  .colophon-shell .c-empty { padding:14px 0; color:var(--c-muted); font-style:italic;
+    font-family:"Iowan Old Style","Songti SC",serif; }
+  .seal-lab { position:relative; overflow:hidden; border:1px solid var(--c-ink);
+    background:rgba(255,255,255,.22); }
+  .seal-lab::before { content:"EXPERIMENTAL"; position:absolute; right:-42px; top:18px;
+    width:170px; padding:4px 0; transform:rotate(36deg); background:var(--c-red); color:#fff8ef;
+    text-align:center; font:800 8px/1.2 ui-monospace,monospace; letter-spacing:.14em; }
+  .seal-lab-head { display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,.42fr);
+    gap:20px; padding:17px 18px 15px; border-bottom:1px solid var(--c-line); }
+  .seal-lab-head h5 { margin:3px 0 5px; font:600 23px/1.1 "Iowan Old Style","Songti SC",serif; }
+  .seal-lab-head p { margin:0; max-width:620px; color:var(--c-muted); font-size:11.5px; }
+  .seal-lab-boundary { align-self:end; padding-left:13px; border-left:3px solid var(--c-red);
+    color:var(--c-red-dark); font:800 9px/1.5 ui-monospace,monospace; text-transform:uppercase;
+    letter-spacing:.07em; }
+  .seal-lab-body { padding:16px 18px 18px; }
+  .seal-file-grid { display:grid; grid-template-columns:1.35fr .65fr; gap:10px; }
+  .seal-file { display:block; min-width:0; padding:12px; border:1px dashed var(--c-line);
+    background:rgba(241,234,223,.52); transition:transform .16s,opacity .16s,border-color .16s; }
+  .seal-file:hover { border-color:var(--c-red); transform:translateY(-1px); }
+  .seal-file strong { display:block; font:800 9px/1.25 ui-monospace,monospace;
+    letter-spacing:.1em; text-transform:uppercase; }
+  .seal-file span { display:block; min-height:34px; margin:5px 0 9px; color:var(--c-muted); font-size:11px; }
+  .seal-file input[type="file"] { padding:5px; border:0; background:transparent; font-size:11px; }
+  .seal-context-grid { display:grid; grid-template-columns:.8fr 1.4fr .8fr; gap:9px; margin-top:11px; }
+  .seal-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:13px; }
+  .seal-actions .seal-budget { margin-left:auto; color:var(--c-muted); font:700 8.5px/1.4 ui-monospace,monospace;
+    text-align:right; text-transform:uppercase; letter-spacing:.06em; }
+  .seal-report { margin-top:15px; padding:15px; background:var(--c-ink); color:var(--c-paper); }
+  .seal-report[hidden] { display:none; }
+  .seal-report-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:13px;
+    align-items:center; padding-bottom:12px; border-bottom:1px solid #4a473f; }
+  .seal-verdict { min-width:76px; height:76px; display:grid; place-items:center; border:2px solid #a9a092;
+    border-radius:50%; font:800 10px/1.2 ui-monospace,monospace; letter-spacing:.08em; transform:rotate(-5deg); }
+  .seal-verdict.pass { border-color:#77c6a1; color:#77c6a1; }
+  .seal-verdict.fail { border-color:#f08c7e; color:#f08c7e; }
+  .seal-verdict.partial, .seal-verdict.stale, .seal-verdict.not-proven { border-color:#efc36b; color:#efc36b; }
+  .seal-report h6 { margin:0 0 4px; color:#fff7e9; font:600 19px/1.15 "Iowan Old Style","Songti SC",serif; }
+  .seal-report p { margin:0; color:#bdb4a7; font-size:11.5px; }
+  .seal-assurance { text-align:right; font:800 9px/1.45 ui-monospace,monospace; text-transform:uppercase;
+    letter-spacing:.06em; color:#cfc4b4; }
+  .seal-checks { display:grid; grid-template-columns:1fr 1fr; gap:1px; margin-top:12px; background:#4a473f; }
+  .seal-check { min-width:0; padding:9px 10px; background:#181713; }
+  .seal-check b { display:block; color:#f1eadf; font:800 8.5px/1.25 ui-monospace,monospace;
+    text-transform:uppercase; letter-spacing:.06em; }
+  .seal-check span { display:block; margin-top:4px; color:#a9a092; font-size:10.5px; }
+  .seal-check i { color:#efc36b; font-style:normal; }
+  .seal-check[data-result="PASS"] i { color:#77c6a1; }
+  .seal-check[data-result="FAIL"] i { color:#f08c7e; }
+  .seal-report details { border-color:#4a473f; }
+  .seal-report details summary { color:#f4a99e; }
+  .seal-report details .body { color:#bdb4a7; }
+  .seal-imports { margin-top:15px; padding-top:12px; border-top:1px solid var(--c-line); }
+  .seal-imports-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .seal-imports-head h6 { margin:0; font:600 18px/1.1 "Iowan Old Style","Songti SC",serif; }
+  .seal-import-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:11px;
+    align-items:start; padding:10px 0; border-top:1px solid var(--c-line); }
+  .seal-import-row:first-child { margin-top:8px; }
+  .seal-import-row .seal-mini-result { min-width:54px; color:var(--c-red-dark); font:800 9px/1.3 ui-monospace,monospace; }
+  .seal-import-row b { display:block; font-size:12px; }
+  .seal-import-row p { margin:3px 0 0; color:var(--c-muted); font-size:10.5px; }
+  .seal-import-row code { color:var(--c-red-dark); font-size:9px; }
+  .colophon-confirm { width:min(780px,calc(100vw - 32px)); max-height:calc(100vh - 42px); padding:0;
+    --c-paper:#f1eadf; --c-ink:#181713; --c-muted:#6f685e; --c-line:#c8baa8;
+    --c-red:#b93325; --c-red-dark:#7e2119;
+    border:1px solid #584f43; border-radius:2px; color:#1a1814; background:#f0e8db;
+    box-shadow:0 30px 100px rgba(0,0,0,.62); }
+  .colophon-confirm::backdrop { background:rgba(8,10,11,.78); backdrop-filter:blur(3px); }
+  .colophon-confirm-head { display:grid; grid-template-columns:1fr auto; gap:16px; padding:19px 21px;
+    border-bottom:1px solid #342f29; }
+  .colophon-confirm-head .kicker { color:#a32d22; font:800 9px/1.2 ui-monospace,monospace;
+    text-transform:uppercase; letter-spacing:.15em; }
+  .colophon-confirm-head h2 { margin:5px 0 0; color:#181713; font:400 31px/1 "Iowan Old Style","Songti SC",serif;
+    text-transform:none; letter-spacing:-.03em; }
+  .colophon-confirm-body { padding:18px 21px; overflow:auto; max-height:calc(100vh - 220px); }
+  .colophon-confirm-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .colophon-confirm-grid > div { border:1px solid #c8baa8; padding:8px 10px; min-width:0; }
+  .colophon-confirm-grid span { display:block; color:#6f685e; font:800 8.5px/1.2 ui-monospace,monospace;
+    text-transform:uppercase; letter-spacing:.1em; }
+  .colophon-confirm-grid b, .colophon-confirm-grid code { display:block; margin-top:4px; color:#181713;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11px; }
+  .colophon-confirm-warning { padding:10px 12px; border-left:3px solid #b93325; background:#e6dbca;
+    font-size:12px; }
+  .colophon-confirm-error { margin-top:10px; padding:10px 12px; border:1px solid #a32d22;
+    background:#f5d9d4; color:#6f1812; font-size:12px; }
+  .colophon-confirm-error[hidden], .colophon-detail-status[hidden] { display:none; }
+  .colophon-detail-status { margin:0 0 14px; padding:9px 11px; border-left:3px solid var(--c-red);
+    background:#e7dccd; color:var(--c-muted); font-size:11px; }
+  .colophon-detail-status.error { background:#f1d7d2; color:var(--c-red-dark); }
+  .colophon-detail-status.stale { background:#eee2c7; color:#66522a; }
+  .colophon-confirm-actions { display:flex; justify-content:space-between; align-items:center; gap:10px;
+    padding:13px 21px; border-top:1px solid #342f29; background:#e5dacb; }
+  .colophon-confirm-actions .buttons { display:flex; gap:8px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .colophon-shell :focus-visible { outline-color:var(--c-red); }
+  @media (max-width:760px) {
+    .trust-searchbar, .trust-report-head, .trust-context, .trust-split { grid-template-columns:1fr; }
+    .trust-results, .dimension-grid, .explanation-grid, .manifest-grid { grid-template-columns:1fr; }
+    select { width:100%; }
+  }
+  @media (max-width:900px) {
+    .colophon-mast { grid-template-columns:1fr; min-height:auto; }
+    .colophon-folio { border-left:0; border-top:1px solid var(--c-line); padding:15px 0 0;
+      display:grid; grid-template-columns:auto 1fr; gap:18px; }
+    .colophon-rule-list { margin:0; }
+    .colophon-grid { grid-template-columns:1fr; }
+    .colophon-index { border-right:0; border-bottom:1px solid var(--c-line); }
+    .colophon-project-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  @media (max-width:650px) {
+    header { padding-left:16px; padding-right:16px; }
+    main { padding:10px 10px 70px; }
+    .colophon-mast { padding:22px 18px; }
+    .colophon-wordmark { font-size:clamp(47px,19vw,75px); }
+    .colophon-ledgerbar { grid-template-columns:1fr 1fr; }
+    .colophon-ledgerbar > div:nth-child(3) { border-top:1px solid #49463e; }
+    .colophon-ledgerbar button { margin:8px 10px; }
+    .colophon-project-list { grid-template-columns:1fr; }
+    .colophon-workspace { padding:21px 16px 27px; }
+    .colophon-form-grid, .colophon-work-grid, .colophon-mini-grid, .artifact-grid,
+    .colophon-confirm-grid { grid-template-columns:1fr; }
+    .colophon-form-grid .span-2, .colophon-mini-grid .span-2, .colophon-work-card.full { grid-column:auto; }
+    .colophon-studio-head { grid-template-columns:1fr; }
+    .seal-lab-head, .seal-file-grid, .seal-context-grid, .seal-report-head,
+    .seal-checks { grid-template-columns:1fr; }
+    .seal-lab-boundary { border-left:0; border-top:2px solid var(--c-red); padding:9px 0 0; }
+    .seal-actions .seal-budget { width:100%; margin-left:0; text-align:left; }
+    .seal-assurance { text-align:left; }
+    .seal-import-row { grid-template-columns:1fr; }
+    .colophon-seal { min-width:72px; width:72px; height:72px; }
+    .colophon-meta-strip { grid-template-columns:1fr 1fr; }
+    .lineage-event { grid-template-columns:82px minmax(0,1fr); }
+    .lineage-event code { grid-column:2; }
+    .colophon-confirm-actions { align-items:flex-start; flex-direction:column; }
+    .colophon-confirm-actions .buttons { width:100%; }
+    .colophon-confirm-actions .buttons button { flex:1; text-align:center; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    *, *::before, *::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; }
+  }
   details { margin-top:6px; }
   details summary { cursor:pointer; color:var(--accent); font-size:12.5px; }
   details .body { font-size:12.5px; color:var(--dim); }
-  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+  #toast { position:fixed; z-index:1000; bottom:18px; left:50%; transform:translateX(-50%);
     background:#232c36; border:1px solid var(--line); border-radius:9px;
     padding:10px 16px; font-size:13.5px; display:none; max-width:80%; }
   code { color:var(--accent); font-size:12.5px; word-break:break-all; }
@@ -79,18 +432,240 @@
 <body>
 <header>
   <div class="toprow">
-    <h1>Continuum · Continuity Desk</h1>
+    <h1>Continuum · Colophon</h1>
     <span class="sub" id="storeline"></span>
   </div>
   <div id="intro">
-    这里是<b>连续性工作台</b>：需要你的事按“为什么现在出现”排队进来。
-    <b>权威记忆只能由你的审批产生</b>；AI 座席（Mind）只能提出候选与模拟草稿。
-    每个按钮走同一道 Proposal Gate，风险与是否需要确认来自与 AI 共用的能力目录，动作完成后立刻显示回执。
+    <b>Colophon 把每一次多 Mind 创作交接变成最小上下文胶囊与可机读复验的本地贡献记录。</b>
+    Controller 在模型之外工作；Mind 可创作、解释与回忆，但不能审批或改写历史。
+    下方 Continuity Desk 继续承载权威记忆、提案门禁与审计回执。
   </div>
 </header>
 <div id="banner"></div>
 <div id="stale"></div>
 <main>
+  <section id="sec-colophon" class="colophon-section" aria-labelledby="colophon-title">
+    <div class="colophon-shell">
+      <div class="colophon-mast">
+        <div>
+          <div class="colophon-kicker">Continuum edition 01 · creator lineage</div>
+          <h2 class="colophon-wordmark" id="colophon-title">Colo<em>phon</em></h2>
+          <p class="colophon-deck">The handoff is part of the work.</p>
+          <p class="colophon-standfirst">为持久 Mind 之间的创作交接留下可机器验证的观察谱系。它记录发生过什么、什么被披露、什么仍然未知；不推断模型未被观察的行为。</p>
+        </div>
+        <aside class="colophon-folio" aria-label="Colophon 声明边界">
+          <div class="colophon-folio-no">01</div>
+          <div>
+            <p class="colophon-folio-copy">A proof surface for creator-directed collaboration. No hidden routing, no automatic Circle, no legal authorship claim.</p>
+            <ul class="colophon-rule-list">
+              <li>Observed, not inferred</li>
+              <li>Append-only lineage</li>
+              <li>Human-confirmed authority</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+      <div class="colophon-ledgerbar" aria-label="Colophon 运行边界">
+        <div><span class="ledger-label">Claim standard</span><strong>Machine-verifiable observed lineage</strong></div>
+        <div><span class="ledger-label">Context method</span><strong>Policy-constrained minimization</strong></div>
+        <div><span class="ledger-label">External effects</span><strong>0 Minds calls · 0 publication</strong></div>
+        <button class="c-btn primary" type="button" onclick="showColophonCreate()">New project</button>
+      </div>
+      <div class="colophon-grid">
+        <aside class="colophon-index" aria-label="Colophon 项目目录">
+          <div class="colophon-index-head">
+            <span class="colophon-smallcap">Project folios</span>
+            <button class="c-btn ghost" type="button" aria-label="刷新 Colophon 项目" onclick="run(this, refresh)">↻</button>
+          </div>
+          <div id="colophon-projects" class="colophon-project-list" aria-live="polite">
+            <span class="c-empty">正在读取谱系…</span>
+          </div>
+          <p class="colophon-index-note">列表来自 SQLite 权威事件重放投影。投影可重建；事件链不可原地改写。</p>
+        </aside>
+        <div class="colophon-workspace">
+          <div id="colophon-detail-status" class="colophon-detail-status" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+          <div id="colophon-empty" class="colophon-empty">
+            <div class="colophon-empty-mark" aria-hidden="true">C</div>
+            <h3>Begin with the creator’s artifact.</h3>
+            <p>先封存你的原始简报或草稿。创建只在本地准备精确确认内容；第二次点击后才会写入 Colophon 事件链。</p>
+            <button class="c-btn primary" type="button" onclick="showColophonCreate()">创建第一个谱系项目</button>
+          </div>
+
+          <div id="colophon-create" class="colophon-create" hidden>
+            <span class="colophon-smallcap">Folio zero · creator source</span>
+            <h3>封存项目与原始作品</h3>
+            <p class="c-muted">此处不调用 Mind。原文作为第一个人类创建的 Artifact，内容哈希与项目声明一起进入附加式事件链。</p>
+            <div class="colophon-form-grid">
+              <label class="field">项目名称<input id="colophon-create-title" maxlength="250" placeholder="Afterlight"></label>
+              <label class="field">原始 Artifact 标题<input id="colophon-create-artifact-title" maxlength="250" placeholder="Creator brief"></label>
+              <label class="field span-2">创作简报<textarea id="colophon-create-brief" rows="3" maxlength="8000" placeholder="这个项目要创作什么，以及哪些判断仍由你保留。"></textarea></label>
+              <label class="field">媒体类型<select id="colophon-create-media"><option value="text/markdown">Markdown</option><option value="text/plain">Plain text</option><option value="application/json">JSON</option></select></label>
+              <label class="field span-2">原始内容<textarea id="colophon-create-content" rows="9" maxlength="500000" placeholder="# Creator brief\n保留你的原始表达。"></textarea></label>
+            </div>
+            <div class="row">
+              <button class="c-btn primary" type="button" onclick="run(this, prepareColophonCreate)">准备创建确认</button>
+              <button class="c-btn" type="button" onclick="cancelColophonCreate()">返回</button>
+              <span class="c-muted">Prepare ≠ write. 确认窗口会显示服务端生成的完整对象与哈希。</span>
+            </div>
+          </div>
+
+          <article id="colophon-studio" class="colophon-studio" hidden aria-live="polite">
+            <div id="colophon-project-summary"></div>
+            <div id="colophon-boundary-banner"></div>
+
+            <div class="colophon-chapter">
+              <div class="colophon-chapter-head"><h4>Lineage</h4><span id="colophon-lineage-count">0 observed events</span></div>
+              <div id="colophon-lineage" class="lineage-rail"></div>
+            </div>
+
+            <div class="colophon-chapter">
+              <div class="colophon-chapter-head"><h4>Artifacts</h4><span>content-addressed editions</span></div>
+              <div id="colophon-artifacts" class="artifact-grid"></div>
+            </div>
+
+            <div class="colophon-chapter" id="colophon-seal-chapter">
+              <div class="colophon-chapter-head"><h4>Seal laboratory</h4><span>verify first · import only after confirmation</span></div>
+              <section class="seal-lab" aria-labelledby="colophon-seal-title">
+                <div class="seal-lab-head">
+                  <div>
+                    <span class="colophon-smallcap">Evidence package · experimental JSON profile</span>
+                    <h5 id="colophon-seal-title">验证一份签名证据，而不是相信一句署名</h5>
+                    <p>Bundle 与公开 Trust Store 分开载入。先执行只读验证；只有报告不是 FAIL、且你再次确认服务端展示对象后，才会向 SQLite 追加 bundle、报告与 Trust Store 摘要。</p>
+                  </div>
+                  <div class="seal-lab-boundary">No private key<br>No live Minds call<br>No legal authorship claim<br>No production approval</div>
+                </div>
+                <div class="seal-lab-body">
+                  <div class="seal-file-grid">
+                    <label class="seal-file" for="colophon-seal-bundle">
+                      <strong>01 · Seal bundle</strong>
+                      <span id="colophon-seal-bundle-status">选择由外部渠道取得的纯 JSON bundle。尚未载入。</span>
+                      <input id="colophon-seal-bundle" type="file" accept="application/json,.json" onchange="loadColophonSealFile('bundle',this)">
+                    </label>
+                    <label class="seal-file" for="colophon-seal-trust">
+                      <strong>02 · Independent Trust Store</strong>
+                      <span id="colophon-seal-trust-status">只应包含公开 SPKI 公钥；不要选择含私钥的文件。</span>
+                      <input id="colophon-seal-trust" type="file" accept="application/json,.json" onchange="loadColophonSealFile('trust',this)">
+                    </label>
+                    <label class="seal-file" for="colophon-seal-non-equivocation">
+                      <strong>03 · Witness / anchor evidence（optional）</strong>
+                      <span id="colophon-seal-non-equivocation-status">独立固定的策略与回执；不提供时诚实停留在 N0/N1。</span>
+                      <input id="colophon-seal-non-equivocation" type="file" accept="application/json,.json" onchange="loadColophonSealFile('non-equivocation',this)">
+                    </label>
+                  </div>
+                  <div class="seal-context-grid">
+                    <label class="field">Expected audience<input id="colophon-seal-audience" maxlength="256" placeholder="auditor.example" oninput="invalidateColophonSealVerification()"></label>
+                    <label class="field">Expected purpose<input id="colophon-seal-purpose" maxlength="512" placeholder="verify exact claim before negotiation" oninput="invalidateColophonSealVerification()"></label>
+                    <label class="field">Challenge nonce<input id="colophon-seal-nonce" maxlength="160" placeholder="nonce-001" oninput="invalidateColophonSealVerification()"></label>
+                  </div>
+                  <div class="seal-actions">
+                    <button id="colophon-seal-verify" class="c-btn ink" type="button" disabled onclick="run(this,verifyColophonSeal)">只读验证 · 0 authority writes</button>
+                    <button id="colophon-seal-prepare" class="c-btn primary" type="button" disabled onclick="run(this,prepareColophonSealImport)">准备导入验证记录</button>
+                    <span class="seal-budget">Local API subset · combined JSON request ≤ 1 MiB<br>Confirmed import stores the full pure-data bundle; Trust Store keys are not stored<br>Verifier profile is not independently reviewed</span>
+                  </div>
+                  <div id="colophon-seal-report" class="seal-report" hidden aria-live="polite"></div>
+                  <div class="seal-imports">
+                    <div class="seal-imports-head"><h6>Imported verification records</h6><span class="colophon-smallcap">append-only · summary view</span></div>
+                    <div id="colophon-seal-imports"><div class="c-empty">这个项目还没有导入 Seal 验证记录。</div></div>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div class="colophon-chapter" id="colophon-handoff-chapter">
+              <div class="colophon-chapter-head"><h4>Next handoff</h4><span>manual, minimal, receipted</span></div>
+              <div class="colophon-work-grid">
+                <div class="colophon-work-card full">
+                  <h5>1. Prepare a Contribution Capsule</h5>
+                  <p>只把当前任务需要的上下文放进胶囊。Continuum 不会自动发给 Minds；你会复制精确胶囊并人工交接。</p>
+                  <div class="colophon-mini-grid">
+                    <label class="field">Mind ID（UUID）<input id="colophon-recipient-id" placeholder="00000000-0000-4000-8000-000000000000"></label>
+                    <label class="field">独立别名<input id="colophon-recipient-alias" maxlength="250" placeholder="afterlight-concept-mind"></label>
+                    <label class="field span-2">交接目的<textarea id="colophon-purpose" rows="2" maxlength="2000" placeholder="Create one visual concept."></textarea></label>
+                    <label class="field">来源 Artifact<select id="colophon-source-artifact"></select></label>
+                    <label class="field">父胶囊（可选）<select id="colophon-parent-capsule"><option value="">None · first handoff</option></select></label>
+                    <label class="field">任务类型<select id="colophon-task-kind"><option value="concept">Concept</option><option value="adaptation">Adaptation</option><option value="copy">Copy</option><option value="edit">Edit</option><option value="critique">Critique</option><option value="other">Other</option></select></label>
+                    <label class="field">输出类型<select id="colophon-task-media"><option value="text/markdown">Markdown</option><option value="text/plain">Plain text</option><option value="application/json">JSON</option></select></label>
+                    <label class="field">最大输出字节<input id="colophon-task-max" type="number" min="1" max="1000000" value="8000"></label>
+                    <label class="field">上下文租约（分钟）<input id="colophon-lease" type="number" min="1" max="1440" value="60"></label>
+                    <label class="field span-2">允许任务<textarea id="colophon-task-instruction" rows="3" maxlength="8000" placeholder="Return one concise Markdown concept."></textarea></label>
+                    <label class="field span-2">最小上下文（每行：ID | 来源 | 敏感度 | 类别 | 原文）<textarea id="colophon-minimal-context" rows="4" placeholder="creator.motif | creator_context | creator_private | creative_constraint | Use reflected light only."></textarea></label>
+                    <label class="field span-2">明确排除（每行：ID | 理由 | 替代标签）<textarea id="colophon-excluded-context" rows="3" placeholder="creator.biography | sensitive | [creator biography excluded]"></textarea></label>
+                  </div>
+                  <div class="row"><button class="c-btn ink" type="button" onclick="run(this, previewColophonCapsule)">生成胶囊预览</button><span class="c-muted">预览写入 0 个权威事件。</span></div>
+                  <div id="colophon-capsule-proof" class="capsule-proof" hidden>
+                    <div class="proof-head"><div><strong>Prepared — not disclosed</strong><br><code id="colophon-capsule-hash"></code></div><button class="c-btn" type="button" onclick="run(this, copyColophonCapsule)">Copy exact capsule</button></div>
+                    <pre id="colophon-capsule-json"></pre>
+                    <label><input id="colophon-handoff-attested" type="checkbox" onchange="toggleColophonAttestation()"><span>我已把上面的精确胶囊人工交给指定 Mind。我理解回执仍必须声明 <code>retention_status = provider_unknown</code> 与 <code>propagation_status = unknown</code>。</span></label>
+                    <div class="row"><button id="colophon-attest-button" class="c-btn primary" type="button" disabled onclick="run(this, prepareColophonDisclosure)">准备披露回执</button></div>
+                  </div>
+                </div>
+
+                <div class="colophon-work-card full">
+                  <h5>2. Record the observed return</h5>
+                  <p>把 Mind 返回的内容原样粘贴进来。在没有经审计的调用回执时，证据级别只是 <code>operator_attested</code>，不会冒充 Controller 观察。</p>
+                  <div class="colophon-mini-grid">
+                    <label class="field">已披露胶囊<select id="colophon-contribution-capsule"></select></label>
+                    <label class="field">观察角色<select id="colophon-contribution-role"><option value="original_concept">Original concept</option><option value="adaptation">Adaptation</option><option value="copy">Copy</option><option value="edit">Edit</option><option value="critique">Critique</option><option value="other">Other</option></select></label>
+                    <label class="field">输出标题<input id="colophon-output-title" maxlength="250" placeholder="Reflected archive"></label>
+                    <label class="field">输出类型<select id="colophon-output-media"><option value="text/markdown">Markdown</option><option value="text/plain">Plain text</option><option value="application/json">JSON</option></select></label>
+                    <label class="field span-2">Mind 返回原文<textarea id="colophon-output-content" rows="7" maxlength="500000" placeholder="Paste the exact returned artifact here."></textarea></label>
+                  </div>
+                  <div class="row"><button id="colophon-contribution-button" class="c-btn primary" type="button" onclick="run(this, prepareColophonContribution)">准备记录贡献</button><span class="c-muted">将原子写入 Contributed + Controller-derived Derived 两个事件。</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="colophon-chapter">
+              <div class="colophon-chapter-head"><h4>Boundary desk</h4><span>preserve history, govern what comes next</span></div>
+              <div class="colophon-work-grid">
+                <div class="colophon-work-card">
+                  <h5>Circle / boundary change</h5>
+                  <p>边界变化不会断开谱系。它保留旧历史、暂停未来交接，并要求人工复核。</p>
+                  <label class="field">受影响 Mind ID（逗号或换行）<textarea id="colophon-boundary-minds" rows="3" placeholder="00000000-0000-4000-8000-000000000000"></textarea></label>
+                  <label class="field">变化理由<textarea id="colophon-boundary-reason" rows="3" maxlength="8000"></textarea></label>
+                  <div class="row"><button id="colophon-boundary-button" class="c-btn" type="button" onclick="run(this, prepareColophonBoundaryChange)">记录并暂停未来交接</button></div>
+                  <div id="colophon-boundary-resolve" hidden>
+                    <label class="field">复核结论<textarea id="colophon-boundary-note" rows="3" maxlength="8000" placeholder="说明新边界下为何可以恢复。"></textarea></label>
+                    <div class="row"><button class="c-btn primary" type="button" onclick="run(this, prepareColophonBoundaryResolve)">确认复核并恢复</button></div>
+                  </div>
+                </div>
+                <div class="colophon-work-card">
+                  <h5>Dispute an observation</h5>
+                  <p>争议用新事件表达，永不删除或改写原贡献记录。</p>
+                  <label class="field">贡献<select id="colophon-dispute-contribution"></select></label>
+                  <label class="field">理由<textarea id="colophon-dispute-reason" rows="4" maxlength="8000"></textarea></label>
+                  <div class="row"><button id="colophon-dispute-button" class="c-btn" type="button" onclick="run(this, prepareColophonDispute)">准备争议记录</button></div>
+                </div>
+                <div class="colophon-work-card">
+                  <h5>Record an external publication</h5>
+                  <p>Continuum 只记录你已在外部完成的发布；它不会发布、发送或修改任何外部系统。</p>
+                  <label class="field">外部发布参考<textarea id="colophon-publication-reference" rows="3" maxlength="2000" placeholder="由你提供的 URL、发布 ID 或事实说明。"></textarea></label>
+                  <div class="row"><button id="colophon-publication-button" class="c-btn" type="button" onclick="run(this, prepareColophonPublication)">准备发布观察记录</button></div>
+                </div>
+                <div class="colophon-work-card">
+                  <h5>Recall reconciliation</h5>
+                  <p>只对比 Mind 自述回忆与 Controller 台账；不注入谱系上下文、不使用 Witness Mind，结果永不是权威事实。</p>
+                  <details>
+                    <summary>录入一次零谱系上下文回忆观察</summary>
+                    <div class="colophon-mini-grid" style="margin-top:10px">
+                      <label class="field">Mind ID<input id="colophon-recall-mind" placeholder="00000000-0000-4000-8000-000000000000"></label>
+                      <label class="field">别名<input id="colophon-recall-alias" maxlength="250"></label>
+                      <label class="field span-2">你实际使用的零上下文提问<textarea id="colophon-recall-prompt" rows="2" maxlength="8000"></textarea></label>
+                      <label class="field span-2">Mind 自述原文<textarea id="colophon-recall-observed" rows="4" maxlength="8000"></textarea></label>
+                      <label class="field span-2">声称贡献（每行：contributionId | outputArtifactHash）<textarea id="colophon-recall-claims" rows="3"></textarea></label>
+                    </div>
+                    <label style="display:flex;gap:7px;align-items:center;margin-top:8px;color:var(--c-muted);font-size:12px"><input id="colophon-recall-abstained" type="checkbox" style="width:auto">Mind 明确表示不知道 / 不记得</label>
+                    <div class="row"><button class="c-btn" type="button" onclick="run(this, prepareColophonRecall)">准备非权威对账</button></div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="sec-desk">
     <h2>现在需要你</h2>
     <p class="secnote">来源：待审候选（权威决定）与确定性规则派生的注意力卡片。每张卡都说明触发原因、涉及的记忆与证据、动作后果。</p>
@@ -109,8 +684,8 @@
     <p class="secnote" id="exp-note"></p>
     <div class="card">
       <div class="row">
-        <input id="note-subject" placeholder="关于什么，例如：桌面启动器的端口约定">
-        <select id="note-type">
+        <input id="note-subject" aria-label="记忆主题" placeholder="关于什么，例如：桌面启动器的端口约定">
+        <select id="note-type" aria-label="记忆类型">
           <option value="decision">决定</option>
           <option value="preference">偏好</option>
           <option value="constraint">约束</option>
@@ -122,24 +697,75 @@
         </select>
       </div>
       <div class="row">
-        <textarea id="note-claim" rows="2" placeholder="要记住的那句话本身。写成一句可以被后来的你判断真假的断言。"></textarea>
+        <textarea id="note-claim" aria-label="记忆断言" rows="2" placeholder="要记住的那句话本身。写成一句可以被后来的你判断真假的断言。"></textarea>
       </div>
       <div class="row">
-        <input id="note-note" placeholder="为什么重要（可留空）">
-        <input id="note-scope" placeholder="scope，默认 /" value="/">
+        <input id="note-note" aria-label="记忆说明" placeholder="为什么重要（可留空）">
+        <input id="note-scope" aria-label="记忆作用域" placeholder="scope，默认 /" value="/">
         <div class="actionbox">
-          <button class="primary" onclick="run(this, captureNote)">记下来</button>
+          <button class="primary" onclick="run(this, captureNote)">准备记忆确认</button>
           <span class="exp" id="exp-note-btn"></span>
         </div>
       </div>
     </div>
   </section>
 
+  <section id="sec-trust">
+    <h2>能力尽调 · Trust Lens</h2>
+    <p class="secnote">先读取 Minds Bazaar 的公开目录并生成确定性能力报告；如果你需要个性化判断，再把页面列出的精确上下文交给 Mind 解释。报告不是安全认证，解释也不会装备、审批或改变任何能力。</p>
+    <div class="card trust-shell">
+      <div class="trust-mast">
+        <div class="eyebrow">Public evidence first · Personal context by consent</div>
+        <h3>在装备之前，看见它真正可能做什么</h3>
+        <div class="sub" id="trust-status">正在确认 Bazaar 与 Ask Mind 状态…</div>
+      </div>
+      <div class="trust-body">
+        <div class="trust-searchbar">
+          <label class="field">候选类型
+            <select id="trust-kind" onchange="resetTrustCandidate()">
+              <option value="app">App</option>
+              <option value="skill">Skill</option>
+            </select>
+          </label>
+          <label class="field">搜索 Minds Bazaar
+            <input id="trust-query" placeholder="例如：GitHub、calendar、research" onkeydown="if(event.key==='Enter')run(el('trust-search'),searchTrustCandidates)">
+          </label>
+          <button class="primary" id="trust-search" onclick="run(this, searchTrustCandidates)">搜索公开目录</button>
+        </div>
+        <div id="trust-results" class="trust-results"></div>
+        <div id="trust-report" class="trust-report" style="display:none"></div>
+        <div id="trust-ask" class="trust-ask" style="display:none">
+          <div class="cardhead">Ask Mind · 只解释，不装备</div>
+          <p class="secnote">你先选择允许使用的个人上下文。点击“准备披露”只生成精确清单，不调用 Minds、不产生 Cognition 消耗。</p>
+          <label class="field">你想问 Mind 什么
+            <textarea id="trust-question" rows="3" oninput="invalidateTrustPreparation()">这个候选能力是否适合我的 Continuum 工作方式？请结合我主动选择的上下文，说明可能的价值、使用条件、尚未知的信息，以及支持或反对装备它的具体依据；不要默认赞成或反对。</textarea>
+          </label>
+          <div class="trust-context">
+            <div class="field-group">
+              <span id="trust-memory-label">可选的 Active 权威记忆</span>
+              <div class="memory-picker" id="trust-memory-picker" role="group" aria-labelledby="trust-memory-label"><span class="sub">正在读取…</span></div>
+            </div>
+            <label class="field">本次临时上下文（每行一条，不写入权威记忆）
+              <textarea id="trust-operator-context" rows="6" maxlength="32000" oninput="invalidateTrustPreparation()" placeholder="例如：我不希望候选能力可以代表我公开发布内容。"></textarea>
+            </label>
+          </div>
+          <div class="row">
+            <button class="primary" onclick="run(this, prepareTrustExplanation)">准备精确披露</button>
+            <span class="sub">这一步仍是本地计算；确定性报告即使没有 Minds Key 也始终可用。</span>
+          </div>
+          <div id="trust-confirmation" role="status" aria-live="polite" aria-atomic="true"></div>
+          <div id="trust-current-explanation"></div>
+        </div>
+      </div>
+    </div>
+    <div id="trust-history" style="margin-top:10px"></div>
+  </section>
+
   <section id="sec-continue">
     <h2>延续工作（模拟空间）</h2>
     <p class="secnote" id="exp-continue"></p>
     <div class="row">
-      <input id="brief" placeholder="任务简报，例如：继续推进下一章" value="">
+      <input id="brief" aria-label="延续工作任务简报" placeholder="任务简报，例如：继续推进下一章" value="">
       <div class="actionbox">
         <button class="primary" onclick="run(this, runContinue)">生成延续草稿</button>
         <span class="exp">零消耗 stub 主体 · 结果只进模拟空间</span>
@@ -154,29 +780,29 @@
     <div class="card">
       <div class="cardhead">声明一条意图</div>
       <div class="row">
-        <input id="intent-title" placeholder="标题，例如：保持可导出的连续性简报">
-        <input id="intent-goal" placeholder="目标：你真正想达成什么">
-        <input id="intent-allowed" placeholder="允许做的事（用；分隔）">
-        <input id="intent-forbidden" placeholder="禁止做的事（用；分隔）">
-        <input id="intent-scope" placeholder="scope，默认 /" value="/">
-        <input id="intent-reason" placeholder="理由">
-        <button class="primary" onclick="run(this, declareIntentFromForm)">声明意图</button>
+        <input id="intent-title" aria-label="意图标题" placeholder="标题，例如：保持可导出的连续性简报">
+        <input id="intent-goal" aria-label="意图目标" placeholder="目标：你真正想达成什么">
+        <input id="intent-allowed" aria-label="意图允许事项" placeholder="允许做的事（用；分隔）">
+        <input id="intent-forbidden" aria-label="意图禁止事项" placeholder="禁止做的事（用；分隔）">
+        <input id="intent-scope" aria-label="意图作用域" placeholder="scope，默认 /" value="/">
+        <input id="intent-reason" aria-label="意图理由" placeholder="理由">
+        <button class="primary" onclick="run(this, declareIntentFromForm)">准备意图确认</button>
         <span class="sub">两侧信封都要写：只写禁止会让后来的读者把「X 受限」读成「凡与 X 相关皆禁」。</span>
       </div>
     </div>
     <div class="card">
       <div class="cardhead">声明一条约束</div>
       <div class="row">
-        <input id="cns-statement" placeholder="约束内容，例如：触及第三方的能力必须由我确认">
-        <input id="cns-prefix" placeholder="作用于能力前缀，例如 external.">
-        <input id="cns-scope" placeholder="scope，默认 /" value="/">
-        <select id="cns-cap">
+        <input id="cns-statement" aria-label="约束内容" placeholder="约束内容，例如：触及第三方的能力必须由我确认">
+        <input id="cns-prefix" aria-label="约束能力前缀" placeholder="作用于能力前缀，例如 external.">
+        <input id="cns-scope" aria-label="约束作用域" placeholder="scope，默认 /" value="/">
+        <select id="cns-cap" aria-label="约束裁决上限">
           <option value="CONFIRM_REQUIRED">裁决上限：需要我确认</option>
           <option value="SIMULATION_ONLY">裁决上限：只允许模拟</option>
           <option value="FORBIDDEN">裁决上限：禁止</option>
           <option value="none">仅声明（不参与机器裁决）</option>
         </select>
-        <button class="primary" onclick="run(this, declareConstraintFromForm)">声明约束</button>
+        <button class="primary" onclick="run(this, declareConstraintFromForm)">准备约束确认</button>
         <span class="sub">上限只会收紧裁决，永远不会放宽。</span>
       </div>
     </div>
@@ -195,10 +821,10 @@
     <div class="card">
       <div class="cardhead">请求一次真实导出</div>
       <div class="row">
-        <input id="act-title" placeholder="简报标题" value="连续性简报">
-        <input id="act-file" placeholder="文件名，小写 .md" value="brief.md">
-        <button class="primary" onclick="run(this, requestExportAction)">请求动作</button>
-        <span class="sub">请求只是占用 effectKey 并取得授权；真实写入要在下面再确认一次。</span>
+        <input id="act-title" aria-label="导出简报标题" placeholder="简报标题" value="连续性简报">
+        <input id="act-file" aria-label="导出文件名" placeholder="文件名，小写 .md" value="brief.md">
+        <button class="primary" onclick="run(this, requestExportAction)">准备动作请求确认</button>
+        <span class="sub" id="action-request-availability">第一步只读取服务端展示对象；确认窗口中的第二次点击才可请求并占用 effectKey。</span>
       </div>
     </div>
     <div id="plan"></div>
@@ -224,16 +850,78 @@
   </section>
 </main>
 <footer>
-  边界：本界面只监听 127.0.0.1，且没有任何 Cognition 消耗路径——真实 Minds 调用只能通过
-  CLI 的显式双同意门（消耗同意 + 精确出站哈希同意）。风险等级由能力注册表推导，任何调用方的
-  riskHint 都不进入决策。停止服务：再次打开 Continuum.app 选择「停止服务」。
+  边界：本界面只监听 127.0.0.1。Colophon 的胶囊交接是人工操作，不调用 Minds、不发布、不支付；它声明的是可机器验证的观察贡献谱系，不是法律作者资格。Seal 实验验证器尚未经过命名独立密码学审查，PASS 也不证明现实身份、原创性或完整历史。公开 Bazaar 检索与确定性报告不需要 Minds Key；只有 Trust Lens
+  中最终的“确认披露并 Ask Mind”会产生一次 Minds 调用，而且必须回显服务端生成的精确出站哈希。
+  Mind 的结果是非权威解释，不会装备候选、审批记忆或改变能力。停止服务：再次打开 Continuum.app 选择「停止服务」。
 </footer>
-<div id="toast"></div>
+<dialog id="colophon-confirm" class="colophon-confirm" aria-labelledby="colophon-confirm-title">
+  <div class="colophon-confirm-head">
+    <div><span class="kicker" id="colophon-confirm-kicker">Exact human confirmation</span><h2 id="colophon-confirm-title">审阅即将进入谱系的内容</h2></div>
+    <button class="c-btn ghost" type="button" aria-label="关闭确认窗口" onclick="closeColophonConfirmation()">✕</button>
+  </div>
+  <div class="colophon-confirm-body">
+    <div class="colophon-confirm-grid">
+      <div><span>Capability</span><b id="colophon-confirm-capability"></b></div>
+      <div><span id="colophon-confirm-events-label">Events</span><b id="colophon-confirm-events"></b></div>
+      <div><span id="colophon-confirm-expiry-label">Expires</span><b id="colophon-confirm-expiry"></b></div>
+      <div><span>Rendered context SHA-256</span><code id="colophon-confirm-hash"></code></div>
+    </div>
+    <div id="colophon-confirm-warning" class="colophon-confirm-warning"><b>这是第二次、也是最终确认。</b> 只有下方显示的服务端展示对象会被绑定到本次 Proposal Gate 回执。Colophon 不会因此调用 Minds 或执行外部发布。</div>
+    <div id="colophon-confirm-error" class="colophon-confirm-error" role="alert" aria-live="assertive" aria-atomic="true" hidden></div>
+    <pre id="colophon-confirm-presentation"></pre>
+  </div>
+  <div class="colophon-confirm-actions">
+    <span class="colophon-smallcap" id="colophon-confirm-policy">CONFIRM_REQUIRED · high risk · one-time request</span>
+    <div class="buttons"><button id="colophon-confirm-cancel" class="c-btn" type="button" onclick="closeColophonConfirmation()">取消</button><button id="colophon-confirm-execute" class="c-btn primary" type="button" onclick="run(this, executePreparedConfirmation)">确认并写入事件链</button></div>
+  </div>
+</dialog>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <script>
 "use strict";
 let WS = null;
 let OPERATOR = null;
 let CAPS = {};
+let TRUST_STATUS = { publicBazaar: "unknown", mindsExplanation: "not_configured" };
+let TRUST_SEARCH_ITEMS = [];
+let TRUST_CANDIDATE = null;
+let TRUST_REPORT = null;
+let TRUST_PREPARED = null;
+let TRUST_PENDING_INPUT = null;
+let TRUST_ACTIVE_MEMORIES = [];
+let TRUST_SELECTED_MEMORY_IDS = new Set();
+let COLOPHON_PROJECTS = [];
+let COLOPHON_SELECTED_PROJECT_ID = null;
+let COLOPHON_PROJECT = null;
+let COLOPHON_EVENTS = [];
+let COLOPHON_PREVIEW = null;
+let COLOPHON_PREPARED = null;
+let COLOPHON_CREATE_OPEN = false;
+let COLOPHON_SEALS = [];
+let COLOPHON_SEAL_BUNDLE = null;
+let COLOPHON_SEAL_TRUST_STORE = null;
+let COLOPHON_SEAL_NON_EQUIVOCATION = null;
+let COLOPHON_SEAL_REPORT = null;
+let COLOPHON_SEAL_VERIFIED_INPUT = null;
+let DESK_CONFIRMATION = null;
+let PENDING_REVIEW_ITEMS = [];
+let ACTION_ITEMS = [];
+let REFRESH_GENERATION = 0;
+let REFRESH_CONTROLLER = null;
+let COLOPHON_LOAD_GENERATION = 0;
+let COLOPHON_LOAD_CONTROLLER = null;
+let TRUST_SEARCH_GENERATION = 0;
+let TRUST_SEARCH_CONTROLLER = null;
+let TRUST_INSPECT_GENERATION = 0;
+let TRUST_INSPECT_CONTROLLER = null;
+let COLOPHON_CONFIRM_RETURN_FOCUS = null;
+let TOAST_TIMER = null;
+let LAST_RECEIPT = null;
+
+// A local loopback request should never leave the desk spinning forever. Writes
+// receive the server's longest documented processing window; timing one out is
+// reported as an unknown outcome and is never retried automatically.
+const API_READ_TIMEOUT_MS = 20_000;
+const API_MUTATION_TIMEOUT_MS = 310_000;
 
 const el = (id) => document.getElementById(id);
 const esc = (value) => String(value).replace(/[&<>"']/g,
@@ -250,10 +938,18 @@ const localTime = (iso) => {
     : at.toLocaleString("zh-Hans", { hour12: false });
 };
 const timeCell = (iso) => `<span title="${esc(iso)}">${esc(localTime(iso))}</span>`;
-const toast = (message) => {
+const toast = (message, level = "status") => {
   const node = el("toast");
+  if (TOAST_TIMER !== null) clearTimeout(TOAST_TIMER);
+  node.setAttribute("role", level === "error" ? "alert" : "status");
+  node.setAttribute("aria-live", level === "error" ? "assertive" : "polite");
   node.textContent = message; node.style.display = "block";
-  setTimeout(() => { node.style.display = "none"; }, 4200);
+  TOAST_TIMER = setTimeout(() => {
+    node.style.display = "none";
+    node.setAttribute("role", "status");
+    node.setAttribute("aria-live", "polite");
+    TOAST_TIMER = null;
+  }, 4200);
 };
 /**
  * The API answers errors as `{error: <code>, detail?, issues?}`. Rendering
@@ -281,16 +977,47 @@ class ApiError extends Error {
     this.status = status;
   }
 }
-const api = async (path, options) => {
+class SupersededRequestError extends Error {
+  constructor() {
+    super("请求已被更新的操作取代");
+    this.name = "SupersededRequestError";
+  }
+}
+const api = async (path, options = {}) => {
+  const method = String(options.method ?? "GET").toUpperCase();
+  const timeoutMs = method === "GET" || method === "HEAD"
+    ? API_READ_TIMEOUT_MS
+    : API_MUTATION_TIMEOUT_MS;
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  let timedOut = false;
+  const relayAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) throw new SupersededRequestError();
+  externalSignal?.addEventListener("abort", relayAbort, { once: true });
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   let response;
+  let text;
   try {
-    response = await fetch(path, options);
-  } catch {
+    response = await fetch(path, { ...options, signal: controller.signal });
+    text = await response.text();
+  } catch (error) {
+    if (externalSignal?.aborted) throw new SupersededRequestError();
+    if (timedOut) {
+      const detail = method === "GET" || method === "HEAD"
+        ? "本地读取超时；该面板仍显示上一次的数据，可以安全刷新"
+        : "本地写入等待超时；结果可能未知，请先刷新核对，系统不会自动重试";
+      throw new ApiError(0, { error: "timeout", detail });
+    }
     // fetch only rejects when the surface is gone — the owner needs to be told
     // the服务 stopped, not to watch a button do nothing.
     throw new ApiError(0, { error: "offline", detail: "本地服务没有响应；请确认 Continuum.app 仍在运行" });
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", relayAbort);
   }
-  const text = await response.text();
   let payload = null;
   try { payload = text ? JSON.parse(text) : null; } catch { /* handled below */ }
   if (!response.ok) throw new ApiError(response.status, payload ?? { detail: text.slice(0, 200) });
@@ -302,6 +1029,43 @@ const post = (path, body) => api(path, {
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body ?? {}),
 });
+
+/* SERVER_PRESENTATION_GUARD_START */
+function requireServerPresentation(
+  response,
+  endpoint,
+  presentationKey = "presentation",
+  hashKey = "renderedContextSha256",
+) {
+  const presentation = response?.[presentationKey];
+  const renderedContextSha256 = response?.[hashKey];
+  if (
+    presentation === null || typeof presentation !== "object" ||
+    Array.isArray(presentation) ||
+    typeof renderedContextSha256 !== "string" ||
+    !/^[0-9a-f]{64}$/u.test(renderedContextSha256)
+  ) {
+    throw new Error(
+      `${endpoint} 未返回完整 server presentation 与其 SHA-256；` +
+      "为避免页面替用户自我确认，本次写入已阻止。",
+    );
+  }
+  return { presentation, renderedContextSha256 };
+}
+
+function requireServerPresentationFields(presentation, endpoint, expected) {
+  for (const [field, value] of Object.entries(expected)) {
+    if (!Object.hasOwn(presentation, field) || !Object.is(presentation[field], value)) {
+      throw new Error(
+        `${endpoint} server presentation 的 ${field} 与刚才选择的操作不一致；` +
+        "为避免确认另一项操作，本次写入已阻止。",
+      );
+    }
+  }
+  return presentation;
+}
+/* SERVER_PRESENTATION_GUARD_END */
+
 const wsPath = (rest) => `/api/workspaces/${encodeURIComponent(WS)}${rest}`;
 
 /**
@@ -313,12 +1077,22 @@ const wsPath = (rest) => `/api/workspaces/${encodeURIComponent(WS)}${rest}`;
  */
 async function run(button, task) {
   if (button?.disabled) return;
+  clearLastReceipt();
   const label = button ? button.textContent : null;
   if (button) { button.disabled = true; button.textContent = "处理中…"; }
   try {
     await task();
   } catch (error) {
-    toast(error instanceof ApiError ? `未完成：${error.message}` : `未完成：${error.message ?? error}`);
+    if (error instanceof SupersededRequestError) return;
+    const message = error instanceof ApiError
+      ? `未完成：${error.message}`
+      : `未完成：${error.message ?? error}`;
+    const dialog = el("colophon-confirm");
+    if (button && dialog?.open && dialog.contains(button)) {
+      showColophonDialogError(message);
+    } else {
+      toast(message, "error");
+    }
   } finally {
     if (button) { button.disabled = false; button.textContent = label; }
   }
@@ -394,9 +1168,15 @@ let MANIFEST_VERSION = "";
  * to leave the line still reading 事件 0 over a store with five events.
  */
 const renderStoreLine = (store) => {
+  const lineage = Number.isInteger(store.colophonLineageEventCount)
+    ? ` · 谱系 ${store.colophonLineageEventCount}`
+    : "";
+  const seals = Number.isInteger(store.colophonSealVerificationCount)
+    ? ` · Seal ${store.colophonSealVerificationCount}`
+    : "";
   el("storeline").textContent =
     `事件 ${store.eventCount} · 回执 ${store.gateReceiptCount}` +
-    ` · 完整性 ${store.authorityIntegrity} · 能力目录 ${MANIFEST_VERSION}`;
+    lineage + seals + ` · 完整性 ${store.authorityIntegrity} · 能力目录 ${MANIFEST_VERSION}`;
   return store.authorityIntegrity;
 };
 
@@ -405,16 +1185,26 @@ const fatal = (message, detail) => {
   el("banner").innerHTML =
     `<div class="banner bad"><b>Continuum 无法打开工作台</b><div>${esc(message)}</div>` +
     (detail ? `<div class="sub">${esc(detail)}</div>` : "") +
-    `<div class="row"><button class="primary" onclick="run(this, boot)">重试</button></div></div>`;
+    `<div class="row"><button class="primary" onclick="run(this, retryBoot)">重试</button></div></div>`;
 };
+
+async function retryBoot() {
+  try {
+    await boot();
+  } catch (error) {
+    fatal("初始化失败。", error?.message ?? String(error));
+  }
+}
 
 async function boot() {
   el("banner").innerHTML = "";
   const [status, manifest] = await Promise.all([api("/api/status"), api("/api/capabilities")]);
   WS = status.defaultWorkspaceId;
   OPERATOR = status.operatorUserId ?? null;
+  TRUST_STATUS = status.trustLens ?? TRUST_STATUS;
   CAPS = Object.fromEntries(manifest.capabilities.map((c) => [c.capabilityId, c]));
   MANIFEST_VERSION = manifest.manifestVersion;
+  renderTrustStatus();
   const integrity = renderStoreLine(status.store);
   el("exp-sweep").innerHTML = actionExplainer("attention.emit", "从当前状态确定性派生注意力卡片");
   el("exp-note").textContent =
@@ -447,55 +1237,1463 @@ const PANELS = [
   ["repairs", "/repairs"], ["plan", "/plan"], ["actions", "/actions"],
   ["simulations", "/simulations"], ["memories", "/memories"],
   ["seat", "/binding"], ["receipts", "/receipts"],
+  ["trustExplanations", "/trust-lens/explanations"],
+  ["colophonProjects", "/colophon"],
 ];
 
 async function refresh() {
-  const settled = await Promise.allSettled([
-    ...PANELS.map(([, path]) => api(wsPath(path))),
-    api("/api/status"),
-  ]);
-  const data = {};
-  const failed = [];
-  PANELS.forEach(([key], index) => {
-    const outcome = settled[index];
-    if (outcome.status === "fulfilled") data[key] = outcome.value;
-    else failed.push(`${key}（${outcome.reason?.message ?? outcome.reason}）`);
+  const generation = ++REFRESH_GENERATION;
+  REFRESH_CONTROLLER?.abort();
+  const controller = new AbortController();
+  REFRESH_CONTROLLER = controller;
+  cancelColophonLoad();
+  try {
+    const settled = await Promise.allSettled([
+      ...PANELS.map(([, path]) => api(wsPath(path), { signal: controller.signal })),
+      api("/api/status", { signal: controller.signal }),
+    ]);
+    if (generation !== REFRESH_GENERATION) return;
+    const data = {};
+    const failed = [];
+    PANELS.forEach(([key], index) => {
+      const outcome = settled[index];
+      if (outcome.status === "fulfilled") data[key] = outcome.value;
+      else failed.push(`${key}（${outcome.reason?.message ?? outcome.reason}）`);
+    });
+    const status = settled[PANELS.length];
+    if (status.status === "fulfilled") {
+      renderStoreLine(status.value.store);
+      TRUST_STATUS = status.value.trustLens ?? TRUST_STATUS;
+      renderTrustStatus();
+    }
+    else failed.push(`状态（${status.reason?.message ?? status.reason}）`);
+    const stale = el("stale");
+    stale.innerHTML = failed.length
+      ? `<div class="banner warn"><b>${failed.length} 个面板没有刷新，显示的是上一次的数据</b>` +
+        `<div class="sub">${esc(failed.join("；"))}</div>` +
+        `<div class="row"><button onclick="run(this, refresh)">重新刷新</button></div></div>`
+      : "";
+    if (data.memories) {
+      MEMORY_COUNT = (data.memories.memories ?? []).length;
+      TRUST_ACTIVE_MEMORIES = (data.memories.memories ?? [])
+        .filter((memory) => memory.status === "active");
+      const available = new Set(TRUST_ACTIVE_MEMORIES.map((memory) => memory.memoryId));
+      TRUST_SELECTED_MEMORY_IDS = new Set(
+        [...TRUST_SELECTED_MEMORY_IDS].filter((memoryId) => available.has(memoryId)),
+      );
+      renderTrustMemoryPicker();
+    }
+    if (data.pending && data.attention) renderDesk(data.pending.pending ?? [], data.attention);
+    if (data.agency) renderAgency(data.agency);
+    if (data.repairs) renderRepairs(data.repairs.repairs ?? []);
+    if (data.plan && data.actions) renderPlan(data.plan, data.actions);
+    if (data.simulations) renderSimulations(data.simulations.simulations ?? []);
+    if (data.memories) renderMemories(data.memories.memories ?? []);
+    if (data.seat) renderSeat(data.seat);
+    if (data.receipts) renderReceipts(data.receipts.receipts ?? []);
+    if (data.trustExplanations) {
+      renderTrustHistory(data.trustExplanations.explanations ?? []);
+    }
+    if (data.colophonProjects) {
+      await syncColophonProjects(data.colophonProjects.projects ?? []);
+      if (generation !== REFRESH_GENERATION) return;
+    }
+  } finally {
+    if (generation === REFRESH_GENERATION) REFRESH_CONTROLLER = null;
+  }
+}
+
+const COLOPHON_STATE_LABEL = {
+  active: "Active folio", approved: "Creator approved", published: "Publication recorded",
+  disputed: "Lineage disputed", review_required: "Boundary review",
+};
+const COLOPHON_EVENT_LABEL = {
+  created: "Created", capsule_approved: "Disclosure receipted",
+  contributed: "Contributed", derived: "Derived", approved: "Approved",
+  disputed: "Disputed", published: "Published", boundary_changed: "Boundary changed",
+  future_handoffs_paused: "Future handoffs paused", review_required: "Review required",
+  review_resolved: "Review resolved", recall_reconciled: "Recall reconciled",
+};
+
+const colophonProjectId = (projection) => projection?.project?.projectId ?? null;
+const colophonShort = (value, length = 12) => {
+  const text = String(value ?? "");
+  return text.length > length ? `${text.slice(0, length)}…` : text;
+};
+const colophonRequired = (id, label) => {
+  const value = el(id).value.trim();
+  if (!value) throw new Error(`请填写「${label}」`);
+  return value;
+};
+const colophonJson = (value) => JSON.stringify(value, null, 2);
+
+function showColophonSurface(mode) {
+  el("colophon-empty").hidden = mode !== "empty";
+  el("colophon-create").hidden = mode !== "create";
+  el("colophon-studio").hidden = mode !== "studio";
+}
+
+function setColophonDetailStatus(kind, message) {
+  const node = el("colophon-detail-status");
+  node.className = `colophon-detail-status${kind ? ` ${kind}` : ""}`;
+  node.textContent = message ?? "";
+  node.hidden = !message;
+}
+
+function cancelColophonLoad() {
+  COLOPHON_LOAD_GENERATION += 1;
+  COLOPHON_LOAD_CONTROLLER?.abort();
+  COLOPHON_LOAD_CONTROLLER = null;
+}
+
+function showColophonCreate() {
+  COLOPHON_CREATE_OPEN = true;
+  setColophonDetailStatus("", "");
+  showColophonSurface("create");
+  el("sec-colophon").scrollIntoView({ behavior: "smooth", block: "start" });
+  setTimeout(() => el("colophon-create-title")?.focus(), 0);
+}
+
+async function cancelColophonCreate() {
+  COLOPHON_CREATE_OPEN = false;
+  if (COLOPHON_SELECTED_PROJECT_ID) {
+    showColophonSurface("studio");
+    if (!COLOPHON_PROJECT) await loadSelectedColophonProject();
+  } else {
+    showColophonSurface("empty");
+  }
+}
+
+function renderColophonProjectIndex() {
+  const node = el("colophon-projects");
+  if (!COLOPHON_PROJECTS.length) {
+    node.innerHTML = `<span class="c-empty">还没有谱系项目。</span>`;
+    return;
+  }
+  node.innerHTML = COLOPHON_PROJECTS.map((projection, index) => {
+    const project = projection.project;
+    const active = project.projectId === COLOPHON_SELECTED_PROJECT_ID;
+    return `<button type="button" class="colophon-project-button${active ? " active" : ""}" ` +
+      `onclick="run(this,()=>selectColophonProject(${index}))" aria-pressed="${active}">` +
+      `<b>${esc(project.title)}</b><span>${esc(COLOPHON_STATE_LABEL[projection.state] ?? projection.state)} · ${projection.lastSequence} events</span></button>`;
+  }).join("");
+}
+
+async function syncColophonProjects(projects) {
+  COLOPHON_PROJECTS = projects;
+  if (
+    COLOPHON_SELECTED_PROJECT_ID === null ||
+    !projects.some((projection) => colophonProjectId(projection) === COLOPHON_SELECTED_PROJECT_ID)
+  ) {
+    COLOPHON_SELECTED_PROJECT_ID = colophonProjectId(projects[0]) ?? null;
+  }
+  renderColophonProjectIndex();
+  if (COLOPHON_CREATE_OPEN) {
+    showColophonSurface("create");
+    return;
+  }
+  if (COLOPHON_SELECTED_PROJECT_ID === null) {
+    cancelColophonLoad();
+    COLOPHON_PROJECT = null;
+    COLOPHON_EVENTS = [];
+    COLOPHON_SEALS = [];
+    setColophonDetailStatus("", "");
+    showColophonSurface("empty");
+    return;
+  }
+  await loadSelectedColophonProject();
+}
+
+async function selectColophonProject(index) {
+  const selected = COLOPHON_PROJECTS[index];
+  if (!selected) throw new Error("这个项目已不在当前目录中");
+  if (COLOPHON_SELECTED_PROJECT_ID !== selected.project.projectId) {
+    resetColophonSealInputs();
+  }
+  COLOPHON_SELECTED_PROJECT_ID = selected.project.projectId;
+  COLOPHON_CREATE_OPEN = false;
+  renderColophonProjectIndex();
+  await loadSelectedColophonProject();
+}
+
+async function loadSelectedColophonProject() {
+  if (!COLOPHON_SELECTED_PROJECT_ID) return;
+  const projectId = COLOPHON_SELECTED_PROJECT_ID;
+  const previousSameProject = colophonProjectId(COLOPHON_PROJECT) === projectId;
+  COLOPHON_LOAD_CONTROLLER?.abort();
+  const generation = ++COLOPHON_LOAD_GENERATION;
+  const controller = new AbortController();
+  COLOPHON_LOAD_CONTROLLER = controller;
+  setColophonDetailStatus(
+    previousSameProject ? "" : "stale",
+    previousSameProject
+      ? "正在刷新项目详情、事件与 Seal 记录…"
+      : "正在读取新选择；详情就绪前已暂停显示和操作。",
+  );
+  if (!previousSameProject) showColophonSurface("none");
+  const projectPath = `/colophon/${encodeURIComponent(projectId)}`;
+  try {
+    const [detail, lineage, seals] = await Promise.allSettled([
+      api(wsPath(projectPath), { signal: controller.signal }),
+      api(wsPath(`${projectPath}/events`), { signal: controller.signal }),
+      api(wsPath(`${projectPath}/seals`), { signal: controller.signal }),
+    ]);
+    if (
+      generation !== COLOPHON_LOAD_GENERATION ||
+      projectId !== COLOPHON_SELECTED_PROJECT_ID
+    ) return;
+
+    const failures = [];
+    const detailReady = detail.status === "fulfilled" && detail.value?.project;
+    if (!detailReady) failures.push(`项目详情（${detail.reason?.message ?? "响应不完整"}）`);
+    if (lineage.status !== "fulfilled") {
+      failures.push(`事件（${lineage.reason?.message ?? lineage.reason}）`);
+    }
+    if (seals.status !== "fulfilled") {
+      failures.push(`Seal（${seals.reason?.message ?? seals.reason}）`);
+    }
+
+    if (detailReady) COLOPHON_PROJECT = detail.value.project;
+    else if (!previousSameProject) COLOPHON_PROJECT = null;
+    if (lineage.status === "fulfilled") COLOPHON_EVENTS = lineage.value.events ?? [];
+    else if (!previousSameProject) COLOPHON_EVENTS = [];
+    if (seals.status === "fulfilled") COLOPHON_SEALS = seals.value.verifications ?? [];
+    else if (!previousSameProject) COLOPHON_SEALS = [];
+
+    if (COLOPHON_PROJECT) {
+      renderColophonProject();
+      setColophonDetailStatus(
+        failures.length ? "stale" : "",
+        failures.length
+          ? `部分区域读取失败，明确显示缓存或空数据：${failures.join("；")}`
+          : "",
+      );
+    } else {
+      showColophonSurface("none");
+      setColophonDetailStatus(
+        "error",
+        `项目详情读取失败，当前不能显示或操作这个项目：${failures.join("；")}`,
+      );
+    }
+  } finally {
+    if (generation === COLOPHON_LOAD_GENERATION) COLOPHON_LOAD_CONTROLLER = null;
+  }
+}
+
+function colophonEventSummary(event) {
+  const body = event.body;
+  switch (body.kind) {
+    case "created": return `Creator source “${body.initialArtifact.title}” sealed at ${colophonShort(body.initialArtifact.contentSha256)}.`;
+    case "capsule_approved": return `Manual disclosure to ${body.capsule.recipientAlias}; retention provider_unknown, propagation unknown.`;
+    case "contributed": return `${body.contribution.alias} returned “${body.outputArtifact.title}” as ${body.contribution.role}; evidence operator_attested.`;
+    case "derived": return `${body.derivation.relation}: ${colophonShort(body.derivation.fromArtifactId)} → ${colophonShort(body.derivation.toArtifactId)}.`;
+    case "approved": return `Creator selected artifact ${colophonShort(body.artifactId)}.`;
+    case "disputed": return `Open dispute on ${colophonShort(body.dispute.contributionId)}: ${body.dispute.reason}`;
+    case "published": return `External publication observed at “${body.publicationReference}”; Continuum performed no publication.`;
+    case "boundary_changed": return `${body.affectedMindIds.length} Mind boundary record(s) changed: ${body.reason}`;
+    case "future_handoffs_paused": return "Only future handoffs paused; earlier lineage remains intact.";
+    case "review_required": return "Human boundary review is required before another handoff.";
+    case "review_resolved": return `Review resolved; resumed ${body.resumeState}.`;
+    case "recall_reconciled": return `${body.reconciliation.alias}: ${body.reconciliation.classification}; non-authoritative.`;
+    default: return body.kind;
+  }
+}
+
+function renderColophonLineage() {
+  el("colophon-lineage-count").textContent = `${COLOPHON_EVENTS.length} observed events`;
+  el("colophon-lineage").innerHTML = COLOPHON_EVENTS.length
+    ? COLOPHON_EVENTS.map((event) => `<div class="lineage-event">` +
+        `<time datetime="${esc(event.occurredAt)}">#${event.projectSequence}<br>${esc(localTime(event.occurredAt))}</time>` +
+        `<div><b>${esc(COLOPHON_EVENT_LABEL[event.body.kind] ?? event.body.kind)}</b>` +
+        `<p>${esc(colophonEventSummary(event))}</p></div>` +
+        `<code title="${esc(event.digest)}">${esc(colophonShort(event.digest, 15))}</code></div>`).join("")
+    : `<div class="c-empty">事件链为空，这不是有效的 Colophon 项目。</div>`;
+}
+
+function renderColophonArtifacts() {
+  const project = COLOPHON_PROJECT;
+  const canApprove = project.state === "active" && project.contributions.length > 0;
+  el("colophon-artifacts").innerHTML = project.artifacts.map((artifact, index) => {
+    const creator = artifact.createdBy.kind === "human"
+      ? "Creator" : `${artifact.createdBy.alias} · ${artifact.createdBy.evidenceClass}`;
+    const selected = artifact.artifactId === project.selectedArtifactId;
+    return `<article class="artifact-sheet${selected ? " selected" : ""}">` +
+      `<span class="colophon-smallcap">Edition ${artifact.version} · ${esc(creator)}</span>` +
+      `<h5>${esc(artifact.title)}</h5><p>${esc(artifact.content)}</p>` +
+      `<code title="${esc(artifact.contentSha256)}">sha256 ${esc(colophonShort(artifact.contentSha256, 18))}</code>` +
+      (canApprove ? `<div class="row"><button class="c-btn" type="button" onclick="run(this,()=>prepareColophonApproval(${index}))">Approve this edition</button></div>` : "") +
+      `</article>`;
+  }).join("");
+}
+
+function fillColophonSelect(id, rows, value, label, emptyLabel) {
+  const node = el(id);
+  const prior = node.value;
+  node.innerHTML = rows.length
+    ? rows.map((row) => `<option value="${esc(value(row))}">${esc(label(row))}</option>`).join("")
+    : `<option value="">${esc(emptyLabel)}</option>`;
+  if (rows.some((row) => value(row) === prior)) node.value = prior;
+  node.disabled = rows.length === 0;
+}
+
+function renderColophonControls() {
+  const project = COLOPHON_PROJECT;
+  fillColophonSelect("colophon-source-artifact", project.artifacts,
+    (artifact) => artifact.artifactId,
+    (artifact) => `${artifact.title} · ${colophonShort(artifact.contentSha256, 10)}`,
+    "No artifacts");
+  const parent = el("colophon-parent-capsule");
+  const priorParent = parent.value;
+  parent.innerHTML = `<option value="">None · first handoff</option>` + project.capsules.map((capsule) =>
+    `<option value="${esc(capsule.capsuleId)}">${esc(capsule.recipientAlias)} · ${esc(colophonShort(capsule.capsuleId, 12))}</option>`).join("");
+  if (project.capsules.some((capsule) => capsule.capsuleId === priorParent)) parent.value = priorParent;
+
+  const usedCapsules = new Set(project.contributions.map((entry) => entry.capsuleId));
+  const openCapsules = project.capsules.filter((entry) => !usedCapsules.has(entry.capsuleId));
+  fillColophonSelect("colophon-contribution-capsule", openCapsules,
+    (capsule) => capsule.capsuleId,
+    (capsule) => `${capsule.recipientAlias} · lease ${localTime(capsule.leaseExpiresAt)}`,
+    "No disclosed unused capsule");
+  el("colophon-contribution-button").disabled = openCapsules.length === 0 || project.state !== "active" || project.handoffsPaused;
+
+  fillColophonSelect("colophon-dispute-contribution", project.contributions,
+    (entry) => entry.contributionId,
+    (entry) => `${entry.alias} · ${entry.role}`,
+    "No observed contribution");
+  el("colophon-dispute-button").disabled = project.contributions.length === 0 || project.reviewRequired;
+  el("colophon-boundary-button").disabled = project.reviewRequired;
+  el("colophon-boundary-resolve").hidden = !project.reviewRequired;
+  el("colophon-publication-button").disabled = project.state !== "approved" || !project.selectedArtifactId;
+  const handoffDisabled = project.state !== "active" || project.handoffsPaused;
+  for (const id of ["colophon-recipient-id", "colophon-recipient-alias", "colophon-purpose",
+    "colophon-source-artifact", "colophon-parent-capsule", "colophon-task-kind", "colophon-task-media",
+    "colophon-task-max", "colophon-lease", "colophon-task-instruction", "colophon-minimal-context",
+    "colophon-excluded-context"]) {
+    el(id).disabled = handoffDisabled;
+  }
+  const previewButton = el("colophon-handoff-chapter").querySelector("button.c-btn.ink");
+  if (previewButton) previewButton.disabled = handoffDisabled;
+}
+
+const colophonSealResultClass = (result) =>
+  String(result ?? "NOT_PROVEN").toLowerCase().replaceAll("_", "-");
+
+function renderColophonSealReport(report) {
+  const node = el("colophon-seal-report");
+  COLOPHON_SEAL_REPORT = report;
+  if (!report) {
+    node.hidden = true;
+    node.innerHTML = "";
+    return;
+  }
+  const checks = [...(report.checks ?? []), ...(report.security_properties ?? [])];
+  const identity = report.identity_qualifiers ?? {};
+  const nonEquivocation = report.non_equivocation ?? {};
+  const defectAssurance = report.defect_assurance ?? {};
+  const trustIndependence = report.trust_independence ?? {};
+  const productionGates = report.production_gates ?? [];
+  const evidenceAxisResult =
+    report.overall_result !== "FAIL" && report.evidence_level
+      ? "PASS"
+      : "NOT_PROVEN";
+  const nonEquivocationAxisResult =
+    nonEquivocation.level?.startsWith("N2") || nonEquivocation.level?.startsWith("N3")
+      ? "PASS"
+      : nonEquivocation.level?.startsWith("N1")
+        ? "PARTIAL"
+        : "NOT_PROVEN";
+  const defectAssuranceAxisResult = defectAssurance.level?.startsWith("D2")
+    ? "PASS"
+    : defectAssurance.level?.startsWith("D1")
+      ? "PARTIAL"
+      : "NOT_PROVEN";
+  const trustIndependenceAxisResult =
+    trustIndependence.level?.startsWith("T2") || trustIndependence.level?.startsWith("T3")
+      ? "PASS"
+      : trustIndependence.level?.startsWith("T1")
+        ? "PARTIAL"
+        : "NOT_PROVEN";
+  node.innerHTML =
+    `<div class="seal-report-head">` +
+      `<div class="seal-verdict ${esc(colophonSealResultClass(report.overall_result))}">${esc(report.overall_result)}</div>` +
+      `<div><h6>${esc(report.statement ?? "Verification report")}</h6>` +
+      `<p>Bundle ${esc(colophonShort(report.bundle_id, 24))} · Selected claim ${esc(colophonShort(report.selected_claim_digest, 24))}</p></div>` +
+      `<div class="seal-assurance">Required ${esc(report.required_assurance ?? "none")}<br>Achieved ${esc(report.achieved_assurance ?? "none")}</div>` +
+    `</div>` +
+    `<div class="seal-checks">` +
+      `<div class="seal-check" data-result="${esc(evidenceAxisResult)}"><b>Evidence axis · ${esc(report.evidence_level ?? "none")} · <i>${esc(evidenceAxisResult)}</i></b><span>签名与状态证据，不代表其他保证轴。</span></div>` +
+      `<div class="seal-check" data-result="${esc(nonEquivocationAxisResult)}"><b>Non-equivocation axis · ${esc(nonEquivocation.level ?? "N0_operator_only")} · <i>${esc(nonEquivocationAxisResult)}</i></b><span>${esc(nonEquivocation.detail ?? "No independently pinned witness policy supplied.")}</span></div>` +
+      `<div class="seal-check" data-result="${esc(defectAssuranceAxisResult)}"><b>Defect assurance axis · ${esc(defectAssurance.level ?? "D0_basic_examples")} · <i>${esc(defectAssuranceAxisResult)}</i></b><span>${esc(defectAssurance.evidence_status ?? "not established")}</span></div>` +
+      `<div class="seal-check" data-result="${esc(trustIndependenceAxisResult)}"><b>Trust independence axis · ${esc(trustIndependence.level ?? "T0_official_binary_only")} · <i>${esc(trustIndependenceAxisResult)}</i></b><span>${esc(trustIndependence.detail ?? "not established")}</span></div>` +
+    `</div>` +
+    `<details><summary>Production gates · ${esc(report.production_status ?? "experimental")}</summary><div class="body">${productionGates.map((gate) => `${esc(gate.target)}: ${gate.eligible ? "ELIGIBLE" : `BLOCKED · ${(gate.blockers ?? []).map(esc).join(" · ")}`}`).join("<br>")}</div></details>` +
+    `<div class="seal-checks">${checks.map((entry) =>
+      `<div class="seal-check" data-result="${esc(entry.result)}"><b>${esc(entry.property)} · <i>${esc(entry.result)}</i></b><span>${esc(entry.detail)}</span></div>`
+    ).join("")}</div>` +
+    `<details><summary>Identity qualifiers · what credential checks do not prove</summary>` +
+      `<div class="body">Credential control: ${esc(identity.credential_control_verified ?? false)}<br>` +
+      `Account identity: ${esc(identity.account_identity_verified ?? "unknown")}<br>` +
+      `Legal identity: ${esc(identity.legal_identity_verified ?? "unknown")}<br>` +
+      `Credential registration anchored: ${esc(identity.credential_registration_anchored ?? "not_proven")}</div></details>` +
+    `<details><summary>Mandatory non-claims (${(report.non_claims ?? []).length})</summary><div class="body">${(report.non_claims ?? []).map(esc).join(" · ")}</div></details>` +
+    `<details><summary>Warnings (${(report.warnings ?? []).length})</summary><div class="body">${(report.warnings ?? []).map(esc).join("<br>")}</div></details>`;
+  node.hidden = false;
+}
+
+function renderColophonSealImports() {
+  const node = el("colophon-seal-imports");
+  if (!COLOPHON_SEALS.length) {
+    node.innerHTML = `<div class="c-empty">这个项目还没有导入 Seal 验证记录。</div>`;
+    return;
+  }
+  node.innerHTML = COLOPHON_SEALS.slice().reverse().map((record) =>
+    `<div class="seal-import-row">` +
+      `<div class="seal-mini-result">${esc(record.overallResult)}<br>${esc(record.achievedAssurance ?? "none")}</div>` +
+      `<div><b>${esc(record.bundleId)} · ${esc(record.profileStatus)}</b>` +
+      `<p>${esc(record.evidenceLevel ?? "none")} · ${esc(record.nonEquivocation?.level ?? "N0_operator_only")} · ${esc(record.defectAssurance?.level ?? "D0_basic_examples")} · ${esc(record.trustIndependence?.level ?? "T0_official_binary_only")}<br>Trust Store ${esc(record.trustStoreId)} · 独立密码学审查 ${esc(record.independentCryptoReview)} · 项目真相未升级</p></div>` +
+      `<code title="${esc(record.verificationId)}">${esc(colophonShort(record.verificationId, 19))}<br>${esc(localTime(record.preparedAt))}</code>` +
+    `</div>`
+  ).join("");
+}
+
+function updateColophonSealButtons() {
+  const complete = Boolean(
+    COLOPHON_SEAL_BUNDLE && COLOPHON_SEAL_TRUST_STORE &&
+    el("colophon-seal-audience")?.value.trim() &&
+    el("colophon-seal-purpose")?.value.trim() &&
+    el("colophon-seal-nonce")?.value.trim(),
+  );
+  el("colophon-seal-verify").disabled = !complete;
+  el("colophon-seal-prepare").disabled = !(
+    complete && COLOPHON_SEAL_VERIFIED_INPUT &&
+    COLOPHON_SEAL_REPORT?.overall_result !== "FAIL"
+  );
+}
+
+function invalidateColophonSealVerification() {
+  COLOPHON_SEAL_VERIFIED_INPUT = null;
+  updateColophonSealButtons();
+}
+
+function resetColophonSealInputs() {
+  COLOPHON_SEAL_BUNDLE = null;
+  COLOPHON_SEAL_TRUST_STORE = null;
+  COLOPHON_SEAL_NON_EQUIVOCATION = null;
+  COLOPHON_SEAL_VERIFIED_INPUT = null;
+  COLOPHON_SEAL_REPORT = null;
+  for (const id of ["colophon-seal-bundle", "colophon-seal-trust", "colophon-seal-non-equivocation"]) {
+    const input = el(id);
+    if (input) input.value = "";
+  }
+  const bundleStatus = el("colophon-seal-bundle-status");
+  const trustStatus = el("colophon-seal-trust-status");
+  const nonEquivocationStatus = el("colophon-seal-non-equivocation-status");
+  if (bundleStatus) bundleStatus.textContent = "选择由外部渠道取得的纯 JSON bundle。尚未载入。";
+  if (trustStatus) trustStatus.textContent = "只应包含公开 SPKI 公钥；不要选择含私钥的文件。";
+  if (nonEquivocationStatus) nonEquivocationStatus.textContent = "独立固定的策略与回执；不提供时诚实停留在 N0/N1。";
+  const report = el("colophon-seal-report");
+  if (report) { report.hidden = true; report.innerHTML = ""; }
+  if (el("colophon-seal-verify")) updateColophonSealButtons();
+}
+
+function colophonSealContainsSecretField(value) {
+  const pending = [value];
+  while (pending.length) {
+    const current = pending.pop();
+    if (!current || typeof current !== "object") continue;
+    if (Array.isArray(current)) { pending.push(...current); continue; }
+    for (const [key, nested] of Object.entries(current)) {
+      if (/(?:private|secret|mnemonic|seed)/iu.test(key)) return true;
+      pending.push(nested);
+    }
+  }
+  return false;
+}
+
+function colophonSealCanonicalJson(value) {
+  if (value === null || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "string") {
+    if (!value.isWellFormed()) throw new Error("JSON 含有未配对 Unicode surrogate");
+    return JSON.stringify(value);
+  }
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value)) throw new Error("JSON 数字必须是安全整数");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(colophonSealCanonicalJson).join(",")}]`;
+  }
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value).sort((left, right) =>
+      left === right ? 0 : left < right ? -1 : 1
+    );
+    return `{${keys.map((key) => {
+      if (!key.isWellFormed()) throw new Error("JSON key 含有未配对 Unicode surrogate");
+      return `${JSON.stringify(key)}:${colophonSealCanonicalJson(value[key])}`;
+    }).join(",")}}`;
+  }
+  throw new Error("文件不是纯 JSON 数据");
+}
+
+async function loadColophonSealFile(kind, input) {
+  try {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 1_048_576) throw new Error("单个文件超过本地 API 的 1 MiB 请求上限");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    if (text.startsWith("\uFEFF")) throw new Error("规范 JSON 文件不得包含 BOM");
+    const parsed = JSON.parse(text);
+    if (colophonSealCanonicalJson(parsed) !== text) {
+      throw new Error("文件不是精确的实验性规范 JSON 字节；请使用 Seal 编译器重新导出");
+    }
+    if (colophonSealContainsSecretField(parsed)) {
+      throw new Error("文件包含 private / secret / mnemonic / seed 字段；本界面拒绝载入私密材料");
+    }
+    if (kind === "bundle") {
+      COLOPHON_SEAL_BUNDLE = parsed;
+      el("colophon-seal-bundle-status").textContent = `${file.name} · ${file.size.toLocaleString()} bytes · canonical, not verified`;
+    } else if (kind === "trust") {
+      COLOPHON_SEAL_TRUST_STORE = parsed;
+      el("colophon-seal-trust-status").textContent = `${file.name} · ${file.size.toLocaleString()} bytes · public trust input loaded`;
+    } else {
+      COLOPHON_SEAL_NON_EQUIVOCATION = parsed;
+      el("colophon-seal-non-equivocation-status").textContent = `${file.name} · ${file.size.toLocaleString()} bytes · witness/anchor input loaded, not yet verified`;
+    }
+    renderColophonSealReport(null);
+    invalidateColophonSealVerification();
+  } catch (error) {
+    if (kind === "bundle") COLOPHON_SEAL_BUNDLE = null;
+    else if (kind === "trust") COLOPHON_SEAL_TRUST_STORE = null;
+    else COLOPHON_SEAL_NON_EQUIVOCATION = null;
+    input.value = "";
+    invalidateColophonSealVerification();
+    toast(`Seal 文件未载入：${error.message ?? error}`);
+  }
+}
+
+function colophonSealRequestBody() {
+  if (!COLOPHON_PROJECT) throw new Error("请先选择 Colophon 项目");
+  if (!COLOPHON_SEAL_BUNDLE || !COLOPHON_SEAL_TRUST_STORE) {
+    throw new Error("必须分别载入 Seal bundle 和独立 Trust Store");
+  }
+  const body = {
+    projectId: COLOPHON_PROJECT.project.projectId,
+    bundle: COLOPHON_SEAL_BUNDLE,
+    trustStore: COLOPHON_SEAL_TRUST_STORE,
+    expectedAudience: colophonRequired("colophon-seal-audience", "Expected audience"),
+    expectedPurpose: colophonRequired("colophon-seal-purpose", "Expected purpose"),
+    expectedNonce: colophonRequired("colophon-seal-nonce", "Challenge nonce"),
+  };
+  if (COLOPHON_SEAL_NON_EQUIVOCATION) {
+    body.nonEquivocationInput = COLOPHON_SEAL_NON_EQUIVOCATION;
+  }
+  if (new Blob([JSON.stringify(body)]).size > 1_048_576) {
+    throw new Error("合并后的验证请求超过本地 API 1 MiB 上限；请使用独立 CLI 验证大 bundle");
+  }
+  return body;
+}
+
+async function verifyColophonSeal() {
+  const body = colophonSealRequestBody();
+  const response = await post(wsPath("/colophon/seals/verify"), body);
+  if (
+    response.authorityEventsWritten !== 0 || response.liveMindsCalls !== 0 ||
+    response.externalEffectsPerformed !== 0 || response.trustStoreKeysStored !== false ||
+    response.projectTruthUpgraded !== false
+  ) {
+    throw new Error("Seal 只读验证响应违反了零写入或信任边界");
+  }
+  renderColophonSealReport(response.report);
+  COLOPHON_SEAL_VERIFIED_INPUT = response.report.overall_result === "FAIL"
+    ? null
+    : { bundle: body.bundle, trustStore: body.trustStore,
+        expectedAudience: body.expectedAudience, expectedPurpose: body.expectedPurpose,
+        expectedNonce: body.expectedNonce, projectId: body.projectId,
+        nonEquivocationInput: body.nonEquivocationInput ?? null };
+  updateColophonSealButtons();
+  el("colophon-seal-report").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  toast(`Seal 只读验证：${response.report.overall_result} · 权威写入 0`);
+}
+
+function sameColophonSealInput(left, right) {
+  return Boolean(left && right && left.bundle === right.bundle && left.trustStore === right.trustStore &&
+    left.projectId === right.projectId && left.expectedAudience === right.expectedAudience &&
+    left.expectedPurpose === right.expectedPurpose && left.expectedNonce === right.expectedNonce &&
+    (left.nonEquivocationInput ?? null) === (right.nonEquivocationInput ?? null));
+}
+
+function clearColophonDialogError() {
+  const node = el("colophon-confirm-error");
+  node.textContent = "";
+  node.hidden = true;
+}
+
+function showColophonDialogError(message) {
+  const node = el("colophon-confirm-error");
+  node.textContent = message;
+  node.hidden = false;
+}
+
+function showExactConfirmation(view) {
+  el("colophon-confirm-kicker").textContent = view.kicker;
+  el("colophon-confirm-title").textContent = view.title;
+  el("colophon-confirm-capability").textContent = view.capabilityId;
+  el("colophon-confirm-events-label").textContent = view.operationLabel;
+  el("colophon-confirm-events").textContent = view.operation;
+  el("colophon-confirm-expiry-label").textContent = view.freshnessLabel;
+  el("colophon-confirm-expiry").textContent = view.freshness;
+  el("colophon-confirm-hash").textContent = view.renderedContextSha256;
+  el("colophon-confirm-hash").title = view.renderedContextSha256;
+  el("colophon-confirm-presentation").textContent = colophonJson(view.presentation);
+  el("colophon-confirm-warning").innerHTML = view.warningHtml;
+  el("colophon-confirm-policy").textContent = view.policyLabel;
+  el("colophon-confirm-execute").textContent = view.executeLabel;
+  const dialog = el("colophon-confirm");
+  if (!dialog.open) {
+    const active = document.activeElement;
+    COLOPHON_CONFIRM_RETURN_FOCUS = active && typeof active.focus === "function"
+      ? active
+      : null;
+  }
+  clearColophonDialogError();
+  if (dialog.open) dialog.close();
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+  el("colophon-confirm-cancel").focus();
+}
+
+function openColophonConfirmation(prepared, kind) {
+  DESK_CONFIRMATION = null;
+  COLOPHON_PREPARED = { ...prepared, confirmationKind: kind };
+  const isSeal = kind === "seal";
+  showExactConfirmation({
+    kicker: "Exact human confirmation",
+    title: isSeal
+      ? "审阅即将追加的 Seal 验证记录"
+      : "审阅即将进入谱系的内容",
+    capabilityId: prepared.capabilityId,
+    operationLabel: "Events",
+    operation: prepared.eventKinds.join(" · "),
+    freshnessLabel: "Expires",
+    freshness: localTime(prepared.expiresAt),
+    renderedContextSha256: prepared.renderedContextSha256,
+    presentation: prepared.presentation,
+    warningHtml: isSeal
+      ? `<b>这是第二次、也是最终确认。</b> 将追加保存 bundle、实验性报告、外部 policy/receipt 输入和 Trust Store 摘要；不保存公钥库本身，不升级项目真相，不证明法律作者身份。`
+      : `<b>这是第二次、也是最终确认。</b> 只有下方显示的服务端展示对象会被绑定到本次 Proposal Gate 回执。Colophon 不会因此调用 Minds 或执行外部发布。`,
+    policyLabel: "CONFIRM_REQUIRED · high risk · one-time request",
+    executeLabel: isSeal ? "确认并导入验证记录" : "确认并写入事件链",
   });
-  const status = settled[PANELS.length];
-  if (status.status === "fulfilled") renderStoreLine(status.value.store);
-  else failed.push(`状态（${status.reason?.message ?? status.reason}）`);
-  const stale = el("stale");
-  stale.innerHTML = failed.length
-    ? `<div class="banner warn"><b>${failed.length} 个面板没有刷新，显示的是上一次的数据</b>` +
-      `<div class="sub">${esc(failed.join("；"))}</div>` +
-      `<div class="row"><button onclick="run(this, refresh)">重新刷新</button></div></div>`
+}
+
+function openDeskConfirmation(prepared) {
+  COLOPHON_PREPARED = null;
+  DESK_CONFIRMATION = prepared;
+  showExactConfirmation({
+    kicker: "Continuum authority gate",
+    title: prepared.title,
+    capabilityId: prepared.capabilityId,
+    operationLabel: "Mutation",
+    operation: prepared.operationLabel,
+    freshnessLabel: "Freshness",
+    freshness: "仅在展示对象与服务端状态未变化时有效",
+    renderedContextSha256: prepared.renderedContextSha256,
+    presentation: prepared.presentation,
+    warningHtml: `<b>这是第二次、也是最终确认。</b> 取消会保持零写入。` +
+      `只有点击下方执行按钮，页面才会向 <code>${esc(prepared.mutationPath)}</code> ` +
+      `回传此服务端展示对象的哈希；状态漂移会失败关闭并要求重新打开。`,
+    policyLabel: "CONFIRM_REQUIRED · exact server presentation · explicit second click",
+    executeLabel: prepared.executeLabel,
+  });
+}
+
+async function prepareColophonSealImport() {
+  const body = colophonSealRequestBody();
+  if (!sameColophonSealInput(body, COLOPHON_SEAL_VERIFIED_INPUT)) {
+    throw new Error("验证后的输入已改变；请先重新执行只读验证");
+  }
+  const prepared = await post(wsPath("/colophon/seals/prepare"), body);
+  if (
+    prepared.authorityEventsWritten !== 0 || prepared.liveMindsCalls !== 0 ||
+    prepared.externalEffectsPerformed !== 0 ||
+    prepared.trustStoreKeysRetainedInPreparedPlan !== false
+  ) {
+    throw new Error("Seal 准备响应违反了零写入或 Trust Store 保留边界");
+  }
+  openColophonConfirmation({
+    ...prepared,
+    executionPath: "/colophon/seals/execute",
+    eventKinds: ["Seal verification record"],
+  }, "seal");
+}
+
+function renderColophonSealLab() {
+  renderColophonSealImports();
+  updateColophonSealButtons();
+}
+
+function renderColophonProject() {
+  const projection = COLOPHON_PROJECT;
+  const project = projection.project;
+  showColophonSurface("studio");
+  el("colophon-project-summary").innerHTML =
+    `<div class="colophon-studio-head"><div><span class="colophon-smallcap">Creator-directed folio</span>` +
+    `<h3>${esc(project.title)}</h3><p>${esc(project.brief)}</p></div>` +
+    `<div class="colophon-seal">${esc(COLOPHON_STATE_LABEL[projection.state] ?? projection.state)}</div></div>` +
+    `<div class="colophon-meta-strip">` +
+    `<div><span>Project ID</span><code title="${esc(project.projectId)}">${esc(colophonShort(project.projectId, 18))}</code></div>` +
+    `<div><span>Lineage head</span><code title="${esc(projection.lineageHeadDigest)}">${esc(colophonShort(projection.lineageHeadDigest, 18))}</code></div>` +
+    `<div><span>Observed contributions</span><b>${projection.contributions.length}</b></div>` +
+    `<div><span>Legal authorship certified</span><b>No</b></div></div>`;
+  el("colophon-boundary-banner").innerHTML = projection.reviewRequired
+    ? `<div class="boundary-banner"><b>Future handoffs are paused.</b><br>` +
+      `A boundary change requires your review. Prior contribution history is preserved and remains verifiable.</div>`
     : "";
-  if (data.memories) MEMORY_COUNT = (data.memories.memories ?? []).length;
-  if (data.pending && data.attention) renderDesk(data.pending.pending ?? [], data.attention);
-  if (data.agency) renderAgency(data.agency);
-  if (data.repairs) renderRepairs(data.repairs.repairs ?? []);
-  if (data.plan && data.actions) renderPlan(data.plan, data.actions);
-  if (data.simulations) renderSimulations(data.simulations.simulations ?? []);
-  if (data.memories) renderMemories(data.memories.memories ?? []);
-  if (data.seat) renderSeat(data.seat);
-  if (data.receipts) renderReceipts(data.receipts.receipts ?? []);
+  renderColophonLineage();
+  renderColophonArtifacts();
+  renderColophonControls();
+  renderColophonSealLab();
+  renderColophonProjectIndex();
+}
+
+async function prepareColophonMutation(body) {
+  const prepared = await post(wsPath("/colophon/prepare"), body);
+  if (prepared.liveMindsCalls !== 0 || prepared.externalEffectsPerformed !== 0) {
+    throw new Error("Colophon 准备响应违反零外部效果边界");
+  }
+  openColophonConfirmation({
+    ...prepared,
+    executionPath: "/colophon/execute",
+  }, "lineage");
+}
+
+function closeColophonConfirmation() {
+  COLOPHON_PREPARED = null;
+  DESK_CONFIRMATION = null;
+  clearColophonDialogError();
+  const dialog = el("colophon-confirm");
+  if (typeof dialog.close === "function" && dialog.open) dialog.close();
+  else dialog.removeAttribute("open");
+  const returnFocus = COLOPHON_CONFIRM_RETURN_FOCUS;
+  COLOPHON_CONFIRM_RETURN_FOCUS = null;
+  setTimeout(() => {
+    if (returnFocus?.isConnected && typeof returnFocus.focus === "function") returnFocus.focus();
+  }, 0);
+}
+
+async function executePreparedConfirmation() {
+  if (DESK_CONFIRMATION) {
+    await executeDeskConfirmation();
+    return;
+  }
+  await executeColophonPrepared();
+}
+
+async function executeDeskConfirmation() {
+  if (!DESK_CONFIRMATION) throw new Error("确认已不存在，请重新打开服务端展示对象");
+  clearColophonDialogError();
+  const prepared = DESK_CONFIRMATION;
+  let result;
+  try {
+    result = await post(wsPath(prepared.mutationPath), prepared.mutationBody);
+  } catch (error) {
+    const stale = error instanceof ApiError && error.status === 409;
+    closeColophonConfirmation();
+    throw new Error(stale
+      ? "server presentation is stale；状态或输入已经变化，请重新打开确认窗口"
+      : `本次确认尝试未完成且不会自动重试；请先刷新再重新打开（${error?.message ?? error}）`);
+  }
+  if (["void_stale", "void_expired"].includes(result?.outcome)) {
+    closeColophonConfirmation();
+    throw new Error("server presentation is stale；门已拒绝旧状态，请刷新后重新打开确认窗口");
+  }
+  closeColophonConfirmation();
+  toast(prepared.successMessage(result));
+  if (prepared.onSuccess) await prepared.onSuccess(result);
+  await refresh();
+}
+
+async function executeColophonPrepared() {
+  if (!COLOPHON_PREPARED) throw new Error("确认已不存在，请重新准备");
+  clearColophonDialogError();
+  const prepared = COLOPHON_PREPARED;
+  const result = await post(wsPath(prepared.executionPath), {
+    requestId: prepared.requestId,
+    renderedContextSha256: prepared.renderedContextSha256,
+  });
+  if (result.liveMindsCalls !== 0 || result.externalEffectsPerformed !== 0) {
+    throw new Error("Colophon 执行响应违反零外部效果边界");
+  }
+  COLOPHON_SELECTED_PROJECT_ID = result.project?.project?.projectId ?? prepared.projectId;
+  if (prepared.confirmationKind === "lineage" && prepared.capabilityId === "colophon.capsule.disclose") {
+    COLOPHON_PREVIEW = null;
+    el("colophon-capsule-proof").hidden = true;
+  }
+  COLOPHON_PREPARED = null;
+  COLOPHON_CREATE_OPEN = false;
+  closeColophonConfirmation();
+  toast(prepared.confirmationKind === "seal"
+    ? `Seal 导入：${outcomeLabel(result.outcome)} · 项目真相未升级`
+    : `Colophon：${outcomeLabel(result.outcome)} · ${prepared.eventKinds.join(" + ")}`);
+  await refresh();
+}
+
+async function prepareColophonCreate() {
+  await prepareColophonMutation({
+    action: "create_project",
+    title: colophonRequired("colophon-create-title", "项目名称"),
+    brief: colophonRequired("colophon-create-brief", "创作简报"),
+    artifactTitle: colophonRequired("colophon-create-artifact-title", "原始 Artifact 标题"),
+    mediaType: el("colophon-create-media").value,
+    content: colophonRequired("colophon-create-content", "原始内容"),
+  });
+}
+
+function splitColophonColumns(line, delimiterCount, label, index) {
+  const columns = [];
+  let start = 0;
+  for (let delimiterIndex = 0; delimiterIndex < delimiterCount; delimiterIndex += 1) {
+    const delimiter = line.indexOf("|", start);
+    if (delimiter === -1) {
+      throw new Error(`${label}第 ${index + 1} 行需要 ${delimiterCount + 1} 列`);
+    }
+    columns.push(line.slice(start, delimiter).trim());
+    start = delimiter + 1;
+  }
+  columns.push(line.slice(start).trim());
+  return columns;
+}
+
+function parseColophonMinimalContext() {
+  const validOrigin = new Set(["creator_context", "prior_artifact"]);
+  const validSensitivity = new Set(["public", "project_private", "creator_private"]);
+  const validCategory = new Set(["project_fact", "creative_constraint", "style_instruction", "delivery_requirement"]);
+  return el("colophon-minimal-context").value.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
+    .map((line, index) => {
+      const [contextId, origin, sensitivity, category, text] =
+        splitColophonColumns(line, 4, "最小上下文", index);
+      if (!validOrigin.has(origin)) throw new Error(`第 ${index + 1} 行来源必须是 creator_context 或 prior_artifact`);
+      if (!validSensitivity.has(sensitivity)) throw new Error(`第 ${index + 1} 行敏感度无效`);
+      if (!validCategory.has(category)) throw new Error(`第 ${index + 1} 行类别无效`);
+      if (!contextId || !text) throw new Error(`第 ${index + 1} 行缺少 ID 或原文`);
+      return { contextId, origin, sensitivity, category, text };
+    });
+}
+
+function parseColophonExcludedContext() {
+  const validReason = new Set(["not_required", "sensitive", "purpose_mismatch", "lease_expired", "monotonic_narrowing"]);
+  return el("colophon-excluded-context").value.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
+    .map((line, index) => {
+      const [contextId, reason, replacementLabel] =
+        splitColophonColumns(line, 2, "明确排除", index);
+      if (!validReason.has(reason)) throw new Error(`明确排除第 ${index + 1} 行理由无效`);
+      return { contextId, reason, replacementLabel };
+    });
+}
+
+async function previewColophonCapsule() {
+  if (!COLOPHON_PROJECT) throw new Error("请先选择 Colophon 项目");
+  const response = await post(wsPath("/colophon/capsules/preview"), {
+    projectId: COLOPHON_PROJECT.project.projectId,
+    recipientMindId: colophonRequired("colophon-recipient-id", "Mind ID"),
+    recipientAlias: colophonRequired("colophon-recipient-alias", "独立别名"),
+    purpose: colophonRequired("colophon-purpose", "交接目的"),
+    sourceArtifactId: colophonRequired("colophon-source-artifact", "来源 Artifact"),
+    allowedTask: {
+      kind: el("colophon-task-kind").value,
+      instruction: colophonRequired("colophon-task-instruction", "允许任务"),
+      outputMediaType: el("colophon-task-media").value,
+      maxOutputBytes: Number(el("colophon-task-max").value),
+    },
+    minimalContext: parseColophonMinimalContext(),
+    excludedContext: parseColophonExcludedContext(),
+    parentCapsuleId: el("colophon-parent-capsule").value || null,
+    leaseMinutes: Number(el("colophon-lease").value),
+  });
+  if (response.authorityEventsWritten !== 0 || response.liveMindsCalls !== 0) {
+    throw new Error("胶囊预览违反零写入 / 零 Minds 调用边界");
+  }
+  COLOPHON_PREVIEW = response.preview;
+  el("colophon-capsule-hash").textContent = COLOPHON_PREVIEW.disclosurePayloadSha256;
+  el("colophon-capsule-json").textContent = colophonJson(COLOPHON_PREVIEW.capsule);
+  el("colophon-handoff-attested").checked = false;
+  el("colophon-attest-button").disabled = true;
+  el("colophon-capsule-proof").hidden = false;
+  el("colophon-capsule-proof").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  toast("胶囊已准备：未披露，未写入谱系，未调用 Minds");
+}
+
+async function copyColophonCapsule() {
+  if (!COLOPHON_PREVIEW) throw new Error("没有可复制的胶囊预览");
+  await navigator.clipboard.writeText(JSON.stringify(COLOPHON_PREVIEW.capsule));
+  toast("已复制精确胶囊 JSON；Continuum 未向 Minds 发送任何内容");
+}
+
+function toggleColophonAttestation() {
+  el("colophon-attest-button").disabled = !el("colophon-handoff-attested").checked || !COLOPHON_PREVIEW;
+}
+
+async function prepareColophonDisclosure() {
+  if (!COLOPHON_PREVIEW || !el("colophon-handoff-attested").checked) {
+    throw new Error("只有实际完成人工交接后才能准备披露回执");
+  }
+  await prepareColophonMutation({
+    action: "attest_capsule_disclosure",
+    capsuleId: COLOPHON_PREVIEW.capsule.capsuleId,
+    disclosurePayloadSha256: COLOPHON_PREVIEW.disclosurePayloadSha256,
+  });
+}
+
+async function prepareColophonContribution() {
+  if (!COLOPHON_PROJECT) throw new Error("请先选择 Colophon 项目");
+  await prepareColophonMutation({
+    action: "record_contribution",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    capsuleId: colophonRequired("colophon-contribution-capsule", "已披露胶囊"),
+    role: el("colophon-contribution-role").value,
+    outputTitle: colophonRequired("colophon-output-title", "输出标题"),
+    outputMediaType: el("colophon-output-media").value,
+    outputContent: colophonRequired("colophon-output-content", "Mind 返回原文"),
+  });
+}
+
+async function prepareColophonApproval(index) {
+  const artifact = COLOPHON_PROJECT?.artifacts[index];
+  if (!artifact) throw new Error("Artifact 不存在");
+  await prepareColophonMutation({
+    action: "approve_artifact",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    artifactId: artifact.artifactId,
+    note: null,
+  });
+}
+
+const parseMindIds = (value) => value.split(/[\s,]+/u).map((entry) => entry.trim()).filter(Boolean);
+
+async function prepareColophonBoundaryChange() {
+  const affectedMindIds = parseMindIds(colophonRequired("colophon-boundary-minds", "受影响 Mind ID"));
+  await prepareColophonMutation({
+    action: "record_boundary_change",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    affectedMindIds,
+    reason: colophonRequired("colophon-boundary-reason", "变化理由"),
+  });
+}
+
+async function prepareColophonBoundaryResolve() {
+  await prepareColophonMutation({
+    action: "resolve_boundary_review",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    note: colophonRequired("colophon-boundary-note", "复核结论"),
+  });
+}
+
+async function prepareColophonDispute() {
+  await prepareColophonMutation({
+    action: "dispute_contribution",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    contributionId: colophonRequired("colophon-dispute-contribution", "贡献"),
+    reason: colophonRequired("colophon-dispute-reason", "争议理由"),
+  });
+}
+
+async function prepareColophonPublication() {
+  if (!COLOPHON_PROJECT?.selectedArtifactId) throw new Error("只能记录已经人类审批的 Artifact");
+  await prepareColophonMutation({
+    action: "record_publication",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    artifactId: COLOPHON_PROJECT.selectedArtifactId,
+    publicationReference: colophonRequired("colophon-publication-reference", "外部发布参考"),
+  });
+}
+
+function parseColophonRecallClaims() {
+  return el("colophon-recall-claims").value.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
+    .map((line, index) => {
+      const [contributionId, outputArtifactHash, ...extra] = line.split("|").map((part) => part.trim());
+      if (!contributionId || !outputArtifactHash || extra.length) throw new Error(`回忆声称第 ${index + 1} 行必须是两列`);
+      return { contributionId, outputArtifactHash };
+    });
+}
+
+async function prepareColophonRecall() {
+  await prepareColophonMutation({
+    action: "reconcile_recall",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    mindId: colophonRequired("colophon-recall-mind", "Recall Mind ID"),
+    alias: colophonRequired("colophon-recall-alias", "Recall 别名"),
+    prompt: colophonRequired("colophon-recall-prompt", "零上下文提问"),
+    observedText: colophonRequired("colophon-recall-observed", "Mind 自述原文"),
+    abstained: el("colophon-recall-abstained").checked,
+    claimedContributions: parseColophonRecallClaims(),
+  });
+}
+
+const TRUST_DIMENSION_LABEL = {
+  read: "读取", write: "写入", delete: "删除", communicate: "对外沟通",
+  financial: "财务动作", authority: "权限与身份",
+};
+const TRUST_LEVEL_LABEL = {
+  none_observed: "公开面未观察到", low: "有限", medium: "中等",
+  high: "广泛", unknown: "未知",
+};
+const TRUST_BASIS_LABEL = { observed: "公开字段", inferred: "规则推断", unknown: "未知" };
+const TRUST_RADIUS_LABEL = {
+  local: "本地", personal: "个人", team: "团队", public: "公开",
+  financial: "财务", account_wide: "账户级", unknown: "未知",
+};
+const TRUST_SIGNAL_LABEL = {
+  name_capability_mismatch: "名称与能力不一致",
+  declared_observed_scope_mismatch: "声明范围与观察范围不一致",
+  sensitive_action: "敏感动作",
+  external_side_effect: "外部副作用",
+  source_transparency: "来源透明度",
+  incomplete_evidence: "证据不完整",
+};
+const TRUST_FINDING_LABEL = {
+  detected: "已检测到", not_detected: "未检测到", indeterminate: "无法确定",
+};
+const TRUST_FIT_LABEL = {
+  good_fit: "适合", conditional_fit: "有条件适合", poor_fit: "不适合",
+  insufficient_context: "上下文不足",
+};
+const TRUST_RECOMMENDATION_LABEL = {
+  consider_equipping: "可以考虑装备",
+  equip_only_with_conditions: "仅在满足条件后考虑装备",
+  do_not_equip_yet: "暂时不要装备",
+  need_more_information: "先补充信息",
+};
+
+function renderTrustStatus() {
+  const node = el("trust-status");
+  if (!node) return;
+  const bazaarReady = TRUST_STATUS.publicBazaar === "available";
+  const askReady = TRUST_STATUS.mindsExplanation === "configured";
+  node.innerHTML =
+    `<span class="pill ${bazaarReady ? "ok" : "warn"}">公开 Bazaar ${bazaarReady ? "可用" : "待确认"}</span>` +
+    `<span class="pill ${askReady ? "ok" : "warn"}">Ask Mind ${askReady ? "已配置" : "未配置服务端凭据"}</span>` +
+    `<span class="pill">装备能力：不在此路径</span>`;
+}
+
+function resetTrustCandidate() {
+  TRUST_SEARCH_GENERATION += 1;
+  TRUST_SEARCH_CONTROLLER?.abort();
+  TRUST_SEARCH_CONTROLLER = null;
+  TRUST_INSPECT_GENERATION += 1;
+  TRUST_INSPECT_CONTROLLER?.abort();
+  TRUST_INSPECT_CONTROLLER = null;
+  TRUST_SEARCH_ITEMS = [];
+  TRUST_CANDIDATE = null;
+  TRUST_REPORT = null;
+  invalidateTrustPreparation();
+  el("trust-results").innerHTML = "";
+  el("trust-report").style.display = "none";
+  el("trust-report").innerHTML = "";
+  el("trust-ask").style.display = "none";
+  el("trust-current-explanation").innerHTML = "";
+}
+
+function invalidateTrustPreparation() {
+  if (TRUST_PREPARED !== null) {
+    el("trust-confirmation").innerHTML =
+      '<div class="receiptline">问题或批准上下文已经变化。请重新“准备精确披露”后再 Ask Mind。</div>';
+  } else if (el("trust-confirmation")) {
+    el("trust-confirmation").innerHTML = "";
+  }
+  TRUST_PREPARED = null;
+  TRUST_PENDING_INPUT = null;
+}
+
+function clearTrustPreparationForRetry(reason) {
+  TRUST_PREPARED = null;
+  TRUST_PENDING_INPUT = null;
+  el("trust-confirmation").innerHTML =
+    `<div class="receiptline" role="alert"><b>这次确认不能再次使用。</b> ${esc(reason)} ` +
+    `必须重新准备精确披露；Continuum 不会自动重试付费调用。</div>`;
+}
+
+async function searchTrustCandidates() {
+  const query = el("trust-query").value.trim();
+  const kind = el("trust-kind").value;
+  if (!query) { toast("先输入要查找的 Bazaar 能力"); return; }
+  TRUST_SEARCH_CONTROLLER?.abort();
+  const generation = ++TRUST_SEARCH_GENERATION;
+  const controller = new AbortController();
+  TRUST_SEARCH_CONTROLLER = controller;
+  TRUST_INSPECT_GENERATION += 1;
+  TRUST_INSPECT_CONTROLLER?.abort();
+  TRUST_INSPECT_CONTROLLER = null;
+  TRUST_CANDIDATE = null;
+  TRUST_REPORT = null;
+  invalidateTrustPreparation();
+  el("trust-report").style.display = "none";
+  el("trust-ask").style.display = "none";
+  el("trust-results").innerHTML = '<p class="empty">正在读取 Minds Bazaar 的公开目录…</p>';
+  try {
+    const result = await api(
+      `/api/bazaar/search?kind=${encodeURIComponent(kind)}&q=${encodeURIComponent(query)}&max=12`,
+      { signal: controller.signal },
+    );
+    if (generation !== TRUST_SEARCH_GENERATION) return;
+    TRUST_SEARCH_ITEMS = result.page?.items ?? [];
+    renderTrustSearchResults();
+    toast(TRUST_SEARCH_ITEMS.length
+      ? `公开目录返回 ${TRUST_SEARCH_ITEMS.length} 个候选（总计 ${result.page.totalCount}）`
+      : "公开目录没有找到匹配候选");
+  } catch (error) {
+    if (generation !== TRUST_SEARCH_GENERATION || error instanceof SupersededRequestError) return;
+    TRUST_SEARCH_ITEMS = [];
+    const detail = error instanceof Error ? error.message : String(error);
+    el("trust-results").innerHTML = `<div class="card" style="border-color:#755c36">
+      <span class="pill warn">公开目录读取失败</span>
+      <div class="body">${esc(detail)}</div>
+      <div class="sub">加载指示已停止；没有生成候选，也没有调用 Minds。可以安全重试公开 GET。</div>
+    </div>`;
+    throw error;
+  } finally {
+    if (generation === TRUST_SEARCH_GENERATION) TRUST_SEARCH_CONTROLLER = null;
+  }
+}
+
+function renderTrustSearchResults() {
+  const node = el("trust-results");
+  if (TRUST_SEARCH_ITEMS.length === 0) {
+    node.innerHTML = '<p class="empty">没有匹配结果。可以尝试能力名称、提供者或用途关键词。</p>';
+    return;
+  }
+  node.innerHTML = TRUST_SEARCH_ITEMS.map((item, index) => {
+    const selected = TRUST_CANDIDATE?.kind === item.kind && TRUST_CANDIDATE?.id === item.id;
+    const facts = [
+      item.provider ? `提供者 ${item.provider}` : "提供者未公开",
+      item.version ? `版本 ${item.version}` : "版本未公开",
+      Number.isInteger(item.declaredToolCount) ? `声明工具 ${item.declaredToolCount}` : "工具数未知",
+    ];
+    return `<div class="trust-result${selected ? " selected" : ""}">
+      <span class="pill">${esc(item.kind.toUpperCase())}</span>
+      ${item.tier ? `<span class="pill">${esc(item.tier)}</span>` : ""}
+      <div class="title" style="margin-top:5px">${esc(item.name)}</div>
+      <div class="sub">${esc(item.description ?? "公开目录没有描述")}</div>
+      <div class="meta">${facts.map(esc).join(" · ")}</div>
+      <button${selected ? ' class="primary"' : ""} onclick="run(this, () => inspectTrustCandidate(${index}))">${selected ? "重新检查公开面" : "检查能力面"}</button>
+    </div>`;
+  }).join("");
+}
+
+async function inspectTrustCandidate(index) {
+  const item = TRUST_SEARCH_ITEMS[index];
+  if (!item) throw new Error("搜索结果已经变化，请重新搜索");
+  TRUST_INSPECT_CONTROLLER?.abort();
+  const generation = ++TRUST_INSPECT_GENERATION;
+  const controller = new AbortController();
+  TRUST_INSPECT_CONTROLLER = controller;
+  TRUST_CANDIDATE = { kind: item.kind, id: item.id };
+  invalidateTrustPreparation();
+  renderTrustSearchResults();
+  el("trust-report").style.display = "block";
+  el("trust-report").innerHTML = '<p class="empty">正在读取候选详情并生成确定性报告…</p>';
+  let result;
+  try {
+    result = await api(
+      `/api/bazaar/inspect?kind=${encodeURIComponent(item.kind)}&id=${encodeURIComponent(item.id)}`,
+      { signal: controller.signal },
+    );
+  } catch (error) {
+    if (
+      generation !== TRUST_INSPECT_GENERATION ||
+      error instanceof SupersededRequestError
+    ) return;
+    TRUST_REPORT = null;
+    el("trust-ask").style.display = "none";
+    const detail = error instanceof Error ? error.message : String(error);
+    el("trust-report").innerHTML = `<div class="card" style="border-color:#755c36">
+      <span class="pill warn">本次公开读取未完成</span>
+      <div class="body">${esc(detail)}</div>
+      <div class="sub">没有生成报告，也没有调用 Minds。公开 GET 可以安全重试；请点击候选卡中的“重新检查公开面”。</div>
+    </div>`;
+    throw error;
+  } finally {
+    if (generation === TRUST_INSPECT_GENERATION) TRUST_INSPECT_CONTROLLER = null;
+  }
+  if (
+    generation !== TRUST_INSPECT_GENERATION ||
+    TRUST_CANDIDATE?.kind !== item.kind ||
+    TRUST_CANDIDATE?.id !== item.id
+  ) return;
+  TRUST_REPORT = result.report;
+  renderTrustReport(TRUST_REPORT);
+  el("trust-ask").style.display = "block";
+  el("trust-current-explanation").innerHTML = "";
+  toast("确定性 Candidate Capability Report 已生成；尚未调用 Minds");
+}
+
+const exposureClass = (level) => level === "high" ? "bad"
+  : level === "medium" || level === "unknown" ? "warn" : "ok";
+const exposureWidth = (level) => ({
+  none_observed: 8, low: 28, medium: 62, high: 100, unknown: 42,
+}[level] ?? 42);
+
+function renderTrustReport(report) {
+  const node = el("trust-report");
+  if (!report) { node.style.display = "none"; return; }
+  const candidate = report.candidate;
+  const radii = report.blastRadius ?? [];
+  const signals = report.signals ?? [];
+  const issues = candidate.normalizationIssues ?? [];
+  node.style.display = "block";
+  node.innerHTML = `<div class="trust-report-head">
+      <div>
+        <div class="eyebrow">Candidate Capability Report · deterministic</div>
+        <h3>${esc(candidate.name)}</h3>
+        <div class="sub">${esc(candidate.description ?? "公开目录未提供描述")}</div>
+      </div>
+      <div style="text-align:right">
+        <span class="pill ${report.assessment.label === "INDETERMINATE" ? "warn" : ""}">${esc(report.assessment.label)}</span>
+        <div class="meta">证据完整度 ${esc(report.evidenceCompleteness)}</div>
+      </div>
+    </div>
+    <div class="why"><b>确定性结论：</b>${esc(report.assessment.summary)}</div>
+    <div class="meta">${esc(candidate.kind.toUpperCase())} · ID <code>${esc(candidate.id)}</code> · 提供者 ${esc(candidate.provider ?? "未公开")} · 版本 ${esc(candidate.version ?? "未公开")} · 观察于 ${timeCell(candidate.observedAt)}</div>
+    <div class="dimension-grid">${(report.capabilityExposure ?? []).map((entry) => `
+      <div class="dimension" data-level="${esc(entry.level)}">
+        <div><strong>${esc(TRUST_DIMENSION_LABEL[entry.dimension] ?? entry.dimension)}</strong> <span class="pill ${exposureClass(entry.level)}">${esc(TRUST_LEVEL_LABEL[entry.level] ?? entry.level)}</span></div>
+        <div class="meter"><span style="width:${exposureWidth(entry.level)}%"></span></div>
+        <div class="sub">${esc(entry.summary)}</div>
+        <div class="meta">依据 ${esc(TRUST_BASIS_LABEL[entry.basis] ?? entry.basis)}${(entry.matchedTools ?? []).length ? ` · 工具 ${entry.matchedTools.map(esc).join("、")}` : ""}</div>
+      </div>`).join("")}</div>
+    <div class="trust-split">
+      <div class="trust-facts"><div class="cardhead">影响半径</div><ul>${radii.length
+        ? radii.map((entry) => `<li><strong>${esc(TRUST_RADIUS_LABEL[entry.radius] ?? entry.radius)}</strong> · ${esc(TRUST_BASIS_LABEL[entry.basis] ?? entry.basis)}<br><span class="sub">${esc(entry.summary)}</span></li>`).join("")
+        : '<li class="sub">公开目录没有形成可陈述的影响半径。</li>'}</ul></div>
+      <div class="trust-facts"><div class="cardhead">能力信号</div><ul>${signals.map((entry) => `<li><strong>${esc(TRUST_SIGNAL_LABEL[entry.type] ?? entry.type)}</strong> · ${esc(TRUST_FINDING_LABEL[entry.finding] ?? entry.finding)}<br><span class="sub">${esc(entry.summary)}</span></li>`).join("")}</ul></div>
+    </div>
+    <details><summary>证据、透明度与公开工具面</summary><div class="body">
+      公开工具 ${(candidate.tools ?? []).length} 个：${(candidate.tools ?? []).length ? candidate.tools.map((tool) => `<code>${esc(tool.name)}</code>`).join("、") : "未公开"}<br>
+      证据：observed ${(report.evidence?.observed ?? []).length} · inferred ${(report.evidence?.inferred ?? []).length} · unknown ${(report.evidence?.unknown ?? []).length}<br>
+      透明度：${(report.transparency ?? []).map((entry) => `${esc(entry.field)}=${esc(entry.state)}`).join(" · ") || "无"}
+      ${issues.length ? `<br>规范化问题：${issues.map(esc).join("；")}` : ""}
+    </div></details>
+    <div class="receiptline"><b>边界</b> ${(report.disclaimers ?? []).map(esc).join(" · ")}<br>
+      公开面指纹 <code>${esc(report.observableSurfaceFingerprint)}</code></div>`;
+}
+
+function renderTrustMemoryPicker() {
+  const node = el("trust-memory-picker");
+  if (!node) return;
+  if (TRUST_ACTIVE_MEMORIES.length === 0) {
+    node.innerHTML = '<span class="sub">没有可选的 Active 权威记忆；你仍可只用公开报告和本次临时上下文提问。</span>';
+    return;
+  }
+  node.innerHTML = TRUST_ACTIVE_MEMORIES.map((memory, index) => `
+    <label class="memory-choice">
+      <input type="checkbox" ${TRUST_SELECTED_MEMORY_IDS.has(memory.memoryId) ? "checked" : ""} onchange="toggleTrustMemory(${index},this.checked)">
+      <span><strong>${esc(memory.subject)}</strong><br><span class="sub">${esc(memory.canonicalClaim)}</span></span>
+    </label>`).join("");
+}
+
+function toggleTrustMemory(index, checked) {
+  const memory = TRUST_ACTIVE_MEMORIES[index];
+  if (!memory) return;
+  if (checked) TRUST_SELECTED_MEMORY_IDS.add(memory.memoryId);
+  else TRUST_SELECTED_MEMORY_IDS.delete(memory.memoryId);
+  invalidateTrustPreparation();
+}
+
+async function prepareTrustExplanation() {
+  if (!TRUST_CANDIDATE || !TRUST_REPORT) {
+    toast("先从搜索结果选择一个候选并检查能力面"); return;
+  }
+  const question = el("trust-question").value.trim();
+  if (!question) { toast("先写下你希望 Mind 回答的问题"); return; }
+  const operatorContext = el("trust-operator-context").value
+    .split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+  if (operatorContext.length > 16) {
+    toast("本次临时上下文最多 16 条，请合并后再准备"); return;
+  }
+  const input = {
+    requestId: newId("req"),
+    kind: TRUST_CANDIDATE.kind,
+    candidateId: TRUST_CANDIDATE.id,
+    question,
+    selectedMemoryIds: [...TRUST_SELECTED_MEMORY_IDS],
+    operatorContext,
+    askedAt: new Date().toISOString(),
+  };
+  TRUST_PREPARED = null;
+  TRUST_PENDING_INPUT = null;
+  el("trust-confirmation").innerHTML =
+    '<div class="receiptline">正在准备一次新的精确披露；此时仍未调用 Minds。</div>';
+  const prepared = await post(wsPath("/trust-lens/prepare"), input);
+  if (prepared.disposition === "replayed") {
+    TRUST_PREPARED = null;
+    TRUST_PENDING_INPUT = null;
+    renderTrustExplanation(prepared.record, prepared.staleMemoryIds ?? [], "replayed");
+    el("trust-confirmation").innerHTML =
+      '<div class="receiptline"><b>已回放既有解释。</b> 没有生成新的确认，也没有再次调用 Minds。</div>';
+    return;
+  }
+  if (typeof prepared.confirmationToken !== "string") {
+    clearTrustPreparationForRetry("服务端没有返回一次性确认凭证。");
+    throw new Error("Trust Lens 准备响应缺少一次性确认凭证");
+  }
+  TRUST_PENDING_INPUT = input;
+  TRUST_PREPARED = prepared;
+  TRUST_REPORT = prepared.report;
+  renderTrustReport(prepared.report);
+  renderTrustConfirmation(prepared);
+  toast("精确披露已准备；尚未调用 Minds，也没有产生 Cognition 消耗");
+}
+
+function renderTrustConfirmation(prepared) {
+  const ready = prepared.mindsExplanation === "configured" && TRUST_STATUS.mindsExplanation === "configured";
+  const context = prepared.context;
+  const facts = context.approvedContext ?? [];
+  el("trust-confirmation").innerHTML = `<div class="manifest">
+    <div class="cardhead">最后确认 · 这正是将交给 Mind 的信息边界</div>
+    <div class="sub">一次 <code>explanation</code> 调用会产生 Cognition 消耗。候选公开面、确定性发现、下面列出的批准上下文和问题会被发送；不会发送其他 Continuum 记忆，也不会执行装备。</div>
+    <div class="manifest-grid">
+      <div><span class="sub">候选</span><br>${esc(context.candidate.name)} · <code>${esc(context.candidate.id)}</code></div>
+      <div><span class="sub">效果</span><br>一次 Minds 解释 · 非权威 · 不装备</div>
+      <div><span class="sub">公开报告摘要</span><br>${esc(context.assessment.label)} · 六维能力面</div>
+      <div><span class="sub">批准的个人上下文</span><br>${facts.length} 条（记忆 ${prepared.egressManifest.activeMemoryIds.length} · 临时陈述 ${prepared.egressManifest.operatorContextIds.length}）</div>
+      <div><span class="sub">出站 payload SHA-256</span><code class="hash" title="${esc(prepared.egressManifest.payloadSha256)}">${esc(prepared.egressManifest.payloadSha256)}</code></div>
+      <div><span class="sub">确认呈现 SHA-256</span><code class="hash" title="${esc(prepared.renderedContextSha256)}">${esc(prepared.renderedContextSha256)}</code></div>
+      <div><span class="sub">一次性确认有效至</span><br>${esc(localTime(prepared.confirmationExpiresAt))}</div>
+    </div>
+    <details><summary>查看将发送的问题与批准上下文</summary><div class="body">
+      <strong>问题：</strong>${esc(context.question)}<br><br>
+      <strong>上下文：</strong>${facts.length ? facts.map((fact) => `<br><code>${esc(fact.contextId)}</code> ${esc(fact.statement)}`).join("") : " 无（仅使用公开报告）"}<br><br>
+      <strong>字段：</strong>${prepared.egressManifest.sentFields.map(esc).join(" · ")}
+    </div></details>
+    <div class="row">
+      <button class="primary" id="trust-execute" ${ready ? "" : "disabled"} onclick="run(this, executeTrustExplanation)">确认披露并 Ask Mind（一次调用）</button>
+      <span class="sub">${ready
+        ? "服务端凭据与 explanation 通道已配置；点击后开始真实 Minds 调用，完成后写入解释与审计收据。"
+        : "服务端 Minds 凭据尚未配置；确定性报告可继续使用，但真实解释按钮保持不可用。"}</span>
+    </div>
+  </div>`;
+}
+
+async function executeTrustExplanation() {
+  if (!TRUST_PREPARED || !TRUST_PENDING_INPUT) {
+    toast("披露确认已经失效，请重新准备"); return;
+  }
+  let result;
+  try {
+    result = await post(wsPath("/trust-lens/explain"), {
+      ...TRUST_PENDING_INPUT,
+      payloadSha256: TRUST_PREPARED.egressManifest.payloadSha256,
+      renderedContextSha256: TRUST_PREPARED.renderedContextSha256,
+      confirmationToken: TRUST_PREPARED.confirmationToken,
+    });
+  } catch (error) {
+    const rejectedConfirmation = error instanceof ApiError &&
+      (error.status === 409 || error.status === 410);
+    const sameTokenCanRetry = error instanceof ApiError && error.status === 429;
+    if (rejectedConfirmation || !sameTokenCanRetry) {
+      const reason = rejectedConfirmation
+        ? "一次性确认已过期、已使用或与精确出站内容不匹配。"
+        : "请求可能已经到达服务端，一次性确认或远端调用结果现已未知。";
+      clearTrustPreparationForRetry(reason);
+    }
+    throw error;
+  }
+  if (result.report) {
+    TRUST_REPORT = result.report;
+    renderTrustReport(result.report);
+  }
+  renderTrustExplanation(result.record, result.staleMemoryIds ?? [], result.disposition);
+  TRUST_PREPARED = null;
+  TRUST_PENDING_INPUT = null;
+  el("trust-confirmation").innerHTML = `<div class="receiptline"><b>真实调用已结算并写入原子收据</b> · ${esc(result.disposition)} · 重新提交同一 requestId 只会回放，不会再次消费。</div>`;
+  toast(result.disposition === "replayed"
+    ? "已回放既有 Mind 解释，没有重复调用"
+    : "Mind 解释已完成；结构化解释与 Minds 审计已原子持久化");
+  await refresh();
+}
+
+const trustPointList = (points) => points.length
+  ? `<ul>${points.map((point) => `<li>${esc(point.text)}<div class="meta">证据 ${point.evidenceIds.map((id) => `<code>${esc(id)}</code>`).join("、") || "无"} · 上下文 ${point.contextIds.map((id) => `<code>${esc(id)}</code>`).join("、") || "无"}</div></li>`).join("")}</ul>`
+  : '<p class="empty">没有提出。</p>';
+
+function renderTrustExplanation(record, staleMemoryIds = [], disposition = "explained") {
+  if (!record) return;
+  const explanation = record.explanation;
+  el("trust-current-explanation").innerHTML = `<div class="card" style="margin-top:12px;border-color:#356b57">
+    <span class="pill ok">Mind 结构化解释 · ${esc(disposition)}</span>
+    <span class="pill">${esc(TRUST_FIT_LABEL[explanation.fit] ?? explanation.fit)}</span>
+    <span class="pill ${explanation.recommendation === "do_not_equip_yet" ? "warn" : ""}">${esc(TRUST_RECOMMENDATION_LABEL[explanation.recommendation] ?? explanation.recommendation)}</span>
+    <div class="body">${esc(explanation.summary)}</div>
+    ${staleMemoryIds.length ? `<div class="why"><b>回放提醒：</b>这些记忆在解释后已经变化：${staleMemoryIds.map((id) => `<code>${esc(id)}</code>`).join("、")}。解释仍保留为历史收据，不代表当前判断。</div>` : ""}
+    <div class="explanation-grid">
+      <div class="explanation-block"><div class="cardhead">可能的价值</div>${trustPointList(explanation.benefits)}</div>
+      <div class="explanation-block"><div class="cardhead">需要担心</div>${trustPointList(explanation.concerns)}</div>
+      <div class="explanation-block"><div class="cardhead">使用条件</div>${trustPointList(explanation.conditions)}</div>
+      <div class="explanation-block"><div class="cardhead">仍然未知</div>${trustPointList(explanation.unknowns)}</div>
+    </div>
+    <div class="receiptline"><b>非权威解释收据</b> · interaction <code>${esc(record.receipt.interactionId)}</code> · ${timeCell(record.receipt.createdAt)}<br>
+      reply fingerprint <code>${esc(record.receipt.replyFingerprint)}</code><br>
+      ${esc(explanation.boundary)}</div>
+  </div>`;
+}
+
+function renderTrustHistory(entries) {
+  const node = el("trust-history");
+  if (!node) return;
+  if (entries.length === 0) {
+    node.innerHTML = '<p class="empty">还没有 Trust Lens 的 Minds 解释收据。公开候选报告不会出现在这里，因为它不需要模型。</p>';
+    return;
+  }
+  node.innerHTML = `<div class="cardhead">已保存的个性化解释（${entries.length}）</div>` +
+    entries.slice().reverse().slice(0, 8).map((entry) => {
+      const record = entry.record;
+      const explanation = record.explanation;
+      return `<details class="card history-record"><summary>${esc(record.context.candidate.name)} · ${esc(TRUST_FIT_LABEL[explanation.fit] ?? explanation.fit)} · ${timeCell(record.receipt.createdAt)}</summary>
+        <div class="body">${esc(explanation.summary)}</div>
+        <div class="meta">序号 ${entry.explanationSequence} · request <code>${esc(record.receipt.requestId)}</code> · interaction <code>${esc(record.receipt.interactionId)}</code> · ${esc(TRUST_RECOMMENDATION_LABEL[explanation.recommendation] ?? explanation.recommendation)}</div>
+      </details>`;
+    }).join("");
 }
 
 const LIVE_STATUSES = new Set(["active", "open", "acquiring", "proposed", "shadow_tested"]);
 const isLiveRecord = (record) => LIVE_STATUSES.has(record?.status);
 
-/**
- * Declare a record through the two-step confirm: the server renders it and
- * returns the hash, and the declare call echoes that hash. The page never
- * computes the confirmation itself.
- */
-async function declareRecord(record, kind = "declared") {
-  const published = await post(wsPath("/agency/presentation"), { record, kind });
-  return post(wsPath("/agency/declare"), {
+async function prepareAgencyDeclaration(
+  record,
+  kind = "declared",
+  changeSummary = null,
+  onSuccess = null,
+) {
+  const published = await post(wsPath("/agency/presentation"), {
     record,
     kind,
-    changeSummary: kind === "updated" ? "operator update from the desk" : null,
-    renderedContextSha256: published.renderedContextSha256,
+    changeSummary,
+  });
+  const exact = requireServerPresentation(published, "/agency/presentation");
+  requireServerPresentationFields(exact.presentation, "/agency/presentation", {
+    protocol: "continuum.agency-declaration-presentation.v1",
+    kind,
+    changeSummary,
+  });
+  if (colophonSealCanonicalJson(exact.presentation.record) !== colophonSealCanonicalJson(record)) {
+    throw new Error("/agency/presentation 返回了另一份治理记录；写入已阻止");
+  }
+  openDeskConfirmation({
+    title: "审阅即将声明的治理记录",
+    capabilityId: "agency.declare",
+    operationLabel: kind === "updated" ? "更新治理记录" : "声明治理记录",
+    presentation: exact.presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: "/agency/declare",
+    mutationBody: {
+      record: exact.presentation.record,
+      kind: exact.presentation.kind,
+      changeSummary: exact.presentation.changeSummary,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: kind === "updated" ? "确认并更新记录" : "确认并声明记录",
+    successMessage: (result) => `治理记录：${outcomeLabel(result.outcome)}`,
+    onSuccess,
   });
 }
 
@@ -508,7 +2706,7 @@ async function declareIntentFromForm() {
   const forbidden = el("intent-forbidden").value.trim();
   const allowed = el("intent-allowed").value.trim();
   if (!title || !goal) { toast("标题与目标必填"); return; }
-  const result = await declareRecord({
+  await prepareAgencyDeclaration({
       protocol: "continuum.intent-record.v1",
       intentId: newId("itn"),
       workspaceId: WS,
@@ -519,11 +2717,10 @@ async function declareIntentFromForm() {
       reason: el("intent-reason").value.trim() || "由所有者在连续性工作台声明。",
       evidenceMemoryIds: [], sourceEventId: null, status: "active",
     supersedesIntentId: null, declaredBy: OPERATOR, createdAt: new Date().toISOString(),
+  }, "declared", null, () => {
+    ["intent-title","intent-goal","intent-allowed","intent-forbidden","intent-reason"]
+      .forEach((id) => { el(id).value = ""; });
   });
-  toast(`意图已声明：${outcomeLabel(result.outcome)}`);
-  ["intent-title","intent-goal","intent-allowed","intent-forbidden","intent-reason"]
-    .forEach((id) => { el(id).value = ""; });
-  await refresh();
 }
 
 async function declareConstraintFromForm() {
@@ -531,7 +2728,7 @@ async function declareConstraintFromForm() {
   if (!statement) { toast("约束内容必填"); return; }
   const cap = el("cns-cap").value;
   const prefix = el("cns-prefix").value.trim();
-  const result = await declareRecord({
+  await prepareAgencyDeclaration({
     protocol: "continuum.constraint-record.v1",
     constraintId: newId("cns"),
     workspaceId: WS,
@@ -547,10 +2744,7 @@ async function declareConstraintFromForm() {
     evidenceMemoryIds: [], sourceEventId: null, status: "active",
     supersedesConstraintId: null, declaredBy: OPERATOR,
     createdAt: new Date().toISOString(),
-  });
-  toast(`约束已声明：${outcomeLabel(result.outcome)}`);
-  el("cns-statement").value = "";
-  await refresh();
+  }, "declared", null, () => { el("cns-statement").value = ""; });
 }
 
 async function requestExportAction() {
@@ -559,42 +2753,103 @@ async function requestExportAction() {
     toast("文件名需为小写 .md，且不含路径分隔符"); return;
   }
   const params = { title: el("act-title").value.trim() || "连续性简报", fileName };
-  const result = await post(wsPath("/actions/request"), {
+  const published = await post(wsPath("/actions/presentation"), {
     capabilityId: "export.continuity.brief",
     params,
-    renderedContextSha256: await actionRequestHash("export.continuity.brief", params),
+    goalId: null,
+    taskId: null,
   });
-  toast(result.outcome === "confirmed_executed"
-    ? "动作已请求并授权，可在下方「计划与真实动作」中执行"
-    : `请求未通过：${receiptText(result.receipt ?? { outcome: result.outcome })}`);
-  await refresh();
+  const exact = requireServerPresentation(published, "/actions/presentation");
+  requireServerPresentationFields(exact.presentation, "/actions/presentation", {
+    protocol: "continuum.action-request-presentation.v1",
+    capabilityId: "export.continuity.brief",
+    goalId: null,
+    taskId: null,
+  });
+  if (colophonSealCanonicalJson(exact.presentation.params) !== colophonSealCanonicalJson(params)) {
+    throw new Error("/actions/presentation 返回了另一组动作参数；写入已阻止");
+  }
+  openDeskConfirmation({
+    title: "审阅即将授权的真实动作请求",
+    capabilityId: "action.request",
+    operationLabel: "请求本机导出动作",
+    presentation: exact.presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: "/actions/request",
+    mutationBody: {
+      capabilityId: exact.presentation.capabilityId,
+      params: exact.presentation.params,
+      goalId: exact.presentation.goalId,
+      taskId: exact.presentation.taskId,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: "确认并请求动作",
+    successMessage: (result) => result.outcome === "confirmed_executed"
+      ? "动作已请求并授权；执行仍需下一次独立确认"
+      : `请求未通过：${receiptText(result.receipt ?? { outcome: result.outcome })}`,
+  });
 }
 
-/**
- * Ask the server for the hash of its own rendering. The canonicaliser sorts
- * by UTF-16 code unit, so a client that computed this itself would be
- * reimplementing it — and would drift.
- */
-async function actionRequestHash(capabilityId, params) {
-  const published = await post(wsPath("/actions/presentation"), { capabilityId, params });
-  return published.renderedContextSha256;
-}
+const ACTION_CONFIRMATION_FIELDS = Object.freeze({
+  execute: {
+    presentationKey: "executePresentation", hashKey: "executeContextSha256",
+    endpoint: "GET /actions executePresentation", mutationPath: "/actions/execute",
+    capabilityId: null, label: "执行并独立读回复验", executeLabel: "确认执行真实动作",
+  },
+  reconcile: {
+    presentationKey: "reconcilePresentation", hashKey: "reconcileContextSha256",
+    endpoint: "GET /actions reconcilePresentation", mutationPath: "/actions/reconcile",
+    capabilityId: "action.reconcile", label: "按真实状态对账", executeLabel: "确认开始对账",
+  },
+  compensate: {
+    presentationKey: "compensatePresentation", hashKey: "compensateContextSha256",
+    endpoint: "GET /actions compensatePresentation", mutationPath: "/actions/compensate",
+    capabilityId: "action.compensate", label: "撤销并复验", executeLabel: "确认执行撤销",
+  },
+});
 
-async function recoverAction(actionId, renderedContextSha256, path, label) {
-  const result = await post(wsPath(path), { actionId, renderedContextSha256 });
-  toast(`${label}：${ACTION_STATE_LABEL[result.action?.state] ?? result.action?.state ?? outcomeLabel(result.outcome)}`);
-  await refresh();
-}
-
-async function runAction(actionId, renderedContextSha256) {
-  // The hash comes from the server's own rendering of this action, read in the
-  // same response that drew this row — the page never invents it.
-  const result = await post(wsPath("/actions/execute"), { actionId, renderedContextSha256 });
-  const state = result?.action?.state;
-  toast(result?.result?.verified
-    ? "动作已执行，并由独立读回路径复验一致"
-    : `动作已结算：${ACTION_STATE_LABEL[state] ?? state ?? outcomeLabel(result.outcome)}（未取得复验一致）`);
-  await refresh();
+async function prepareActionConfirmation(index, operation) {
+  const action = ACTION_ITEMS[index];
+  const config = ACTION_CONFIRMATION_FIELDS[operation];
+  if (!action || !config) throw new Error("动作列表已经变化，请刷新后重试");
+  const exact = requireServerPresentation(
+    action,
+    config.endpoint,
+    config.presentationKey,
+    config.hashKey,
+  );
+  if (!("request" in exact.presentation)) {
+    throw new Error(`${config.endpoint} 未在完整 server presentation 中包含 action request；写入已阻止`);
+  }
+  requireServerPresentationFields(exact.presentation, config.endpoint, {
+    protocol: "continuum.action-operation-presentation.v1",
+    operation,
+    actionId: action.actionId,
+    capabilityId: action.capabilityId,
+    effectKey: action.effectKey,
+    state: action.state,
+    attemptNumber: action.attemptNumber,
+  });
+  openDeskConfirmation({
+    title: `审阅动作：${config.label}`,
+    capabilityId: config.capabilityId ?? action.capabilityId,
+    operationLabel: config.label,
+    presentation: exact.presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: config.mutationPath,
+    mutationBody: {
+      actionId: exact.presentation.actionId,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: config.executeLabel,
+    successMessage: (result) => {
+      const state = result?.action?.state;
+      if (operation === "execute" && result?.result?.verified) {
+        return "动作已执行，并由独立读回路径复验一致";
+      }
+      return `${config.label}：${ACTION_STATE_LABEL[state] ?? state ?? outcomeLabel(result.outcome)}`;
+    },
+  });
 }
 
 function renderRepairs(repairs) {
@@ -670,16 +2925,23 @@ function renderPlan(plan, actions) {
     ? `<div class="card"><div class="cardhead">计划（${tasks.length}）</div>${tasks.join("")}${cycles}</div>`
     : '<p class="empty">尚无计划任务。</p>';
 
-  const rows = (actions.actions ?? []).map((a) => {
+  ACTION_ITEMS = actions.actions ?? [];
+  const rows = ACTION_ITEMS.map((a, index) => {
     const runnable = a.state === "authorized" || a.state === "settled_failed";
     const unresolved = a.state === "completion_unknown" || a.state === "started";
-    const button = runnable
-      ? `<button class="primary" onclick="run(this, () => runAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}'))">执行并读回复验</button>`
-      : unresolved
-        ? `<button class="primary" onclick="run(this, () => recoverAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}','/actions/reconcile','对账'))">按真实状态对账</button>`
-        : a.state === "settled_succeeded"
-          ? `<button onclick="run(this, () => recoverAction('${esc(a.actionId)}','${esc(a.executeContextSha256)}','/actions/compensate','撤销'))">撤销并复验</button>`
-          : "";
+    const operation = runnable ? "execute"
+      : unresolved ? "reconcile"
+        : a.state === "settled_succeeded" ? "compensate" : null;
+    let button = "";
+    if (operation) {
+      const config = ACTION_CONFIRMATION_FIELDS[operation];
+      const available = a[config.presentationKey] && a[config.hashKey];
+      button = available
+        ? `<button class="${operation === "compensate" ? "" : "primary"}" ` +
+          `onclick="run(this, () => prepareActionConfirmation(${index},'${operation}'))">准备${esc(config.label)}确认</button>`
+        : `<button disabled>无法${esc(config.label)}</button>` +
+          `<span class="sub">此动作的操作专属确认展示缺失或无效；请刷新后重试。</span>`;
+    }
     return `<div class="row"><div><code>${esc(a.capabilityId)}</code> · 状态 <strong>${esc(a.state)}</strong> · ${a.verified ? "已独立读回复验" : "未取得复验证据"} ${button}</div>` +
       `<div class="sub">effectKey <code>${esc(a.effectKey)}</code> · 尝试 ${a.attemptNumber} 次 · 更新于 ${timeCell(a.updatedAt)}</div></div>`;
   });
@@ -695,7 +2957,18 @@ const evidenceLine = (memory) => {
     (sources ? ` · 证据来源 ${sources}` : " · 无绑定证据来源");
 };
 
-function pendingCard(memory) {
+function memoryReviewControl(memory, index, action) {
+  const presentation = memory.reviewPresentation?.[action];
+  const hash = memory.reviewContextSha256?.[action];
+  const label = action === "APPROVE" ? "批准 → 成为权威" : "拒绝";
+  const className = action === "APPROVE" ? "primary" : "danger";
+  return presentation && hash
+    ? `<button class="${className}" onclick="run(this, () => prepareMemoryReview(${index},'${action}'))">准备${label}确认</button>`
+    : `<button class="${className}" disabled>${label}（缺少确认展示）</button>` +
+      `<span class="exp">此审阅动作的完整确认展示缺失或无效；请刷新后重试。</span>`;
+}
+
+function pendingCard(memory, index) {
   const conflicted = memory.status === "conflicted";
   return `<div class="card" id="card-${memory.memoryId}">
     <span class="pill ${conflicted ? "bad" : "warn"}">${conflicted ? "冲突待裁决" : "待你审批"}</span>
@@ -709,15 +2982,15 @@ function pendingCard(memory) {
     <div class="meta">${evidenceLine(memory)}</div>
     <div class="row">
       <div class="actionbox">
-        <button class="primary" onclick="run(this, () => review('${memory.memoryId}',${memory.version},'APPROVE','${memory.reviewContextSha256.APPROVE}'))">批准 → 成为权威</button>
+        ${memoryReviewControl(memory, index, "APPROVE")}
         <span class="exp">${actionExplainer("memory.review.approve", "把这条候选提升为 Active 权威记忆")}</span>
       </div>
       <div class="actionbox">
-        <button class="danger" onclick="run(this, () => review('${memory.memoryId}',${memory.version},'REJECT','${memory.reviewContextSha256.REJECT}'))">拒绝</button>
+        ${memoryReviewControl(memory, index, "REJECT")}
         <span class="exp">${actionExplainer("memory.review.reject", "把这条候选置为 rejected 终态")}</span>
       </div>
     </div>
-    <div class="receiptline" id="receipt-${memory.memoryId}" style="display:none"></div>
+    ${receiptLine(memory.memoryId)}
   </div>`;
 }
 
@@ -734,27 +3007,31 @@ function attentionCard(entry) {
     <div class="meta">TTL 至 ${timeCell(card.expiresAt)} · <code>${esc(card.cardId)}</code>${related ? " · 涉及 " + related : ""}${card.relatedSimulationId ? " · 模拟 <code>" + esc(card.relatedSimulationId) + "</code>" : ""}</div>
     <div class="row">
       <div class="actionbox">
-        <button onclick="run(this, () => actCard('${card.cardId}','acted'))">已处理</button>
+        <button onclick="run(this, () => prepareAttentionAction('${card.cardId}','acted',null))">准备已处理确认</button>
         <span class="exp">${actionExplainer("attention.dismiss", "标记你已在别处完成了这件事")}</span>
       </div>
       <div class="actionbox">
-        <button onclick="run(this, () => snoozeCard('${card.cardId}'))">暂缓 4 小时</button>
+        <button onclick="run(this, () => prepareSnoozeCard('${card.cardId}'))">准备暂缓 4 小时确认</button>
         <span class="exp">4 小时后按持久事件自动复浮，不会丢</span>
       </div>
       <div class="actionbox">
-        <button class="danger" onclick="run(this, () => actCard('${card.cardId}','dismissed'))">驳回</button>
+        <button class="danger" onclick="run(this, () => prepareAttentionAction('${card.cardId}','dismissed',null))">准备驳回确认</button>
         <span class="exp">驳回会在 7 天内降低同类卡片的排序（回流学习）</span>
       </div>
     </div>
-    <div class="receiptline" id="receipt-${card.cardId}" style="display:none"></div>
+    ${receiptLine(card.cardId)}
   </div>`;
 }
 
 function renderDesk(pendingItems, attention) {
+  PENDING_REVIEW_ITEMS = pendingItems;
   const pushed = attention.pushed ?? [];
   el("att-note").textContent =
     `${pendingItems.length} 条候选等待审批 · ${pushed.length} 张卡片推送中 · ${(attention.queryable ?? []).length} 张预算外可查询`;
-  const parts = [...pendingItems.map(pendingCard), ...pushed.map(attentionCard)];
+  const parts = [
+    ...pendingItems.map((memory, index) => pendingCard(memory, index)),
+    ...pushed.map(attentionCard),
+  ];
   if (parts.length > 0) { el("desk").innerHTML = parts.join(""); return; }
   // An empty desk on a fresh workspace used to offer only a scan — which has
   // nothing to derive from until something exists. Say what to do first.
@@ -785,7 +3062,7 @@ function renderSimulations(records) {
           <div class="body"><strong>${index + 1}. ${esc(concept.title)}</strong><br>${esc(concept.description)}
           <div class="meta">尊重 ${(concept.respectsMemoryIds ?? []).length} 条权威 · 挑战 ${(concept.challengesMemoryIds ?? []).length} 条${(concept.constraintWarnings ?? []).length ? " · ⚠ " + esc(concept.constraintWarnings.join("；")) : ""}</div>
           <div class="row"><div class="actionbox">
-            <button onclick="run(this, () => promote('${record.simulationId}',${index}))">采纳方向 ${index + 1}</button>
+            <button onclick="run(this, () => promote('${record.simulationId}',${index}))">准备采纳方向 ${index + 1} 确认</button>
             <span class="exp">${actionExplainer("simulation.promote", "把这个方向变成待审候选（仍需你在上方批准）")}</span>
           </div></div></div>`).join("")}
         <div class="meta"><code>${esc(record.simulationId)}</code> · ${timeCell(record.createdAt)}</div>
@@ -862,14 +3139,29 @@ function renderReceipts(receipts) {
     : `<p class="empty">已显示全部 ${ordered.length} 条回执。</p>`);
 }
 
+const receiptLine = (anchorId) => {
+  const visible = LAST_RECEIPT?.anchorId === anchorId;
+  return `<div class="receiptline" id="receipt-${anchorId}" style="display:${visible ? "block" : "none"}">` +
+    `${visible ? LAST_RECEIPT.html : ""}</div>`;
+};
+
+const clearLastReceipt = () => {
+  if (LAST_RECEIPT !== null) {
+    const node = el(`receipt-${LAST_RECEIPT.anchorId}`);
+    if (node) { node.textContent = ""; node.style.display = "none"; }
+  }
+  LAST_RECEIPT = null;
+};
+
 const showReceipt = (anchorId, html) => {
+  LAST_RECEIPT = { anchorId, html };
   const node = el(`receipt-${anchorId}`);
   if (node) { node.innerHTML = html; node.style.display = "block"; }
 };
 
 async function sweep() {
   const { sweep: s } = await post(wsPath("/attention/sweep"));
-  const moved = s.emitted.length + s.expiredCardIds.length + s.resurfacedCardIds.length;
+  const moved = s.emitted.length + s.expiredCardIds.length + (s.retiredCardIds?.length ?? 0) + s.resurfacedCardIds.length;
   // "Nothing derived" and "the daily budget deferred real cards" are different
   // facts; reporting the second as the first tells the owner there is nothing
   // to see on precisely the day there is.
@@ -877,30 +3169,99 @@ async function sweep() {
   const deduped = (s.skippedOpenDedupe ?? 0) + (s.skippedHandledDedupe ?? 0);
   toast(moved === 0 && deferred === 0
     ? `扫描完成：当前状态没有派生出新卡片${deduped ? `（${deduped} 张与已在面上的重复）` : ""}`
-    : `扫描完成：新发射 ${s.emitted.length} · 过期 ${s.expiredCardIds.length} · 复浮 ${s.resurfacedCardIds.length}` +
+    : `扫描完成：新发射 ${s.emitted.length} · 到期 ${s.expiredCardIds.length} · 条件消失撤回 ${s.retiredCardIds?.length ?? 0} · 复浮 ${s.resurfacedCardIds.length}` +
       (deferred ? ` · ${deferred} 张已达每日预算，改为可查询（不会丢）` : "") +
       (deduped ? ` · ${deduped} 张与已在面上的重复` : ""));
   await refresh();
 }
-async function actCard(cardId, action) {
-  const result = await post(wsPath(`/attention/${cardId}`), { action, snoozedUntil: null });
-  showReceipt(cardId, `<b>回执</b> ${esc(receiptText(result.receipt ?? { outcome: result.outcome }))} · 提案 <code>${esc(result.receipt.proposalId)}</code>`);
-  toast(`卡片处理：${outcomeLabel(result.outcome)}`);
-  await refresh();
-}
-async function snoozeCard(cardId) {
-  const until = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
-  const result = await post(wsPath(`/attention/${cardId}`), { action: "snoozed", snoozedUntil: until });
-  toast(`已暂缓至 ${localTime(until)}：${outcomeLabel(result.outcome)}`);
-  await refresh();
-}
-async function review(memoryId, expectedVersion, action, renderedContextSha256) {
-  const result = await post(wsPath("/review"), {
-    memoryId, expectedVersion, action, rationale: null, renderedContextSha256,
+async function prepareAttentionAction(cardId, action, snoozedUntil) {
+  const published = await post(wsPath(`/attention/${cardId}/presentation`), { action, snoozedUntil });
+  const exact = requireServerPresentation(published, `/attention/${cardId}/presentation`);
+  requireServerPresentationFields(
+    exact.presentation,
+    `/attention/${cardId}/presentation`,
+    {
+      protocol: "continuum.attention-action-presentation.v1",
+      action,
+      snoozedUntil,
+    },
+  );
+  if (exact.presentation.card?.cardId !== cardId) {
+    throw new Error("服务端展示对象与所选卡片不一致；写入已阻止");
+  }
+  const labels = {
+    acted: "标记已处理",
+    snoozed: "暂缓 4 小时",
+    dismissed: "驳回卡片",
+  };
+  const label = labels[exact.presentation.action] ?? exact.presentation.action;
+  openDeskConfirmation({
+    title: `审阅注意力卡片：${label}`,
+    capabilityId: "attention.dismiss",
+    operationLabel: label,
+    presentation: exact.presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: `/attention/${cardId}`,
+    mutationBody: {
+      action: exact.presentation.action,
+      snoozedUntil: exact.presentation.snoozedUntil,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: `确认${label}`,
+    successMessage: (result) =>
+      `卡片处理：${outcomeLabel(result.outcome)} · ${receiptText(result.receipt ?? { outcome: result.outcome })}`,
+    onSuccess: (result) => {
+      const receipt = result.receipt ?? { outcome: result.outcome };
+      showReceipt(cardId,
+        `<b>回执</b> ${esc(receiptText(receipt))}` +
+        (receipt.proposalId ? ` · <code>${esc(receipt.proposalId)}</code>` : ""));
+    },
   });
-  showReceipt(memoryId, `<b>回执</b> ${esc(outcomeLabel(result.outcome))} · 裁决 ${esc(VERDICT_LABEL[result.verdict] ?? result.verdict)} · 证据污点 ${esc(result.evidenceTaint)} · 记忆现状 ${esc(result.memory?.status ?? "?")}`);
-  toast(`${action === "APPROVE" ? "批准" : "拒绝"}：${outcomeLabel(result.outcome)}`);
-  await refresh();
+}
+
+async function prepareSnoozeCard(cardId) {
+  const until = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
+  await prepareAttentionAction(cardId, "snoozed", until);
+}
+async function prepareMemoryReview(index, action) {
+  const memory = PENDING_REVIEW_ITEMS[index];
+  if (!memory) throw new Error("候选记忆列表已经变化，请刷新后重试");
+  const exact = requireServerPresentation({
+    presentation: memory.reviewPresentation?.[action],
+    renderedContextSha256: memory.reviewContextSha256?.[action],
+  }, "GET /pending");
+  const presentation = exact.presentation;
+  requireServerPresentationFields(presentation, "GET /pending", {
+    protocol: "continuum.review-presentation.v1",
+    memoryId: memory.memoryId,
+    version: memory.version,
+    action,
+    rationale: null,
+  });
+  openDeskConfirmation({
+    title: action === "APPROVE" ? "审阅权威记忆批准" : "审阅候选记忆拒绝",
+    capabilityId: action === "APPROVE" ? "memory.review.approve" : "memory.review.reject",
+    operationLabel: action === "APPROVE" ? "批准为 Active 权威记忆" : "拒绝候选记忆",
+    presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: "/review",
+    mutationBody: {
+      memoryId: presentation.memoryId,
+      expectedVersion: presentation.version,
+      action: presentation.action,
+      rationale: null,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: action === "APPROVE" ? "确认批准记忆" : "确认拒绝记忆",
+    successMessage: (result) =>
+      `${action === "APPROVE" ? "批准" : "拒绝"}：${outcomeLabel(result.outcome)}`,
+    onSuccess: (result) => {
+      showReceipt(presentation.memoryId,
+        `<b>回执</b> ${esc(outcomeLabel(result.outcome))} · ` +
+        `裁决 ${esc(VERDICT_LABEL[result.verdict] ?? result.verdict)} · ` +
+        `证据污点 ${esc(result.evidenceTaint)} · 记忆现状 ${esc(result.memory?.status ?? "?")}`);
+    },
+  });
 }
 async function runContinue() {
   const brief = el("brief").value.trim();
@@ -919,29 +3280,75 @@ async function captureNote() {
     scopePath: el("note-scope").value.trim() || "/",
     note: el("note-note").value.trim() || null,
   };
-  // Same two-step confirm as every other authority write: the server renders
-  // the note and publishes the hash; the page never computes it.
   const published = await post(wsPath("/notes/presentation"), note);
-  const result = await post(wsPath("/notes"),
-    { ...note, renderedContextSha256: published.renderedContextSha256 });
-  toast(result.replayed
-    ? "这条已经记过了，没有重复创建 → 在「现在需要你」等待审批"
-    : "已记下 → 到「现在需要你」批准后才成为权威记忆");
-  ["note-subject", "note-claim", "note-note"].forEach((id) => { el(id).value = ""; });
-  await refresh();
+  const exact = requireServerPresentation(published, "/notes/presentation");
+  const presentation = exact.presentation;
+  requireServerPresentationFields(presentation, "/notes/presentation", {
+    kind: "note.capture",
+    subject: note.subject,
+    claim: note.claim,
+    type: note.type,
+    scopePath: note.scopePath,
+    note: note.note,
+  });
+  openDeskConfirmation({
+    title: "审阅即将记录的候选记忆",
+    capabilityId: "memory.note.capture",
+    operationLabel: "记录 pending_review 候选",
+    presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: "/notes",
+    mutationBody: {
+      subject: presentation.subject,
+      claim: presentation.claim,
+      type: presentation.type,
+      scopePath: presentation.scopePath,
+      note: presentation.note,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: "确认并记录候选",
+    successMessage: (result) => result.replayed
+      ? "这条已经记过了，没有重复创建"
+      : "已记下；仍需单独审批才成为权威记忆",
+    onSuccess: () => {
+      ["note-subject", "note-claim", "note-note"].forEach((id) => { el(id).value = ""; });
+    },
+  });
 }
 
 async function promote(simulationId, conceptIndex) {
-  // /promote demands a confirmation hash. The page used to send none, so
-  // every 「采纳方向」 click returned 400; the hash comes from the server's
-  // own rendering, like every other confirmed write.
   const published = await post(wsPath("/promote/presentation"), { simulationId, conceptIndex });
-  const result = await post(wsPath("/promote"),
-    { simulationId, conceptIndex, renderedContextSha256: published.renderedContextSha256 });
-  toast(`已采纳为候选${result.replayed ? "（重放，未重复创建）" : ""} → 回到「现在需要你」等待你的审批`);
-  await refresh();
+  const exact = requireServerPresentation(published, "/promote/presentation");
+  const presentation = exact.presentation;
+  requireServerPresentationFields(presentation, "/promote/presentation", {
+    protocol: "continuum.simulation-promotion-presentation.v1",
+    conceptIndex,
+  });
+  if (presentation.simulation?.simulationId !== simulationId) {
+    throw new Error("/promote/presentation 返回了另一份模拟记录；写入已阻止");
+  }
+  openDeskConfirmation({
+    title: "审阅即将采纳的模拟概念",
+    capabilityId: "simulation.promote",
+    operationLabel: "把模拟概念转为待审候选",
+    presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: "/promote",
+    mutationBody: {
+      simulationId: presentation.simulation?.simulationId,
+      conceptIndex: presentation.conceptIndex,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: "确认并采纳为候选",
+    successMessage: (result) =>
+      `已采纳为候选${result.replayed ? "（重放，未重复创建）" : ""}；仍需单独审批`,
+  });
 }
 
+el("colophon-confirm").addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeColophonConfirmation();
+});
 boot().catch((error) => fatal("初始化失败。", error?.message ?? String(error)));
 </script>
 </body>

@@ -1,7 +1,17 @@
 import {
   CanonicalTimestampSchema,
 } from '@continuum/contracts';
+import { sha256Utf8, type Sha256Digest } from '@continuum/memory-kernel';
 import { z } from 'zod';
+
+const LocalMindsTaskSchema = z.enum([
+  'capture',
+  'conversation',
+  'creation',
+  'explanation',
+  'followup',
+  'probe',
+]);
 
 /**
  * Step 12 billing half: compare the local paid-call trail with what the
@@ -14,7 +24,7 @@ import { z } from 'zod';
 export const LocalAuditSummarySchema = z
   .object({
     interactionId: z.string(),
-    task: z.string(),
+    task: LocalMindsTaskSchema,
     phase: z.enum(['STARTED', 'COMPLETED', 'FAILED', 'REJECTED']),
     cognitionBalanceBefore: z.number().nullable(),
     occurredAt: CanonicalTimestampSchema,
@@ -23,9 +33,46 @@ export const LocalAuditSummarySchema = z
 
 export type LocalAuditSummary = z.infer<typeof LocalAuditSummarySchema>;
 
+const PlatformUsageLabelSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9:._+-]+$/u);
+
 export const PlatformUsageEntrySchema = z
-  .object({})
-  .passthrough();
+  .object({
+    interval: PlatformUsageLabelSchema.optional(),
+    day: PlatformUsageLabelSchema.optional(),
+    timestamp: PlatformUsageLabelSchema.optional(),
+    startTime: PlatformUsageLabelSchema.optional(),
+    endTime: PlatformUsageLabelSchema.optional(),
+    total: z.number().finite().nonnegative().optional(),
+    cognition: z.number().finite().nonnegative().optional(),
+  })
+  .strip()
+  .refine((entry) => Object.keys(entry).length > 0, {
+    message: 'usage entry carries no recognised bounded field',
+  });
+
+export type PlatformUsageEntry = z.infer<typeof PlatformUsageEntrySchema>;
+
+const PlatformUsagePayloadSchema = z.union([
+  z.array(PlatformUsageEntrySchema).max(4_096),
+  z
+    .object({ data: z.array(PlatformUsageEntrySchema).max(4_096) })
+    .strip(),
+]);
+
+const fingerprintPlatformUsage = (value: unknown): Sha256Digest | null => {
+  if (value === null) return null;
+  let serialised: string;
+  try {
+    serialised = JSON.stringify(value) ?? 'undefined';
+  } catch {
+    serialised = Object.prototype.toString.call(value);
+  }
+  return `sha256:${sha256Utf8(`continuum.cognition-usage-payload.v1\0${serialised}`)}`;
+};
 
 export interface CognitionUsageReport {
   readonly protocol: 'continuum.cognition-usage-report.v1';
@@ -39,7 +86,9 @@ export interface CognitionUsageReport {
   };
   readonly platform: {
     readonly usageEntryCount: number | null;
-    readonly usageRaw: unknown;
+    readonly usageRows: readonly PlatformUsageEntry[];
+    readonly usageShapeUnrecognized: boolean;
+    readonly usagePayloadSha256: Sha256Digest | null;
   };
   readonly assessment: {
     readonly observedBalanceDecline: number | null;
@@ -61,9 +110,11 @@ export const buildCognitionUsageReport = (input: {
   const audits = input.audits
     .map((audit) => LocalAuditSummarySchema.parse(audit))
     .filter((audit) => audit.occurredAt >= start && audit.occurredAt <= end)
-    .sort((a, b) => (a.occurredAt < b.occurredAt ? -1 : 1));
+    .sort((a, b) =>
+      a.occurredAt === b.occurredAt ? 0 : a.occurredAt < b.occurredAt ? -1 : 1,
+    );
 
-  const completedByTask: Record<string, number> = {};
+  const completedByTask = Object.create(null) as Record<string, number>;
   let failedCount = 0;
   const startedWithoutOutcome = new Map<string, string>();
   for (const audit of audits) {
@@ -82,6 +133,8 @@ export const buildCognitionUsageReport = (input: {
       ?.cognitionBalanceBefore ?? null;
 
   let usageEntryCount: number | null = null;
+  let usageRows: readonly PlatformUsageEntry[] = [];
+  let usageShapeUnrecognized = input.platformUsage !== null;
   if (Array.isArray(input.platformUsage)) {
     usageEntryCount = input.platformUsage.length;
   } else if (
@@ -90,6 +143,16 @@ export const buildCognitionUsageReport = (input: {
   ) {
     const data = (input.platformUsage as Record<string, unknown>)['data'];
     if (Array.isArray(data)) usageEntryCount = data.length;
+  }
+  const projectedUsage = PlatformUsagePayloadSchema.safeParse(input.platformUsage);
+  if (projectedUsage.success) {
+    usageRows = Object.freeze(
+      (Array.isArray(projectedUsage.data)
+        ? projectedUsage.data
+        : projectedUsage.data.data
+      ).map((entry) => Object.freeze({ ...entry })),
+    );
+    usageShapeUnrecognized = false;
   }
 
   const localCompletionsInWindow = Object.values(completedByTask).reduce(
@@ -108,7 +171,9 @@ export const buildCognitionUsageReport = (input: {
     },
     platform: {
       usageEntryCount,
-      usageRaw: input.platformUsage,
+      usageRows,
+      usageShapeUnrecognized,
+      usagePayloadSha256: fingerprintPlatformUsage(input.platformUsage),
     },
     assessment: {
       observedBalanceDecline:

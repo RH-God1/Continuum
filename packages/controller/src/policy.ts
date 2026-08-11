@@ -47,6 +47,7 @@ const DELEGATION_GATED_DOMAINS: ReadonlySet<string> = new Set([
   'memory_authority',
   'external_egress',
   'agency_authority',
+  'lineage_authority',
   'local_effect',
 ]);
 

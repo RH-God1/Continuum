@@ -23,14 +23,60 @@ export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
  * impact-edge graph, and two rebuildable projections (agency_records,
  * action_state). No existing row or table changes shape; v5 databases
  * migrate by table creation alone.
+ *
+ * v7 (2026-08-08, crash/concurrency remediation): purely additive. Adds
+ * delegation_uses so a maxUses grant is reserved before an external effect,
+ * and extends the separately stored journal anchor to all authority journals.
+ * Existing authority rows remain byte-preserved.
+ *
+ * v8 (2026-08-08, Personal Trust Lens): purely additive. Adds an append-only
+ * record that atomically pairs one structured Bazaar-candidate explanation
+ * with its COMPLETED Minds explanation audit. The deterministic report stays
+ * separate and digest-bound; the model result cannot become memory or mutate
+ * the report.
+ *
+ * v9 (2026-08-09, Workspace projection isolation): changes only the
+ * rebuildable agency_records projection so its identity is
+ * (workspace_id, record_id), matching the already-scoped agency journal.
+ * Authority events are copied nowhere and remain byte-identical. This closes
+ * the cross-Workspace existence oracle created by the former global
+ * record_id primary key.
+ *
+ * v10 (2026-08-10, Continuum Colophon): purely additive. Adds the
+ * append-only Colophon lineage journal and its rebuildable per-project
+ * projection. Every lineage has its own sequence and digest chain while a
+ * global lineage_sequence makes truncation and anchor coverage observable.
+ * Existing authority rows and projections remain byte-preserved.
+ *
+ * v11 (2026-08-10, experimental Colophon Seal): purely additive. Adds an
+ * append-only archive of explicitly imported Seal bundles verified locally
+ * against a separately supplied trust store. This is not an independent
+ * implementation or review. The trust store remains external; only its identifier and digest
+ * are retained. Every row is paired with one human-confirmed Gate receipt
+ * and participates in the external Journal Anchor head vector.
+ *
+ * v12 (2026-08-10, complete Journal Anchor admission): purely additive.
+ * Adds an append-only primary-database record of every explicit external
+ * Anchor baseline/replacement decision. Once the first record exists, an
+ * opener that omits the Anchor must fail closed instead of advancing the
+ * authority journals unanchored. Anchor payload v3 covers this record and
+ * every other append-only authority journal.
  */
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 7;
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 12;
 
 export const CONTINUUM_SQLITE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS continuum_instance (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
   instance_id TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS journal_anchor_bindings (
+  binding_sequence INTEGER PRIMARY KEY,
+  database_instance_id TEXT NOT NULL,
+  binding_kind TEXT NOT NULL CHECK (binding_kind IN ('initial', 'replacement')),
+  blessed_at TEXT NOT NULL,
+  record_digest TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS memory_events (
@@ -221,6 +267,18 @@ BEGIN
   SELECT RAISE(ABORT, 'continuum_instance is immutable');
 END;
 
+CREATE TRIGGER IF NOT EXISTS journal_anchor_bindings_no_update
+BEFORE UPDATE ON journal_anchor_bindings
+BEGIN
+  SELECT RAISE(ABORT, 'journal anchor bindings are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS journal_anchor_bindings_no_delete
+BEFORE DELETE ON journal_anchor_bindings
+BEGIN
+  SELECT RAISE(ABORT, 'journal anchor bindings are append-only');
+END;
+
 CREATE TRIGGER IF NOT EXISTS memory_events_no_delete
 BEFORE DELETE ON memory_events
 BEGIN
@@ -261,6 +319,43 @@ CREATE TRIGGER IF NOT EXISTS grounded_receipts_no_delete
 BEFORE DELETE ON grounded_receipts
 BEGIN
   SELECT RAISE(ABORT, 'grounded_receipts is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS trust_lens_explanations (
+  explanation_sequence INTEGER PRIMARY KEY,
+  explanation_id TEXT NOT NULL UNIQUE,
+  request_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  candidate_kind TEXT NOT NULL CHECK (candidate_kind IN ('app', 'skill')),
+  candidate_id TEXT NOT NULL,
+  candidate_fingerprint TEXT NOT NULL,
+  report_digest TEXT NOT NULL,
+  context_digest TEXT NOT NULL,
+  interaction_id TEXT NOT NULL UNIQUE,
+  reply_fingerprint TEXT NOT NULL UNIQUE,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (workspace_id, request_id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS trust_lens_explanations_workspace
+  ON trust_lens_explanations (workspace_id, explanation_sequence);
+CREATE INDEX IF NOT EXISTS trust_lens_explanations_candidate
+  ON trust_lens_explanations (
+    workspace_id, candidate_kind, candidate_id, explanation_sequence
+  );
+
+CREATE TRIGGER IF NOT EXISTS trust_lens_explanations_no_update
+BEFORE UPDATE ON trust_lens_explanations
+BEGIN
+  SELECT RAISE(ABORT, 'trust_lens_explanations is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trust_lens_explanations_no_delete
+BEFORE DELETE ON trust_lens_explanations
+BEGIN
+  SELECT RAISE(ABORT, 'trust_lens_explanations is append-only');
 END;
 
 CREATE TABLE IF NOT EXISTS gate_receipts (
@@ -523,15 +618,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS agency_events_declare_once
   WHERE event_kind = 'declared';
 
 CREATE TABLE IF NOT EXISTS agency_records (
-  record_id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
+  record_id TEXT NOT NULL,
   record_kind TEXT NOT NULL
     CHECK (record_kind IN ('intent', 'constraint', 'decision', 'goal', 'task',
                            'delegation', 'repair', 'gap', 'acquisition')),
   status TEXT NOT NULL,
   record_json TEXT NOT NULL CHECK (json_valid(record_json)),
   last_agency_event_id TEXT NOT NULL REFERENCES agency_events(agency_event_id),
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, record_id)
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS agency_records_kind_status
@@ -684,6 +780,112 @@ BEFORE DELETE ON impact_edges
 BEGIN
   SELECT RAISE(ABORT, 'impact_edges is append-only');
 END;
+
+/*
+ * Continuum Colophon authority (schema v10).
+ *
+ * event_json stores the complete, sealed lineage envelope. The indexed
+ * columns are redundant by design: open-time verification proves that they
+ * match the envelope and lets the store scope and replay projects without
+ * trusting JSON extraction. colophon_projects is derived and replaceable.
+ */
+CREATE TABLE IF NOT EXISTS colophon_lineage_events (
+  lineage_sequence INTEGER PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  project_sequence INTEGER NOT NULL CHECK (project_sequence > 0),
+  proposal_id TEXT NOT NULL,
+  event_kind TEXT NOT NULL
+    CHECK (event_kind IN ('created', 'capsule_approved', 'contributed',
+                          'derived', 'approved', 'disputed', 'published',
+                          'boundary_changed', 'future_handoffs_paused',
+                          'review_required', 'review_resolved',
+                          'recall_reconciled')),
+  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('human', 'controller')),
+  actor_id TEXT NOT NULL,
+  event_json TEXT NOT NULL CHECK (json_valid(event_json)),
+  event_digest TEXT NOT NULL,
+  previous_digest TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  UNIQUE (workspace_id, project_id, project_sequence)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS colophon_lineage_events_project
+  ON colophon_lineage_events (
+    workspace_id, project_id, project_sequence
+  );
+CREATE INDEX IF NOT EXISTS colophon_lineage_events_proposal
+  ON colophon_lineage_events (workspace_id, proposal_id, lineage_sequence);
+
+CREATE TABLE IF NOT EXISTS colophon_projects (
+  workspace_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  state TEXT NOT NULL
+    CHECK (state IN ('active', 'approved', 'published', 'disputed',
+                     'review_required')),
+  handoffs_paused INTEGER NOT NULL CHECK (handoffs_paused IN (0, 1)),
+  review_required INTEGER NOT NULL CHECK (review_required IN (0, 1)),
+  projection_json TEXT NOT NULL CHECK (json_valid(projection_json)),
+  last_event_id TEXT NOT NULL UNIQUE
+    REFERENCES colophon_lineage_events(event_id),
+  last_project_sequence INTEGER NOT NULL CHECK (last_project_sequence > 0),
+  head_digest TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, project_id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS colophon_projects_workspace_state
+  ON colophon_projects (workspace_id, state, updated_at, project_id);
+
+CREATE TRIGGER IF NOT EXISTS colophon_lineage_events_no_update
+BEFORE UPDATE ON colophon_lineage_events
+BEGIN
+  SELECT RAISE(ABORT, 'colophon_lineage_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS colophon_lineage_events_no_delete
+BEFORE DELETE ON colophon_lineage_events
+BEGIN
+  SELECT RAISE(ABORT, 'colophon_lineage_events is append-only');
+END;
+
+/* Experimental Colophon Seal verification authority (schema v11). */
+CREATE TABLE IF NOT EXISTS colophon_seal_verifications (
+  verification_sequence INTEGER PRIMARY KEY,
+  authority_event_id TEXT NOT NULL UNIQUE,
+  verification_id TEXT NOT NULL UNIQUE,
+  proposal_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  bundle_id TEXT NOT NULL,
+  selected_claim_digest TEXT NOT NULL,
+  overall_result TEXT NOT NULL
+    CHECK (overall_result IN ('PASS', 'PARTIAL', 'STALE', 'NOT_PROVEN')),
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  bundle_digest TEXT NOT NULL,
+  trust_store_digest TEXT NOT NULL,
+  prepared_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS colophon_seal_verifications_project
+  ON colophon_seal_verifications (
+    workspace_id, project_id, verification_sequence
+  );
+
+CREATE TRIGGER IF NOT EXISTS colophon_seal_verifications_no_update
+BEFORE UPDATE ON colophon_seal_verifications
+BEGIN
+  SELECT RAISE(ABORT, 'colophon_seal_verifications is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS colophon_seal_verifications_no_delete
+BEFORE DELETE ON colophon_seal_verifications
+BEGIN
+  SELECT RAISE(ABORT, 'colophon_seal_verifications is append-only');
+END;
 `;
 
 /**
@@ -737,5 +939,46 @@ SELECT
 FROM simulation_records_v3
 ORDER BY simulation_sequence;
 DROP TABLE simulation_records_v3;
+PRAGMA user_version = 4;
+COMMIT;
+`;
+
+/**
+ * Exact preserving v6/v7/v8→v9 projection migration. agency_records is
+ * derived entirely from agency_events, but copying its current rows before
+ * the normal rebuild keeps migration independently inspectable and avoids
+ * touching any append-only authority table. All three released source
+ * versions use the same old global record_id key, which becomes a
+ * Workspace-scoped composite key.
+ */
+export const CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION = `
+BEGIN IMMEDIATE;
+DROP INDEX IF EXISTS agency_records_kind_status;
+ALTER TABLE agency_records RENAME TO agency_records_v8;
+CREATE TABLE agency_records (
+  workspace_id TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  record_kind TEXT NOT NULL
+    CHECK (record_kind IN ('intent', 'constraint', 'decision', 'goal', 'task',
+                           'delegation', 'repair', 'gap', 'acquisition')),
+  status TEXT NOT NULL,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  last_agency_event_id TEXT NOT NULL REFERENCES agency_events(agency_event_id),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, record_id)
+) STRICT;
+INSERT INTO agency_records (
+  workspace_id, record_id, record_kind, status, record_json,
+  last_agency_event_id, updated_at
+)
+SELECT
+  workspace_id, record_id, record_kind, status, record_json,
+  last_agency_event_id, updated_at
+FROM agency_records_v8
+ORDER BY workspace_id, record_id;
+DROP TABLE agency_records_v8;
+CREATE INDEX agency_records_kind_status
+  ON agency_records (workspace_id, record_kind, status, record_id);
+PRAGMA user_version = 9;
 COMMIT;
 `;

@@ -56,6 +56,7 @@ const {
   SQLiteMindsAuditSink,
   STUB_PRINCIPAL_SERVICE_ID,
   StubContinuationProvider,
+  attentionActionPresentation,
   buildEgressManifest,
   buildExactEgressManifest,
   resolveLiveEnvironment,
@@ -758,6 +759,7 @@ const attention = (): number => {
                 title: card.title,
               })),
               expiredCardIds: sweep.expiredCardIds,
+              retiredCardIds: sweep.retiredCardIds,
               resurfacedCardIds: sweep.resurfacedCardIds,
               skippedOpenDedupe: sweep.skippedOpenDedupe,
               skippedByEmissionCap: sweep.skippedByEmissionCap,
@@ -819,13 +821,18 @@ const attentionAct = (): number => {
     }
     output({ acting: { cardId, action, card: item.card.title, state: item.state } });
     const at = nowIso();
+    const snoozedUntil =
+      action === 'snoozed'
+        ? new Date(
+            Date.parse(argumentValue('--snooze-until') ?? ''),
+          ).toISOString()
+        : null;
     const result = desk.act({
       requestId: freshRequestId(),
       workspaceId,
       cardId,
       action,
-      snoozedUntil:
-        action === 'snoozed' ? new Date(Date.parse(argumentValue('--snooze-until') ?? '')).toISOString() : null,
+      snoozedUntil,
       principal: {
         protocol: 'continuum.principal-binding.v1',
         principalId: config.operatorUserId,
@@ -840,7 +847,12 @@ const attentionAct = (): number => {
       confirmation: {
         confirmedBy: config.operatorUserId,
         confirmedAt: at,
-        renderedContextSha256: sha256CanonicalJson(item.card),
+        renderedContextSha256: sha256CanonicalJson(
+          attentionActionPresentation(item.card, {
+            action,
+            snoozedUntil,
+          }),
+        ),
       },
     });
     output({
@@ -879,7 +891,7 @@ const promote = (): number => {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts promote --workspace <wsp_uuid> --simulation <sim_uuid> --concept <1|2|3> [--request <req_uuid>]',
+        'live-minds.ts promote --workspace <wsp_uuid> --simulation <sim_uuid> --concept <1|2|3> [--request <req_uuid>] [--confirm-presentation <sha256:...>]',
     });
     return EXIT_BLOCKED;
   }
@@ -920,16 +932,26 @@ const promote = (): number => {
       },
       at,
     });
+    if (
+      argumentValue('--confirm-presentation') !==
+      compiled.confirmationPresentationSha256
+    ) {
+      output({
+        outcome: 'confirmation_required',
+        presentation: compiled.confirmationPresentation,
+        renderedContextSha256: compiled.confirmationPresentationSha256,
+        remediation:
+          'Review the complete presentation, then repeat the same command with --confirm-presentation set to this exact digest.',
+      });
+      return EXIT_CONSENT_REQUIRED;
+    }
     const decision = gate.decide(compiled, at);
     const execution = gate.execute(compiled, decision, {
       now: at,
       confirmation: {
         confirmedBy: config.operatorUserId,
         confirmedAt: at,
-        renderedContextSha256: sha256CanonicalJson({
-          simulation,
-          conceptIndex: Number(conceptRaw) - 1,
-        }),
+        renderedContextSha256: compiled.confirmationPresentationSha256,
       },
     });
     const result = execution.result as {
@@ -1333,7 +1355,7 @@ const review = (): number => {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts review --memory <mem_uuid> --version <n> (--approve|--reject) [--rationale <text>]',
+        'live-minds.ts review --memory <mem_uuid> --version <n> (--approve|--reject) [--rationale <text>] [--confirm-presentation <sha256:...>]',
     });
     return EXIT_BLOCKED;
   }
@@ -1354,16 +1376,6 @@ const review = (): number => {
       controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
     });
     const gate = new ProposalGate({ store, controller });
-    const rendered = {
-      memoryId: memory.memoryId,
-      version: memory.version,
-      status: memory.status,
-      subject: memory.subject,
-      canonicalClaim: memory.canonicalClaim,
-      scopePath: memory.scopePath,
-      action: approve ? 'APPROVE' : 'REJECT',
-    };
-    output({ reviewing: rendered });
     const at = nowIso();
     const compiled = gate.compileReview({
       requestId: `req_${randomUUID()}`,
@@ -1384,6 +1396,19 @@ const review = (): number => {
       },
       at,
     });
+    if (
+      argumentValue('--confirm-presentation') !==
+      compiled.confirmationPresentationSha256
+    ) {
+      output({
+        outcome: 'confirmation_required',
+        presentation: compiled.confirmationPresentation,
+        renderedContextSha256: compiled.confirmationPresentationSha256,
+        remediation:
+          'Review the complete presentation, then repeat the same command with --confirm-presentation set to this exact digest.',
+      });
+      return EXIT_CONSENT_REQUIRED;
+    }
     const decision = gate.decide(compiled, at);
     const executionAt = nowIso();
     const execution = gate.execute(compiled, decision, {
@@ -1391,7 +1416,7 @@ const review = (): number => {
       confirmation: {
         confirmedBy: config.operatorUserId,
         confirmedAt: executionAt,
-        renderedContextSha256: sha256CanonicalJson(rendered),
+        renderedContextSha256: compiled.confirmationPresentationSha256,
       },
     });
     const after = store.getMemory(memoryId);

@@ -1,16 +1,20 @@
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { WorkspaceIdSchema } from '@continuum/contracts';
+import {
+  UserIdSchema,
+  WorkspaceIdSchema,
+} from '@continuum/contracts';
 import { z } from 'zod';
 
 import { createContinuumApiServer } from './server.js';
 
 /**
  * Operator entry: `node apps/api/dist/src/main.js`. Reads the same
- * environment names the live CLI uses (minus any Minds key — this surface
- * cannot spend). Serves the demo page from apps/web/index.html.
+ * environment names the local desk uses. This entry point deliberately never
+ * constructs a spend-capable Minds transport: inheriting a credential from a
+ * parent shell must not silently widen a loopback UI into a paid surface.
  */
 const databasePath = process.env['CONTINUUM_DB_PATH'];
 const journalAnchorPath = process.env['CONTINUUM_JOURNAL_ANCHOR_PATH'];
@@ -28,7 +32,12 @@ if (
         'CONTINUUM_JOURNAL_ANCHOR_PATH',
         'CONTINUUM_OPERATOR_USER_ID',
       ],
-      optional: ['CONTINUUM_WORKSPACE_ID', 'CONTINUUM_MIND_ID', 'CONTINUUM_API_PORT'],
+      optional: [
+        'CONTINUUM_WORKSPACE_ID',
+        'CONTINUUM_MIND_ID',
+        'CONTINUUM_API_PORT',
+        'CONTINUUM_DESKTOP_INSTANCE_TOKEN',
+      ],
     }),
   );
   process.exit(2);
@@ -44,13 +53,40 @@ if (
 const refuseConfigured = (
   error: string,
   expected: string,
-  received: string,
+  received?: string,
 ): never => {
   console.error(
-    JSON.stringify({ outcome: 'not_configured', error, expected, received }),
+    JSON.stringify({
+      outcome: 'not_configured',
+      error,
+      expected,
+      ...(received === undefined ? {} : { received }),
+    }),
   );
   process.exit(2);
 };
+
+if (!isAbsolute(databasePath)) {
+  refuseConfigured(
+    'CONTINUUM_DB_PATH must be absolute',
+    'an absolute path to the Continuum SQLite database',
+    databasePath,
+  );
+}
+if (!isAbsolute(journalAnchorPath)) {
+  refuseConfigured(
+    'CONTINUUM_JOURNAL_ANCHOR_PATH must be absolute',
+    'an absolute path to the separately stored Journal Anchor database',
+    journalAnchorPath,
+  );
+}
+if (!UserIdSchema.safeParse(operatorUserId).success) {
+  refuseConfigured(
+    'CONTINUUM_OPERATOR_USER_ID is not a valid user identity',
+    'usr_<uuid-v4>, for example usr_00000000-0000-4000-8000-000000000001',
+    operatorUserId,
+  );
+}
 
 const workspaceId = process.env['CONTINUUM_WORKSPACE_ID'] ?? null;
 if (workspaceId !== null && !WorkspaceIdSchema.safeParse(workspaceId).success) {
@@ -79,16 +115,63 @@ const webIndexPath = resolve(
   '../../../web/index.html',
 );
 
+let webIndexIsUsable = false;
+try {
+  const webIndexState = lstatSync(webIndexPath);
+  webIndexIsUsable = webIndexState.isFile() && !webIndexState.isSymbolicLink();
+} catch {
+  webIndexIsUsable = false;
+}
+if (!webIndexIsUsable) {
+  refuseConfigured(
+    'Continuum Web entry is missing or unsafe',
+    'a regular, non-symbolic-link apps/web/index.html built with this checkout',
+    webIndexPath,
+  );
+}
+
+const desktopInstanceToken =
+  process.env['CONTINUUM_DESKTOP_INSTANCE_TOKEN'] ?? null;
+if (
+  desktopInstanceToken !== null &&
+  !z.string().uuid().safeParse(desktopInstanceToken).success
+) {
+  refuseConfigured(
+    'CONTINUUM_DESKTOP_INSTANCE_TOKEN is malformed',
+    'a UUID generated independently for this launcher-owned process',
+  );
+}
+
+const portRaw = process.env['CONTINUUM_API_PORT'] ?? '8787';
+if (!/^[0-9]+$/.test(portRaw)) {
+  refuseConfigured(
+    'CONTINUUM_API_PORT is malformed',
+    'an integer from 1 through 65535',
+    portRaw,
+  );
+}
+const port = Number(portRaw);
+if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+  refuseConfigured(
+    'CONTINUUM_API_PORT is outside the supported range',
+    'an integer from 1 through 65535',
+    portRaw,
+  );
+}
+
 const api = createContinuumApiServer({
   databasePath,
   journalAnchorPath,
   operatorUserId,
   defaultWorkspaceId: workspaceId,
   mindId,
-  webIndexPath: existsSync(webIndexPath) ? webIndexPath : null,
+  webIndexPath,
+  ...(desktopInstanceToken === null ? {} : { desktopInstanceToken }),
+  onRuntimeError: () => {
+    console.error(JSON.stringify({ outcome: 'runtime_error' }));
+  },
 });
 
-const port = Number(process.env['CONTINUUM_API_PORT'] ?? '8787');
 api
   .start(port)
   .then((boundPort) => {
@@ -96,7 +179,8 @@ api
       JSON.stringify({
         outcome: 'listening',
         url: `http://127.0.0.1:${String(boundPort)}/`,
-        note: 'loopback-only; Cognition-spending entry points remain CLI-only',
+        note:
+          'loopback-only; public Bazaar inspection is available; Cognition-spending entry points remain outside the API',
       }),
     );
     // The desktop launcher (and Ctrl-C) stop this surface with a signal; the

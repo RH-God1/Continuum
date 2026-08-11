@@ -8,6 +8,9 @@ export default defineConfig({
       '@continuum/contracts': fileURLToPath(
         new URL('../../packages/contracts/src/index.ts', import.meta.url),
       ),
+      '@continuum/colophon-seal': fileURLToPath(
+        new URL('../../packages/colophon-seal/src/index.ts', import.meta.url),
+      ),
       '@continuum/agency': fileURLToPath(
         new URL('../../packages/agency/src/index.ts', import.meta.url),
       ),

@@ -1,10 +1,11 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-08T07:31:31.869Z
-> git: 3d7f3c2 — Register the pre-migration backup, migrate live to v7, and record what the coverage report revealed
+> generated_at: 2026-08-10T17:51:33.375Z
+> git: 0468230 (dirty working tree) — The desk gets a way in, and four defects the tests could not see
 - root gate: **PASS**
-- formal structure paths verified: 209
-- tests: root 21 + packages 427 = **448**
-- package suites: 23 + 53 + 14 + 57 + 61 + 26 + 150 + 10 + 12 + 21
+- formal structure paths verified: 248
+- passing tests: root 72 + packages 675 = **747**
+- test exceptions: failed 0, skipped 0, todo 0
+- package suite passed counts (15 suites): 27 + 31 + 64 + 26 + 7 + 76 + 14 + 14 + 6 + 30 + 69 + 84 + 175 + 34 + 18
 每个数字都来自本次真实运行的输出解析；本文件是 `pnpm check` 的投影，
 手工修改会在下次生成时被覆盖（ADR-002：一份真相，多个投影）。

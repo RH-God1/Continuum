@@ -1,5 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  constants as fsConstants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  realpathSync,
+  statSync,
+  type Stats,
+} from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync, constants } from 'node:sqlite';
 
@@ -11,6 +23,10 @@ import {
   AttentionCardSchema,
   AttentionLifecycleEventSchema,
   CanonicalTimestampSchema,
+  ColophonLineageEventDraftSchema,
+  ColophonLineageEventSchema,
+  ColophonProjectIdSchema,
+  ColophonProjectProjectionSchema,
   ConflictKeySchema,
   EventIdSchema,
   EvidenceBindingSchema,
@@ -27,6 +43,7 @@ import {
   OperationIdSchema,
   OutcomeObservationSchema,
   PolicyDecisionSchema,
+  PersonalTrustLensExplanationRecordSchema,
   PrincipalIdSchema,
   ProposalEnvelopeSchema,
   RequestIdSchema,
@@ -37,7 +54,6 @@ import {
   SourceEventSchema,
   UserIdSchema,
   WorkspaceIdSchema,
-  agencyRecordId,
   agencyRecordKind,
   agencyRecordStatus,
   type ActionEvent,
@@ -46,6 +62,9 @@ import {
   type AgencyRecordKind,
   type AttentionCard,
   type AttentionLifecycleEvent,
+  type ColophonLineageEvent,
+  type ColophonLineageEventDraft,
+  type ColophonProjectProjection,
   type EvidenceBinding,
   type ExecutionReceipt,
   type GroundedAnswer,
@@ -56,10 +75,23 @@ import {
   type MindsPrincipalBinding,
   type OutcomeObservation,
   type PolicyDecision,
+  type PersonalTrustLensExplanationRecord,
   type ProposalEnvelope,
   type SimulationRecord,
   type SourceEvent,
 } from '@continuum/contracts';
+import {
+  assertColophonLineageEventIntegrity,
+  reduceColophonLineageEvent,
+  sealColophonLineageEvent,
+} from '@continuum/colophon';
+import {
+  StoredSealVerificationSchema,
+  assertStoredSealVerificationIntegrity,
+  compareCanonicalStrings,
+  storedSealVerificationDigest,
+  type StoredSealVerification,
+} from '@continuum/colophon-seal';
 import {
   AppendOnlyEventJournal,
   GENESIS_DIGEST,
@@ -91,6 +123,7 @@ import {
   CONTINUUM_SQLITE_SCHEMA,
   CONTINUUM_SQLITE_SCHEMA_VERSION,
   CONTINUUM_SQLITE_V3_TO_V4,
+  CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION,
 } from './schema.js';
 
 const fail = (message: string): never => {
@@ -280,15 +313,104 @@ const PRE_EFFECT_ACTION_KINDS: ReadonlySet<string> = new Set([
  * Every one of these can be tail-truncated or rolled back independently,
  * and none of them advances memory_events.
  */
-const AUXILIARY_JOURNALS: readonly (readonly [string, string, string])[] =
+const V2_AUXILIARY_JOURNALS: readonly (readonly [string, string, string])[] =
   Object.freeze([
+    ['colophon_lineage_events', 'lineage_sequence', 'digest'],
+    ['colophon_seal_verifications', 'verification_sequence', 'record_digest'],
     ['agency_events', 'agency_sequence', 'event_digest'],
     ['action_events', 'action_sequence', 'event_digest'],
     ['outcome_observations', 'observation_sequence', 'observation_digest'],
     ['impact_edges', 'impact_sequence', 'edge_digest'],
     ['gate_receipts', 'receipt_sequence', 'receipt_digest'],
     ['minds_principal_bindings', 'binding_sequence', 'record_digest'],
+    ['trust_lens_explanations', 'explanation_sequence', 'record_digest'],
   ] as const);
+
+/**
+ * Anchor payload v3 covers every append-only primary authority table that
+ * can advance independently of memory_events. The exact last row is hashed
+ * rather than naming one hand-selected digest column; this binds journals
+ * such as delegation_uses that predate per-row digest storage, and prevents
+ * a newly added indexed field from silently falling outside the Anchor.
+ */
+const V3_AUTHORITY_JOURNALS: readonly (readonly [string, string])[] =
+  Object.freeze([
+    ['journal_anchor_bindings', 'binding_sequence'],
+    ['mind_audit_events', 'audit_sequence'],
+    ['validated_extractions', 'rowid'],
+    ['grounded_receipts', 'receipt_sequence'],
+    ['trust_lens_explanations', 'explanation_sequence'],
+    ['gate_receipts', 'receipt_sequence'],
+    ['simulation_records', 'simulation_sequence'],
+    ['rate_limit_consumptions', 'consumption_sequence'],
+    ['delegation_uses', 'delegation_use_sequence'],
+    ['attention_events', 'attention_sequence'],
+    ['minds_principal_bindings', 'binding_sequence'],
+    ['agency_events', 'agency_sequence'],
+    ['action_events', 'action_sequence'],
+    ['outcome_observations', 'observation_sequence'],
+    ['impact_edges', 'impact_sequence'],
+    ['colophon_lineage_events', 'lineage_sequence'],
+    ['colophon_seal_verifications', 'verification_sequence'],
+  ] as const);
+
+/**
+ * Tables whose rows are authoritative or append-only security evidence.
+ * Their writes must originate from a narrow store-controlled section and
+ * never from persistent database triggers or views.
+ */
+const AUTHORITY_WRITE_TABLES = new Set([
+  'memory_events',
+  'mind_audit_events',
+  'validated_extractions',
+  'grounded_receipts',
+  'trust_lens_explanations',
+  'gate_receipts',
+  'simulation_records',
+  'rate_limit_consumptions',
+  'delegation_uses',
+  'attention_events',
+  'minds_principal_bindings',
+  'continuum_instance',
+  'journal_anchor_bindings',
+  'agency_events',
+  'action_events',
+  'outcome_observations',
+  'impact_edges',
+  'colophon_lineage_events',
+  'colophon_seal_verifications',
+  'anchor_meta',
+  'anchor_checkpoints',
+]);
+
+/** One human-gated capability authorises each Colophon lineage transition. */
+const authorizingCapabilityForColophon = (
+  eventKind: ColophonLineageEvent['body']['kind'],
+): string => {
+  switch (eventKind) {
+    case 'created':
+      return 'colophon.project.create';
+    case 'capsule_approved':
+      return 'colophon.capsule.disclose';
+    case 'contributed':
+    case 'derived':
+      return 'colophon.contribution.record';
+    case 'approved':
+      return 'colophon.project.approve';
+    case 'disputed':
+      return 'colophon.project.dispute';
+    case 'published':
+      return 'colophon.project.publish';
+    case 'boundary_changed':
+    case 'future_handoffs_paused':
+    case 'review_required':
+      return 'colophon.boundary.change';
+    case 'review_resolved':
+      return 'colophon.boundary.resolve';
+    case 'recall_reconciled':
+      return 'colophon.recall.reconcile';
+  }
+};
 
 /** SQLite reports contention as BUSY/LOCKED; neither means damage. */
 const isDatabaseBusy = (error: unknown): boolean => {
@@ -330,6 +452,14 @@ const authorizingCapabilityFor = (event: ActionEvent): string =>
   event.settlement?.reconciled === true
     ? 'action.reconcile'
     : (AUTHORIZING_CAPABILITY_BY_STAGE[event.kind] ?? event.capabilityId);
+
+/** Agency record kinds have exactly one gate capability that may author them. */
+const authorizingCapabilityForAgency = (recordKind: AgencyRecordKind): string =>
+  recordKind === 'repair' ? 'agency.repair.propose' : 'agency.declare';
+
+/** Composite identities use a delimiter forbidden by every parsed id schema. */
+const scopedIdentity = (workspaceId: string, id: string): string =>
+  `${workspaceId}\u0000${id}`;
 const ACTION_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   requested: new Set([ACTION_ABSENT_STATE]),
   authorized: new Set(['requested']),
@@ -395,6 +525,11 @@ const supersededRecordId = (record: AgencyRecord): string | null => {
 const actionEventFromRow = (row: SQLiteRow): ActionEvent =>
   ActionEventSchema.parse(
     jsonObject(rowString(row, 'event_json'), 'action event'),
+  );
+
+const colophonEventFromRow = (row: SQLiteRow): ColophonLineageEvent =>
+  ColophonLineageEventSchema.parse(
+    jsonObject(rowString(row, 'event_json'), 'Colophon lineage event'),
   );
 
 export interface StoredSimulation {
@@ -472,6 +607,11 @@ export type StoreMode =
 export interface SQLiteStoreOptions {
   readonly databasePath: string;
   readonly allowInMemory?: boolean;
+  /**
+   * Explicit authorization to migrate a recognized, released Continuum
+   * schema. Ordinary opens fail before any writable connection is created.
+   */
+  readonly allowSchemaMigration?: boolean;
   readonly timeoutMs?: number;
   /** Trusted host clock; injectable only for deterministic offline tests. */
   readonly clock?: () => string;
@@ -483,6 +623,12 @@ export interface SQLiteStoreOptions {
   readonly journalAnchorPath?: string;
   /** One-time, explicit trust decision for creating an anchor baseline. */
   readonly allowJournalAnchorBootstrap?: boolean;
+  /**
+   * Separate acknowledgement for replacing a missing external Anchor after
+   * the primary database has already recorded an Anchor binding. Bootstrap
+   * alone may never silently re-bless an already anchored database.
+   */
+  readonly allowJournalAnchorReplacement?: boolean;
   /**
    * Open WITHOUT changing the file: no migration, no instance mint, no
    * projection rebuild, no anchor sync, no journal-mode change, and
@@ -519,7 +665,12 @@ interface ParsedAppendDomainEventInput {
 
 interface ParsedMindsAuditInput {
   readonly interactionId: string;
-  readonly phase: 'STARTED' | 'COMPLETED' | 'FAILED' | 'REJECTED';
+  readonly phase:
+    | 'STARTED'
+    | 'COMPLETED'
+    | 'COMPLETION_UNKNOWN'
+    | 'FAILED'
+    | 'REJECTED';
   readonly task:
     | 'capture'
     | 'conversation'
@@ -547,7 +698,12 @@ interface ParsedValidatedExtractionInput {
 
 export interface AppendMindsAuditInput {
   readonly interactionId: string;
-  readonly phase: 'STARTED' | 'COMPLETED' | 'FAILED' | 'REJECTED';
+  readonly phase:
+    | 'STARTED'
+    | 'COMPLETED'
+    | 'COMPLETION_UNKNOWN'
+    | 'FAILED'
+    | 'REJECTED';
   readonly task:
     | 'capture'
     | 'conversation'
@@ -607,6 +763,50 @@ export interface GroundedCommitResult {
     | 'already_committed'
     | 'superseded_by_prior';
   readonly stored: StoredGroundedReceipt;
+}
+
+export interface CommitPersonalTrustLensExplanationInput {
+  readonly audit: AppendMindsAuditInput;
+  readonly record: unknown;
+}
+
+export interface StoredPersonalTrustLensExplanation {
+  readonly explanationSequence: number;
+  readonly record: PersonalTrustLensExplanationRecord;
+}
+
+export interface PersonalTrustLensCommitResult {
+  readonly disposition:
+    | 'committed'
+    | 'already_committed'
+    | 'superseded_by_prior';
+  readonly stored: StoredPersonalTrustLensExplanation;
+}
+
+export interface CommitColophonLineageInput {
+  readonly events: readonly ColophonLineageEventDraft[];
+  readonly proposal: ProposalEnvelope;
+  readonly decision: PolicyDecision;
+  readonly receipt: ExecutionReceipt;
+  readonly executionInput: JsonValue;
+}
+
+export interface CommitColophonLineageResult {
+  readonly events: readonly ColophonLineageEvent[];
+  readonly projection: ColophonProjectProjection;
+}
+
+export interface CommitColophonSealVerificationInput {
+  readonly verification: StoredSealVerification;
+  readonly proposal: ProposalEnvelope;
+  readonly decision: PolicyDecision;
+  readonly receipt: ExecutionReceipt;
+  readonly executionInput: JsonValue;
+}
+
+export interface CommitColophonSealVerificationResult {
+  readonly verificationSequence: number;
+  readonly verification: StoredSealVerification;
 }
 
 export interface WorkspaceJournalHead {
@@ -672,6 +872,7 @@ export interface StoreStatus {
   readonly mindsAuditCount: number;
   readonly validatedExtractionCount: number;
   readonly groundedReceiptCount: number;
+  readonly trustLensExplanationCount: number;
   readonly gateReceiptCount: number;
   readonly simulationCount: number;
   readonly attentionEventCount: number;
@@ -680,6 +881,8 @@ export interface StoreStatus {
   readonly actionEventCount: number;
   readonly outcomeObservationCount: number;
   readonly impactEdgeCount: number;
+  readonly colophonLineageEventCount: number;
+  readonly colophonSealVerificationCount: number;
   readonly sqliteVersion: string | null;
   readonly fts5: boolean;
   readonly journalAnchorPath: string | null;
@@ -698,6 +901,7 @@ export interface StoreStatus {
   readonly journalAnchorCoverage:
     | 'not_configured'
     | 'memory_journal_only'
+    | 'registered_authority_journals_v2'
     | 'all_authority_journals';
 }
 
@@ -721,30 +925,262 @@ export interface RawAuthorityRow {
   readonly digest: string;
 }
 
+const MIGRATABLE_SCHEMA_VERSIONS = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+
+type V3MigrationShape =
+  | 'released_v3'
+  | 'committed_v4_with_stale_v3_stamp'
+  | 'inconsistent';
+
+const v3MigrationShape = (database: DatabaseSync): V3MigrationShape => {
+  const gateColumns = new Set(
+    (
+      database
+        .prepare("PRAGMA table_info('gate_receipts')")
+        .all() as SQLiteRow[]
+    ).map((row) => rowString(row, 'name')),
+  );
+  const v4GateColumns = [
+    'receipt_format_version',
+    'execution_input_json',
+    'execution_input_digest',
+  ];
+  const addedGateColumnCount = v4GateColumns.filter((column) =>
+    gateColumns.has(column),
+  ).length;
+
+  const uniqueSimulationKeys = (
+    database
+      .prepare(
+        "SELECT name FROM pragma_index_list('simulation_records') WHERE [unique] = 1",
+      )
+      .all() as SQLiteRow[]
+  ).map((row) =>
+    (
+      database
+        .prepare('SELECT name FROM pragma_index_info(?) ORDER BY seqno')
+        .all(rowString(row, 'name')) as SQLiteRow[]
+    ).map((column) => rowString(column, 'name')),
+  );
+  const hasGlobalRequestKey = uniqueSimulationKeys.some(
+    (columns) => columns.length === 1 && columns[0] === 'request_id',
+  );
+  const hasScopedRequestKey = uniqueSimulationKeys.some(
+    (columns) =>
+      columns.length === 2 &&
+      columns[0] === 'workspace_id' &&
+      columns[1] === 'request_id',
+  );
+
+  if (
+    addedGateColumnCount === 0 &&
+    hasGlobalRequestKey &&
+    !hasScopedRequestKey
+  ) {
+    return 'released_v3';
+  }
+  if (
+    addedGateColumnCount === v4GateColumns.length &&
+    !hasGlobalRequestKey &&
+    hasScopedRequestKey
+  ) {
+    return 'committed_v4_with_stale_v3_stamp';
+  }
+  return 'inconsistent';
+};
+const JOURNAL_ANCHOR_APPLICATION_ID = 0x43544131;
+const SQLITE_HEADER_BYTES = 100;
+const SQLITE_HEADER_MAGIC = Buffer.from('SQLite format 3\0', 'binary');
+
+interface PreparedSQLitePath {
+  readonly path: string;
+  readonly createdByThisOpen: boolean;
+  readonly device: number | null;
+  readonly inode: number | null;
+}
+
+const assertSafeExistingSQLiteFile = (
+  filePath: string,
+  label: string,
+): Stats => {
+  const pathStatus = lstatSync(filePath) as Stats;
+  if (pathStatus.isSymbolicLink()) fail(`${label} must not be a symbolic link`);
+  if (!pathStatus.isFile()) fail(`${label} must be a regular file`);
+  if (pathStatus.nlink !== 1) {
+    fail(`${label} must not have hard-link aliases`);
+  }
+  if (realpathSync(filePath) !== filePath) {
+    fail(`${label} path must not redirect to an alias`);
+  }
+  return pathStatus;
+};
+
+const createExclusiveSQLiteFile = (filePath: string, label: string): void => {
+  let descriptor: number;
+  try {
+    descriptor = openSync(
+      filePath,
+      fsConstants.O_WRONLY |
+        fsConstants.O_CREAT |
+        fsConstants.O_EXCL |
+        fsConstants.O_NOFOLLOW,
+      0o600,
+    );
+  } catch (error) {
+    fail(
+      `${label} could not be created exclusively: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  closeSync(descriptor!);
+  assertSafeExistingSQLiteFile(filePath, label);
+};
+
+const readSQLiteHeader = (
+  filePath: string,
+  label: string,
+): { readonly applicationId: number; readonly userVersion: number } => {
+  let descriptor: number;
+  try {
+    descriptor = openSync(
+      filePath,
+      fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
+    );
+  } catch (error) {
+    return fail(
+      `${label} could not be opened without following links: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  try {
+    const status = fstatSync(descriptor);
+    if (!status.isFile() || status.nlink !== 1) {
+      return fail(`${label} must be a single-link regular file`);
+    }
+    if (status.size < SQLITE_HEADER_BYTES) {
+      return fail(`${label} is not a complete SQLite database`);
+    }
+    const header = Buffer.alloc(SQLITE_HEADER_BYTES);
+    let offset = 0;
+    while (offset < header.length) {
+      const bytesRead = readSync(
+        descriptor,
+        header,
+        offset,
+        header.length - offset,
+        offset,
+      );
+      if (bytesRead === 0) {
+        return fail(`${label} ended before its SQLite header was complete`);
+      }
+      offset += bytesRead;
+    }
+    if (!header.subarray(0, SQLITE_HEADER_MAGIC.length).equals(SQLITE_HEADER_MAGIC)) {
+      return fail(`${label} does not have a valid SQLite header`);
+    }
+    return {
+      userVersion: header.readUInt32BE(60),
+      applicationId: header.readUInt32BE(68),
+    };
+  } finally {
+    closeSync(descriptor);
+  }
+};
+
 const canonicalDatabasePath = (
   databasePath: string,
   allowInMemory: boolean,
-): string => {
+  inspectOnly: boolean,
+): PreparedSQLitePath => {
   if (databasePath === ':memory:') {
     if (!allowInMemory) {
       fail('in-memory SQLite requires explicit test-only authorization');
     }
-    return databasePath;
+    return {
+      path: databasePath,
+      createdByThisOpen: true,
+      device: null,
+      inode: null,
+    };
   }
   if (!isAbsolute(databasePath)) fail('SQLite database path must be absolute');
   const parent = dirname(databasePath);
-  if (!existsSync(parent)) mkdirSync(parent, { recursive: true });
+  if (!existsSync(parent)) {
+    if (inspectOnly) fail('inspection database parent does not exist');
+    mkdirSync(parent, { recursive: true, mode: 0o700 });
+  }
   const canonicalParent = realpathSync(parent);
   if (canonicalParent !== parent) {
     fail('SQLite database parent must be a canonical path');
   }
-  return join(canonicalParent, basename(databasePath));
+  const filePath = join(canonicalParent, basename(databasePath));
+  if (existsSync(filePath)) {
+    const status = assertSafeExistingSQLiteFile(
+      filePath,
+      'SQLite database file',
+    );
+    return {
+      path: filePath,
+      createdByThisOpen: false,
+      device: status.dev,
+      inode: status.ino,
+    };
+  }
+  if (inspectOnly) fail('inspection database does not exist');
+  createExclusiveSQLiteFile(filePath, 'SQLite database file');
+  const status = assertSafeExistingSQLiteFile(filePath, 'SQLite database file');
+  return {
+    path: filePath,
+    createdByThisOpen: true,
+    device: status.dev,
+    inode: status.ino,
+  };
+};
+
+const preflightExistingDatabase = (
+  databasePath: string,
+  allowSchemaMigration: boolean,
+  inspectOnly: boolean,
+): { readonly applicationId: number; readonly userVersion: number } => {
+  // Parse the fixed SQLite header through an O_NOFOLLOW read-only descriptor.
+  // Opening SQLite itself can create WAL shared-memory sidecars even when the
+  // connection is read-only, so rejected artifacts must never reach SQLite.
+  const header = readSQLiteHeader(
+    databasePath,
+    'SQLite database file',
+  );
+  const { applicationId, userVersion } = header;
+  if (applicationId === 0) {
+    if (inspectOnly) return header;
+    fail(
+      'an existing unclaimed SQLite database cannot be adopted by an ordinary Continuum open',
+    );
+  }
+  if (applicationId !== CONTINUUM_SQLITE_APPLICATION_ID) {
+    fail('SQLite application_id belongs to a different product');
+  }
+  if (userVersion > CONTINUUM_SQLITE_SCHEMA_VERSION) {
+    fail('SQLite schema version is newer than this Continuum build');
+  }
+  if (userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION) {
+    if (inspectOnly) return header;
+    if (!allowSchemaMigration) {
+      fail(
+        `SQLite schema migration from version ${String(userVersion)} requires explicit allowSchemaMigration authorization`,
+      );
+    }
+    if (!MIGRATABLE_SCHEMA_VERSIONS.has(userVersion)) {
+      fail(
+        `SQLite schema version ${String(userVersion)} predates this Continuum build; no released migration path exists for pre-release databases`,
+      );
+    }
+  }
+  return header;
 };
 
 const canonicalJournalAnchorPath = (
   rawAnchorPath: string | undefined,
   databasePath: string,
   allowBootstrap: boolean,
+  inspectOnly: boolean,
 ): string | null => {
   if (rawAnchorPath === undefined) {
     if (allowBootstrap) {
@@ -790,14 +1226,35 @@ const canonicalJournalAnchorPath = (
     if (!allowBootstrap) {
       fail('journal anchor does not exist; bootstrap must be explicit');
     }
+    if (inspectOnly) fail('an inspection open cannot create a journal anchor');
+    createExclusiveSQLiteFile(anchorPath, 'journal anchor file');
   } else {
-    const resolvedAnchor = realpathSync(anchorPath);
-    if (resolvedAnchor !== anchorPath) {
-      fail('journal anchor file must not be a symbolic link');
+    assertSafeExistingSQLiteFile(anchorPath, 'journal anchor file');
+    const { applicationId } = readSQLiteHeader(
+      anchorPath,
+      'journal anchor file',
+    );
+    if (applicationId === 0) {
+      fail(
+        'an existing unclaimed journal anchor cannot be adopted; bootstrap must create the file exclusively',
+      );
     }
+    if (applicationId !== JOURNAL_ANCHOR_APPLICATION_ID) {
+      fail('journal anchor belongs to a different product');
+    }
+  }
+  if (existsSync(databasePath)) {
+    const databaseStatus = assertSafeExistingSQLiteFile(
+      databasePath,
+      'SQLite database file',
+    );
+    const anchorStatus = assertSafeExistingSQLiteFile(
+      anchorPath,
+      'journal anchor file',
+    );
     if (
-      existsSync(databasePath) &&
-      resolvedAnchor === realpathSync(databasePath)
+      databaseStatus.dev === anchorStatus.dev &&
+      databaseStatus.ino === anchorStatus.ino
     ) {
       fail('journal anchor must be a different file from the primary database');
     }
@@ -841,7 +1298,6 @@ const immutableMemoryIdentity = (memory: MemoryRecord): JsonValue => ({
   createdAt: memory.createdAt,
 });
 
-const JOURNAL_ANCHOR_APPLICATION_ID = 0x43544131;
 const JOURNAL_ANCHOR_SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_anchor.anchor_meta (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -892,11 +1348,17 @@ export class ContinuumSQLiteStore {
   #issues: string[] = [];
   #fts5 = false;
   #journalAnchorVerified = false;
+  #journalAnchorAdmissionComplete = false;
   #lockedByAnotherProcess = false;
-  #journalAnchorCoverage: 'not_configured' | 'memory_journal_only' | 'all_authority_journals' =
-    'not_configured';
+  #journalAnchorCoverage:
+    | 'not_configured'
+    | 'memory_journal_only'
+    | 'registered_authority_journals_v2'
+    | 'all_authority_journals' = 'not_configured';
   #transactionDepth = 0;
+  #authorityWritePermitDepth = 0;
   readonly #inspectOnly: boolean;
+  readonly #migrationRehearsal: boolean;
   #inspectedSchemaVersion: number | null = null;
 
   private constructor(
@@ -905,27 +1367,144 @@ export class ContinuumSQLiteStore {
     clock: () => string,
     journalAnchorPath: string | null,
     inspectOnly = false,
+    migrationRehearsal = false,
   ) {
     this.#databasePath = databasePath;
     this.#database = database;
     this.#clock = clock;
     this.#journalAnchorPath = journalAnchorPath;
     this.#inspectOnly = inspectOnly;
+    this.#migrationRehearsal = migrationRehearsal;
   }
 
   static open(options: SQLiteStoreOptions): ContinuumSQLiteStore {
-    const databasePath = canonicalDatabasePath(
-      options.databasePath,
-      options.allowInMemory === true,
-    );
     const inspectOnly = options.inspectOnly === true;
     if (inspectOnly && options.allowJournalAnchorBootstrap === true) {
       throw new Error('an inspection open cannot bootstrap an anchor');
+    }
+    if (inspectOnly && options.allowSchemaMigration === true) {
+      throw new Error('an inspection open cannot authorize schema migration');
+    }
+    if (
+      options.allowJournalAnchorReplacement === true &&
+      options.allowJournalAnchorBootstrap !== true
+    ) {
+      throw new Error(
+        'journal anchor replacement requires explicit bootstrap authorization too',
+      );
+    }
+    if (
+      options.journalAnchorPath !== undefined &&
+      !existsSync(options.journalAnchorPath) &&
+      options.allowJournalAnchorBootstrap !== true
+    ) {
+      throw new Error(
+        'journal anchor does not exist; bootstrap must be explicit',
+      );
+    }
+    const preparedDatabase = canonicalDatabasePath(
+      options.databasePath,
+      options.allowInMemory === true,
+      inspectOnly,
+    );
+    const databasePath = preparedDatabase.path;
+    let existingHeader:
+      | { readonly applicationId: number; readonly userVersion: number }
+      | null = null;
+    if (
+      databasePath !== ':memory:' &&
+      !preparedDatabase.createdByThisOpen
+    ) {
+      existingHeader = preflightExistingDatabase(
+        databasePath,
+        options.allowSchemaMigration === true,
+        inspectOnly,
+      );
+    }
+    if (
+      !inspectOnly &&
+      options.allowSchemaMigration === true &&
+      existingHeader !== null &&
+      existingHeader.userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION
+    ) {
+      // Explicit migration authority is not authority to rewrite a damaged
+      // artifact. Serialize a transactionally consistent read-only view into
+      // memory, rehearse the exact released migration there, and run the full
+      // current verifier before opening the source writable. This avoids
+      // duplicating one verifier per historical schema and also proves the
+      // migration itself can produce a coherent current database.
+      const source = new DatabaseSync(databasePath, {
+        enableForeignKeyConstraints: true,
+        enableDoubleQuotedStringLiterals: false,
+        allowExtension: false,
+        timeout: options.timeoutMs ?? 5_000,
+        readBigInts: false,
+        returnArrays: false,
+        allowBareNamedParameters: true,
+        allowUnknownNamedParameters: false,
+        defensive: true,
+        readOnly: true,
+      });
+      let serialized: Uint8Array;
+      try {
+        serialized = Uint8Array.from(
+          (
+            source as DatabaseSync & { serialize(): Uint8Array }
+          ).serialize(),
+        );
+      } finally {
+        source.close();
+      }
+      // A serialized WAL-mode header asks the deserialized in-memory image
+      // to open sidecar files beside `:memory:`, which SQLite correctly
+      // refuses. The rehearsal image has no sidecars: switch only the copy's
+      // header read/write versions to rollback format before deserializing.
+      if (serialized.byteLength >= SQLITE_HEADER_BYTES) {
+        serialized[18] = 1;
+        serialized[19] = 1;
+      }
+      const rehearsalDatabase = new DatabaseSync(':memory:', {
+        enableForeignKeyConstraints: true,
+        enableDoubleQuotedStringLiterals: false,
+        allowExtension: false,
+        timeout: options.timeoutMs ?? 5_000,
+        readBigInts: false,
+        returnArrays: false,
+        allowBareNamedParameters: true,
+        allowUnknownNamedParameters: false,
+        defensive: true,
+      });
+      (
+        rehearsalDatabase as DatabaseSync & {
+          deserialize(data: Uint8Array): void;
+        }
+      ).deserialize(serialized);
+      const rehearsal = new ContinuumSQLiteStore(
+        ':memory:',
+        rehearsalDatabase,
+        options.clock ?? (() => new Date().toISOString()),
+        null,
+        false,
+        true,
+      );
+      try {
+        rehearsal.#installAuthorizer();
+        rehearsal.#initialize(false, false, true, false);
+        const status = rehearsal.status();
+        if (status.mode !== 'READ_WRITE') {
+          fail(
+            `refusing schema migration because pre-migration authority verification failed: ${status.issues.join('; ')}`,
+          );
+        }
+      } finally {
+        rehearsal.close();
+      }
     }
     const journalAnchorPath = canonicalJournalAnchorPath(
       options.journalAnchorPath,
       databasePath,
       options.allowJournalAnchorBootstrap === true,
+      inspectOnly,
     );
     const database = new DatabaseSync(databasePath, {
       enableForeignKeyConstraints: true,
@@ -939,6 +1518,23 @@ export class ContinuumSQLiteStore {
       defensive: true,
       ...(inspectOnly ? { readOnly: true } : {}),
     });
+    if (databasePath !== ':memory:') {
+      try {
+        const openedStatus = assertSafeExistingSQLiteFile(
+          databasePath,
+          'SQLite database file',
+        );
+        if (
+          openedStatus.dev !== preparedDatabase.device ||
+          openedStatus.ino !== preparedDatabase.inode
+        ) {
+          fail('SQLite database path changed identity while it was opening');
+        }
+      } catch (error) {
+        database.close();
+        throw error;
+      }
+    }
     const store = new ContinuumSQLiteStore(
       databasePath,
       database,
@@ -947,7 +1543,13 @@ export class ContinuumSQLiteStore {
       inspectOnly,
     );
     try {
-      store.#initialize(options.allowJournalAnchorBootstrap === true);
+      store.#installAuthorizer();
+      store.#initialize(
+        options.allowJournalAnchorBootstrap === true,
+        options.allowJournalAnchorReplacement === true,
+        options.allowSchemaMigration === true,
+        preparedDatabase.createdByThisOpen,
+      );
       return store;
     } catch (error) {
       /**
@@ -985,15 +1587,185 @@ export class ContinuumSQLiteStore {
     return this.#inspectedSchemaVersion;
   }
 
-  #initialize(allowJournalAnchorBootstrap: boolean): void {
+  #installAuthorizer(): void {
+    this.#database.setAuthorizer(
+      (actionCode, tableName, _columnName, _databaseName, triggerOrView) => {
+        if (!AUTHORITY_WRITE_TABLES.has(tableName ?? '')) {
+          return constants.SQLITE_OK;
+        }
+        const writesAuthority =
+          actionCode === constants.SQLITE_INSERT ||
+          actionCode === constants.SQLITE_UPDATE ||
+          actionCode === constants.SQLITE_DELETE;
+        if (!writesAuthority) return constants.SQLITE_OK;
+
+        // Persistent schema code is untrusted input. Even while a narrow
+        // application append is permitted, a trigger/view may never turn it
+        // into a second authority mutation.
+        if (triggerOrView !== null) return constants.SQLITE_DENY;
+
+        // Authority is append-only. No internal permit can authorize a
+        // destructive rewrite; released migrations rename/copy instead.
+        if (actionCode !== constants.SQLITE_INSERT) {
+          return constants.SQLITE_DENY;
+        }
+        return this.#authorityWritePermitDepth > 0
+          ? constants.SQLITE_OK
+          : constants.SQLITE_DENY;
+      },
+    );
+  }
+
+  #initialize(
+    allowJournalAnchorBootstrap: boolean,
+    allowJournalAnchorReplacement: boolean,
+    allowSchemaMigration: boolean,
+    databaseCreatedByThisOpen: boolean,
+  ): void {
     this.#database.exec('PRAGMA foreign_keys = ON');
     this.#database.exec('PRAGMA recursive_triggers = ON');
-    // Changing the journal mode REWRITES the file, which is exactly what an
-    // inspection must not do to the artifact it is inspecting.
-    if (!this.#inspectOnly) {
-      this.#database.exec('PRAGMA synchronous = FULL');
+    this.#database.exec('PRAGMA trusted_schema = OFF');
+    this.#database.enableDefensive(true);
+
+    const applicationId = this.#pragmaInteger('application_id');
+    const userVersion = this.#pragmaInteger('user_version');
+    if (
+      applicationId !== 0 &&
+      applicationId !== CONTINUUM_SQLITE_APPLICATION_ID
+    ) {
+      fail('SQLite application_id belongs to a different product');
     }
-    if (this.#databasePath !== ':memory:' && !this.#inspectOnly) {
+    if (userVersion > CONTINUUM_SQLITE_SCHEMA_VERSION) {
+      fail('SQLite schema version is newer than this Continuum build');
+    }
+    if (this.#inspectOnly) {
+      // Verify what is actually on disk and change nothing about it.
+      this.#database.exec('PRAGMA query_only = ON');
+      this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
+      this.#fts5 = this.#detectFts5();
+      const inspectIssues = this.#verifyAuthority();
+      if (userVersion === 3) {
+        const migrationShape = v3MigrationShape(this.#database);
+        if (migrationShape === 'committed_v4_with_stale_v3_stamp') {
+          inspectIssues.push(
+            'SQLite schema stamp is v3 but the v4 migration transaction is already committed',
+          );
+        } else if (migrationShape === 'inconsistent') {
+          inspectIssues.push(
+            'SQLite schema stamp is v3 but its gate/simulation migration shape is inconsistent',
+          );
+        }
+      }
+      this.#issues = inspectIssues;
+      this.#inspectedSchemaVersion = userVersion;
+      // A clean artifact reports as clean. Only real issues downgrade it.
+      if (inspectIssues.length === 0) this.#mode = 'INSPECTION';
+      return;
+    }
+    if (applicationId === 0 && !databaseCreatedByThisOpen) {
+      fail(
+        'an existing unclaimed SQLite database cannot be adopted by an ordinary Continuum open',
+      );
+    }
+    if (userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION) {
+      if (userVersion !== 0 && !allowSchemaMigration) {
+        fail(
+          `SQLite schema migration from version ${String(userVersion)} requires explicit allowSchemaMigration authorization`,
+        );
+      }
+      if (
+        userVersion !== 0 &&
+        !MIGRATABLE_SCHEMA_VERSIONS.has(userVersion)
+      ) {
+        fail(
+          `SQLite schema version ${String(userVersion)} predates this Continuum build; no released migration path exists for pre-release databases`,
+        );
+      }
+    }
+
+    // Schema identity is established below before WAL is enabled. Otherwise
+    // a second opener can observe application_id/user_version as zero in the
+    // main header while the first connection still holds those pages in WAL.
+    this.#database.exec('PRAGMA synchronous = FULL');
+    // Released migrations are additive and preserve every authority row:
+    // v2 gains the principal-system tables directly in their current shape;
+    // v3 first gains the three nullable/legacy-compatible gate input columns;
+    // v4 gains only the minds_principal_bindings table (created by the main
+    // schema below — no dedicated migration script is needed);
+    // v5 gains only the six verifiable-agency tables, again by table
+    // creation alone. v8 adds only trust_lens_explanations; v9 replaces only
+    // the rebuildable agency_records projection with a Workspace-scoped key;
+    // v10 adds the Colophon lineage authority and rebuildable projection;
+    // v11 adds only the gated append-only Seal verification archive.
+    if (applicationId === 0) {
+      this.#database.exec(
+        `PRAGMA application_id = ${String(CONTINUUM_SQLITE_APPLICATION_ID)}`,
+      );
+    }
+    if (userVersion === 3) {
+      const migrationShape = v3MigrationShape(this.#database);
+      if (migrationShape === 'released_v3') {
+        this.#withAuthorityWritePermit(() =>
+          this.#database.exec(CONTINUUM_SQLITE_V3_TO_V4),
+        );
+      } else if (migrationShape === 'committed_v4_with_stale_v3_stamp') {
+        // Historical builds committed the v4 shape and stamped user_version
+        // afterwards. Recover only that exact, fully committed shape; a mixed
+        // shape is not safe to guess about.
+        this.#database.exec('BEGIN IMMEDIATE; PRAGMA user_version = 4; COMMIT;');
+      } else {
+        fail(
+          'SQLite schema v3 has an inconsistent gate/simulation migration shape',
+        );
+      }
+    }
+    if (userVersion >= 6 && userVersion <= 8) {
+      this.#withAuthorityWritePermit(() =>
+        this.#database.exec(CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION),
+      );
+    }
+    this.#database.exec(CONTINUUM_SQLITE_SCHEMA);
+    if (userVersion !== CONTINUUM_SQLITE_SCHEMA_VERSION) {
+      this.#database.exec(
+        `PRAGMA user_version = ${String(CONTINUUM_SQLITE_SCHEMA_VERSION)}`,
+      );
+    }
+    this.#withAuthorityWritePermit(() =>
+      this.#database
+        .prepare(
+          `INSERT OR IGNORE INTO continuum_instance (
+             singleton, instance_id, created_at
+           ) VALUES (1, ?, ?)`,
+        )
+        .run(`cdb_${randomUUID()}`, new Date().toISOString()),
+    );
+    const anchorBindingCount = rowNumber(
+      this.#database
+        .prepare(
+          'SELECT COUNT(*) AS binding_count FROM journal_anchor_bindings',
+        )
+        .get() as SQLiteRow,
+      'binding_count',
+    );
+    if (
+      !this.#migrationRehearsal &&
+      this.#journalAnchorPath === null &&
+      anchorBindingCount > 0
+    ) {
+      this.#fts5 = this.#detectFts5();
+      this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
+      this.#issues = [
+        'this Continuum database is bound to an external journal anchor; CONTINUUM_JOURNAL_ANCHOR_PATH is required and authority writes are disabled',
+        ...this.#verifyAuthority(),
+      ];
+      this.#database.exec('PRAGMA query_only = ON');
+      return;
+    }
+    // Changing the journal mode rewrites the file. It occurs only after all
+    // preflight identity/version gates have accepted the artifact. A new
+    // database remains in rollback-journal mode until its identity, schema,
+    // version and instance row are durably in the main file.
+    if (this.#databasePath !== ':memory:') {
       if (this.#journalAnchorPath === null) {
         this.#database.exec('PRAGMA journal_mode = WAL');
         this.#database.exec('PRAGMA wal_autocheckpoint = 1000');
@@ -1004,68 +1776,6 @@ export class ContinuumSQLiteStore {
         this.#database.exec('PRAGMA journal_mode = DELETE');
       }
     }
-
-    const applicationId = this.#pragmaInteger('application_id');
-    if (
-      applicationId !== 0 &&
-      applicationId !== CONTINUUM_SQLITE_APPLICATION_ID
-    ) {
-      fail('SQLite application_id belongs to a different product');
-    }
-    const userVersion = this.#pragmaInteger('user_version');
-    if (userVersion > CONTINUUM_SQLITE_SCHEMA_VERSION) {
-      fail('SQLite schema version is newer than this Continuum build');
-    }
-    if (this.#inspectOnly) {
-      // Verify what is actually on disk and change nothing about it.
-      this.#database.exec('PRAGMA query_only = ON');
-      this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
-      this.#fts5 = this.#detectFts5();
-      const inspectIssues = this.#verifyAuthority();
-      this.#issues = inspectIssues;
-      this.#inspectedSchemaVersion = userVersion;
-      // A clean artifact reports as clean. Only real issues downgrade it.
-      if (inspectIssues.length === 0) this.#mode = 'INSPECTION';
-      return;
-    }
-    // Released migrations are additive and preserve every authority row:
-    // v2 gains the principal-system tables directly in their current shape;
-    // v3 first gains the three nullable/legacy-compatible gate input columns;
-    // v4 gains only the minds_principal_bindings table (created by the main
-    // schema below — no dedicated migration script is needed);
-    // v5 gains only the six verifiable-agency tables, again by table
-    // creation alone.
-    const migratableFrom = new Set([2, 3, 4, 5, 6]);
-    if (
-      userVersion !== 0 &&
-      userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION &&
-      !migratableFrom.has(userVersion)
-    ) {
-      fail(
-        `SQLite schema version ${String(userVersion)} predates this Continuum build; no released migration path exists for pre-release databases`,
-      );
-    }
-    if (applicationId === 0) {
-      this.#database.exec(
-        `PRAGMA application_id = ${String(CONTINUUM_SQLITE_APPLICATION_ID)}`,
-      );
-    }
-    if (userVersion === 3) {
-      this.#database.exec(CONTINUUM_SQLITE_V3_TO_V4);
-    }
-    this.#database.exec(CONTINUUM_SQLITE_SCHEMA);
-    if (userVersion !== CONTINUUM_SQLITE_SCHEMA_VERSION) {
-      this.#database.exec(
-        `PRAGMA user_version = ${String(CONTINUUM_SQLITE_SCHEMA_VERSION)}`,
-      );
-    }
-    this.#database
-      .prepare(
-        `INSERT OR IGNORE INTO continuum_instance (
-           singleton, instance_id, created_at
-         ) VALUES (1, ?, ?)`,
-      )
-      .run(`cdb_${randomUUID()}`, new Date().toISOString());
     this.#fts5 = this.#detectFts5();
 
     const authorityIssues = this.#verifyAuthority();
@@ -1096,16 +1806,17 @@ export class ContinuumSQLiteStore {
       }
     }
     if (authorityIssues.length === 0) {
-      authorityIssues.push(
-        ...this.#initializeJournalAnchor(allowJournalAnchorBootstrap),
+      const anchorIssues = this.#initializeJournalAnchor(
+        allowJournalAnchorBootstrap,
+        allowJournalAnchorReplacement,
       );
+      this.#journalAnchorAdmissionComplete = true;
+      authorityIssues.push(...anchorIssues);
     } else if (this.#journalAnchorPath !== null) {
       authorityIssues.push(
         'external journal anchor was not bootstrapped or advanced because complete authority replay verification failed',
       );
     }
-    this.#database.exec('PRAGMA trusted_schema = OFF');
-    this.#database.enableDefensive(true);
     if (this.#lockedByAnotherProcess && authorityIssues.length === 0) {
       this.#markLockedByAnotherProcess();
     } else if (authorityIssues.length > 0) {
@@ -1114,44 +1825,48 @@ export class ContinuumSQLiteStore {
       this.#database.exec('PRAGMA query_only = ON');
     }
 
-    this.#database.setAuthorizer((actionCode, tableName) => {
-      if (
-        [
-          'memory_events',
-          'mind_audit_events',
-          'validated_extractions',
-          'grounded_receipts',
-          'gate_receipts',
-          'simulation_records',
-          'rate_limit_consumptions',
-          'delegation_uses',
-          'attention_events',
-          'continuum_instance',
-          'agency_events',
-          'action_events',
-          'outcome_observations',
-          'impact_edges',
-        ].includes(
-          tableName ?? '',
-        ) &&
-        (actionCode === constants.SQLITE_UPDATE ||
-          actionCode === constants.SQLITE_DELETE)
-      ) {
-        return constants.SQLITE_DENY;
-      }
-      return constants.SQLITE_OK;
-    });
   }
 
-  #initializeJournalAnchor(allowBootstrap: boolean): string[] {
+  #appendJournalAnchorBindingInTransaction(
+    databaseInstanceId: string,
+    bindingKind: 'initial' | 'replacement',
+    blessedAt: string,
+  ): void {
+    const canonical = {
+      databaseInstanceId,
+      bindingKind,
+      blessedAt: CanonicalTimestampSchema.parse(blessedAt),
+    };
+    this.#database
+      .prepare(
+        `INSERT INTO journal_anchor_bindings (
+           database_instance_id, binding_kind, blessed_at, record_digest
+         ) VALUES (?, ?, ?, ?)`,
+      )
+      .run(
+        canonical.databaseInstanceId,
+        canonical.bindingKind,
+        canonical.blessedAt,
+        sha256CanonicalJson(canonical),
+      );
+  }
+
+  #initializeJournalAnchor(
+    allowBootstrap: boolean,
+    allowReplacement: boolean,
+  ): string[] {
     if (this.#journalAnchorPath === null) return [];
     const issues: string[] = [];
     try {
+      // Revalidate immediately before ATTACH so a path swap cannot silently
+      // redirect the separately trusted anchor after the open preflight.
+      assertSafeExistingSQLiteFile(
+        this.#journalAnchorPath,
+        'journal anchor file',
+      );
       this.#database
         .prepare('ATTACH DATABASE ? AS journal_anchor')
         .run(this.#journalAnchorPath);
-      this.#database.exec('PRAGMA journal_anchor.synchronous = FULL');
-      this.#database.exec('PRAGMA journal_anchor.journal_mode = DELETE');
       const applicationRow = this.#database
         .prepare('PRAGMA journal_anchor.application_id')
         .get() as SQLiteRow | undefined;
@@ -1183,6 +1898,10 @@ export class ContinuumSQLiteStore {
       } else if (applicationId !== JOURNAL_ANCHOR_APPLICATION_ID) {
         return fail('journal anchor belongs to a different product');
       }
+      // Identity and bootstrap eligibility are now proven. Only now may
+      // journal-mode setup or schema creation mutate the anchor artifact.
+      this.#database.exec('PRAGMA journal_anchor.synchronous = FULL');
+      this.#database.exec('PRAGMA journal_anchor.journal_mode = DELETE');
       this.#database.exec(JOURNAL_ANCHOR_SCHEMA);
       const integrityRows = this.#database
         .prepare('PRAGMA journal_anchor.integrity_check')
@@ -1207,6 +1926,14 @@ export class ContinuumSQLiteStore {
         return fail('primary database has no Continuum instance identity');
       }
       const instanceId = rowString(instanceRow, 'instance_id');
+      let bindingCount = rowNumber(
+        this.#database
+          .prepare(
+            'SELECT COUNT(*) AS binding_count FROM journal_anchor_bindings',
+          )
+          .get() as SQLiteRow,
+        'binding_count',
+      );
       const anchorMeta = this.#database
         .prepare(
           `SELECT database_instance_id, created_at
@@ -1219,24 +1946,39 @@ export class ContinuumSQLiteStore {
             'journal anchor has no trusted baseline; run the explicit bootstrap after verifying a recovery snapshot',
           ];
         }
+        if (bindingCount > 0 && !allowReplacement) {
+          return [
+            'the primary database was already bound to an external journal anchor; replacing a missing anchor requires separate explicit replacement authorization and a verified recovery baseline',
+          ];
+        }
         this.#database.exec('BEGIN IMMEDIATE');
         try {
-          const createdAt = new Date().toISOString();
-          this.#database
-            .prepare(
-              `INSERT INTO journal_anchor.anchor_meta (
-                 singleton, database_instance_id, created_at
-               ) VALUES (1, ?, ?)`,
-            )
-            .run(instanceId, createdAt);
-          this.#appendJournalAnchorCheckpointInTransaction(
-            instanceId,
-            createdAt,
-            true,
-          );
+          const createdAt = CanonicalTimestampSchema.parse(this.#clock());
+          this.#journalAnchorCoverage = 'all_authority_journals';
+          this.#withAuthorityWritePermit(() => {
+            this.#database
+              .prepare(
+                `INSERT INTO journal_anchor.anchor_meta (
+                   singleton, database_instance_id, created_at
+                 ) VALUES (1, ?, ?)`,
+              )
+              .run(instanceId, createdAt);
+            this.#appendJournalAnchorBindingInTransaction(
+              instanceId,
+              bindingCount === 0 ? 'initial' : 'replacement',
+              createdAt,
+            );
+            this.#appendJournalAnchorCheckpointInTransaction(
+              instanceId,
+              createdAt,
+              true,
+            );
+          });
           this.#database.exec('COMMIT');
+          bindingCount += 1;
         } catch (error) {
           if (this.#database.isTransaction) this.#database.exec('ROLLBACK');
+          this.#journalAnchorCoverage = 'not_configured';
           throw error;
         }
       } else {
@@ -1278,7 +2020,20 @@ export class ContinuumSQLiteStore {
        */
       const rawPayload = jsonObject(storedJson, 'journal anchor payload');
       const isV1 = Array.isArray(rawPayload);
-      const storedHeads = this.#parseJournalAnchorHeads(
+      const payloadVersion = isV1
+        ? 1
+        : (rawPayload as Record<string, unknown>)['version'];
+      if (
+        !isV1 &&
+        (Object.keys(rawPayload as Record<string, unknown>).sort().join(',') !==
+          'heads,journals,version' ||
+          (payloadVersion !== 2 && payloadVersion !== 3))
+      ) {
+        return fail('journal anchor payload version or shape is unsupported');
+      }
+      // Parse for shape/canonical validation even though the digest comparison
+      // below uses the complete versioned payload.
+      this.#parseJournalAnchorHeads(
         isV1
           ? storedJson
           : canonicalJson(
@@ -1291,16 +2046,27 @@ export class ContinuumSQLiteStore {
       ) {
         return fail('journal anchor checkpoint digest mismatch');
       }
-      this.#journalAnchorCoverage = isV1
-        ? 'memory_journal_only'
-        : 'all_authority_journals';
+      this.#journalAnchorCoverage =
+        payloadVersion === 1
+          ? 'memory_journal_only'
+          : payloadVersion === 2
+            ? 'registered_authority_journals_v2'
+            : 'all_authority_journals';
       const currentHeads = this.#currentJournalAnchorHeads();
-      const currentDigest = isV1
-        ? sha256CanonicalJson(currentHeads as unknown as JsonValue)
-        : sha256CanonicalJson(this.#journalAnchorPayload(currentHeads));
+      const currentPayload: JsonValue =
+        payloadVersion === 1
+          ? (currentHeads as unknown as JsonValue)
+          : payloadVersion === 2
+            ? this.#journalAnchorPayloadV2(currentHeads)
+            : this.#journalAnchorPayloadV3(currentHeads);
+      const currentDigest = sha256CanonicalJson(currentPayload);
       if (currentDigest !== storedDigest) {
         issues.push(
           'external journal anchor does not match the current authority heads; tail truncation, an unanchored write, or the wrong database copy is present',
+        );
+      } else if (bindingCount === 0 && !allowBootstrap) {
+        issues.push(
+          'the external journal anchor verifies, but the primary database has no append-only anchor binding; run the explicit bootstrap to bind it before enabling writes',
         );
       } else {
         this.#journalAnchorVerified = true;
@@ -1319,26 +2085,40 @@ export class ContinuumSQLiteStore {
          * is absent, so re-running it reported success and changed nothing,
          * and the only other escape was deleting the anchor file — which
          * the backup rules forbid. So the upgrade happens here, appending a
-         * v2 checkpoint to the existing instance-bound anchor. Appending
-         * after a v1 checkpoint is still append-only; nothing is rewritten.
+         * v3 checkpoint to the existing instance-bound anchor. Appending
+         * after an older checkpoint is still append-only; nothing is
+         * rewritten. The same transaction writes the primary binding when
+         * upgrading a pre-v12 database for the first time.
          */
         if (
           allowBootstrap &&
-          this.#journalAnchorCoverage === 'memory_journal_only' &&
+          (bindingCount === 0 ||
+            this.#journalAnchorCoverage !== 'all_authority_journals') &&
           !this.#inspectOnly
         ) {
+          const previousCoverage = this.#journalAnchorCoverage;
           this.#database.exec('BEGIN IMMEDIATE');
           try {
             this.#journalAnchorCoverage = 'all_authority_journals';
-            this.#appendJournalAnchorCheckpointInTransaction(
-              instanceId,
-              new Date().toISOString(),
-              true,
-            );
+            this.#withAuthorityWritePermit(() => {
+              if (bindingCount === 0) {
+                this.#appendJournalAnchorBindingInTransaction(
+                  instanceId,
+                  'initial',
+                  CanonicalTimestampSchema.parse(this.#clock()),
+                );
+              }
+              this.#appendJournalAnchorCheckpointInTransaction(
+                instanceId,
+                CanonicalTimestampSchema.parse(this.#clock()),
+                true,
+              );
+            });
             this.#database.exec('COMMIT');
           } catch (error) {
             if (this.#database.isTransaction) this.#database.exec('ROLLBACK');
-            this.#journalAnchorCoverage = 'memory_journal_only';
+            this.#journalAnchorCoverage = previousCoverage;
+            this.#journalAnchorVerified = false;
             issues.push(
               `journal anchor coverage upgrade failed: ${error instanceof Error ? error.message : String(error)}`,
             );
@@ -1369,7 +2149,7 @@ export class ContinuumSQLiteStore {
    * does not change: sequence is the row count and digest is the last
    * row's digest.
    */
-  #auxiliaryJournalHeads(): readonly {
+  #v2AuxiliaryJournalHeads(): readonly {
     readonly journal: string;
     readonly rows: number;
     readonly tailDigest: string;
@@ -1379,7 +2159,7 @@ export class ContinuumSQLiteStore {
       rows: number;
       tailDigest: string;
     }[] = [];
-    for (const [table, sequenceColumn, digestColumn] of AUXILIARY_JOURNALS) {
+    for (const [table, sequenceColumn, digestColumn] of V2_AUXILIARY_JOURNALS) {
       const row = this.#database
         .prepare(
           `SELECT COUNT(*) AS row_count,
@@ -1397,7 +2177,53 @@ export class ContinuumSQLiteStore {
       });
     }
     return heads.sort((left, right) =>
-      left.journal.localeCompare(right.journal),
+      compareCanonicalStrings(left.journal, right.journal),
+    );
+  }
+
+  #v3AuthorityJournalHeads(): readonly {
+    readonly journal: string;
+    readonly rows: number;
+    readonly tailDigest: string;
+  }[] {
+    const heads: {
+      journal: string;
+      rows: number;
+      tailDigest: string;
+    }[] = [];
+    for (const [table, sequenceColumn] of V3_AUTHORITY_JOURNALS) {
+      const count = rowNumber(
+        this.#database
+          .prepare(`SELECT COUNT(*) AS row_count FROM ${table}`)
+          .get() as SQLiteRow,
+        'row_count',
+      );
+      if (count === 0) {
+        heads.push({
+          journal: table,
+          rows: 0,
+          tailDigest: GENESIS_DIGEST,
+        });
+        continue;
+      }
+      const tail = this.#database
+        .prepare(
+          sequenceColumn === 'rowid'
+            ? `SELECT rowid AS anchor_order, * FROM ${table} ORDER BY rowid DESC LIMIT 1`
+            : `SELECT * FROM ${table} ORDER BY ${sequenceColumn} DESC LIMIT 1`,
+        )
+        .get() as SQLiteRow | undefined;
+      if (tail === undefined) {
+        return fail(`authority journal ${table} lost its counted tail row`);
+      }
+      heads.push({
+        journal: table,
+        rows: count,
+        tailDigest: sha256CanonicalJson(tail as unknown as JsonValue),
+      });
+    }
+    return heads.sort((left, right) =>
+      compareCanonicalStrings(left.journal, right.journal),
     );
   }
 
@@ -1429,11 +2255,19 @@ export class ContinuumSQLiteStore {
    * memory_events. The head VECTOR keeps its original workspace-only shape,
    * so the anchor format and its parser are unchanged.
    */
-  #journalAnchorPayload(heads: readonly JournalAnchorHead[]): JsonValue {
+  #journalAnchorPayloadV2(heads: readonly JournalAnchorHead[]): JsonValue {
     return {
       version: 2,
       heads,
-      journals: this.#auxiliaryJournalHeads(),
+      journals: this.#v2AuxiliaryJournalHeads(),
+    } as unknown as JsonValue;
+  }
+
+  #journalAnchorPayloadV3(heads: readonly JournalAnchorHead[]): JsonValue {
+    return {
+      version: 3,
+      heads,
+      journals: this.#v3AuthorityJournalHeads(),
     } as unknown as JsonValue;
   }
 
@@ -1484,7 +2318,9 @@ export class ContinuumSQLiteStore {
     const payload: JsonValue =
       this.#journalAnchorCoverage === 'memory_journal_only'
         ? (heads as unknown as JsonValue)
-        : this.#journalAnchorPayload(heads);
+        : this.#journalAnchorCoverage === 'registered_authority_journals_v2'
+          ? this.#journalAnchorPayloadV2(heads)
+          : this.#journalAnchorPayloadV3(heads);
     const headsDigest = sha256CanonicalJson(payload);
     const latest = this.#database
       .prepare(
@@ -1514,11 +2350,23 @@ export class ContinuumSQLiteStore {
   }
 
   #syncJournalAnchorInTransaction(): void {
-    if (
-      this.#journalAnchorPath === null ||
-      !this.#journalAnchorVerified
-    ) {
+    if (this.#journalAnchorPath === null) {
+      const bindingCount = rowNumber(
+        this.#database
+          .prepare(
+            'SELECT COUNT(*) AS binding_count FROM journal_anchor_bindings',
+          )
+          .get() as SQLiteRow,
+        'binding_count',
+      );
+      if (bindingCount > 0) {
+        return fail('an anchor-bound database cannot commit without its external anchor');
+      }
       return;
+    }
+    if (!this.#journalAnchorVerified) {
+      if (!this.#journalAnchorAdmissionComplete) return;
+      return fail('configured journal anchor was not verified before authority commit');
     }
     const instanceRow = this.#database
       .prepare('SELECT instance_id FROM continuum_instance WHERE singleton = 1')
@@ -1528,7 +2376,7 @@ export class ContinuumSQLiteStore {
     }
     this.#appendJournalAnchorCheckpointInTransaction(
       rowString(instanceRow, 'instance_id'),
-      new Date().toISOString(),
+      CanonicalTimestampSchema.parse(this.#clock()),
     );
   }
 
@@ -1566,6 +2414,15 @@ export class ContinuumSQLiteStore {
     }
   }
 
+  #withAuthorityWritePermit<T>(operation: () => T): T {
+    this.#authorityWritePermitDepth += 1;
+    try {
+      return operation();
+    } finally {
+      this.#authorityWritePermitDepth -= 1;
+    }
+  }
+
   #transaction<T>(operation: () => T): T {
     const nested = this.#transactionDepth > 0;
     const savepoint = `continuum_nested_${String(this.#transactionDepth)}`;
@@ -1574,11 +2431,13 @@ export class ContinuumSQLiteStore {
     );
     this.#transactionDepth += 1;
     try {
-      const result = operation();
+      const result = this.#withAuthorityWritePermit(operation);
       if (nested) {
         this.#database.exec(`RELEASE SAVEPOINT ${savepoint}`);
       } else {
-        this.#syncJournalAnchorInTransaction();
+        this.#withAuthorityWritePermit(() =>
+          this.#syncJournalAnchorInTransaction(),
+        );
         this.#database.exec('COMMIT');
       }
       return result;
@@ -1665,6 +2524,58 @@ export class ContinuumSQLiteStore {
           journal_head_digest: last?.digest ?? GENESIS_DIGEST,
         });
       }
+      const bindingTable = this.#database
+        .prepare(
+          `SELECT 1 AS present FROM sqlite_schema
+           WHERE type = 'table' AND name = 'journal_anchor_bindings'`,
+        )
+        .get() as SQLiteRow | undefined;
+      if (bindingTable !== undefined) {
+        const instance =
+          (this.#database
+            .prepare(
+              'SELECT instance_id FROM continuum_instance WHERE singleton = 1',
+            )
+            .get() as SQLiteRow | undefined) ??
+          fail('primary database has no Continuum instance identity');
+        const instanceId = rowString(instance, 'instance_id');
+        const bindings = this.#database
+          .prepare(
+            `SELECT binding_sequence, database_instance_id, binding_kind,
+                    blessed_at, record_digest
+             FROM journal_anchor_bindings ORDER BY binding_sequence`,
+          )
+          .all() as SQLiteRow[];
+        for (const [index, row] of bindings.entries()) {
+          const sequence = rowNumber(row, 'binding_sequence');
+          if (sequence !== index + 1) {
+            fail(`journal anchor binding sequence gap at ${String(index + 1)}`);
+          }
+          const databaseInstanceId = rowString(row, 'database_instance_id');
+          const bindingKind = rowString(row, 'binding_kind');
+          const blessedAt = CanonicalTimestampSchema.parse(
+            rowString(row, 'blessed_at'),
+          );
+          if (databaseInstanceId !== instanceId) {
+            fail(`journal anchor binding ${String(sequence)} has a foreign instance`);
+          }
+          if (
+            (sequence === 1 && bindingKind !== 'initial') ||
+            (sequence > 1 && bindingKind !== 'replacement')
+          ) {
+            fail(`journal anchor binding ${String(sequence)} has an invalid kind`);
+          }
+          if (
+            sha256CanonicalJson({
+              databaseInstanceId,
+              bindingKind,
+              blessedAt,
+            }) !== rowString(row, 'record_digest')
+          ) {
+            fail(`journal anchor binding ${String(sequence)} digest mismatch`);
+          }
+        }
+      }
       const auditRows = this.#database
         .prepare(
           `SELECT audit_sequence, interaction_id, phase, task, workspace_id,
@@ -1673,6 +2584,12 @@ export class ContinuumSQLiteStore {
         )
         .all() as SQLiteRow[];
       let expectedAuditSequence = 1;
+      const startedAudits = new Map<
+        string,
+        { readonly task: string; readonly workspaceId: string }
+      >();
+      const completionUnknownInteractions = new Set<string>();
+      const terminalAuditInteractions = new Set<string>();
       for (const row of auditRows) {
         const sequence = rowNumber(row, 'audit_sequence');
         if (sequence !== expectedAuditSequence) {
@@ -1690,15 +2607,30 @@ export class ContinuumSQLiteStore {
           fail(`Minds audit ${String(sequence)} is not an object`);
         }
         const recordObject = record as Record<string, unknown>;
+        const interactionId = rowString(row, 'interaction_id');
+        const phase = rowString(row, 'phase');
+        const task = rowString(row, 'task');
+        const workspaceId = rowString(row, 'workspace_id');
+        if (
+          ![
+            'STARTED',
+            'COMPLETED',
+            'COMPLETION_UNKNOWN',
+            'FAILED',
+            'REJECTED',
+          ].includes(phase)
+        ) {
+          fail(`Minds audit ${String(sequence)} has unsupported phase`);
+        }
         const replyFingerprint = row['reply_fingerprint'];
         if (replyFingerprint !== null && typeof replyFingerprint !== 'string') {
           fail(`Minds audit ${String(sequence)} has invalid reply index`);
         }
         if (
-          recordObject['interactionId'] !== rowString(row, 'interaction_id') ||
-          recordObject['phase'] !== rowString(row, 'phase') ||
-          recordObject['task'] !== rowString(row, 'task') ||
-          recordObject['workspaceId'] !== rowString(row, 'workspace_id') ||
+          recordObject['interactionId'] !== interactionId ||
+          recordObject['phase'] !== phase ||
+          recordObject['task'] !== task ||
+          recordObject['workspaceId'] !== workspaceId ||
           recordObject['replyFingerprint'] !== replyFingerprint ||
           recordObject['occurredAt'] !== rowString(row, 'created_at')
         ) {
@@ -1709,6 +2641,41 @@ export class ContinuumSQLiteStore {
         CanonicalTimestampSchema.parse(recordObject['occurredAt']);
         if (replyFingerprint !== null) {
           Sha256DigestSchema.parse(replyFingerprint);
+        }
+        if ((phase === 'COMPLETED') !== (replyFingerprint !== null)) {
+          fail(
+            `Minds audit ${String(sequence)} violates reply fingerprint phase binding`,
+          );
+        }
+        if (phase === 'STARTED') {
+          startedAudits.set(interactionId, { task, workspaceId });
+        } else if (phase === 'COMPLETION_UNKNOWN') {
+          const started =
+            startedAudits.get(interactionId) ??
+            fail(
+              `Minds audit ${String(sequence)} completion-unknown lacks an earlier STARTED record`,
+            );
+          if (started.task !== task || started.workspaceId !== workspaceId) {
+            fail(
+              `Minds audit ${String(sequence)} completion-unknown crosses its STARTED task or Workspace`,
+            );
+          }
+          if (terminalAuditInteractions.has(interactionId)) {
+            fail(
+              `Minds audit ${String(sequence)} completion-unknown follows a terminal record`,
+            );
+          }
+          completionUnknownInteractions.add(interactionId);
+        } else {
+          if (
+            (phase === 'FAILED' || phase === 'REJECTED') &&
+            completionUnknownInteractions.has(interactionId)
+          ) {
+            fail(
+              `Minds audit ${String(sequence)} falsely closes completion-unknown as ${phase}`,
+            );
+          }
+          terminalAuditInteractions.add(interactionId);
         }
       }
       const extractionRows = this.#database
@@ -1899,6 +2866,117 @@ export class ContinuumSQLiteStore {
         }
       }
 
+      // Schema v8 Personal Trust Lens: every stored explanation is a strict,
+      // digest-bound record paired to the exact COMPLETED explanation audit.
+      // Inspection of an older registered backup remains read-only and valid:
+      // a pre-v8 artifact simply has no such table to inspect.
+      const trustLensTable = this.#database
+        .prepare(
+          `SELECT 1 AS found FROM sqlite_schema
+           WHERE type = 'table' AND name = 'trust_lens_explanations'`,
+        )
+        .get();
+      if (trustLensTable !== undefined) {
+        const trustLensRows = this.#database
+          .prepare(
+            `SELECT explanation_sequence, explanation_id, request_id,
+                    workspace_id, candidate_kind, candidate_id,
+                    candidate_fingerprint, report_digest, context_digest,
+                    interaction_id, reply_fingerprint, record_json,
+                    record_digest, created_at
+             FROM trust_lens_explanations ORDER BY explanation_sequence`,
+          )
+          .all() as SQLiteRow[];
+        let expectedExplanationSequence = 1;
+        for (const row of trustLensRows) {
+          const sequence = rowNumber(row, 'explanation_sequence');
+          if (sequence !== expectedExplanationSequence) {
+            fail(
+              `Trust Lens explanation sequence gap at ${String(expectedExplanationSequence)}`,
+            );
+          }
+          expectedExplanationSequence += 1;
+          const recordJson = jsonObject(
+            rowString(row, 'record_json'),
+            `Trust Lens explanation ${String(sequence)}`,
+          );
+          if (
+            sha256CanonicalJson(recordJson) !== rowString(row, 'record_digest')
+          ) {
+            fail(`Trust Lens explanation ${String(sequence)} digest mismatch`);
+          }
+          const record = PersonalTrustLensExplanationRecordSchema.parse(recordJson);
+          const contextDigest = sha256CanonicalJson(
+            cloneAndFreezeJson(record.context) as JsonValue,
+          );
+          const explanationDigest = sha256CanonicalJson(
+            cloneAndFreezeJson(record.explanation) as JsonValue,
+          );
+          if (
+            record.receipt.contextSha256 !== contextDigest ||
+            record.receipt.explanationSha256 !== explanationDigest
+          ) {
+            fail(
+              `Trust Lens explanation ${String(sequence)} content binding mismatch`,
+            );
+          }
+          if (
+            rowString(row, 'explanation_id') !== record.receipt.explanationId ||
+            rowString(row, 'request_id') !== record.receipt.requestId ||
+            rowString(row, 'workspace_id') !== record.receipt.workspaceId ||
+            rowString(row, 'candidate_kind') !== record.receipt.candidateKind ||
+            rowString(row, 'candidate_id') !== record.receipt.candidateId ||
+            rowString(row, 'candidate_fingerprint') !==
+              record.receipt.candidateFingerprint ||
+            rowString(row, 'report_digest') !== record.receipt.reportSha256 ||
+            rowString(row, 'context_digest') !== record.receipt.contextSha256 ||
+            rowString(row, 'interaction_id') !== record.receipt.interactionId ||
+            rowString(row, 'reply_fingerprint') !==
+              record.receipt.replyFingerprint ||
+            rowString(row, 'created_at') !== record.receipt.createdAt
+          ) {
+            fail(`Trust Lens explanation ${String(sequence)} index mismatch`);
+          }
+          const pairedAudit = this.#database
+            .prepare(
+              `SELECT task, workspace_id, reply_fingerprint, record_json,
+                      created_at
+               FROM mind_audit_events
+               WHERE interaction_id = ? AND phase = 'COMPLETED'`,
+            )
+            .get(record.receipt.interactionId) as SQLiteRow | undefined;
+          const requiredAudit =
+            pairedAudit ??
+            fail(
+              `Trust Lens explanation ${String(sequence)} lacks its completion audit`,
+            );
+          const auditRecord = jsonObject(
+            rowString(requiredAudit, 'record_json'),
+            `Trust Lens explanation ${String(sequence)} audit`,
+          ) as Record<string, unknown>;
+          const invocation = record.invocationReceipt;
+          if (
+            rowString(requiredAudit, 'task') !== 'explanation' ||
+            rowString(requiredAudit, 'workspace_id') !==
+              record.receipt.workspaceId ||
+            rowString(requiredAudit, 'reply_fingerprint') !==
+              record.receipt.replyFingerprint ||
+            rowString(requiredAudit, 'created_at') !== record.receipt.createdAt ||
+            auditRecord['interactionId'] !== invocation.interactionId ||
+            auditRecord['alias'] !== invocation.alias ||
+            auditRecord['requestSha256'] !== invocation.requestSha256 ||
+            auditRecord['replySha256'] !== invocation.replySha256 ||
+            auditRecord['replyFingerprint'] !== invocation.replyFingerprint ||
+            auditRecord['deliveryPath'] !== invocation.deliveryPath ||
+            auditRecord['occurredAt'] !== invocation.completedAt
+          ) {
+            fail(
+              `Trust Lens explanation ${String(sequence)} audit pairing mismatch`,
+            );
+          }
+        }
+      }
+
       // Principal-system trail (v3): digests, schema validity, index-column
       // truth, and the bidirectional simulation ↔ gate-receipt pairing.
       const gateRows = this.#database
@@ -2048,7 +3126,13 @@ export class ContinuumSQLiteStore {
            * "interrupted mid-attempt" from "consumption fabricated with no
            * decision behind it". The latter still fails closed.
            */
-          if (!this.#hasPreEffectMarkerForProposal(canonical.proposalId)) {
+          if (
+            !this.#hasPreEffectMarkerForProposal(
+              canonical.proposalId,
+              canonical.workspaceId,
+              canonical.capabilityId,
+            )
+          ) {
             fail(
               `rate-limit consumption ${String(sequence)} lacks its successful gate receipt`,
             );
@@ -2293,32 +3377,44 @@ export class ContinuumSQLiteStore {
         proposalId: string,
         workspaceId: string,
         what: string,
-        capabilityId: string | null = null,
+        expectedCapabilities: readonly string[],
       ): void => {
-        const paired =
-          capabilityId === null
-            ? this.#database
-                .prepare(
-                  `SELECT 1 AS found FROM gate_receipts
-                   WHERE proposal_id = ? AND workspace_id = ?
-                     AND outcome IN ('executed', 'confirmed_executed')`,
-                )
-                .get(proposalId, workspaceId)
-            : this.#database
-                .prepare(
-                  `SELECT 1 AS found FROM gate_receipts
-                   WHERE proposal_id = ? AND workspace_id = ?
-                     AND capability_id = ?
-                     AND outcome IN ('executed', 'confirmed_executed')`,
-                )
-                .get(proposalId, workspaceId, capabilityId);
-        if (paired === undefined) {
+        if (expectedCapabilities.length === 0) {
+          fail(`${what} has no authorizing capability`);
+        }
+        const rows = this.#database
+          .prepare(
+            `SELECT capability_id FROM gate_receipts
+             WHERE proposal_id = ? AND workspace_id = ?
+               AND outcome IN ('executed', 'confirmed_executed')`,
+          )
+          .all(proposalId, workspaceId) as SQLiteRow[];
+        const allowed = new Set(expectedCapabilities);
+        const paired = rows.some((row) =>
+          allowed.has(rowString(row, 'capability_id')),
+        );
+        if (!paired) {
           fail(
-            capabilityId === null
-              ? `${what} lacks its gate receipt`
-              : `${what} lacks a successful gate receipt for ${capabilityId}`,
+            `${what} lacks a successful gate receipt for ${expectedCapabilities.join(' or ')}`,
           );
         }
+      };
+
+      /**
+       * Impact edges contain a proposal id but no capability field. Remember
+       * the capability justified by the agency/action event from the same
+       * atomic transition, then require the edge's receipt to match it.
+       */
+      const expectedCapabilitiesByProposal = new Map<string, Set<string>>();
+      const rememberAuthorizingCapability = (
+        workspaceId: string,
+        proposalId: string,
+        capabilityId: string,
+      ): void => {
+        const key = scopedIdentity(workspaceId, proposalId);
+        const capabilities = expectedCapabilitiesByProposal.get(key) ?? new Set();
+        capabilities.add(capabilityId);
+        expectedCapabilitiesByProposal.set(key, capabilities);
       };
 
       // v6 agency journal: contiguous, digest-bound, gate-born, declared
@@ -2360,13 +3456,14 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`agency event ${String(sequence)} index mismatch`);
         }
+        const recordKey = scopedIdentity(event.workspaceId, event.recordId);
         if (event.kind === 'declared') {
-          if (agencySnapshots.has(event.recordId)) {
+          if (agencySnapshots.has(recordKey)) {
             fail(`agency record ${event.recordId} declared twice`);
           }
         } else {
           const previous =
-            agencySnapshots.get(event.recordId) ??
+            agencySnapshots.get(recordKey) ??
             fail(`agency record ${event.recordId} updated before declaration`);
           if (
             previous.record.protocol !== event.record.protocol ||
@@ -2377,20 +3474,29 @@ export class ContinuumSQLiteStore {
             );
           }
         }
-        agencySnapshots.set(event.recordId, {
+        agencySnapshots.set(recordKey, {
           record: event.record,
           eventId: event.agencyEventId,
           at: event.occurredAt,
         });
+        const authorizingCapability = authorizingCapabilityForAgency(
+          event.recordKind,
+        );
+        rememberAuthorizingCapability(
+          event.workspaceId,
+          event.proposalId,
+          authorizingCapability,
+        );
         requireSuccessfulReceipt(
           event.proposalId,
           event.workspaceId,
           `agency event ${event.agencyEventId}`,
+          [authorizingCapability],
         );
       }
       const agencyProjectionRows = this.#database
         .prepare(
-          `SELECT record_id, record_kind, status, record_json,
+          `SELECT workspace_id, record_id, record_kind, status, record_json,
                   last_agency_event_id, updated_at
            FROM agency_records`,
         )
@@ -2399,9 +3505,10 @@ export class ContinuumSQLiteStore {
         fail('agency projection row count diverges from the journal');
       }
       for (const row of agencyProjectionRows) {
+        const workspaceId = rowString(row, 'workspace_id');
         const recordId = rowString(row, 'record_id');
         const snapshot =
-          agencySnapshots.get(recordId) ??
+          agencySnapshots.get(scopedIdentity(workspaceId, recordId)) ??
           fail(`agency projection row ${recordId} has no journal support`);
         if (
           canonicalJson(
@@ -2560,11 +3667,17 @@ export class ContinuumSQLiteStore {
            * reversing a completed effect is a different act with its own
            * capability, so compensation events pair with that one instead.
            */
+          const authorizingCapability = authorizingCapabilityFor(event);
+          rememberAuthorizingCapability(
+            event.workspaceId,
+            event.proposalId,
+            authorizingCapability,
+          );
           requireSuccessfulReceipt(
             event.proposalId,
             event.workspaceId,
             `action event ${event.actionEventId}`,
-            authorizingCapabilityFor(event),
+            [authorizingCapability],
           );
         }
         const nextVerified =
@@ -2720,11 +3833,341 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`impact edge ${String(sequence)} index mismatch`);
         }
+        const expectedCapabilities =
+          expectedCapabilitiesByProposal.get(
+            scopedIdentity(edge.workspaceId, edge.proposalId),
+          ) ??
+          fail(
+            `impact edge ${edge.impactEdgeId} lacks a causally related agency or action event`,
+          );
         requireSuccessfulReceipt(
           edge.proposalId,
           edge.workspaceId,
           `impact edge ${edge.impactEdgeId}`,
+          [...expectedCapabilities],
         );
+      }
+
+      // Schema v10 Colophon: the journal is globally contiguous, each
+      // project is an independently chained state machine, the rebuildable
+      // projection must be byte-semantically identical to replay, and every
+      // proposal batch is paired to one exact successful Gate receipt.
+      const colophonTable = this.#database
+        .prepare(
+          `SELECT 1 AS found FROM sqlite_schema
+           WHERE type = 'table' AND name = 'colophon_lineage_events'`,
+        )
+        .get();
+      if (colophonTable !== undefined) {
+        const replayByProject = new Map<string, ColophonProjectProjection>();
+        const batchByProposal = new Map<
+          string,
+          {
+            workspaceId: string;
+            proposalId: string;
+            capabilityId: string;
+            eventIds: string[];
+            sealRecordDigest?: string;
+          }
+        >();
+        let expectedLineageSequence = 1;
+        for (const row of this.#database
+          .prepare(
+            `SELECT lineage_sequence, event_id, workspace_id, project_id,
+                    project_sequence, proposal_id, event_kind, actor_kind,
+                    actor_id, event_json, event_digest, previous_digest,
+                    digest, occurred_at
+             FROM colophon_lineage_events ORDER BY lineage_sequence`,
+          )
+          .all() as SQLiteRow[]) {
+          const lineageSequence = rowNumber(row, 'lineage_sequence');
+          if (lineageSequence !== expectedLineageSequence) {
+            fail(
+              `Colophon lineage sequence gap at ${String(expectedLineageSequence)}`,
+            );
+          }
+          expectedLineageSequence += 1;
+          const event = assertColophonLineageEventIntegrity(
+            colophonEventFromRow(row),
+          );
+          if (
+            rowString(row, 'event_id') !== event.eventId ||
+            rowString(row, 'workspace_id') !== event.workspaceId ||
+            rowString(row, 'project_id') !== event.projectId ||
+            rowNumber(row, 'project_sequence') !== event.projectSequence ||
+            rowString(row, 'proposal_id') !== event.proposalId ||
+            rowString(row, 'event_kind') !== event.body.kind ||
+            rowString(row, 'actor_kind') !== event.actor.kind ||
+            rowString(row, 'actor_id') !== event.actor.principalId ||
+            rowString(row, 'event_digest') !== event.eventDigest ||
+            rowString(row, 'previous_digest') !== event.previousDigest ||
+            rowString(row, 'digest') !== event.digest ||
+            rowString(row, 'occurred_at') !== event.occurredAt
+          ) {
+            fail(
+              `Colophon lineage event ${String(lineageSequence)} index mismatch`,
+            );
+          }
+          const projectKey = scopedIdentity(event.workspaceId, event.projectId);
+          const projection = reduceColophonLineageEvent(
+            replayByProject.get(projectKey) ?? null,
+            event,
+          );
+          replayByProject.set(projectKey, projection);
+
+          const proposalKey = scopedIdentity(
+            event.workspaceId,
+            event.proposalId,
+          );
+          const capabilityId = authorizingCapabilityForColophon(
+            event.body.kind,
+          );
+          const priorBatch = batchByProposal.get(proposalKey);
+          if (
+            priorBatch !== undefined &&
+            priorBatch.capabilityId !== capabilityId
+          ) {
+            fail(
+              `Colophon proposal ${event.proposalId} crosses capability boundaries`,
+            );
+          }
+          const batch = priorBatch ?? {
+            workspaceId: event.workspaceId,
+            proposalId: event.proposalId,
+            capabilityId,
+            eventIds: [],
+          };
+          batch.eventIds.push(event.eventId);
+          batchByProposal.set(proposalKey, batch);
+        }
+
+        const projectionRows = this.#database
+          .prepare(
+            `SELECT workspace_id, project_id, state, handoffs_paused,
+                    review_required, projection_json, last_event_id,
+                    last_project_sequence, head_digest, updated_at
+             FROM colophon_projects`,
+          )
+          .all() as SQLiteRow[];
+        if (projectionRows.length !== replayByProject.size) {
+          fail('Colophon project projection count diverges from the journal');
+        }
+        for (const row of projectionRows) {
+          const workspaceId = rowString(row, 'workspace_id');
+          const projectId = rowString(row, 'project_id');
+          const replay =
+            replayByProject.get(scopedIdentity(workspaceId, projectId)) ??
+            fail(
+              `Colophon project projection ${projectId} has no journal support`,
+            );
+          const stored = ColophonProjectProjectionSchema.parse(
+            jsonObject(
+              rowString(row, 'projection_json'),
+              `Colophon project projection ${projectId}`,
+            ),
+          );
+          if (
+            sha256CanonicalJson(stored as unknown as JsonValue) !==
+              sha256CanonicalJson(replay as unknown as JsonValue) ||
+            rowString(row, 'state') !== replay.state ||
+            (rowNumber(row, 'handoffs_paused') === 1) !==
+              replay.handoffsPaused ||
+            (rowNumber(row, 'review_required') === 1) !==
+              replay.reviewRequired ||
+            rowString(row, 'last_event_id') !== replay.lastEventId ||
+            rowNumber(row, 'last_project_sequence') !== replay.lastSequence ||
+            rowString(row, 'head_digest') !== replay.lineageHeadDigest ||
+            rowString(row, 'updated_at') !== replay.updatedAt
+          ) {
+            fail(
+              `Colophon project projection ${projectId} diverges from replay`,
+            );
+          }
+        }
+
+        // Schema v11 Seal imports are separate from the project state
+        // machine: they preserve a verified pure-data bundle without
+        // upgrading it into project truth. They still form one contiguous,
+        // anchored authority journal and require one exact human Gate receipt.
+        const sealTable = this.#database
+          .prepare(
+            `SELECT 1 AS found FROM sqlite_schema
+             WHERE type = 'table' AND name = 'colophon_seal_verifications'`,
+          )
+          .get();
+        if (sealTable !== undefined) {
+          let expectedVerificationSequence = 1;
+          for (const row of this.#database
+            .prepare(
+              `SELECT verification_sequence, authority_event_id,
+                      verification_id, proposal_id, workspace_id, project_id,
+                      bundle_id, selected_claim_digest, overall_result,
+                      record_json, record_digest, bundle_digest,
+                      trust_store_digest, prepared_at
+               FROM colophon_seal_verifications
+               ORDER BY verification_sequence`,
+            )
+            .all() as SQLiteRow[]) {
+            const sequence = rowNumber(row, 'verification_sequence');
+            if (sequence !== expectedVerificationSequence) {
+              fail(
+                `Colophon Seal verification sequence gap at ${String(expectedVerificationSequence)}`,
+              );
+            }
+            expectedVerificationSequence += 1;
+            const verification = assertStoredSealVerificationIntegrity(
+              jsonObject(
+                rowString(row, 'record_json'),
+                `Colophon Seal verification ${String(sequence)}`,
+              ),
+            );
+            EventIdSchema.parse(verification.authority_event_id);
+            ProposalEnvelopeSchema.shape.proposalId.parse(
+              verification.proposal_id,
+            );
+            if (
+              rowString(row, 'authority_event_id') !==
+                verification.authority_event_id ||
+              rowString(row, 'verification_id') !==
+                verification.verification_id ||
+              rowString(row, 'proposal_id') !== verification.proposal_id ||
+              rowString(row, 'workspace_id') !== verification.workspace_id ||
+              rowString(row, 'project_id') !== verification.project_id ||
+              rowString(row, 'bundle_id') !==
+                verification.bundle.payload.bundle_id ||
+              rowString(row, 'selected_claim_digest') !==
+                verification.bundle.payload.selected_claim_digest ||
+              rowString(row, 'overall_result') !==
+                verification.report.overall_result ||
+              rowString(row, 'record_digest') !==
+                storedSealVerificationDigest(verification) ||
+              rowString(row, 'bundle_digest') !== verification.bundle_digest ||
+              rowString(row, 'trust_store_digest') !==
+                verification.trust_store_digest ||
+              rowString(row, 'prepared_at') !== verification.prepared_at
+            ) {
+              fail(
+                `Colophon Seal verification ${String(sequence)} index or digest mismatch`,
+              );
+            }
+            if (
+              !replayByProject.has(
+                scopedIdentity(
+                  verification.workspace_id,
+                  verification.project_id,
+                ),
+              )
+            ) {
+              fail(
+                `Colophon Seal verification ${verification.verification_id} has no project authority`,
+              );
+            }
+            const proposalKey = scopedIdentity(
+              verification.workspace_id,
+              verification.proposal_id,
+            );
+            if (batchByProposal.has(proposalKey)) {
+              fail(
+                `Colophon Seal proposal ${verification.proposal_id} is reused by another authority batch`,
+              );
+            }
+            batchByProposal.set(proposalKey, {
+              workspaceId: verification.workspace_id,
+              proposalId: verification.proposal_id,
+              capabilityId: 'colophon.seal.import',
+              eventIds: [verification.authority_event_id],
+              sealRecordDigest: storedSealVerificationDigest(verification),
+            });
+          }
+        }
+
+        for (const batch of batchByProposal.values()) {
+          const receiptRows = this.#database
+            .prepare(
+              `SELECT receipt_json, execution_input_json FROM gate_receipts
+               WHERE proposal_id = ? AND workspace_id = ?
+                 AND capability_id = ?
+                 AND outcome IN ('executed', 'confirmed_executed')`,
+            )
+            .all(
+              batch.proposalId,
+              batch.workspaceId,
+              batch.capabilityId,
+            ) as SQLiteRow[];
+          if (receiptRows.length !== 1) {
+            fail(
+              `Colophon proposal ${batch.proposalId} does not have exactly one successful ${batch.capabilityId} receipt`,
+            );
+          }
+          const receipt = ExecutionReceiptSchema.parse(
+            jsonObject(
+              rowString(receiptRows[0]!, 'receipt_json'),
+              `Colophon proposal ${batch.proposalId} receipt`,
+            ),
+          );
+          if (
+            receipt.eventIds.length !== batch.eventIds.length ||
+            receipt.eventIds.some(
+              (eventId, index) => eventId !== batch.eventIds[index],
+            )
+          ) {
+            fail(
+              `Colophon proposal ${batch.proposalId} receipt does not name its exact ordered lineage batch`,
+            );
+          }
+          if (batch.sealRecordDigest !== undefined) {
+            const executionInput = jsonObject(
+              rowString(receiptRows[0]!, 'execution_input_json'),
+              `Colophon Seal proposal ${batch.proposalId} execution input`,
+            );
+            if (
+              executionInput === null ||
+              Array.isArray(executionInput) ||
+              typeof executionInput !== 'object'
+            ) {
+              fail(
+                `Colophon Seal proposal ${batch.proposalId} execution input must be an object`,
+              );
+            }
+            const executionRecord = executionInput as Readonly<
+              Record<string, JsonValue>
+            >;
+            const plannedVerification = assertStoredSealVerificationIntegrity(
+              executionRecord['verification'],
+            );
+            if (
+              storedSealVerificationDigest(plannedVerification) !==
+              batch.sealRecordDigest
+            ) {
+              fail(
+                `Colophon Seal proposal ${batch.proposalId} receipt does not bind the stored verification record`,
+              );
+            }
+          }
+        }
+
+        for (const row of this.#database
+          .prepare(
+            `SELECT workspace_id, proposal_id, capability_id
+             FROM gate_receipts
+             WHERE capability_id GLOB 'colophon.*'
+               AND outcome IN ('executed', 'confirmed_executed')`,
+          )
+          .all() as SQLiteRow[]) {
+          const workspaceId = rowString(row, 'workspace_id');
+          const proposalId = rowString(row, 'proposal_id');
+          const batch = batchByProposal.get(
+            scopedIdentity(workspaceId, proposalId),
+          );
+          if (
+            batch === undefined ||
+            batch.capabilityId !== rowString(row, 'capability_id')
+          ) {
+            fail(
+              `successful Colophon receipt ${proposalId} lacks its exact lineage batch`,
+            );
+          }
+        }
       }
     } catch (error) {
       issues.push(
@@ -3363,7 +4806,15 @@ export class ContinuumSQLiteStore {
   #parseMindsAuditInput(rawInput: AppendMindsAuditInput): ParsedMindsAuditInput {
     const interactionId = InteractionIdSchema.parse(rawInput.interactionId);
     const phase = rawInput.phase;
-    if (!['STARTED', 'COMPLETED', 'FAILED', 'REJECTED'].includes(phase)) {
+    if (
+      ![
+        'STARTED',
+        'COMPLETED',
+        'COMPLETION_UNKNOWN',
+        'FAILED',
+        'REJECTED',
+      ].includes(phase)
+    ) {
       fail('Minds audit phase is unsupported');
     }
     const task = rawInput.task;
@@ -3430,6 +4881,44 @@ export class ContinuumSQLiteStore {
       }
       return { disposition: 'no_effect_prior_result' as const };
     }
+    if (parsed.phase === 'COMPLETION_UNKNOWN') {
+      const started =
+        (this.#database
+          .prepare(
+            `SELECT task, workspace_id FROM mind_audit_events
+             WHERE interaction_id = ? AND phase = 'STARTED'`,
+          )
+          .get(parsed.interactionId) as SQLiteRow | undefined) ??
+        fail('completion-unknown Minds audit requires an existing STARTED record');
+      if (
+        rowString(started, 'task') !== parsed.task ||
+        rowString(started, 'workspace_id') !== parsed.workspaceId
+      ) {
+        fail('completion-unknown Minds audit crosses its STARTED task or Workspace');
+      }
+      const terminal = this.#database
+        .prepare(
+          `SELECT phase FROM mind_audit_events
+           WHERE interaction_id = ?
+             AND phase IN ('COMPLETED', 'FAILED', 'REJECTED')
+           LIMIT 1`,
+        )
+        .get(parsed.interactionId);
+      if (terminal !== undefined) {
+        fail('completion-unknown Minds audit cannot follow a terminal record');
+      }
+    }
+    if (parsed.phase === 'FAILED' || parsed.phase === 'REJECTED') {
+      const unknown = this.#database
+        .prepare(
+          `SELECT 1 AS found FROM mind_audit_events
+           WHERE interaction_id = ? AND phase = 'COMPLETION_UNKNOWN'`,
+        )
+        .get(parsed.interactionId);
+      if (unknown !== undefined) {
+        fail('completion-unknown Minds audit cannot be closed as failure or rejection');
+      }
+    }
     if (parsed.replyFingerprint !== null && parsed.task !== 'conversation') {
       const duplicate = this.#database
         .prepare(
@@ -3477,6 +4966,11 @@ export class ContinuumSQLiteStore {
     if (parsed.phase === 'COMPLETED' && parsed.task === 'conversation') {
       fail(
         'conversation completion audit must be committed atomically with its grounded receipt via commitGroundedCompletion',
+      );
+    }
+    if (parsed.phase === 'COMPLETED' && parsed.task === 'explanation') {
+      fail(
+        'explanation completion audit must be committed atomically with its Trust Lens record via commitPersonalTrustLensExplanation',
       );
     }
     return this.#transaction(() => this.#appendMindsAuditInTransaction(parsed));
@@ -3814,6 +5308,181 @@ export class ContinuumSQLiteStore {
     return row === undefined ? null : this.#storedGroundedFromRow(row);
   }
 
+  #trustLensRowByRequestId(
+    workspaceId: string,
+    requestId: string,
+  ): SQLiteRow | undefined {
+    return this.#database
+      .prepare(
+        `SELECT explanation_sequence, explanation_id, request_id,
+                workspace_id, candidate_kind, candidate_id,
+                candidate_fingerprint, report_digest, context_digest,
+                interaction_id, reply_fingerprint, record_json,
+                record_digest, created_at
+         FROM trust_lens_explanations
+         WHERE workspace_id = ? AND request_id = ?`,
+      )
+      .get(workspaceId, requestId) as SQLiteRow | undefined;
+  }
+
+  #storedTrustLensExplanationFromRow(
+    row: SQLiteRow,
+  ): StoredPersonalTrustLensExplanation {
+    return cloneAndFreezeJson({
+      explanationSequence: rowNumber(row, 'explanation_sequence'),
+      record: PersonalTrustLensExplanationRecordSchema.parse(
+        jsonObject(rowString(row, 'record_json'), 'Trust Lens explanation'),
+      ),
+    }) as StoredPersonalTrustLensExplanation;
+  }
+
+  getPersonalTrustLensExplanationByRequestId(
+    rawWorkspaceId: string,
+    rawRequestId: string,
+  ): StoredPersonalTrustLensExplanation | null {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const requestId = RequestIdSchema.parse(rawRequestId);
+    const row = this.#trustLensRowByRequestId(workspaceId, requestId);
+    return row === undefined
+      ? null
+      : this.#storedTrustLensExplanationFromRow(row);
+  }
+
+  listPersonalTrustLensExplanations(
+    rawWorkspaceId: string,
+  ): readonly StoredPersonalTrustLensExplanation[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT explanation_sequence, explanation_id, request_id,
+                workspace_id, candidate_kind, candidate_id,
+                candidate_fingerprint, report_digest, context_digest,
+                interaction_id, reply_fingerprint, record_json,
+                record_digest, created_at
+         FROM trust_lens_explanations
+         WHERE workspace_id = ? ORDER BY explanation_sequence`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) => this.#storedTrustLensExplanationFromRow(row)),
+    ) as readonly StoredPersonalTrustLensExplanation[];
+  }
+
+  /**
+   * Persists a structured Personal Trust Lens explanation and the matching
+   * COMPLETED Minds audit in one authority transaction. The candidate report
+   * remains deterministic and separate; only its digest and the exact context
+   * projection sent to Minds are recorded here.
+   */
+  commitPersonalTrustLensExplanation(
+    rawInput: CommitPersonalTrustLensExplanationInput,
+  ): PersonalTrustLensCommitResult {
+    this.#assertWritable();
+    const audit = this.#parseMindsAuditInput(rawInput.audit);
+    const record = PersonalTrustLensExplanationRecordSchema.parse(
+      rawInput.record,
+    );
+    const recordJson = cloneAndFreezeJson(record) as JsonValue;
+    const recordDigest = sha256CanonicalJson(recordJson);
+    const contextDigest = sha256CanonicalJson(
+      cloneAndFreezeJson(record.context) as JsonValue,
+    );
+    const explanationDigest = sha256CanonicalJson(
+      cloneAndFreezeJson(record.explanation) as JsonValue,
+    );
+    if (
+      record.receipt.contextSha256 !== contextDigest ||
+      record.receipt.explanationSha256 !== explanationDigest
+    ) {
+      fail('Personal Trust Lens receipt does not bind its context and explanation');
+    }
+    if (audit.phase !== 'COMPLETED' || audit.task !== 'explanation') {
+      fail(
+        'Personal Trust Lens completion requires a COMPLETED explanation audit',
+      );
+    }
+    const auditObject = audit.record as Record<string, unknown>;
+    const invocation = record.invocationReceipt;
+    if (
+      audit.interactionId !== invocation.interactionId ||
+      audit.workspaceId !== record.receipt.workspaceId ||
+      audit.replyFingerprint !== invocation.replyFingerprint ||
+      audit.createdAt !== invocation.completedAt ||
+      auditObject['alias'] !== invocation.alias ||
+      auditObject['requestSha256'] !== invocation.requestSha256 ||
+      auditObject['replySha256'] !== invocation.replySha256 ||
+      auditObject['deliveryPath'] !== invocation.deliveryPath
+    ) {
+      fail('Personal Trust Lens completion audit and invocation do not match');
+    }
+
+    return this.#transaction(() => {
+      const prior = this.#trustLensRowByRequestId(
+        record.receipt.workspaceId,
+        record.receipt.requestId,
+      );
+      if (prior !== undefined) {
+        if (
+          rowString(prior, 'candidate_kind') !== record.receipt.candidateKind ||
+          rowString(prior, 'candidate_id') !== record.receipt.candidateId ||
+          rowString(prior, 'candidate_fingerprint') !==
+            record.receipt.candidateFingerprint
+        ) {
+          fail(
+            'Personal Trust Lens request identity drift: request ID was already used for a different candidate surface',
+          );
+        }
+        return {
+          disposition:
+            rowString(prior, 'record_digest') === recordDigest
+              ? ('already_committed' as const)
+              : ('superseded_by_prior' as const),
+          stored: this.#storedTrustLensExplanationFromRow(prior),
+        };
+      }
+
+      const auditResult = this.#appendMindsAuditInTransaction(audit);
+      if (auditResult.disposition === 'duplicate') {
+        fail(
+          'Minds explanation reply fingerprint was already recorded by another interaction',
+        );
+      }
+      const result = this.#database
+        .prepare(
+          `INSERT INTO trust_lens_explanations (
+             explanation_id, request_id, workspace_id, candidate_kind,
+             candidate_id, candidate_fingerprint, report_digest,
+             context_digest, interaction_id, reply_fingerprint, record_json,
+             record_digest, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.receipt.explanationId,
+          record.receipt.requestId,
+          record.receipt.workspaceId,
+          record.receipt.candidateKind,
+          record.receipt.candidateId,
+          record.receipt.candidateFingerprint,
+          record.receipt.reportSha256,
+          record.receipt.contextSha256,
+          record.receipt.interactionId,
+          record.receipt.replyFingerprint,
+          canonicalJson(recordJson),
+          recordDigest,
+          record.receipt.createdAt,
+        );
+      return {
+        disposition: 'committed' as const,
+        stored: cloneAndFreezeJson({
+          explanationSequence: Number(result.lastInsertRowid),
+          record,
+        }) as StoredPersonalTrustLensExplanation,
+      };
+    });
+  }
+
   getWorkspaceJournalHead(workspaceId: string): WorkspaceJournalHead {
     this.#assertOpen();
     const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId);
@@ -3942,7 +5611,7 @@ export class ContinuumSQLiteStore {
            AND NOT EXISTS (
              SELECT 1 FROM mind_audit_events AS b
              WHERE b.interaction_id = a.interaction_id
-               AND b.phase != 'STARTED'
+               AND b.phase IN ('COMPLETED', 'FAILED', 'REJECTED')
            )
          ORDER BY audit_sequence`,
       )
@@ -4318,6 +5987,269 @@ export class ContinuumSQLiteStore {
       .run(event.stream_id, event.sequence, event.digest, event.created_at);
   }
 
+  #colophonProjectionById(
+    workspaceId: string,
+    projectId: string,
+  ): ColophonProjectProjection | null {
+    const row = this.#database
+      .prepare(
+        `SELECT projection_json FROM colophon_projects
+         WHERE workspace_id = ? AND project_id = ?`,
+      )
+      .get(workspaceId, projectId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return ColophonProjectProjectionSchema.parse(
+      jsonObject(
+        rowString(row, 'projection_json'),
+        `Colophon project projection ${projectId}`,
+      ),
+    );
+  }
+
+  #writeColophonProjectionInTransaction(
+    projection: ColophonProjectProjection,
+  ): void {
+    const parsed = ColophonProjectProjectionSchema.parse(projection);
+    this.#database
+      .prepare(
+        `INSERT INTO colophon_projects (
+           workspace_id, project_id, state, handoffs_paused,
+           review_required, projection_json, last_event_id,
+           last_project_sequence, head_digest, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (workspace_id, project_id) DO UPDATE SET
+           state = excluded.state,
+           handoffs_paused = excluded.handoffs_paused,
+           review_required = excluded.review_required,
+           projection_json = excluded.projection_json,
+           last_event_id = excluded.last_event_id,
+           last_project_sequence = excluded.last_project_sequence,
+           head_digest = excluded.head_digest,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        parsed.project.workspaceId,
+        parsed.project.projectId,
+        parsed.state,
+        parsed.handoffsPaused ? 1 : 0,
+        parsed.reviewRequired ? 1 : 0,
+        canonicalJson(parsed as unknown as JsonValue),
+        parsed.lastEventId,
+        parsed.lastSequence,
+        parsed.lineageHeadDigest,
+        parsed.updatedAt,
+      );
+  }
+
+  #appendColophonEventInTransaction(
+    rawDraft: ColophonLineageEventDraft,
+  ): {
+    readonly event: ColophonLineageEvent;
+    readonly projection: ColophonProjectProjection;
+  } {
+    const draft = ColophonLineageEventDraftSchema.parse(rawDraft);
+    const prior = this.#colophonProjectionById(
+      draft.workspaceId,
+      draft.projectId,
+    );
+    const event = sealColophonLineageEvent(
+      draft,
+      (prior?.lastSequence ?? 0) + 1,
+      prior?.lineageHeadDigest ?? GENESIS_DIGEST,
+    );
+    const projection = reduceColophonLineageEvent(prior, event);
+    this.#database
+      .prepare(
+        `INSERT INTO colophon_lineage_events (
+           event_id, workspace_id, project_id, project_sequence,
+           proposal_id, event_kind, actor_kind, actor_id, event_json,
+           event_digest, previous_digest, digest, occurred_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.eventId,
+        event.workspaceId,
+        event.projectId,
+        event.projectSequence,
+        event.proposalId,
+        event.body.kind,
+        event.actor.kind,
+        event.actor.principalId,
+        canonicalJson(event as unknown as JsonValue),
+        event.eventDigest,
+        event.previousDigest,
+        event.digest,
+        event.occurredAt,
+      );
+    this.#writeColophonProjectionInTransaction(projection);
+    return { event, projection };
+  }
+
+  /**
+   * Atomically appends one human-confirmed Colophon transition and its exact
+   * Gate trail. Controller-authored companion events may share the batch,
+   * but they remain bound to the same human proposal, project, capability,
+   * rendered context and ordered event-id list.
+   */
+  commitColophonLineageWithGateReceipt(
+    input: CommitColophonLineageInput,
+  ): CommitColophonLineageResult {
+    this.#assertWritable();
+    if (input.events.length < 1 || input.events.length > 8) {
+      fail('a Colophon lineage batch must contain 1 to 8 events');
+    }
+    const events = input.events.map((event) =>
+      ColophonLineageEventDraftSchema.parse(event),
+    );
+    const bundle = parseGateReceiptBundle(input);
+    const first = events[0]!;
+    if (
+      bundle.proposal.principal.kind !== 'human' ||
+      bundle.decision.verdict !== 'CONFIRM_REQUIRED' ||
+      bundle.receipt.outcome !== 'confirmed_executed' ||
+      bundle.receipt.renderedContextSha256 === null
+    ) {
+      fail('Colophon authority transitions require exact human confirmation');
+    }
+    if (
+      events.some(
+        (event) =>
+          event.workspaceId !== bundle.proposal.workspaceId ||
+          event.projectId !== first.projectId ||
+          event.proposalId !== bundle.proposal.proposalId ||
+          authorizingCapabilityForColophon(event.body.kind) !==
+            bundle.proposal.capabilityId,
+      )
+    ) {
+      fail(
+        'Colophon lineage batch crosses its workspace, project, proposal, or capability boundary',
+      );
+    }
+    if (
+      bundle.receipt.eventIds.length !== events.length ||
+      bundle.receipt.eventIds.some(
+        (eventId, index) => eventId !== events[index]?.eventId,
+      )
+    ) {
+      fail('Colophon Gate receipt does not name the exact ordered event batch');
+    }
+
+    return cloneAndFreezeJson(
+      this.#transaction(() => {
+        const committed: ColophonLineageEvent[] = [];
+        let projection: ColophonProjectProjection | null = null;
+        for (const event of events) {
+          const result = this.#appendColophonEventInTransaction(event);
+          committed.push(result.event);
+          projection = result.projection;
+        }
+        this.#insertGateReceiptInTransaction(bundle);
+        return {
+          events: committed,
+          projection:
+            projection ?? fail('Colophon lineage batch produced no projection'),
+        };
+      }) as unknown as JsonValue,
+    ) as unknown as CommitColophonLineageResult;
+  }
+
+  /**
+   * Persists one already-verified experimental Seal as an append-only
+   * evidence record. The external trust store itself is deliberately not
+   * stored; the record keeps only its independently supplied identity and
+   * digest. A human-confirmed Gate receipt and the record land atomically.
+   */
+  commitColophonSealVerificationWithGateReceipt(
+    input: CommitColophonSealVerificationInput,
+  ): CommitColophonSealVerificationResult {
+    this.#assertWritable();
+    const verification = assertStoredSealVerificationIntegrity(
+      input.verification,
+    );
+    const bundle = parseGateReceiptBundle(input);
+    if (
+      bundle.proposal.principal.kind !== 'human' ||
+      bundle.proposal.capabilityId !== 'colophon.seal.import' ||
+      bundle.decision.verdict !== 'CONFIRM_REQUIRED' ||
+      bundle.receipt.outcome !== 'confirmed_executed' ||
+      bundle.receipt.renderedContextSha256 === null
+    ) {
+      fail('Colophon Seal import requires exact human Gate confirmation');
+    }
+    if (
+      verification.proposal_id !== bundle.proposal.proposalId ||
+      verification.workspace_id !== bundle.proposal.workspaceId ||
+      verification.imported_by !== bundle.proposal.principal.principalId ||
+      verification.prepared_at !== bundle.proposal.createdAt
+    ) {
+      fail('Colophon Seal verification crosses its proposal or principal binding');
+    }
+    EventIdSchema.parse(verification.authority_event_id);
+    if (
+      bundle.receipt.eventIds.length !== 1 ||
+      bundle.receipt.eventIds[0] !== verification.authority_event_id
+    ) {
+      fail('Colophon Seal Gate receipt does not name the exact authority event');
+    }
+    if (
+      this.#colophonProjectionById(
+        verification.workspace_id,
+        verification.project_id,
+      ) === null
+    ) {
+      fail('Colophon Seal verification cannot attach to an absent project');
+    }
+
+    return cloneAndFreezeJson(
+      this.#transaction(() => {
+        if (
+          this.#database
+            .prepare(
+              `SELECT 1 AS found FROM colophon_seal_verifications
+               WHERE verification_id = ? OR authority_event_id = ?
+                  OR proposal_id = ?`,
+            )
+            .get(
+              verification.verification_id,
+              verification.authority_event_id,
+              verification.proposal_id,
+            ) !== undefined
+        ) {
+          fail('Colophon Seal verification identity was already imported');
+        }
+        const result = this.#database
+          .prepare(
+            `INSERT INTO colophon_seal_verifications (
+               authority_event_id, verification_id, proposal_id,
+               workspace_id, project_id, bundle_id,
+               selected_claim_digest, overall_result, record_json,
+               record_digest, bundle_digest, trust_store_digest, prepared_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            verification.authority_event_id,
+            verification.verification_id,
+            verification.proposal_id,
+            verification.workspace_id,
+            verification.project_id,
+            verification.bundle.payload.bundle_id,
+            verification.bundle.payload.selected_claim_digest,
+            verification.report.overall_result,
+            canonicalJson(verification as unknown as JsonValue),
+            storedSealVerificationDigest(verification),
+            verification.bundle_digest,
+            verification.trust_store_digest,
+            verification.prepared_at,
+          );
+        this.#insertGateReceiptInTransaction(bundle);
+        return {
+          verificationSequence: Number(result.lastInsertRowid),
+          verification,
+        };
+      }) as unknown as JsonValue,
+    ) as unknown as CommitColophonSealVerificationResult;
+  }
+
   rebuildProjections(): void {
     this.#assertWritable();
     this.#transaction(() => {
@@ -4370,6 +6302,27 @@ export class ContinuumSQLiteStore {
           ),
         );
       }
+      this.#database.exec('DELETE FROM colophon_projects');
+      const colophonReplays = new Map<string, ColophonProjectProjection>();
+      for (const row of this.#database
+        .prepare(
+          `SELECT event_json FROM colophon_lineage_events
+           ORDER BY lineage_sequence`,
+        )
+        .all() as SQLiteRow[]) {
+        const event = colophonEventFromRow(row);
+        const key = scopedIdentity(event.workspaceId, event.projectId);
+        colophonReplays.set(
+          key,
+          reduceColophonLineageEvent(
+            colophonReplays.get(key) ?? null,
+            event,
+          ),
+        );
+      }
+      for (const projection of colophonReplays.values()) {
+        this.#writeColophonProjectionInTransaction(projection);
+      }
     });
   }
 
@@ -4383,6 +6336,90 @@ export class ContinuumSQLiteStore {
         'ORDER BY sequence',
       ).map(rowToJournalEvent),
     );
+  }
+
+  listColophonProjects(
+    workspaceId: string,
+  ): readonly ColophonProjectProjection[] {
+    this.#assertOpen();
+    const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT projection_json FROM colophon_projects
+         WHERE workspace_id = ? ORDER BY updated_at DESC, project_id`,
+      )
+      .all(parsedWorkspaceId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        ColophonProjectProjectionSchema.parse(
+          jsonObject(
+            rowString(row, 'projection_json'),
+            'Colophon project projection',
+          ),
+        ),
+      ) as unknown as JsonValue,
+    ) as unknown as readonly ColophonProjectProjection[];
+  }
+
+  getColophonProject(
+    workspaceId: string,
+    projectId: string,
+  ): ColophonProjectProjection | null {
+    this.#assertOpen();
+    const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId);
+    const parsedProjectId = ColophonProjectIdSchema.parse(projectId);
+    return cloneAndFreezeJson(
+      this.#colophonProjectionById(parsedWorkspaceId, parsedProjectId) as
+        | JsonValue
+        | null,
+    ) as unknown as ColophonProjectProjection | null;
+  }
+
+  readColophonLineageEvents(
+    workspaceId: string,
+    projectId: string,
+  ): readonly ColophonLineageEvent[] {
+    this.#assertOpen();
+    const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId);
+    const parsedProjectId = ColophonProjectIdSchema.parse(projectId);
+    const rows = this.#database
+      .prepare(
+        `SELECT event_json FROM colophon_lineage_events
+         WHERE workspace_id = ? AND project_id = ?
+         ORDER BY project_sequence`,
+      )
+      .all(parsedWorkspaceId, parsedProjectId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map(colophonEventFromRow) as unknown as JsonValue,
+    ) as unknown as readonly ColophonLineageEvent[];
+  }
+
+  listColophonSealVerifications(
+    workspaceId: string,
+    projectId: string,
+  ): readonly StoredSealVerification[] {
+    this.#assertOpen();
+    const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId);
+    const parsedProjectId = ColophonProjectIdSchema.parse(projectId);
+    const rows = this.#database
+      .prepare(
+        `SELECT record_json FROM colophon_seal_verifications
+         WHERE workspace_id = ? AND project_id = ?
+         ORDER BY verification_sequence`,
+      )
+      .all(parsedWorkspaceId, parsedProjectId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        assertStoredSealVerificationIntegrity(
+          StoredSealVerificationSchema.parse(
+            jsonObject(
+              rowString(row, 'record_json'),
+              'Colophon Seal verification',
+            ),
+          ),
+        ),
+      ) as unknown as JsonValue,
+    ) as unknown as readonly StoredSealVerification[];
   }
 
   listMemories(workspaceId: string): readonly MemoryRecord[] {
@@ -4930,16 +6967,24 @@ export class ContinuumSQLiteStore {
     return rowNumber(row, 'simulation_count');
   }
 
-  listGateReceipts(rawWorkspaceId: string): readonly StoredGateReceipt[] {
+  listGateReceipts(
+    rawWorkspaceId: string,
+    options: { readonly since?: string } = {},
+  ): readonly StoredGateReceipt[] {
     this.#assertOpen();
     const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const since =
+      options.since === undefined
+        ? null
+        : CanonicalTimestampSchema.parse(options.since);
     const rows = this.#database
       .prepare(
         `SELECT receipt_format_version, execution_input_json,
                 proposal_json, decision_json, receipt_json FROM gate_receipts
-         WHERE workspace_id = ? ORDER BY receipt_sequence`,
+         WHERE workspace_id = ?${since === null ? '' : ' AND created_at >= ?'}
+         ORDER BY receipt_sequence`,
       )
-      .all(workspaceId) as SQLiteRow[];
+      .all(...(since === null ? [workspaceId] : [workspaceId, since])) as SQLiteRow[];
     return cloneAndFreezeJson(
       rows.map((row) => {
         const receiptFormatVersion = rowNumber(
@@ -5329,6 +7374,14 @@ export class ContinuumSQLiteStore {
       if (event.workspaceId !== bundle.proposal.workspaceId) {
         fail('agency event crosses the workspace boundary');
       }
+      const authorizingCapability = authorizingCapabilityForAgency(
+        event.recordKind,
+      );
+      if (bundle.proposal.capabilityId !== authorizingCapability) {
+        fail(
+          `agency event ${event.agencyEventId} requires capability ${authorizingCapability}`,
+        );
+      }
     }
     for (const edge of edges) {
       if (edge.proposalId !== bundle.proposal.proposalId) {
@@ -5345,14 +7398,16 @@ export class ContinuumSQLiteStore {
     this.#transaction(() => {
       for (const event of events) {
         if (event.kind === 'declared') {
-          if (this.#agencyProjectionRow(event.recordId) !== null) {
+          if (
+            this.#agencyProjectionRow(event.workspaceId, event.recordId) !== null
+          ) {
             fail(
               `agency record ${event.recordId} is already declared; corrections are updates or supersessions`,
             );
           }
         } else {
           const existing =
-            this.#agencyProjectionRow(event.recordId) ??
+            this.#agencyProjectionRow(event.workspaceId, event.recordId) ??
             fail(
               `agency record ${event.recordId} cannot be updated before it is declared`,
             );
@@ -5391,7 +7446,7 @@ export class ContinuumSQLiteStore {
         const supersededId = supersededRecordId(event.record);
         if (event.kind === 'declared' && supersededId !== null) {
           const oldRow =
-            this.#agencyProjectionRow(supersededId) ??
+            this.#agencyProjectionRow(event.workspaceId, supersededId) ??
             fail(`supersession names an undeclared record ${supersededId}`);
           if (agencyRecordKind(oldRow.record) !== event.recordKind) {
             fail('supersession must stay within one record kind');
@@ -5478,6 +7533,11 @@ export class ContinuumSQLiteStore {
     }
     const actionId = events[0]!.actionId;
     for (const event of events) {
+      if (PRE_EFFECT_ACTION_KINDS.has(event.kind)) {
+        fail(
+          'a pre-effect marker must be committed through beginActionAttempt before its effect runs',
+        );
+      }
       if (event.proposalId !== bundle.proposal.proposalId) {
         fail('action event is not bound to its proposal');
       }
@@ -5486,6 +7546,12 @@ export class ContinuumSQLiteStore {
       }
       if (event.actionId !== actionId) {
         fail('an action transition batch stays within one action');
+      }
+      const authorizingCapability = authorizingCapabilityFor(event);
+      if (bundle.proposal.capabilityId !== authorizingCapability) {
+        fail(
+          `action event ${event.actionEventId} requires capability ${authorizingCapability}`,
+        );
       }
     }
     for (const edge of edges) {
@@ -5647,13 +7713,25 @@ export class ContinuumSQLiteStore {
       readonly capabilityId: string;
       readonly rateLimitPerDay: number | null;
       readonly delegationGrantId: string | null;
-    } | null = null,
+    },
   ): void {
     this.#assertWritable();
     const event = ActionEventSchema.parse(rawEvent);
     if (!PRE_EFFECT_ACTION_KINDS.has(event.kind)) {
       fail(
         'only a pre-effect marker (started, compensation_started) may be appended ahead of its gate receipt',
+      );
+    }
+    if (reservation.proposalId !== event.proposalId) {
+      fail('an action attempt reservation is not bound to its proposal');
+    }
+    const authorizingCapability =
+      event.kind === 'compensation_started'
+        ? 'action.compensate'
+        : event.capabilityId;
+    if (reservation.capabilityId !== authorizingCapability) {
+      fail(
+        `an action attempt requires capability ${authorizingCapability}`,
       );
     }
     this.#transaction(() => {
@@ -5689,10 +7767,17 @@ export class ContinuumSQLiteStore {
        */
       const authorizing = this.#database
         .prepare(
-          `SELECT 1 AS found FROM action_events
-           WHERE action_id = ? AND event_kind = 'authorized'`,
+          `SELECT 1 AS found
+           FROM action_events AS event
+           JOIN gate_receipts AS receipt
+             ON receipt.proposal_id = event.proposal_id
+            AND receipt.workspace_id = event.workspace_id
+            AND receipt.capability_id = 'action.request'
+            AND receipt.outcome IN ('executed', 'confirmed_executed')
+           WHERE event.action_id = ? AND event.workspace_id = ?
+             AND event.event_kind = 'authorized'`,
         )
-        .get(event.actionId);
+        .get(event.actionId, event.workspaceId);
       if (authorizing === undefined) {
         fail('an action attempt requires a recorded authorization');
       }
@@ -5703,22 +7788,20 @@ export class ContinuumSQLiteStore {
        * recorded it — leaving a filesystem change with no settlement and no
        * observation, which is precisely what the journal exists to prevent.
        */
-      if (reservation !== null) {
-        if (reservation.rateLimitPerDay !== null) {
-          this.#consumeRateLimitInTransaction({
-            workspaceId: event.workspaceId,
-            capabilityId: reservation.capabilityId,
-            proposalId: reservation.proposalId,
-            cap: reservation.rateLimitPerDay,
-          });
-        }
-        if (reservation.delegationGrantId !== null) {
-          this.#consumeDelegationUseInTransaction(
-            reservation.delegationGrantId,
-            event.workspaceId,
-            reservation.proposalId,
-          );
-        }
+      if (reservation.rateLimitPerDay !== null) {
+        this.#consumeRateLimitInTransaction({
+          workspaceId: event.workspaceId,
+          capabilityId: reservation.capabilityId,
+          proposalId: reservation.proposalId,
+          cap: reservation.rateLimitPerDay,
+        });
+      }
+      if (reservation.delegationGrantId !== null) {
+        this.#consumeDelegationUseInTransaction(
+          reservation.delegationGrantId,
+          event.workspaceId,
+          reservation.proposalId,
+        );
       }
       this.#insertActionEventInTransaction(event);
       this.#applyActionProjection(event, null, authorized);
@@ -5856,9 +7939,13 @@ export class ContinuumSQLiteStore {
     return cloneAndFreezeJson(results) as readonly StoredAgencyRecord[];
   }
 
-  getAgencyRecord(recordId: string): StoredAgencyRecord | null {
+  getAgencyRecord(
+    rawWorkspaceId: string,
+    recordId: string,
+  ): StoredAgencyRecord | null {
     this.#assertOpen();
-    const row = this.#agencyProjectionRow(recordId);
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const row = this.#agencyProjectionRow(workspaceId, recordId);
     if (row === null) return null;
     return cloneAndFreezeJson(row) as StoredAgencyRecord;
   }
@@ -5907,6 +7994,35 @@ export class ContinuumSQLiteStore {
     return row === null
       ? null
       : (cloneAndFreezeJson(row) as StoredActionState);
+  }
+
+  /** Whether any append-only authority journal has ever named this Workspace. */
+  workspaceHasAuthority(rawWorkspaceId: string): boolean {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const row = this.#database
+      .prepare(
+        `SELECT EXISTS(
+           SELECT 1 FROM memory_events WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM mind_audit_events WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM validated_extractions WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM grounded_receipts WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM trust_lens_explanations WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM gate_receipts WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM simulation_records WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM rate_limit_consumptions WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM attention_events WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM minds_principal_bindings WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM agency_events WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM action_events WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM outcome_observations WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM impact_edges WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM colophon_lineage_events WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM colophon_seal_verifications WHERE workspace_id = ?1
+         ) AS present`,
+      )
+      .get(workspaceId) as SQLiteRow;
+    return rowNumber(row, 'present') === 1;
   }
 
   listActionEvents(rawWorkspaceId: string): readonly ActionEvent[] {
@@ -6072,14 +8188,17 @@ export class ContinuumSQLiteStore {
     }) as StoredGateReceipt;
   }
 
-  #agencyProjectionRow(recordId: string): StoredAgencyRecord | null {
+  #agencyProjectionRow(
+    workspaceId: string,
+    recordId: string,
+  ): StoredAgencyRecord | null {
     const row = this.#database
       .prepare(
         `SELECT record_id, record_kind, status, record_json,
                 last_agency_event_id, updated_at
-         FROM agency_records WHERE record_id = ?`,
+         FROM agency_records WHERE workspace_id = ? AND record_id = ?`,
       )
-      .get(recordId) as SQLiteRow | undefined;
+      .get(workspaceId, recordId) as SQLiteRow | undefined;
     if (row === undefined) return null;
     return {
       record: parseAgencyRecord(
@@ -6137,16 +8256,25 @@ export class ContinuumSQLiteStore {
    * no action, so it cannot use the actionId-scoped check above. Used only
    * to tell an interrupted attempt apart from a fabricated consumption.
    */
-  #hasPreEffectMarkerForProposal(proposalId: string): boolean {
+  #hasPreEffectMarkerForProposal(
+    proposalId: string,
+    workspaceId: string,
+    capabilityId: string,
+  ): boolean {
     const row = this.#database
       .prepare(
         `SELECT 1 AS found FROM action_events
-         WHERE proposal_id = ?
+         WHERE proposal_id = ? AND workspace_id = ? AND capability_id = ?
            AND event_kind IN (${[...PRE_EFFECT_ACTION_KINDS]
              .map(() => '?')
              .join(', ')})`,
       )
-      .get(proposalId, ...PRE_EFFECT_ACTION_KINDS);
+      .get(
+        proposalId,
+        workspaceId,
+        capabilityId,
+        ...PRE_EFFECT_ACTION_KINDS,
+      );
     return row !== undefined;
   }
 
@@ -6195,7 +8323,7 @@ export class ContinuumSQLiteStore {
            record_id, workspace_id, record_kind, status, record_json,
            last_agency_event_id, updated_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (record_id) DO UPDATE SET
+         ON CONFLICT (workspace_id, record_id) DO UPDATE SET
            status = excluded.status,
            record_json = excluded.record_json,
            last_agency_event_id = excluded.last_agency_event_id,
@@ -6363,6 +8491,7 @@ export class ContinuumSQLiteStore {
     let mindsAuditCount = 0;
     let validatedExtractionCount = 0;
     let groundedReceiptCount = 0;
+    let trustLensExplanationCount = 0;
     let gateReceiptCount = 0;
     let simulationCount = 0;
     let attentionEventCount = 0;
@@ -6371,6 +8500,8 @@ export class ContinuumSQLiteStore {
     let actionEventCount = 0;
     let outcomeObservationCount = 0;
     let impactEdgeCount = 0;
+    let colophonLineageEventCount = 0;
+    let colophonSealVerificationCount = 0;
     let sqliteVersion: string | null = null;
     if (open) {
       const countRow = this.#database
@@ -6401,7 +8532,22 @@ export class ContinuumSQLiteStore {
             .all() as SQLiteRow[]
         ).map((row) => rowString(row, 'name')),
       );
-      const countTable = (table: string): number => {
+      type StatusCountTable =
+        | 'mind_audit_events'
+        | 'validated_extractions'
+        | 'grounded_receipts'
+        | 'trust_lens_explanations'
+        | 'gate_receipts'
+        | 'simulation_records'
+        | 'attention_events'
+        | 'minds_principal_bindings'
+        | 'agency_events'
+        | 'action_events'
+        | 'outcome_observations'
+        | 'impact_edges'
+        | 'colophon_lineage_events'
+        | 'colophon_seal_verifications';
+      const countTable = (table: StatusCountTable): number => {
         if (!existingTables.has(table)) return 0;
         const row = this.#database
           .prepare(`SELECT COUNT(*) AS count FROM ${table}`)
@@ -6411,6 +8557,7 @@ export class ContinuumSQLiteStore {
       mindsAuditCount = countTable('mind_audit_events');
       validatedExtractionCount = countTable('validated_extractions');
       groundedReceiptCount = countTable('grounded_receipts');
+      trustLensExplanationCount = countTable('trust_lens_explanations');
       gateReceiptCount = countTable('gate_receipts');
       simulationCount = countTable('simulation_records');
       attentionEventCount = countTable('attention_events');
@@ -6419,6 +8566,10 @@ export class ContinuumSQLiteStore {
       actionEventCount = countTable('action_events');
       outcomeObservationCount = countTable('outcome_observations');
       impactEdgeCount = countTable('impact_edges');
+      colophonLineageEventCount = countTable('colophon_lineage_events');
+      colophonSealVerificationCount = countTable(
+        'colophon_seal_verifications',
+      );
       const versionRow = this.#database
         .prepare('SELECT sqlite_version() AS sqlite_version')
         .get() as SQLiteRow;
@@ -6439,6 +8590,7 @@ export class ContinuumSQLiteStore {
       mindsAuditCount,
       validatedExtractionCount,
       groundedReceiptCount,
+      trustLensExplanationCount,
       gateReceiptCount,
       simulationCount,
       attentionEventCount,
@@ -6447,6 +8599,8 @@ export class ContinuumSQLiteStore {
       actionEventCount,
       outcomeObservationCount,
       impactEdgeCount,
+      colophonLineageEventCount,
+      colophonSealVerificationCount,
       sqliteVersion,
       fts5: this.#fts5,
       journalAnchorPath: this.#journalAnchorPath,

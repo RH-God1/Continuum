@@ -20,89 +20,142 @@ const jsonDataFailure = (path: string, detail: string): never => {
   throw new Error(`${path} is not plain JSON data: ${detail}`);
 };
 
+// Continuum accepts canonical documents up to 4 MiB in the Seal boundary. In
+// the densest useful JSON shape (`[0,0,...]`) that is roughly two million
+// scalar nodes, so this budget preserves the declared byte envelope while
+// making traversal CPU finite. No product schema legitimately approaches 256
+// nested containers; the depth cap also keeps the recursive emitter below the
+// JavaScript call-stack danger zone after validation.
+const MAX_PLAIN_JSON_DEPTH = 256;
+const MAX_PLAIN_JSON_NODES = 2_100_000;
+
+type JsonTraversalFrame =
+  | {
+      readonly kind: 'visit';
+      readonly value: unknown;
+      readonly path: string;
+      readonly depth: number;
+    }
+  | { readonly kind: 'leave'; readonly value: object };
+
 export const assertPlainJsonData = (
   value: unknown,
   path = '$',
-  ancestors: Set<object> = new Set(),
 ): true => {
-  if (
-    value === null ||
-    typeof value === 'string' ||
-    typeof value === 'boolean'
-  ) {
-    return true;
-  }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) jsonDataFailure(path, 'number is not finite');
-    return true;
-  }
-  if (typeof value !== 'object') {
-    return jsonDataFailure(path, `unsupported ${typeof value} value`);
-  }
-  if (ancestors.has(value)) jsonDataFailure(path, 'cycle detected');
-  const nextAncestors = new Set(ancestors).add(value);
-  const prototype = Object.getPrototypeOf(value);
-  if (Array.isArray(value)) {
-    if (prototype !== Array.prototype) {
-      jsonDataFailure(path, 'custom array prototype');
+  const activeAncestors = new Set<object>();
+  const pending: JsonTraversalFrame[] = [
+    { kind: 'visit', value, path, depth: 0 },
+  ];
+  let visitedNodes = 0;
+
+  while (pending.length > 0) {
+    const frame = pending.pop() as JsonTraversalFrame;
+    if (frame.kind === 'leave') {
+      activeAncestors.delete(frame.value);
+      continue;
     }
-    const descriptors = Object.getOwnPropertyDescriptors(value);
+    visitedNodes += 1;
+    if (visitedNodes > MAX_PLAIN_JSON_NODES) {
+      jsonDataFailure(frame.path, `node budget ${String(MAX_PLAIN_JSON_NODES)} exceeded`);
+    }
+    if (frame.depth > MAX_PLAIN_JSON_DEPTH) {
+      jsonDataFailure(frame.path, `maximum depth ${String(MAX_PLAIN_JSON_DEPTH)} exceeded`);
+    }
+    const current = frame.value;
+    if (typeof current === 'string') {
+      if (!current.isWellFormed()) {
+        jsonDataFailure(
+          frame.path,
+          'string contains an unpaired UTF-16 surrogate',
+        );
+      }
+      continue;
+    }
+    if (current === null || typeof current === 'boolean') {
+      continue;
+    }
+    if (typeof current === 'number') {
+      if (!Number.isFinite(current)) {
+        jsonDataFailure(frame.path, 'number is not finite');
+      }
+      continue;
+    }
+    if (typeof current !== 'object') {
+      jsonDataFailure(frame.path, `unsupported ${typeof current} value`);
+    }
+    const objectValue = current as object;
+    if (activeAncestors.has(objectValue)) {
+      jsonDataFailure(frame.path, 'cycle detected');
+    }
+    activeAncestors.add(objectValue);
+    pending.push({ kind: 'leave', value: objectValue });
+
+    const prototype = Object.getPrototypeOf(objectValue);
+    const descriptors = Object.getOwnPropertyDescriptors(objectValue);
+    if (Array.isArray(current)) {
+      if (prototype !== Array.prototype) {
+        jsonDataFailure(frame.path, 'custom array prototype');
+      }
+      const keys = Reflect.ownKeys(descriptors);
+      if (
+        keys.length !== current.length + 1 ||
+        keys.some(
+          (key) =>
+            typeof key === 'symbol' ||
+            (key !== 'length' &&
+              (!/^(?:0|[1-9][0-9]*)$/u.test(key) ||
+                Number(key) >= current.length)),
+        )
+      ) {
+        jsonDataFailure(frame.path, 'custom array property');
+      }
+      for (let index = current.length - 1; index >= 0; index -= 1) {
+        const descriptor = descriptors[String(index)];
+        if (
+          descriptor === undefined ||
+          descriptor.enumerable !== true ||
+          !('value' in descriptor)
+        ) {
+          jsonDataFailure(
+            `${frame.path}[${String(index)}]`,
+            'hole, accessor, or non-enumerable item',
+          );
+        }
+        pending.push({
+          kind: 'visit',
+          value: (descriptor as PropertyDescriptor & { value: unknown }).value,
+          path: `${frame.path}[${String(index)}]`,
+          depth: frame.depth + 1,
+        });
+      }
+      continue;
+    }
+    if (prototype !== Object.prototype && prototype !== null) {
+      jsonDataFailure(frame.path, 'custom object prototype');
+    }
     const keys = Reflect.ownKeys(descriptors);
-    if (
-      keys.some(
-        (key) =>
-          typeof key === 'symbol' ||
-          (key !== 'length' && !/^(?:0|[1-9][0-9]*)$/u.test(key)),
-      )
-    ) {
-      jsonDataFailure(path, 'custom array property');
-    }
-    for (let index = 0; index < value.length; index += 1) {
-      const descriptor = descriptors[String(index)];
+    for (let index = keys.length - 1; index >= 0; index -= 1) {
+      const rawKey = keys[index] as PropertyKey;
+      if (typeof rawKey === 'symbol') jsonDataFailure(frame.path, 'symbol key');
+      const key = rawKey as string;
+      const descriptor = descriptors[key];
       if (
         descriptor === undefined ||
         descriptor.enumerable !== true ||
         !('value' in descriptor)
       ) {
         jsonDataFailure(
-          `${path}[${String(index)}]`,
-          'hole, accessor, or non-enumerable item',
+          `${frame.path}.${key}`,
+          'accessor or non-enumerable property',
         );
       }
-      const dataDescriptor = descriptor as PropertyDescriptor & {
-        value: unknown;
-      };
-      assertPlainJsonData(
-        dataDescriptor.value,
-        `${path}[${String(index)}]`,
-        nextAncestors,
-      );
+      pending.push({
+        kind: 'visit',
+        value: (descriptor as PropertyDescriptor & { value: unknown }).value,
+        path: `${frame.path}.${key}`,
+        depth: frame.depth + 1,
+      });
     }
-    return true;
-  }
-  if (prototype !== Object.prototype && prototype !== null) {
-    jsonDataFailure(path, 'custom object prototype');
-  }
-  const descriptors = Object.getOwnPropertyDescriptors(value);
-  for (const rawKey of Reflect.ownKeys(descriptors)) {
-    if (typeof rawKey === 'symbol') jsonDataFailure(path, 'symbol key');
-    const key = rawKey as string;
-    const descriptor = descriptors[key];
-    if (
-      descriptor === undefined ||
-      descriptor.enumerable !== true ||
-      !('value' in descriptor)
-    ) {
-      jsonDataFailure(`${path}.${key}`, 'accessor or non-enumerable property');
-    }
-    const dataDescriptor = descriptor as PropertyDescriptor & {
-      value: unknown;
-    };
-    assertPlainJsonData(
-      dataDescriptor.value,
-      `${path}.${key}`,
-      nextAncestors,
-    );
   }
   return true;
 };
@@ -139,8 +192,8 @@ const canonicalJsonString = (value: JsonValue): string => {
       )
       .join(',')}}`;
   }
-  // Scalars: JSON.stringify's number/string formatting is spec-fixed, and it
-  // escapes lone surrogates, so the output is always well-formed UTF-8.
+  // Scalars: JSON.stringify's number/string formatting is spec-fixed. String
+  // well-formedness was already enforced by assertPlainJsonData.
   return JSON.stringify(value);
 };
 
@@ -155,11 +208,34 @@ export const sha256CanonicalJson = (value: unknown): Sha256Digest =>
 export const GENESIS_DIGEST: Sha256Digest = `sha256:${'0'.repeat(64)}`;
 
 export const deepFreeze = <T>(value: T): T => {
-  if (value !== null && typeof value === 'object') {
-    for (const entry of Object.values(value as Record<string, unknown>)) {
-      deepFreeze(entry);
+  if (value === null || typeof value !== 'object') return value;
+  const seen = new Set<object>();
+  const pending: Array<{ readonly value: object; readonly expanded: boolean }> = [
+    { value, expanded: false },
+  ];
+  while (pending.length > 0) {
+    const frame = pending.pop() as {
+      readonly value: object;
+      readonly expanded: boolean;
+    };
+    if (frame.expanded) {
+      Object.freeze(frame.value);
+      continue;
     }
-    Object.freeze(value);
+    if (seen.has(frame.value)) continue;
+    seen.add(frame.value);
+    pending.push({ value: frame.value, expanded: true });
+    for (const descriptor of Object.values(
+      Object.getOwnPropertyDescriptors(frame.value),
+    )) {
+      if (
+        'value' in descriptor &&
+        descriptor.value !== null &&
+        typeof descriptor.value === 'object'
+      ) {
+        pending.push({ value: descriptor.value, expanded: false });
+      }
+    }
   }
   return value;
 };

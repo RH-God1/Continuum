@@ -1,6 +1,6 @@
 # Continuum Claims
 
-> updated: 2026-08-08
+> updated: 2026-08-10
 > evidence class: local implementation and self-review unless explicitly marked live
 
 ## 当前有证据支持
@@ -16,8 +16,18 @@
 
 ### 权威记忆与持久化
 
-- SQLite Schema v7 以 `memory_events` 为权威事实；Current、Evidence、Conflict、
-  FTS5 与 Attention Item 均为可重建投影或派生状态。
+- 当前源码 Schema v12 以 `memory_events` 为记忆权威事实，以
+  `colophon_lineage_events` 为 Colophon 谱系权威；Current、Evidence、Conflict、
+  FTS5、Attention Item 与 `colophon_projects` 均为可重建投影或派生状态。v11 新增的
+  `colophon_seal_verifications` 是只追加验证记录；v12 的 `journal_anchor_bindings`
+  记录显式 Anchor 基线/替换决定，并使已绑定数据库在省略 Anchor 时失败关闭。两者都
+  不取代前两类权威历史。本轮未打开、
+  未迁移真实 live 库；live 库仍保持 v10 和任务前字节摘要。
+- 2026-08-09 的 live v8→v9 迁移只重建 `agency_records` 派生投影并把主键改为
+  `(workspace_id, record_id)`；16 张受保护权威／追加证据表的序列化 SHA-256
+  `acd4608c…e18f`、所有行数、v2 Anchor checkpoint 与 heads digest 前后不变，
+  `quick_check` 和一致性只读复验均通过；已发布的 v6、v7、v8 来源版本另有参数化
+  迁移回归，均保持 agency 权威事件不变。
 - Capture COMPLETED 审计与 Validated Extraction、Grounded COMPLETED 审计与
   Grounded Receipt 都以单事务提交，并在每次开库时执行双向配对、序列和摘要校验。
 - 审阅与冲突裁决通过 Gate 执行；其权威事件批和成功 Gate Receipt 现在也位于同一
@@ -25,8 +35,9 @@
 - v4 为数据库分配不可变实例身份，并以仓库外、同文件系统的独立 SQLite 文件保存
   全 Workspace 日志头向量。真实本地库已从 v3 迁移到 v4，锚点 bootstrap 与独立
   reopen verify 均返回 `authorityIntegrity: verified` 和 `journalTailAnchor: verified`。
-- 锚点能检测已锚定 Memory Journal 尾部删除或回退；它不是所有辅助表、文件系统或
-  远程备份的通用防篡改证明。
+- 当前 v2 锚点覆盖已登记的全部 authority journals 并能检测已锚定头向量删除或回退；
+  v1 备份仍按 `memory_journal_only` 如实校验。它不是整个文件系统、同时替换主库与
+  Anchor 的管理员或远程备份的通用防篡改证明。
 - `journal-anchor:verify` 用 SQLite backup API 创建主库／锚点的一致性临时副本，
   Store 的 Projection 重建只作用于副本；真实源文件以只读方式打开，并有源 SHA-256
   前后不变的根级回归和真实库证据。
@@ -58,13 +69,79 @@
 - API 强制监听 `127.0.0.1`，并额外验证完整 Host、同源 Origin 和
   `application/json` 媒体类型；跨站简单表单、DNS rebinding 形态、Host 前缀伪装、
   非 JSON mutation 均有负向测试。
-- API 不暴露付费 Minds 路径；未配置真实 Mind ID 时拒绝 Continue Work，避免把
-  虚构的 nil Mind 身份写入只追加记录。
+- API 默认不暴露付费 Minds 路径；服务端环境与 active binding 完整时，只开放
+  Personal Trust Lens 的 `explanation` 路径，且必须经过 prepare 后的双哈希精确确认。
+  未配置时公开报告继续运行；未配置真实 Mind ID 时拒绝 Continue Work，避免把虚构的
+  nil Mind 身份写入只追加记录。
 - Root test inventory 把 `tests/*.test.ts` 发现结果解析成具体文件并在空目录时失败；
   结构门禁使用 Git inventory，边界扫描覆盖嵌套 package 的 `file:`／`link:`
   依赖解析和正式文件名。
 - 当前本地总门禁结果和逐包数量由 `docs/STATUS.md` 从真实 `pnpm check` 输出生成，
   本文件不维护第二份易漂移计数。
+
+### Continuum Colophon MVP（2026-08-10 本地实现；不是新 Seal Trust Core）
+
+- 唯一参赛产品主线是 `Continuum Colophon — Verifiable Lineage for Persistent
+  Minds`；Contribution Airlock 是内嵌模型外内核，不是第二个平行产品。
+- Contribution Capsule 合同绑定 recipient Mind/独立 Alias、purpose、来源 Artifact
+  摘要、allowed task、实际最小上下文、显式排除、人工批准时间和 lease。父→子
+  Capsule 的非公开 `creator_context` 只能保留同一摘要或带理由地减少，不能新增、
+  变形、遗漏排除或复活；Controller 在可复制预览前检查，Reducer/Replay 再检查。
+- 人工交接 Receipt 绑定精确 Capsule 摘要、接收者、目的与时间，固定
+  `retention_status=provider_unknown`、`propagation_status=unknown`；人工复制路径
+  固定 `lease_enforcement=not_enforceable_externally`，不伪造 Provider 删除或传播
+  控制。
+- Schema v10 首次将 `colophon_lineage_events` 设为只追加权威；当前 v12 源码继续保留
+  该语义，项目投影仍可从事件重建。
+  每个 proposal 的完整有序谱系批次与一条 capability-matched 成功 Gate Receipt
+  原子提交并双向开库校验；追加 trigger、authorizer、篡改、断链、投影偏离和
+  v9→v10 迁移均有测试。
+- 10 个 Colophon 能力全部是高风险、human-only、`CONFIRM_REQUIRED`；prepare 绑定
+  服务端展示摘要和当前 Project Slice，execute 重验 Workspace、TTL、摘要与新鲜度。
+  跨 Workspace 使用已准备 request 被拒绝，正确 Workspace 仍可继续一次性执行。
+- Creator Web surface 已在隔离本地 API/SQLite 路径走完创建、0 写入 Capsule
+  preview、人工披露回执、贡献/派生、审批、边界暂停/复核、外部发布观察、零上下文
+  recall 和争议；桌面/390×844 无横向溢出，控制台 0 错误，静态 a11y 回归通过。
+- 当前能声明的最高贡献结论是 Continuum **内部日志范围**的
+  `Machine-verifiable Observed Contribution Lineage`。这不等于交易对手签名、独立
+  Transparency Receipt、公开防分叉或当前状态证明。本轮输出和 recall 均为
+  `operator_attested`；`legalAuthorshipCertified` 恒 false，发布事件固定
+  `externalPublicationPerformedByContinuum=false`。
+- 本轮 Colophon 路径没有调用真实 Minds、没有消费 Cognition、没有自动发送 Capsule、
+  没有 Circle/Equip/付款/外部发布；API 与浏览器证据中的相应计数均为 0。
+
+### Colophon Seal（2026-08-10 本地实验实现；不是生产安全批准）
+
+- 项目所有者已经决定用 `Countersigned, Transparency-Anchored, Claim-Scoped Lineage
+  Attestation` 替换面向外部的运营方中心信任核心，同时保留 Contribution Airlock、
+  Claim Compiler、Audience Binding、Metadata Leakage Report 和 Non-claims。
+- `docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md` 是实现前冻结的 Threat Model、
+  Claim Matrix、Signer Authority Matrix、Checkpoint/Anchor、Supersession/Status、
+  Bundle 与 Trusted Verifier 候选基线；ADR-010 记录了所有者随后作出的“先实现，再
+  审查”顺序决定；ADR-011 和 v0.2 Assurance Profile 冻结 A/N/D/T 正交保证与外部门，
+  没有改写 v0.1 规范字节或旧 Bundle 含义。
+- `packages/colophon-seal` 已实现严格 Canonical JSON、域分离 Ed25519 实验 Profile、
+  角色/主体/时间/撤销与 compromise 检查、带盐 commitment、RFC 9162 风格 Merkle
+  inclusion/consistency、签名 checkpoint/status/receipt、纯数据 Bundle 和确定性
+  `PASS`/`FAIL`/`PARTIAL`/`STALE`/`NOT_PROVEN` 报告。A0—A4 是基于调用方单独提供
+  Trust Store 的本地算法结果，不是现实身份或独立信任的自证。
+- 同一包已实现 N0—N3、Bundle 外固定 policy digest、k-of-n Witness/Public Anchor、
+  Monitor 与 `trust_boundary_id` 去重；安全 Producer 在签 Receipt 前验证完整 Bundle、
+  operator checkpoint signature 与 consistency proof。当前 N2/N3 证据来自本地夹具，
+  不代表现实外部组织已经运行这些服务。
+- 当前机器语料有 24 个版本化向量和 19 行精确 Reject Coverage Matrix；Canonical、
+  Commitment、Merkle、Inclusion、Checkpoint 与 Supersession 朴素 Oracle，加 P1—P8
+  和结构 fuzz，建立本地 D2。它们由同一主体/仓库维护，不是 D3/D4 或独立审查。
+- `apps/colophon-verifier` 提供无网络、无私钥、Bundle/Trust Store 分文件的 CLI；
+  SQLite v12、Controller Gate、回环 API 与 Web Seal Laboratory 已接入同一实现，
+  SQLite 保存完整纯数据 Bundle、验证报告及摘要以保留审计对象，但不保存 Trust Store
+  公钥或任何私钥；普通 API 列表只返回摘要。CLI 的进程边界不构成独立实现或独立审查；
+  HTML 仍只允许作为 `presentation_only`。CLI/API 共用核心，故当前 T0。
+- 当前没有 WebAuthn、COSE/SCITT 互操作、现实外部 Transparency/Witness/Monitor/
+  Status/Key Status Service、独立 completeness Oracle、真实交易对手签名、生产部署、
+  T2 独立构建、D4 独立实现或具名专家审查证据。
+- 模型审查状态恒为 `adversarial_review_only`；`independent_crypto_review=none`，
+  `production_security_approval=false`，三个 external gate 都输出未满足的 blocker。
 
 ### 六合同与 Continuity Desk（2026-08-07 晚二轮）
 
@@ -117,6 +194,19 @@
 - conversation 腿的付费复验可替代 capture／continue-work／introduce 各自的
   修复后 live 验证，或证明平台边缘连接稳定性；
 - `Continuum.app` 可在本机之外分发运行（未签名、未公证，且仓库路径固化）。
+- Colophon 已证明 Provider 实际保留、传播、删除或执行 Context Lease；这些状态仍是
+  `provider_unknown` / `unknown` / `not_enforceable_externally`；
+- Colophon 当前记录等同法律作者、版权、收入分配或争议裁决；它只证明本地账本中
+  经人工确认的 observed contribution lineage；
+- 现有 Proposal Gate/`approved` Event 是交易对手控制凭据的密码学共同签名，或现有
+  Journal Anchor 是独立 Transparency Receipt；Gate/Journal Anchor 不能冒充共同签名或
+  外部透明度证据；
+- Colophon Seal 的本地实验 A1—A4 计算等同现实身份认证或生产信任；它也不能声称
+  可检测所有 Split-view、已经完成 SCITT/COSE/WebAuthn 互操作、能够永久离线证明
+  当前状态，或已经通过具名密码学专家审查；
+- 本轮 Colophon 已完成真实多 Mind 付费交接、controller-observed reply fingerprint、
+  自动 Circle 或线上发布；当前演示输入均为人工观察并如实标成 operator-attested；
+- 当前 Creator Web/API 已部署、具备远程账户认证、多用户隔离或生产浏览器矩阵。
 
 `independent_review: not_performed`
 
@@ -216,3 +306,83 @@
   逐条登记在 `docs/LIMITATIONS.md` 38—47。
 - 行动平面仍只有一个本机适配器；远程能力不存在。
 - 两轮审查均由同一系统内的子智能体执行，`independent_review: not_performed`。
+
+## Bazaar / Personal Trust Lens（2026-08-08）
+
+以下有当前代码、28 项公开包测试、跨包合同／Adapter／SQLite／Controller／HTTP 测试、
+根级门禁和真实公开 GET／本地浏览器证据支持：
+
+- `@continuum/bazaar-trust-lens` 只实现固定官方 Bazaar 主机的 GET，不读取或发送
+  Builder API Key，也没有 Equip／Block／Uninstall／Minds 消息方法；
+- App/Skill 公开对象经过有界规范化；控制字节被移除，HTML 统一转义，上游错误正文
+  不进入本地错误；响应、字段、工具数与本地 diff 文件均有限额；
+- 报告把六维 Capability Exposure、Blast Radius、六类 signals 与透明度拆成
+  `observed`／`inferred`／`unknown`，且固定声明它不是安全认证、审计或安全保证；
+- 真实 Gmail Suite v3 观察中，列表声明 60 个工具而 detail 返回 30 个，本模块没有
+  选一边覆盖另一边，而是把矛盾展示在 JSON、文本和 HTML；其当前返回工具被分类为
+  read/write/delete/communicate 高、authority 中、financial `none_observed`；
+- 真实 Gmail Suite READ ONLY 返回 11/11 个工具：read 高、authority 中；write、
+  delete、communicate、financial 均为 `none_observed`，外部副作用 signal 为
+  `not_detected`；这只描述目录元数据，不证明运行时无副作用；
+- 真实 Google_Auth_Manager Skill detail 没有公开工具表面，因此六维全部 `unknown`、
+  总结为 `INDETERMINATE`，没有用描述猜出伪精确能力；
+- fingerprint 排除观察时间、endpoint 与热度，并以确定性代码单元排序；两次真实
+  Gmail 观察得到相同 fingerprint，本地 delta 为 unchanged；变化路径、篡改输入与
+  不同候选拒绝有自动化测试；
+- 独立 HTML 在本机 Chrome 的 1440px 与 390px 视口实际渲染：6 张能力卡、9 行
+  透明度记录完整，零横向溢出、零脚本、零图片，唯一资源请求是本地 HTML 本身。
+- Personal Trust Lens 只接受同 Workspace 的 active human-approved 记忆及本次临时
+  operator statements；prepare 返回完整上下文、精确 egress manifest 和两个确认
+  SHA-256，零调用。最终 explain 重新抓取公开候选并重算哈希，漂移时不发送。
+- `explanation` 的输出是固定 schema、候选 fingerprint 绑定且只能引用已发送
+  evidence/context ID；它恒带“不改写确定性报告或作出 Equip 决定”的边界。
+- SQLite v8 把结构化解释与 `COMPLETED explanation` 审计单事务追加并在每次开库双向
+  校验；通用审计接口不能绕过该原子路径。同 Workspace + requestId 只回放，个人记忆
+  之后变化会显示 stale，但历史解释不被重写。
+- 真实 live 库已纯追加迁移 v7→v8，active MindsPrincipalBinding 已追加 v2 并明确
+  允许 `explanation`；8 条权威记忆事件保持不变，DB 与外部 Anchor 成对复验通过。
+- 真实本地产品面完成了 `github` 搜索、Animoca Minds Auth 检查、选择一条 active
+  human-approved 记忆和 prepare。该候选的 list 声明 135、detail 只有 9 个工具，且
+  含 `ConnectUser`/`ExecuteAction`；首版报告错误显示未观察到写入，真实运行暴露后已
+  修为 BROAD，并把通用执行器的潜在删除／通信／财务下游标成 unknown。读取型 POST
+  仍保持 read-only，有专门回归防止机械扩大。
+- 真实浏览器复走时，公开 detail 的一次连接级 `TypeError` 使旧 UI 永久显示“正在
+  读取”。修复后只有固定主机、无副作用的 GET 会对 connection-level failure 单次
+  重试；HTTP／超时／无效数据／调用者取消不重试。最终失败会呈现可操作的重试卡，
+  不再留下假运行中的 spinner。
+
+当前**不能**声称：公开工具列表完整、Catalog `verified` 等于 Continuum 安全结论、
+provider label 证明发布者身份、已观察真实 OAuth scopes／租户策略／源码／运行时行为、
+已自动检测历史漂移、Skill 相似度百分比可靠、本轮 Minds 个性化解释已经真实调用，
+或任何候选已被批准／装备。桌面 API 进程仍未接入 Builder Key，因此真实解释记录为 0、
+本轮 Cognition 消耗为 0；这不是用测试可以替代的最后运行门槛。
+`independent_review: not_performed`。
+
+## Agent-opaque Keychain API Channel（2026-08-09）
+
+以下有当前源码、已安装宿主、macOS ACL 元数据、真实只读 API 和当前根门证据支持：
+
+- Codex 和 Claude Code 只获得 `keychain_api_status` / `keychain_api_call`
+  两项通用 MCP 工具；Claude 的无提示 allow 规则也只有这两个精确工具名。
+  MCP 进程不知道 Keychain service、官方 Host 或认证 Header。
+- 原生 Broker 在读 Keychain 前完成 provider、operation、effect 和全参数预检；
+  未知 provider 和夹带 URL 的请求均返回 `keychainAccessed=false`。
+- 每条审计 JSON 与换行一次写入；宿主验证器并发发送三个探针，只解析本轮
+  新增日志，全部是独立有效 JSONL 且无凭据形状。
+- Minds Keychain 项的两个 secret-read ACL 都只信任已安装 Broker，
+  `/usr/bin/security` 不在列表中；最终连续两次状态读取 44 ms 完成，没有
+  `SecurityAgent` 弹窗残留。
+- 最终签名版本通过完整 MCP→Broker→Keychain→Minds 链路执行一次
+  `minds.get`，HTTP 200；响应为 63 字节，SHA-256
+  `331ffe028a4ca0765962c6089ca3b9c97663d8370df6164aef1471bee2c5530f`。
+  证据输出没有打印 Key、Mind 标识或响应正文。
+- LaunchAgent 在 Broker 正常 `SIGTERM` 退出后从 PID 86611 恢复为 86748，
+  `runs` 从 1 变为 2；恢复后首轮完整安全门通过。
+- Shell `minds` 兼容入口现由仓库 `src/cli.ts` 构建并安装；`status` 与已登记 live
+  Mind 的 `mind show` 经 Broker 成功，父 Shell、进程参数、日志与错误对象均不接收 Key。
+  旧 `with-minds-keychain <任意进程>` 形态被回归测试和宿主验证器拒绝。
+
+以下不得过度声称：当前真实 provider 只有 Minds；本轮 `get` 实测 200，但上游只返回
+`mindId/name`，`list` 返回 HTTP 400，因此 email/wallet/chain 的官方 CLI 文档合同尚未
+在当前账户链路成立；付费、写入、发送和桌面 explanation 未被授权；同用户/root/内核
+攻击不在该边界的保证范围内。`independent_review: not_performed`。

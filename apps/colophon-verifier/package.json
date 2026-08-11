@@ -1,0 +1,18 @@
+{
+  "name": "@continuum/colophon-verifier",
+  "version": "0.2.0-experimental",
+  "private": true,
+  "type": "module",
+  "description": "Offline independent-process verifier for experimental Colophon Seal bundles",
+  "bin": {
+    "continuum-colophon-verify": "./dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@continuum/colophon-seal": "workspace:*"
+  }
+}

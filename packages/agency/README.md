@@ -30,7 +30,9 @@
   尚未实现（`docs/LIMITATIONS.md` 第 28 条）；
 - 影响图只包含被显式声明的边，不自动发现隐式依赖（第 29 条）；
 - 上下文编译器的预算裁剪按 ID 排序保留，没有相关性排序（第 31 条）；
-- `CapabilityReliability.userCorrections` 恒为 0：契约与计算就位，尚无数据源（第 30 条）。
+- `CapabilityReliability.userCorrections` 已从指向 `action` 的 RepairProposal 推导，并按
+  动作保存的 capabilityId 归属；所有者未在 Continuum 中提交修复提案而直接在外部
+  手工纠正的结果仍不可见（第 30 条）。
 
 ## 测试
 

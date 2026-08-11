@@ -7,6 +7,6 @@
     "outDir": "dist",
     "sourceMap": true
   },
-  "include": ["src/**/*.ts", "vendor/platform-crypto/src/**/*.ts"],
-  "exclude": ["dist", "vendor/**/test/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "test/**/*.ts"]
 }

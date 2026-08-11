@@ -1,0 +1,16 @@
+{
+  "name": "@continuum/secret-broker",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent-opaque MCP client for the native macOS Keychain API channel",
+  "bin": {
+    "continuum-minds": "./dist/src/cli.js",
+    "continuum-keychain-api-mcp": "./dist/src/mcp-server.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

@@ -1,4 +1,5 @@
 import {
+  PrincipalBindingSchema,
   type ConstraintRecord,
   type DecisionRecord,
   type IntentRecord,
@@ -11,7 +12,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ADAPTER_BACKED_CAPABILITY_IDS,
   ActionAdapterRegistry,
+  AgencyDeskController,
   CAPABILITY_REGISTRY,
+  CaptureToMemoryController,
+  ProposalGate,
   createContinuityBriefExporter,
   findCapability,
 } from '../src/index.js';
@@ -36,6 +40,8 @@ const WORKSPACE = 'wsp_11111111-1111-4111-8111-111111111111';
 const OWNER = 'usr_55555555-5555-4555-8555-555555555555';
 const SEAT = 'svc_99999999-9999-4999-8999-999999999999';
 const T0 = '2026-08-08T05:00:00.000Z';
+const T1 = '2026-08-08T05:00:01.000Z';
+const CONTROLLER = 'svc_00000000-0000-4000-8000-000000000101';
 
 let counter = 0;
 const id = (prefix: string): string => {
@@ -53,6 +59,68 @@ const principal = (kind: PrincipalBinding['kind']): PrincipalBinding => ({
   ruleId: kind === 'worker' ? 'attention.review-pending' : null,
   ruleVersion: kind === 'worker' ? 'v1' : null,
 });
+
+const withAgencyHarness = <T>(
+  run: (harness: {
+    readonly store: ContinuumSQLiteStore;
+    readonly gate: ProposalGate;
+    readonly desk: AgencyDeskController;
+  }) => T,
+): T => {
+  const store = ContinuumSQLiteStore.open({
+    databasePath: ':memory:',
+    allowInMemory: true,
+  });
+  const controller = new CaptureToMemoryController({
+    store,
+    extractor: {
+      async extract(): Promise<never> {
+        throw new Error('behavioral agency tests do not extract');
+      },
+    },
+    controllerServiceId: CONTROLLER,
+  });
+  const gate = new ProposalGate({ store, controller });
+  const desk = new AgencyDeskController({ store, gate });
+  try {
+    return run({ store, gate, desk });
+  } finally {
+    store.close();
+  }
+};
+
+const declareThroughGate = (
+  gate: ProposalGate,
+  record: DecisionRecord | IntentRecord,
+  input: {
+    readonly kind: 'declared' | 'updated';
+    readonly at: string;
+    readonly changeSummary: string | null;
+  },
+): void => {
+  const compiled = gate.compileAgencyDeclaration({
+    requestId: id('req'),
+    workspaceId: WORKSPACE,
+    record,
+    kind: input.kind,
+    changeSummary: input.changeSummary,
+    principal: principal('human'),
+    at: input.at,
+  });
+  const decision = gate.decide(compiled, input.at);
+  const execution = gate.execute(compiled, decision, {
+    now: input.at,
+    confirmation: {
+      confirmedBy: OWNER,
+      confirmedAt: input.at,
+      renderedContextSha256: compiled.confirmationPresentationSha256,
+    },
+  });
+  expect(
+    execution.receipt.outcome,
+    execution.receipt.detail ?? 'agency declaration returned no detail',
+  ).toBe('confirmed_executed');
+};
 
 const constraint = (
   overrides: Partial<ConstraintRecord> = {},
@@ -278,33 +346,47 @@ describe('BEHAVIOR: decision supersession preserves the reasoning', () => {
     createdAt: T0,
   };
 
-  it('keeps the rejected alternatives and their reasons on the record', () => {
-    // Storing only the conclusion is what forces the same argument to be
-    // had again six weeks later.
-    expect(original.alternatives).toHaveLength(2);
-    expect(
-      original.alternatives.find((entry) => entry.key === 'desk')?.whyNot,
-    ).toBe('Less reachable.');
-  });
-
-  it('expresses a reversal as a new record naming the old one', () => {
+  it('persists both decisions, preserves why-not reasoning, and supersedes without rewriting history', () => {
     const reversed: DecisionRecord = {
       ...original,
       decisionRecordId: id('dcr'),
       selectedKey: 'desk',
       reason: 'The owner narrowed the chat channel to an optional entry.',
       supersedesDecisionRecordId: original.decisionRecordId,
+      createdAt: T1,
     };
-    expect(reversed.supersedesDecisionRecordId).toBe(
-      original.decisionRecordId,
-    );
-    // The original is never rewritten in place.
-    expect(original.selectedKey).toBe('chat');
+    withAgencyHarness(({ gate, desk }) => {
+      declareThroughGate(gate, original, {
+        kind: 'declared',
+        at: T0,
+        changeSummary: null,
+      });
+      declareThroughGate(gate, reversed, {
+        kind: 'declared',
+        at: T1,
+        changeSummary: null,
+      });
+
+      const stored = desk.decisions(WORKSPACE);
+      expect(stored).toHaveLength(2);
+      expect(
+        stored.find(
+          (entry) => entry.decisionRecordId === original.decisionRecordId,
+        ),
+      ).toMatchObject({ status: 'superseded', selectedKey: 'chat' });
+      expect(
+        stored
+          .find(
+            (entry) => entry.decisionRecordId === reversed.decisionRecordId,
+          )
+          ?.alternatives.find((entry) => entry.key === 'desk')?.whyNot,
+      ).toBe('Less reachable.');
+    });
   });
 });
 
 describe('BEHAVIOR: an intent keeps its allowed set, not just its forbidden set', () => {
-  it('records what IS permitted so a later reader cannot infer a total ban', () => {
+  it('round-trips both halves through the authority journal and desk projection', () => {
     const intent: IntentRecord = {
       protocol: 'continuum.intent-record.v1',
       intentId: id('itn'),
@@ -326,11 +408,14 @@ describe('BEHAVIOR: an intent keeps its allowed set, not just its forbidden set'
       declaredBy: OWNER,
       createdAt: T0,
     };
-    expect(intent.allowed.length).toBeGreaterThan(0);
-    expect(intent.forbidden.length).toBeGreaterThan(0);
-    // Both halves are required: an envelope with only one side is exactly
-    // the compressed form that produces over-refusal.
-    expect(intent.allowed).not.toEqual(intent.forbidden);
+    withAgencyHarness(({ gate, desk }) => {
+      declareThroughGate(gate, intent, {
+        kind: 'declared',
+        at: T0,
+        changeSummary: null,
+      });
+      expect(desk.intents(WORKSPACE)).toEqual([intent]);
+    });
   });
 });
 
@@ -456,10 +541,22 @@ describe('BEHAVIOR: the capability manifest stays self-describing', () => {
 });
 
 describe('BEHAVIOR: principals are distinguishable', () => {
-  it('never gives a non-human principal a human identity', () => {
-    expect(principal('human').principalId.startsWith('usr_')).toBe(true);
+  it('rejects cross-kind identity prefixes through the shipped schema', () => {
+    expect(PrincipalBindingSchema.parse(principal('human')).kind).toBe('human');
     for (const kind of ['mind', 'worker', 'service'] as const) {
-      expect(principal(kind).principalId.startsWith('svc_')).toBe(true);
+      expect(PrincipalBindingSchema.parse(principal(kind)).kind).toBe(kind);
+      expect(() =>
+        PrincipalBindingSchema.parse({
+          ...principal(kind),
+          principalId: OWNER,
+        }),
+      ).toThrow(/non-human principal must carry a svc_/u);
     }
+    expect(() =>
+      PrincipalBindingSchema.parse({
+        ...principal('human'),
+        principalId: SEAT,
+      }),
+    ).toThrow(/human principal must carry a usr_/u);
   });
 });

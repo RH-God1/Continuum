@@ -1,8 +1,8 @@
 # Continuum File Registry
 
-> current_task: CONTINUUM-AUDIT-REMEDIATION-20260806
+> current_task: CONTINUUM-FULL-AUDIT-REPAIR-20260810
 > generated: false
-> completion_backup: CONTINUUM-BASELINE-20260807-004516-72e5f7f6
+> current_pre_mutation_backup: CONTINUUM-FULL-AUDIT-REPAIR-BASELINE-20260810-212011-71b0dc19
 > severance_note: ADR-004（2026-08-06）全面切断——原以前身命名的内核包更名为 `packages/memory-kernel`；全部来源证据与对照验证器已整束外移出仓库（archive_id `SEV-BUNDLE-20260806`，绝对路径与校验见 `ARCHIVE_MANIFEST.md`），仓库工作树不再含任何前身名称文件，不参与任何验证或运行时。
 
 `backup_reference` 指向首次核心修改前逐文件验证的外部基线。该恢复点位于
@@ -376,3 +376,245 @@
 | `packages/controller/test/note-capture.test.ts` | test | 笔记 11 例：落在待审、证据绑定原话、无 Minds 审计行、重放不重复、不同内容不同身份、同主题碰撞、不同 scope 分离、golden 身份钉住、requestId 不入身份 | CONTINUUM-PRODUCT-ROUND-20260808 | controller | check | no | yes | UNIT_VERIFIED | 同上 |
 | `packages/agency/README.md` | index | agency 包职责表、用量必须来自存储层预留计数的原因、已登记限制与测试入口 | CONTINUUM-PRODUCT-ROUND-20260808 | agency | developers | no | yes | evidence_aligned | 同上 |
 | `apps/worker/README.md` | index | 重写：常驻进程说明、必需环境变量、为什么 Journal Anchor 不是可选的、尚未实现清单（此前误称本目录为不含代码的占位） | CONTINUUM-PRODUCT-ROUND-20260808 | worker | operators | no | yes | evidence_aligned | 同上 |
+
+## CONTINUUM-BAZAAR-TRUST-LENS-20260808 增量登记
+
+公开 Minds Bazaar 的只读候选能力尽调模块。变更前恢复点为
+`CONTINUUM-TRUST-LENS-BASELINE-20260808-172235-c5be1ce5`；共同状态为
+`LOCAL_OPERABLE_READONLY_CATALOG_VERIFIED`。`.agent-tmp/` 中的真实 GET 报告与截图
+是可重建测试产物，不进入正式登记或备份。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/bazaar-trust-lens/README.md` | index | 产品定位、功能取舍、信任边界、CLI、文件地图与验证入口 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | ADR-005 / package source | users/developers | no | yes | evidence_aligned | CONTINUUM-TRUST-LENS-BASELINE-20260808-172235-c5be1ce5 |
+| `packages/bazaar-trust-lens/package.json`、`tsconfig.json`、`tsconfig.build.json`、`vitest.config.ts` | config | ESM 出口、CLI bin、严格类型、声明构建与 Vitest inventory | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | root toolchain | pnpm/check | no | yes | active | 同上 |
+| `packages/bazaar-trust-lens/src/types.ts` | source | Candidate、证据、六维画像、Blast Radius、signals、报告与 delta 公共合同 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | TypeScript | all trust-lens modules | no | yes with tests | UNIT_VERIFIED | 同上 |
+| `packages/bazaar-trust-lens/src/public-client.ts`、`src/normalize.ts` | source | 固定官方主机 GET-only 无凭据 transport；不可信目录对象的有界规范化、补齐与 list/detail 矛盾保留 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | fetch / types | CLI/analyzer | no | yes with tests | LIVE_READONLY_CATALOG_VERIFIED | 同上 |
+| `packages/bazaar-trust-lens/src/analyze.ts` | source | 确定性六维能力、Blast Radius、六类 signals、透明度与 Observed/Inference/Unknown 账本 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | normalized candidate | CLI/report | no | yes with tests | UNIT_VERIFIED_LIVE_SMOKE | 同上 |
+| `packages/bazaar-trust-lens/src/fingerprint.ts`、`src/diff.ts` | source | locale-independent observable-surface SHA-256、同候选两报告 delta 与保存报告防篡改解析 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | node:crypto / types | CLI/users | no | yes with tests | UNIT_VERIFIED_LIVE_UNCHANGED_DELTA | 同上 |
+| `packages/bazaar-trust-lens/src/report.ts` | source | 文本、无脚本/无外部资源的响应式 HTML、delta 文本；catalog 数据统一转义 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | report contracts | CLI/browser | no | yes with tests | CHROME_DESKTOP_MOBILE_VERIFIED | 同上 |
+| `packages/bazaar-trust-lens/src/cli.ts`、`src/index.ts` | executable/source | `search`、`inspect`、`diff` 实际入口与包公共出口；HTML/JSON 只写 stdout | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | public client/analyzer/report | operator/pnpm bin | no | yes with tests | LOCAL_OPERABLE | 同上 |
+| `packages/bazaar-trust-lens/test/fixtures.ts`、`test/*.test.ts` | test | transport、边界、误报、差异、篡改、HTML 注入/离线性、CLI 的 25 项回归 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | Vitest / package source | pnpm check | no | yes | 25_TESTS_PASSING | 同上 |
+| `docs/adr/ADR-005-bazaar-trust-lens-boundary.md` | ADR | Candidate Due-Diligence 定位、证据修正、不变量、后续进入条件与恢复 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | official/public evidence + user attachment | architecture/reviews | no | owner-approved changes | accepted_v0.1 | 同上 |
+| `scripts/check.ts` | executable | 将 trust-lens typecheck/test/build 接入根级顺序门禁 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | nested pnpm / package scripts | pnpm check | no | yes | INTEGRATED_491_TEST_GATE | 同上 |
+| `pnpm-lock.yaml` | generated lock | 登记零依赖 workspace importer | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | pnpm workspace | pnpm | yes | no, use pnpm | current | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`packages/README.md`、`docs/README.md`、`docs/ARCHITECTURE.md` | docs/maps | 模块入口、状态、独立数据流、权威边界和阅读路径 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | implementation/ADR | readers | no | yes | evidence_aligned | 同上 |
+| `docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/TEST_REPORT.md`、`docs/IDEA_PROVENANCE.md` | evidence | 可证/不可证声明、残余限制、首轮失败与最终证据、所有者主张来源归属 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | tests/live read-only smoke/review | reports | no | evidence-controlled | current | 同上 |
+| `docs/STATUS.md` | generated doc | 最终全绿根门禁的机器投影 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | status generator / pnpm check | readers | yes | no | generated_current | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 1604 文件 + live Schema v7 DB + 匹配 Anchor 的变更前恢复点与准确路径 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | external backup root | restore work | no | owner-approved / registry | VERIFIED | 同上 |
+| `FILE_REGISTRY.md` | registry | 本节非生成文件增量登记 | CONTINUUM-BAZAAR-TRUST-LENS-20260808 | repository | task report | no | yes | active | 同上 |
+
+## CONTINUUM-PERSONAL-TRUST-LENS-20260808 增量登记
+
+在公开确定性报告之上增加选择性个人上下文、两步精确出站确认、专用 Minds
+`explanation` 合同、SQLite v8 原子收据与 Continuity Desk 真实入口。变更前恢复点为
+`CONTINUUM-PERSONAL-TRUST-LENS-BASELINE-20260808-200949-c3df34f8`，准确路径
+`/Users/r/Backups/Continuum/Continuum（备份）__20260808-200949__CONTINUUM-PERSONAL-TRUST-LENS-20260808__c3df34f8`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/contracts/src/trust-lens.ts`、`src/primitives.ts`、`src/index.ts` | contract/source | 选择性上下文、六维报告投影、固定解释 schema、引用边界、调用与解释收据、原子记录合同及 ID | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | Zod / kernel identity | adapter/controller/storage/API | no | yes with tests | UNIT_VERIFIED | CONTINUUM-PERSONAL-TRUST-LENS-BASELINE-20260808-200949-c3df34f8 |
+| `packages/contracts/test/trust-lens-boundaries.test.ts` | test | 六维唯一性、证据／上下文引用、候选／回执绑定和越界拒绝 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | contracts | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `packages/minds-adapter/src/types.ts`、`src/adapter.ts` | source | 新增 `explanation` task、严格 JSON schema prompt、候选 fingerprint、证据和批准上下文引用复验 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | contracts / Minds port | PersonalTrustLens provider | no | yes with tests | CONTRACT_VERIFIED_OFFLINE | 同上 |
+| `packages/minds-adapter/test/minds-adapter.test.ts` | test | 解释成功、出站审批、未知证据／未批准上下文引用与候选漂移拒绝 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | adapter fixtures | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `packages/storage-sqlite/src/schema.ts`、`src/store.ts` | authority source | Schema v8 `trust_lens_explanations`、摘要／序列／审计双向开库校验、解释+COMPLETED 单事务提交、通用 completion 绕过拒绝、状态计数 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | contracts / node:sqlite / anchor | controller/API/store open | no | yes with migration review | LIVE_DB_V8_PAIR_VERIFIED | 同上 |
+| `packages/storage-sqlite/test/trust-lens-store.test.ts` | test | 原子提交、绕过拒绝、错误回滚、重复提交、关闭重开和完整性复验 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | storage/contracts | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `packages/controller/src/personal-trust-lens.ts`、`src/ids.ts`、`src/index.ts`、`package.json` | source/config | 公开检索／检查、active human-approved 上下文选择、字节预算、prepare 双哈希、再次取证、provider 绑定、原子提交、requestId 回放与 stale memory 标记 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | Bazaar package/contracts/adapter/storage | API/Web | no | yes with tests | INTEGRATED | 同上 |
+| `packages/controller/test/personal-trust-lens.test.ts` | test | 零调用 prepare、越界记忆、候选漂移、哈希伪造、一次调用、回放、stale memory 与结构化边界 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | controller fixtures | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `apps/api/src/server.ts`、`src/main.ts`、`package.json` | source/config | 公开 Bazaar GET、workspace prepare/explain/history、可选服务端 provider、同进程单调用、live preflight、精确悬空 interaction 恢复配置与状态外显 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | controller/adapter/store | Continuity Desk / operator | no | yes with tests | LOCAL_OPERABLE_LIVE_CALL_READY | 同上 |
+| `apps/api/test/trust-lens-api.test.ts` | integration test | 真实 HTTP socket 上无 Key 降级、公开检索、prepare、配置 provider 的一次调用、SQLite 计数与同 requestId 零重复消费回放 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | API in-memory authority | pnpm check | no | yes | INTEGRATED_OFFLINE_PROVIDER | 同上 |
+| `apps/web/index.html` | product UI | Continuity Desk 新增响应式 Trust Lens：搜索、候选、六维报告、证据／未知、记忆选择、临时上下文、精确出站清单、Ask Mind 与解释历史 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | loopback API | operator browser | no | yes | LOCAL_BROWSER_RUNTIME_VERIFIED_NO_KEY | 同上 |
+| `packages/bazaar-trust-lens/src/analyze.ts`、`src/public-client.ts`、`test/normalize-analyze.test.ts`、`test/public-client.test.ts` | source/test | 真实 Animoca 候选暴露后的通用 action broker、OAuth 连接、声明／返回工具数矛盾与未知下游修正；保留读取型 POST 防误报；真实 Chrome 连接失败后为无副作用 GET 增加一次仅 network_error 重试 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | normalized public candidate / fixed public host | report/API/CLI | no | yes with tests | LIVE_PUBLIC_CANDIDATE_RECHECKED_AND_RETRY_VERIFIED | 同上 |
+| `data/live/continuum.sqlite` | authority data | live Schema v7→v8 纯追加迁移；座席绑定 v1→v2 明确增加 `explanation`，原 8 条记忆事件保持；解释记录仍为 0 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | matching external anchor | local API/CLI | no | no direct editing | LIVE_PAIR_VERIFIED_ZERO_EXPLANATIONS | 同上 |
+| `docs/adr/ADR-006-personal-trust-lens-explanation.md`、`docs/adr/ADR-005-bazaar-trust-lens-boundary.md` | ADR | 确定性报告优先、选择性个人上下文、真实 explanation、无 Equip、原子收据、凭据和故障恢复决定 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | user claim + official Minds contracts + implementation | architecture/review | no | owner-approved changes | ACCEPTED_IMPLEMENTED_LIVE_CALL_PENDING | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`packages/README.md`、`apps/api/README.md`、`apps/desktop/README.md`、`docs/README.md`、`docs/ARCHITECTURE.md` | docs/maps | v8 架构、真实入口、默认无 Key 降级、桌面秘密边界、恢复配置与阅读地图 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | code/ADR | users/operators/developers | no | yes | evidence_aligned | 同上 |
+| `docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/TEST_REPORT.md`、`docs/IDEA_PROVENANCE.md` | evidence | 可证／不可证、真实候选误分类发现、live public 浏览器证据、凭据阻塞、残余风险与主张归属 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | tests/runtime/self-review | reports | no | evidence-controlled | current | 同上 |
+| `pnpm-lock.yaml`、`scripts/check.ts` | generated lock/source | 新包 importer 与根级顺序门禁接线 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | workspace toolchain | pnpm/check | mixed | lock only via pnpm / script editable | current | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 1750 文件 + live Schema v7 DB + 匹配 Anchor 的任务前恢复点、清单、哈希与成对恢复方法 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | external backup root | restore work | no | owner-approved / registry | VERIFIED | 同上 |
+| `docs/STATUS.md` | generated doc | 最终根门禁的机器投影；只能由 `status:generate` 在真实检查后更新 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | pnpm check output | readers | yes | no | GENERATED_CURRENT_331_PATHS_642_TESTS | 同上 |
+| `FILE_REGISTRY.md` | registry | 本节非生成文件增量登记 | CONTINUUM-PERSONAL-TRUST-LENS-20260808 | repository | task report | no | yes | active | 同上 |
+
+## CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 增量登记
+
+Codex／Claude Code 共用的不可见 Keychain API 执行通道。变更前恢复点为
+`CONTINUUM-SECRET-CHANNEL-BASELINE-20260809-002351-00627311`；它包含当时完整
+脏工作树、已安装运行时、Codex/Claude MCP 片段与 ACL 元数据，不含任何
+Key 值。当前只有 Minds 是真实 provider；新 API 需先加入审计过的编译期定义。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `apps/secret-broker/README.md`、`package.json`、`tsconfig*.json`、`vitest.config.ts` | index/config | 最小组件地图、provider 接入流程、包命令与严格 TS/Vitest 配置 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | root toolchain/macOS | developers/check | no | yes | CURRENT | CONTINUUM-SECRET-CHANNEL-BASELINE-20260809-002351-00627311 |
+| `apps/secret-broker/native/SecretBroker.swift` | native source | 编译期 provider/operation、读 Key、固定 HTTPS 路由、全参数预检、拒绝 redirect/proxy、限速/并发、值与字段名降敏和最小审计 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | Foundation/Security/Darwin | LaunchAgent | no | yes with native/live tests | MINDS_GET_LIVE_200_VERIFIED | 同上 |
+| `apps/secret-broker/native/KeychainACLManager.swift` | native maintenance source | 不读秘密；把每个 secret-read ACL 的可信应用精确替换为已安装 Broker，零 prompt selector 允许重复自主读 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | deprecated Keychain ACL API | owner-authorized install/upgrade | no | yes with native prompt/metadata gate | ACL_REBOUND_AND_VERIFIED | 同上 |
+| `apps/secret-broker/launchd/com.continuum.secret-broker.plist.template` | launch config | RunAtLoad + KeepAlive 常驻恢复、固定 Broker/Socket、严格 Umask 与最小日志 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | installed broker | launchd | no | yes | CLEAN_EXIT_RESTART_VERIFIED | 同上 |
+| `apps/secret-broker/src/channel.ts`、`src/cli.ts`、`src/mcp-server.ts` | source/executable | 合并协议、降敏、只读 Shell 兼容入口和两项通用 MCP 工具；启动前连接可有界重试，已连接请求绝不重放 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 / CONTINUUM-SECRET-BROKER-CLI-REPAIR-20260809 | node:net/crypto/readline | Shell/Codex/Claude | no | yes with tests | 3_SOURCE_FILES_3_INSTALLED_JS | CONTINUUM-SECRET-BROKER-CLI-BASELINE-20260809-141113-c9f63f9c |
+| `apps/secret-broker/test/secret-broker-client.test.ts`、`test/native-policy.test.ts` | test | 协议绑定、值/字段名凭据降敏、Key 暴露 fail-closed、两工具 inventory、启动等待、恶意路由、CLI 只读映射、任意进程拒绝、ACL 不变量与单次审计行写入 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 / CONTINUUM-SECRET-BROKER-CLI-REPAIR-20260809 | Vitest/source | pnpm check | no | yes | 15_TESTS_PASSING | CONTINUUM-SECRET-BROKER-CLI-BASELINE-20260809-141113-c9f63f9c |
+| `scripts/build-secret-broker.ts` | executable | Swift 优化构建、hardened-runtime ad-hoc 签名、签名验证和无 Key/无网络自检 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | Xcode/Swift/codesign | pnpm/check/operator | no | yes | BUILD_SELF_TEST_PASS | 同上 |
+| `scripts/install-secret-broker.ts` | executable | 原子安装两个原生产物、三个 JS、`continuum-minds` 与受限 `with-minds-keychain`；精确清理旧生成客户端 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 / CONTINUUM-SECRET-BROKER-CLI-REPAIR-20260809 | build artifacts/user Library | operator | no | yes | HOST_REINSTALLED_NO_KEYCHAIN_MUTATION | CONTINUUM-SECRET-BROKER-CLI-BASELINE-20260809-141113-c9f63f9c |
+| `scripts/verify-secret-broker.ts` | executable | 权限、签名、Socket、ACL、Codex/Claude/Shell 连接、任意进程拒绝、双恶意请求预拒绝、日志/进程环境泄漏门 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 / CONTINUUM-SECRET-BROKER-CLI-REPAIR-20260809 | installed host/security metadata | operator | no | yes | LIVE_GATE_PASS | CONTINUUM-SECRET-BROKER-CLI-BASELINE-20260809-141113-c9f63f9c |
+| `package.json`、`pnpm-lock.yaml`、`scripts/check.ts`、`scripts/verify-project-structure.ts` | config/generated/source | workspace importer、build/install/verify 命令、根门与关键路径 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | pnpm/root checks | CI/operator | mixed | lock via pnpm; scripts editable | INTEGRATED | 同上 |
+| `docs/adr/ADR-007-agent-opaque-keychain-broker.md` | ADR | 用户授权、多 provider 安全模型、OS/进程边界、精简、恢复与不过度声称 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | user decision/implementation | architecture/security review | no | owner-approved changes | ACCEPTED_IMPLEMENTED_LIVE_VERIFIED | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`apps/README.md`、`scripts/README.md`、`docs/README.md`、`docs/ARCHITECTURE.md` | docs/maps | Keychain API Channel 阅读入口、组件路径、验证命令与付费边界 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | implementation/ADR | users/operators/developers | no | yes | EVIDENCE_ALIGNED | 同上 |
+| `docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/TEST_REPORT.md` | evidence | 可证主张、同用户/旧 API/内存清零局限、首轮失败、修复与实调证据 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | tests/ACL metadata/live GET | reports | no | evidence-controlled | CURRENT | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 1887 项目文件、匹配 Anchor、宿主运行时、两端 MCP 和 1 个 ACL metadata 的无 Key 恢复点 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | external backup root | restore work | no | owner-approved/registry | VERIFIED | 同上 |
+| `FILE_REGISTRY.md` | registry | 本节非生成文件增量登记 | CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809 | repository | task report | no | yes | active | 同上 |
+
+### Secret Broker CLI 修复补记（2026-08-09）
+
+真实根因是多 provider 精简时有意移除了旧 CLI 源码/构建物，安装器也清理
+`client/cli.js`，但宿主 `minds` wrapper 仍引用该旧路径。修复只增加一个复用
+`channel.ts` 的源码型只读 CLI，并把 build/install/verify 与兼容 wrapper 纳入同一
+路径；未新增第二套 Broker、未恢复环境变量注入、未修改 Keychain 条目或 ACL。
+
+## CONTINUUM-COMPLETION-AUDIT-20260809 增量登记
+
+完成既有本地构建后，对代码整洁、Workspace 隔离、回执授权、Socket 输入、测试
+隔离、Web 可访问性和 live Schema 迁移执行闭环修复。变更前恢复点为
+`CONTINUUM-COMPLETION-AUDIT-BASELINE-20260809-200844-1b436750`；`.agent-tmp/` 中的
+UI DB、Anchor 与运行探针是可重建测试产物，不进入正式登记。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/storage-sqlite/src/schema.ts`、`src/store.ts` | authority source | Schema v9 Workspace-scoped agency 投影；capability-bound agency/action/impact 回执；pre-effect reservation 授权；动态状态表白名单 | CONTINUUM-COMPLETION-AUDIT-20260809 | contracts/kernel/node:sqlite/v2 Anchor | controller/API/worker | no | yes with migration review | LIVE_DB_V9_PAIR_VERIFIED | CONTINUUM-COMPLETION-AUDIT-BASELINE-20260809-200844-1b436750 |
+| `packages/storage-sqlite/test/agency-store.test.ts`、`test/principal-tables.test.ts` | test | 跨 Workspace 同 recordId、v6／v7／v8→v9 权威不变、回执能力绑定、pre-effect proposal/capability 与清理后的严格类型回归 | CONTINUUM-COMPLETION-AUDIT-20260809 | storage/contracts | pnpm check | no | yes | 64_STORAGE_TESTS_PASSING | 同上 |
+| `packages/controller/src/agency-declarations.ts`、`src/proposal-gate.ts`、`test/action-plane.test.ts` | source/test | Workspace-scoped agency 读取、production-like pre-effect marker 路径与动作回归 | CONTINUUM-COMPLETION-AUDIT-20260809 | store/contracts/agency | API/worker/check | no | yes with tests | 164_CONTROLLER_TESTS_PASSING | 同上 |
+| `apps/api/src/server.ts` | source | agency 查询显式绑定默认 Workspace；与 v9 getter 合同一致 | CONTINUUM-COMPLETION-AUDIT-20260809 | controller/store | Web/API clients | no | yes with tests | LOCAL_OPERABLE | 同上 |
+| `apps/secret-broker/src/channel.ts`、`src/mcp-server.ts`、`test/secret-broker-client.test.ts` | source/test | 32 KiB 请求在 Socket 连接前／stdio 有界字节流中失败关闭，超限行不被累积且下一合法行可恢复，并清理死符号 | CONTINUUM-COMPLETION-AUDIT-20260809 | node:net/stdin | Shell/Codex/Claude | no | yes with tests | 17_TESTS_PASSING_OFFLINE | 同上 |
+| `packages/bazaar-trust-lens/src/diff.ts`、`packages/minds-adapter/src/types.ts` | source | 删除未使用 import／类型，满足根严格 unused 门 | CONTINUUM-COMPLETION-AUDIT-20260809 | package contracts | package builds | no | yes | TYPECHECK_PASS | 同上 |
+| `tsconfig.base.json` | config | 全仓库启用 `noUnusedLocals` 与 `noUnusedParameters` | CONTINUUM-COMPLETION-AUDIT-20260809 | TypeScript | all workspaces | no | yes | 12_WORKSPACES_TYPECHECK_PASS | 同上 |
+| `tests/desktop-launcher.test.ts` | test | 用 test-owned ephemeral TCP guard 取代固定端口探测，隔离无关本机进程 | CONTINUUM-COMPLETION-AUDIT-20260809 | Node TCP / launcher fixture | root check | no | yes | 6_TESTS_PASSING | 同上 |
+| `apps/web/index.html`、`tests/web-accessibility.test.ts`、`tests/README.md` | UI/test/index | standalone select accessible name、语言与 landmark 回归；隔离浏览器验证桌面／390px 无溢出 | CONTINUUM-COMPLETION-AUDIT-20260809 | loopback API / Node test | operator/root check | no | yes | LOCAL_BROWSER_FLOW_VERIFIED | 同上 |
+| `data/live/continuum.sqlite` | authority data | live v8→v9 仅重建 agency 投影；16 张受保护表摘要与 v2 Anchor heads digest 不变 | CONTINUUM-COMPLETION-AUDIT-20260809 | matching external Anchor | local API/CLI | no | no direct editing | LIVE_PAIR_VERIFIED_V9 | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`packages/storage-sqlite/README.md`、`docs/ARCHITECTURE.md`、`docs/INVARIANTS.md`、`docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/TEST_REPORT.md` | docs/maps/evidence | v9、v2 Anchor、修复、残余边界、测试与迁移证据对齐 | CONTINUUM-COMPLETION-AUDIT-20260809 | implementation/runtime evidence | readers/reviewers | no | evidence-controlled | CURRENT | 同上 |
+| `docs/STATUS.md` | generated doc | 最终真实根门禁投影：259 paths / 529 tests | CONTINUUM-COMPLETION-AUDIT-20260809 | status generator / pnpm check | readers | yes | no | GENERATED_CURRENT | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 1950 文件 + live v8 DB + 匹配 v2 Anchor 的变更前恢复点、哈希、权限与成对恢复说明 | CONTINUUM-COMPLETION-AUDIT-20260809 | external backup root | restore work | no | owner-approved / registry | VERIFIED | 同上 |
+| `FILE_REGISTRY.md` | registry | 本节非生成正式文件增量登记 | CONTINUUM-COMPLETION-AUDIT-20260809 | repository | task report | no | yes | active | 同上 |
+
+## CONTINUUM-COLOPHON-MVP-20260809 增量登记
+
+唯一产品主线 `Continuum Colophon — Verifiable Lineage for Persistent Minds` 的本地
+MVP。Contribution Airlock 内嵌在 Colophon 中；本轮没有真实 Minds 调用、Cognition、
+Circle/Equip、付款、发布或外部写入。变更前恢复点为
+`CONTINUUM-COLOPHON-MVP-BASELINE-20260809-234236-3f7bfd8e`，准确路径
+`/Users/r/Backups/Continuum/Continuum（备份）__20260809-234236__CONTINUUM-COLOPHON-MVP-20260809__3f7bfd8e`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/contracts/src/colophon.ts`、`src/primitives.ts`、`src/proposal.ts`、`src/index.ts` | contract/source | Colophon Project/Artifact/Capsule/Receipt/Contribution/Derivation/Dispute/Recall/Event/Projection 合同、ID 与 lineage authority capability domain | CONTINUUM-COLOPHON-MVP-20260809 | Zod / kernel identifiers | colophon/controller/storage/API | no | yes with tests | UNIT_VERIFIED | CONTINUUM-COLOPHON-MVP-BASELINE-20260809-234236-3f7bfd8e |
+| `packages/contracts/test/colophon-boundaries.test.ts` | test | Literal claim boundary、Workspace/Project 嵌套范围、Capsule/Receipt/Contribution 与非法升级负向测试 | CONTINUUM-COLOPHON-MVP-20260809 | contracts | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `packages/colophon/README.md`、`package.json`、`tsconfig.json`、`tsconfig.build.json`、`vitest.config.ts` | package/index/config | 内嵌 Contribution Airlock 包边界、命令与严格 TS/Vitest 配置 | CONTINUUM-COLOPHON-MVP-20260809 | contracts/kernel | developers/check | no | yes | INTEGRATED_IN_ROOT_GATE | 同上 |
+| `packages/colophon/src/index.ts`、`src/lineage.ts` | source | Artifact/Context/Capsule 摘要、单调收窄、Disclosure Receipt 校验、谱系 seal/reduce/replay、recall 分类 | CONTINUUM-COLOPHON-MVP-20260809 | contracts/kernel | controller/storage | no | yes with tests | UNIT_VERIFIED | 同上 |
+| `packages/colophon/test/lineage.test.ts` | test | 正常流、私有上下文新增/变形/遗漏排除/复活拒绝、篡改/断链/状态机与四类 recall | CONTINUUM-COLOPHON-MVP-20260809 | colophon | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `packages/storage-sqlite/src/schema.ts`、`src/store.ts`、`package.json`、`vitest.config.ts` | authority source/config | Schema v10 Colophon 只追加权威、Workspace-scoped 投影、Gate Receipt 双向配对、Anchor v2 head、v9→v10 迁移与状态计数 | CONTINUUM-COLOPHON-MVP-20260809 | contracts/colophon/kernel/node:sqlite | controller/API/store open | no | yes with migration review | LIVE_DB_V10_PAIR_VERIFIED | 同上 |
+| `packages/storage-sqlite/test/colophon-store.test.ts`、`test/agency-store.test.ts`、`test/principal-tables.test.ts` | test | 多事件原子提交、authorizer/trigger、重建/重开、篡改/断链/孤儿配对、v9→v10 与相邻回归 | CONTINUUM-COLOPHON-MVP-20260809 | storage/contracts | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `packages/controller/src/colophon-controller.ts`、`src/capabilities.ts`、`src/proposal-gate.ts`、`src/ids.ts`、`src/index.ts`、`package.json`、`vitest.config.ts` | source/config | 模型外 Capsule preview、9 个 human-only 高风险计划、Project Slice/展示摘要绑定与原子 dispatch | CONTINUUM-COLOPHON-MVP-20260809 | contracts/colophon/storage/gate | API/Web | no | yes with tests | INTEGRATED | 同上 |
+| `packages/controller/test/colophon-controller.test.ts`、`test/action-plane.test.ts`、`test/proposal-gate.test.ts` | test | 完整项目流、preview 0 写入、单调收窄前置拒绝、actor/TTL/hash/state drift 与相邻 Gate 回归 | CONTINUUM-COLOPHON-MVP-20260809 | controller fixtures | pnpm check | no | yes | UNIT_VERIFIED | 同上 |
+| `apps/api/src/server.ts`、`src/main.ts`、`package.json` | source/config | Workspace-scoped Colophon GET、0 写入 preview、有界易失 prepare、跨 Workspace/摘要/TTL/状态重验 execute 与零外部效果响应 | CONTINUUM-COLOPHON-MVP-20260809 | controller/store | Creator Web/operator | no | yes with tests | LOCAL_OPERABLE | 同上 |
+| `apps/api/test/colophon-api.test.ts` | integration test | 真实 HTTP socket 上创建、交接回执、贡献/派生、审批、边界、发布观察、recall、争议、一次性执行与跨 Workspace 拒绝 | CONTINUUM-COLOPHON-MVP-20260809 | API in-memory authority | pnpm check | no | yes | INTEGRATED_LOCAL | 同上 |
+| `apps/web/index.html` | product UI | editorial Creator Colophon Page；真实 API 的项目、Capsule、贡献、审批、边界、争议、发布观察和 recall 流；保留 Continuity Desk | CONTINUUM-COLOPHON-MVP-20260809 | loopback API | operator browser | no | yes | LOCAL_BROWSER_FLOW_VERIFIED | 同上 |
+| `tests/web-accessibility.test.ts` | root test | Colophon landmark/dialog/表单标签、Provider unknown、法律 claim boundary、隐藏状态与原有 Desk 回归 | CONTINUUM-COLOPHON-MVP-20260809 | static HTML | pnpm check | no | yes | ROOT_VERIFIED | 同上 |
+| `docs/adr/ADR-008-continuum-colophon.md` | ADR | 唯一产品主线、Airlock 内嵌、冻结合同、状态机、claim/Provider/外部效果边界与实现映射 | CONTINUUM-COLOPHON-MVP-20260809 | owner materials/implementation | architecture/review | no | owner-approved changes | ACCEPTED_LOCALLY_IMPLEMENTED | 同上 |
+| `docs/COLOPHON_TRACEABILITY.md` | traceability | COL-001—012 从用户目标到架构、实现、运行路径、验证与证据等级 | CONTINUUM-COLOPHON-MVP-20260809 | ADR/code/tests | review/report | no | evidence-controlled | CURRENT | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`packages/README.md`、`apps/README.md`、`apps/web/README.md`、`apps/api/README.md`、`apps/desktop/README.md`、`packages/storage-sqlite/README.md`、`scripts/README.md`、`tests/README.md`、`docs/README.md`、`docs/ARCHITECTURE.md`、`docs/DEMO.md` | docs/maps | Colophon 产品定位、Schema v10、组件/入口/数据/运行/测试与阅读地图 | CONTINUUM-COLOPHON-MVP-20260809 | implementation/ADR | users/operators/developers | no | yes | EVIDENCE_ALIGNED | 同上 |
+| `docs/INVARIANTS.md`、`docs/IDEA_PROVENANCE.md`、`docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/TEST_REPORT.md` | policy/evidence | Colophon 可测试不变量、创意来源、当前可证/不可证、缺陷与修复、浏览器/迁移/根门证据、未验证范围和残余风险 | CONTINUUM-COLOPHON-MVP-20260809 | ADR/tests/runtime/self-review | implementation/reports | no | evidence-controlled | CURRENT | 同上 |
+| `docs/CAPABILITIES.md`、`docs/STATUS.md` | generated docs | 9 个 Colophon 能力的 typed registry 投影与最终根门机器投影 | CONTINUUM-COLOPHON-MVP-20260809 | generators/current check | readers | yes | no | GENERATED_CURRENT_AFTER_FINAL_CHECK | 同上 |
+| `package.json`、`pnpm-lock.yaml`、`tsconfig.base.json`、`scripts/check.ts`、`scripts/verify-project-structure.ts` | config/lock/source | workspace importer/路径、Colophon 根级 dependency order、关键路径失败关闭 | CONTINUUM-COLOPHON-MVP-20260809 | pnpm/TypeScript/Node | build/check | mixed | lock via pnpm; scripts/config editable | INTEGRATED | 同上 |
+| `data/live/continuum.sqlite` | authority data | live v9→v10 纯追加迁移；新 Colophon 日志/投影为空，既有权威行保持，匹配外部 v2 Anchor | CONTINUUM-COLOPHON-MVP-20260809 | matching external Anchor | local API/CLI | no | no direct editing | LIVE_PAIR_VERIFIED_V10_ZERO_COLOPHON_EVENTS | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 2003 项目文件 + live Schema v9 DB + 匹配 Anchor 的任务前恢复点、哈希、权限与成对恢复说明 | CONTINUUM-COLOPHON-MVP-20260809 | external backup root | restore work | no | owner-approved/registry | VERIFIED | 同上 |
+| `FILE_REGISTRY.md` | registry | 本节非生成正式文件增量登记 | CONTINUUM-COLOPHON-MVP-20260809 | repository | task report | no | yes | active | 同上 |
+
+## CONTINUUM-COLOPHON-SEAL-SPEC-20260810 增量登记
+
+项目所有者裁决用 `Countersigned, Transparency-Anchored, Claim-Scoped
+Lineage Attestation` 替换 Colophon 面向外部的运营方中心信任核心，同时保留
+Claim Compiler、Proof Airlock、Audience Binding、Metadata Leakage Report 和
+Non-claims。本轮只冻结候选安全/证据规范与具名独立审查包；依用户裁决，
+不在密码学审查前实现或声明生产 Seal。
+
+变更前恢复点为
+`CONTINUUM-COLOPHON-SEAL-SPEC-BASELINE-20260810-122807-9f593498`，准确路径为
+`/Users/r/Backups/Continuum/Continuum（备份）__20260810-122807__CONTINUUM-COLOPHON-SEAL-SPEC-20260810__9f593498`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md` | security/evidence specification | 冻结 Threat Model、Controller Observation、Canonical Claim、Signer Authority、WebAuthn/COSE 候选、A0–A4、每作品树/Checkpoint/Anchor Slot、Supersession/Status、Proof Airlock、Bundle/Verifier、密钥周期、隐私与 28 类向量 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | owner ruling / RFC 9943, 9942, 9162, 3161 / WebAuthn L3 | named independent crypto reviewer / future implementation | no | only by versioned reviewed change | CANDIDATE_FROZEN_SHA256_D40525A3 | CONTINUUM-COLOPHON-SEAL-SPEC-BASELINE-20260810-122807-9f593498 |
+| `docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md` | review packet | 绑定规范 v0.1.0 精确 SHA-256，规定独立性、必审范围、10 个必答问题、Finding 结构与允许 Verdict | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | exact spec bytes / primary standards | named independent crypto reviewer | no | update whenever reviewed digest changes | READY_FOR_NAMED_REVIEW_REVIEW_NOT_PERFORMED | 同上 |
+| `docs/adr/ADR-009-colophon-seal-trust-core.md` | ADR | 记录产品方向已裁决、安全性仍是候选，以及规范→独立审查→实现的门禁 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | owner ruling / spec | architecture/review | no | owner decision plus reviewed amendments | ACCEPTED_DIRECTION_SECURITY_CANDIDATE | 同上 |
+| `docs/adr/ADR-008-continuum-colophon.md` | ADR amendment | 将现有 Colophon 实现明确限定为 MVP；Gate 不是交易对手签名，本地 Anchor 不是独立收据 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | ADR-009 / implemented MVP | architecture/review | no | owner-approved changes | MVP_TRUST_BOUNDARY_NARROWED | 同上 |
+| `docs/ARCHITECTURE.md`、`docs/INVARIANTS.md`、`docs/COLOPHON_TRACEABILITY.md` | architecture/policy/traceability | 加入 Seal 候选数据流、六条防升格不变量与 SEAL-001—008 实现/审查追溯 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | ADR-008/009 / spec / current runtime | implementation/review/report | no | evidence-controlled | CANDIDATE_BOUNDARY_TRACED | 同上 |
+| `docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/IDEA_PROVENANCE.md` | evidence/provenance | 分开 MVP 当前可证能力与 Seal 候选；记录 Gate/Anchor/WebAuthn/SCITT/Status/隐私限制及创意来源 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | runtime evidence / owner ruling / primary standards | readers/reviewers | no | evidence-controlled | NO_PRODUCTION_SECURITY_CLAIM | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`docs/README.md`、`docs/DEMO.md` | guide/map/demo boundary | 增加 Seal 规范/审查包阅读路径，明确无新运行 package，旧本地演示不产生 Seal 证据 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | spec / ADRs / current runtime | users/operators/developers | no | yes | EVIDENCE_ALIGNED | 同上 |
+| `apps/web/README.md`、`apps/api/README.md`、`packages/colophon/README.md` | component boundary docs | 防止展示 HTML、本地 API 和 lineage `seal` 哈希封装冒充 Trusted Verifier、共同签名或透明度收据 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | current MVP / ADR-009 | developers/reviewers | no | yes | MVP_SEAL_NAME_COLLISION_DISAMBIGUATED | 同上 |
+| `tests/colophon-seal-spec.test.ts`、`tests/README.md` | root policy test/index | 硬绑候选状态、承重章节、A0–A4、逐属性结果、Non-claims、MVP 防冒充、Verifier 分离、一手引用和审查包 Digest | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | specification/docs / node:test | root check | no | yes with spec version changes | ROOT_VERIFIED_CURRENT_8_OF_8 | 同上 |
+| `scripts/verify-project-structure.ts` | structural gate | 将规范、ADR、追溯、审查包与专用测试加入关键启动路径 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | Git inventory / filesystem | pnpm check | no | yes | ROOT_VERIFIED_331_PATHS_61_CRITICAL | 同上 |
+| `docs/TEST_REPORT.md` | test evidence | 记录规范首轮失败、修复、定向/根级回归、数据对未变与未做独立审查 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | actual commands/results | final report | no | evidence-controlled | CURRENT_THROUGH_ASSURANCE_V0_2 | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 2100 文件 + live Schema v10 DB + 匹配 v2 Anchor 的已验证变更前恢复点；明确排除秘密 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | external backup root / manifests | restore work | no | owner-approved / registry | VERIFIED | 同上 |
+| `FILE_REGISTRY.md` | registry | 本任务非生成文件增量登记 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | repository / task evidence | task report | no | yes | ACTIVE | 同上 |
+| `docs/STATUS.md` | generated evidence | 最终根门数量与时间投影；只允许 `status:generate` 在完整门禁后更新 | CONTINUUM-COLOPHON-SEAL-SPEC-20260810 | actual `pnpm check` output | readers | yes | no | GENERATED_CURRENT_331_PATHS_642_TESTS | 同上 |
+
+## CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 增量登记
+
+依项目所有者的新顺序，本轮在 Continuum 内先完成实验 Profile 的真实实现和同主体
+对抗性审查，再生成可交给具名独立审查人的精确源码摘要包。实现不调用真实 Minds，
+不读取 API Key，不产生 Cognition、付款、消息、发布、部署或外部系统写入；live v10
+数据库和仓库外 Anchor 仅在最终阶段以只读方式校验，绝不由 Schema v11 Store 打开。
+
+变更前恢复点为
+`CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-BASELINE-20260810-130858-9cb6cac5`，准确路径为
+`/Users/r/Backups/Continuum/Continuum（备份）__20260810-130858__CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810__9cb6cac5`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/colophon-seal/package.json`、`tsconfig.json`、`tsconfig.build.json`、`vitest.config.ts`、`README.md` | package/config/index | 实验 Profile 的第一方包边界、命令、非生产声明与严格 TS/Vitest 配置 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | Node crypto / Zod | verifier/controller/root gate | no | yes with review | LOCAL_EXPERIMENTAL | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-BASELINE-20260810-130858-9cb6cac5 |
+| `packages/colophon-seal/src/*.ts` | security/source | canonical JSON、安全整数、域分离与长度框架、salted commitment、Ed25519 实验凭据、角色/主体策略、RFC 9162 风格 Merkle、Checkpoint/Receipt/Status、Bundle 编译与逐属性 verifier | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | package config / external Trust Store input | CLI/controller/API | no | yes only with vectors and digest refresh | WRITTEN_COMPILES_UNIT_VERIFIED | 同上 |
+| `packages/colophon-seal/test/*.test.ts` | security/vector tests | 正向 A0–A4、双主体、阈值、规范字节、篡改、错误 proof、过期/撤销/妥协、状态链、泄漏报告重算、资源上限与 failure-result 回归 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | colophon-seal | root gate | no | yes | 32_TARGETED_TESTS_PASS | 同上 |
+| `apps/colophon-verifier/package.json`、`tsconfig.json`、`tsconfig.build.json`、`vitest.config.ts`、`README.md` | app/config/index | 与 API 分进程的本地离线 verifier，明确共享核心包所以不是独立实现/审查 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | colophon-seal / Node filesystem | operator / root gate | no | yes with review | LOCAL_OPERABLE | 同上 |
+| `apps/colophon-verifier/src/*.ts`、`test/*.test.ts` | app/source/test | Bundle/Trust Store 分文件、无网络/无私钥、O_NOFOLLOW、稳定 inode/时间戳、精确有界读取、退出码 0/1/2 与负向文件竞态测试 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | colophon-seal | CLI operator | no | yes | TYPECHECK_BUILD_4_TESTS_PASS | 同上 |
+| `packages/storage-sqlite/src/schema.ts`、`src/store.ts`、`package.json`、`vitest.config.ts` | authority source/config | Schema v11 只追加 Seal verification、完整纯数据 Bundle/Report、Gate 双向配对、execution-input 摘要、authorizer 与 v2 Anchor 原子提交 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | contracts/kernel/colophon-seal/node:sqlite | controller/API | no | yes with migration review | ISOLATED_V9_V10_TO_V11_VERIFIED_LIVE_UNTOUCHED | 同上 |
+| `packages/storage-sqlite/test/colophon-store.test.ts`、`test/agency-store.test.ts`、`test/principal-tables.test.ts` | storage tests | Seal 追加/触发器/authorizer/篡改/重开/迁移，及既有 Colophon、agency、principal 相邻回归 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | storage fixtures | root gate | no | yes | 71_TARGETED_TESTS_PASS | 同上 |
+| `packages/controller/src/colophon-seal-controller.ts`、`src/capabilities.ts`、`src/proposal-gate.ts`、`src/index.ts`、`package.json`、`vitest.config.ts` | controller/source/config | `colophon.seal.import` 0 写 prepare、服务端复验、确定性 ID/展示绑定、human-only 二次确认、Project Slice CAS 与原子持久化 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | colophon-seal/storage/gate | API/Web | no | yes | INTEGRATED_LOCAL | 同上 |
+| `packages/controller/test/colophon-controller.test.ts`、`test/action-plane.test.ts`、`test/proposal-gate.test.ts` | controller tests | Seal import 正常流、FAIL 拒绝、过期/摘要/actor/state drift/replay 与原有动作面回归 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | controller fixtures | root gate | no | yes | 168_TARGETED_TESTS_PASS_RECORDED | 同上 |
+| `apps/api/src/server.ts`、`src/main.ts`、`package.json`、`vitest.config.ts`、`test/colophon-api.test.ts` | API/source/integration | verify/prepare/execute/list 路由、服务端时间、verify/prepare 0 写、精确确认、无 Key 返回、完整 Bundle 仅落库且列表只返回摘要 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | controller/storage/colophon-seal | Web/local clients | no | yes | LOCAL_HTTP_INTEGRATED | 同上 |
+| `apps/web/index.html`、`tests/web-accessibility.test.ts` | UI/root test | Seal Laboratory 文件级严格装载、Trust Store 分离、逐属性结果、Non-claims、完整 Pure-data Bundle 落库披露、二次确认与桌面/390px 可访问布局 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | local API / browser | creator/operator | no | yes | LOCAL_BROWSER_FLOW_VERIFIED | 同上 |
+| `docs/adr/ADR-010-colophon-seal-implementation-before-review.md` | ADR | 记录所有者“先实现、再审查”的新顺序，同时保留生产采用必须独立审查的门 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | owner decision / ADR-009 | architecture/reviewer | no | owner decision plus reviewed amendments | ACCEPTED | 同上 |
+| `docs/COLOPHON_SEAL_IMPLEMENTATION_REVIEW_PACKET.md`、`tests/colophon-seal-implementation-review.test.ts` | review handoff/test | 绑定实现范围内精确 SHA-256、威胁边界、已修 finding、必审问题与审查 Verdict；机器重算清单防漂移 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | exact source/test bytes | named independent reviewer/root gate | no | update after any pinned file byte changes | SELF_REVIEW_COMPLETE_INDEPENDENT_REVIEW_NOT_PERFORMED | 同上 |
+| `scripts/check.ts`、`scripts/verify-project-structure.ts`、`scripts/README.md`、`tests/nested-pnpm.test.ts`、`package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml`、`tsconfig.base.json` | root config/source/test/lock/index | 新 package/app 依赖顺序、关键路径门、严格类型、根命令、安全依赖覆盖与 nested-pnpm 临时夹具自动清理；锁定 nanoid 3.3.17、postcss 8.5.23 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | pnpm/Node/TypeScript | root gate | mixed | lock via pnpm; others reviewed edits | INTEGRATED_AUDIT_ZERO_ADVISORIES_RECORDED | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`apps/README.md`、`apps/api/README.md`、`apps/web/README.md`、`apps/desktop/README.md`、`packages/README.md`、`packages/storage-sqlite/README.md`、`docs/README.md`、`tests/README.md` | guide/map/index | 实验运行路径、Schema source/live 分离、入口、文件、测试与不可升格边界 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | implementation/test evidence | readers/operators/developers | no | yes | EVIDENCE_ALIGNED | 同上 |
+| `docs/ARCHITECTURE.md`、`docs/INVARIANTS.md`、`docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/COLOPHON_TRACEABILITY.md`、`docs/DEMO.md`、`docs/TEST_REPORT.md` | architecture/policy/evidence | 组件/数据流、不变量、可证/不可证、限制、追溯、实验演示、两轮测试和 live 未变证据 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | code/tests/self-review | review/report | no | evidence-controlled | FINAL_GATE_EVIDENCE_CURRENT | 同上 |
+| `docs/CAPABILITIES.md`、`docs/STATUS.md` | generated docs | 26 个 typed capabilities 与最终根门的机器投影 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | generators/current gate | readers | yes | no | GENERATED_CURRENT_312_PATHS_606_TESTS | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 2139 项目文件 + live v10 DB + 匹配 v2 Anchor 的已验证基线，秘密明确排除，成对恢复步骤可执行 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | external backup root / manifests | restore work | no | owner-approved/registry | VERIFIED | 同上 |
+| `data/live/continuum.sqlite`、`/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite` | authority data/external anchor | 最终以原生 SQLite readOnly+query_only 执行 hash/quick_check/计数；未用 v11 Store 打开或迁移 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | exact pair | future live runtime | no | no direct editing | VERIFIED_UNCHANGED_DB_060065D0_ANCHOR_811B7F5F_SCHEMA_V10 | 同上 |
+| `FILE_REGISTRY.md` | registry | 本任务全部非生成正式文件的增量登记 | CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810 | repository / actual evidence | task report | no | yes | CURRENT | 同上 |
+
+## CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-20260810 增量登记
+
+项目所有者最终裁决保留 A0—A4，并以 N/D/T/review 正交保证、Reject Coverage Matrix、
+朴素 Oracle、P1—P8、Checkpoint 生命周期、k-of-n 完整锚定 Receipt 与 Verifier
+分歧隔离替换简单的“一致即可信”逻辑。本轮只在 Continuum 内实现、测试和整理可审查
+工件；没有访问真实 Minds、API Key、Cognition、消息、Circle/Equip、付款、发布、部署
+或 live 数据写入。
+
+变更前恢复点为
+`CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-BASELINE-20260810-162903-dd225d51`，准确路径为
+`/Users/r/Backups/Continuum/Continuum（备份）__20260810-162903__CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-20260810__dd225d51`。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/colophon-seal/package.json`、`README.md`、`src/index.ts` | package/config/public surface | v0.2 模块入口、公开 Producer/Verifier/Oracle/Assurance API、脚本与非生产边界 | CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-20260810 | Node/TypeScript/Zod | CLI/controller/root gate | no | versioned only | TYPECHECK_BUILD_ROOT_VERIFIED | CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-BASELINE-20260810-162903-dd225d51 |
+| `packages/colophon-seal/src/constants.ts`、`schemas.ts`、`assurance.ts` | contract/source | report/stored protocol v2；A/N/D/T/review、外部门、生命周期、分歧结构与本地 D2/T0 program | CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-20260810 | frozen v0.1 Bundle / owner ruling | verifier/controller/tests | no | versioned only | TYPECHECK_UNIT_ROOT_VERIFIED | CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-BASELINE-20260810-162903-dd225d51 |
+| `packages/colophon-seal/src/non-equivocation.ts`、`signatures.ts` | security/source | Bundle 外 policy digest、N0—N3、k-of-n、trust-boundary 去重、safe validate-then-sign Receipt Producer | 同上 | Bundle/Trust Store/Merkle proof | verifier/CLI/API | no | yes with vectors/review | UNIT_VERIFIED_NO_LIVE_WITNESS | 同上 |
+| `packages/colophon-seal/src/conformance.ts`、`conformance/*.json`、`conformance/README.md` | security corpus | 五类 provenance、24 vectors、19-rule Reject Coverage Matrix 与固定 corpus digest | 同上 | v0.2 profile | root/package gate/reviewer | no | versioned only | D2_LOCAL_CORPUS_VERIFIED | 同上 |
+| `packages/colophon-seal/src/oracles.ts`、`merkle.ts` | reference/source | 不复用生产 encoder 的 Canonical/Commitment/Merkle/Inclusion/Checkpoint/Supersession Oracle 与 incremental root | 同上 | Node crypto / v0.2 properties | property tests/reviewer | no | yes with differential tests | D2_SAME_REPO_ORACLE | 同上 |
+| `packages/colophon-seal/src/verifier.ts`、`record.ts` | security/source | v2 report A/N/D/T/gates、decision transcript digest、外部证据 identity/持久化绑定与篡改拒绝 | 同上 | schemas/assurance/non-equivocation | controller/storage/CLI/API | no | versioned only | UNIT_INTEGRATION_ROOT_VERIFIED | 同上 |
+| `packages/colophon-seal/test/assurance.test.ts`、`non-equivocation.test.ts`、`conformance-corpus.test.ts`、`oracles-property.test.ts`、`structure-fuzz.test.ts`、`record-integrity.test.ts`、`fixture.ts` | security/test | 门组合、N2/N3、自边界拒绝、新鲜阈值子集、每向量执行、P1—P8、512 结构变异、报告/记录防篡改 | 同上 | exact source/corpus | package/root gate | no | yes | 66_PACKAGE_TESTS_PASS_ROOT_VERIFIED | 同上 |
+| `apps/colophon-verifier/src/cli.ts`、`test/cli.test.ts`、`README.md`、`package.json` | executable/test/docs | 可选第三个 canonical Non-equivocation 文件、A/N/D/T 报告、真实构建进程与稳定文件守卫 | 同上 | colophon-seal | operator/root gate | no | yes | TYPECHECK_BUILD_5_TESTS_ROOT_VERIFIED | 同上 |
+| `packages/controller/src/colophon-seal-controller.ts`、`apps/api/src/server.ts`、`apps/api/test/colophon-api.test.ts`、`apps/web/index.html`、`tests/web-accessibility.test.ts` | integration/UI/test | 传递/绑定/保存外部证据，展示正交轴和 external blockers；畸形输入 0 写入失败关闭 | 同上 | verifier/storage/Gate | local Web/API | no | yes | TARGETED_API_30_ROOT_SPEC_WEB_15_PASS | 同上 |
+| `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、`docs/adr/ADR-011-colophon-seal-orthogonal-assurance-program.md` | normative supplement/ADR | 冻结最终裁决、轴/门/向量/Oracle/属性/生命周期/分歧/版本规则 | 同上 | owner ruling / v0.1 digest | implementation/reviewer | no | versioned only | IMPLEMENTED_LOCAL_REVIEW_NONE | 同上 |
+| `docs/colophon-seal/README.md`、`PROFILE_HISTORY.md`、`CLARIFICATION_LOG.md`、`ERRATA.md` | version docs/index | 保留旧 Bundle 解释、显式澄清与不追溯勘误规则 | 同上 | v0.1/v0.2 docs | readers/reviewer | no | yes | CURRENT | 同上 |
+| `docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md`、`docs/COLOPHON_SEAL_IMPLEMENTATION_REVIEW_PACKET.md`、`tests/colophon-seal-spec.test.ts`、`tests/colophon-seal-implementation-review.test.ts` | review packet/root test | 同时绑定冻结 v0.1、v0.2 supplement、corpus 和 78 个精确实现源码/测试文件；保持 review none/production false | 同上 | exact digests/source | named reviewers/root gate | no | refresh on byte change | MANIFEST_FROZEN_ROOT_VERIFIED | 同上 |
+| `README.md`、`PROJECT_STRUCTURE.md`、`packages/README.md`、`apps/README.md`、`apps/api/README.md`、`apps/web/README.md`、`packages/storage-sqlite/README.md`、`docs/README.md`、`tests/README.md` | guide/map/index | v0.2 路径、入口、文件与不可升格边界 | 同上 | implementation evidence | users/operators/developers | no | yes | EVIDENCE_ALIGNED | 同上 |
+| `docs/ARCHITECTURE.md`、`docs/INVARIANTS.md`、`docs/CLAIMS.md`、`docs/LIMITATIONS.md`、`docs/COLOPHON_TRACEABILITY.md`、`docs/IDEA_PROVENANCE.md` | architecture/policy/evidence | 正交保证架构、9 条新不变量、可证/不可证、SEAL-009—014 追溯与来源 | 同上 | owner ruling/code/tests | readers/reviewer | no | evidence-controlled | ROOT_VERIFIED_CURRENT | 同上 |
+| `scripts/verify-project-structure.ts`、`scripts/README.md`、`tests/README.md` | root gate/index | 把 v0.2 规范、ADR、corpus、Oracle、测试和版本文档纳入关键路径与测试地图 | 同上 | Git inventory/filesystem | `pnpm check` | no | yes | 331_PATHS_61_CRITICAL_PATHS_VERIFIED | 同上 |
+| `docs/TEST_REPORT.md`、`docs/STATUS.md` | evidence/generated projection | 两轮根门、缺陷修复、依赖审计、live 未变与最终 642 测试证据；STATUS 仅由生成器写入 | 同上 | actual commands/results | readers/final report | mixed | TEST_REPORT evidence-controlled; STATUS generated only | FINAL_EVIDENCE_CURRENT | 同上 |
+| `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md` | policy/registry | 2267 文件、10,718,757 bytes、live v10 DB 与匹配 Anchor 的经验证基线；秘密排除、成对恢复已演练 | 同上 | external backup root | restore work | no | owner-approved/registry | VERIFIED | 同上 |
+| `FILE_REGISTRY.md` | registry | 本任务全部非生成正式文件增量登记 | 同上 | repository/actual evidence | task report | no | yes | CURRENT | 同上 |

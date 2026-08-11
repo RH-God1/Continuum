@@ -3,7 +3,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -22,8 +25,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   ActionAdapterRegistry,
+  AgencyDeskController,
   AttentionDeskController,
   CaptureToMemoryController,
+  GatePersistenceUnavailableError,
   ProposalGate,
   createContinuityBriefExporter,
   findCapability,
@@ -61,6 +66,7 @@ const prefixedId = (prefix: string, value: number): string =>
   `${prefix}_00000000-0000-4000-8000-${String(value).padStart(12, '0')}`;
 
 const WORKSPACE_ID = prefixedId('wsp', 1);
+const OTHER_WORKSPACE_ID = prefixedId('wsp', 2);
 const OWNER_ID = prefixedId('usr', 1);
 const SEAT_ID = prefixedId('svc', 9);
 const CONTROLLER_ID = prefixedId('svc', 1);
@@ -71,6 +77,12 @@ const T2 = '2026-08-08T04:00:02.000Z';
 const T3 = '2026-08-08T04:00:03.000Z';
 const T_LATER = '2026-08-08T06:00:00.000Z';
 const RENDERED_DIGEST = `sha256:${'c'.repeat(64)}`;
+
+const exportedFile = (
+  exportRoot: string,
+  fileName: string,
+  workspaceId: string = WORKSPACE_ID,
+): string => join(exportRoot, workspaceId, fileName);
 
 const principal = (
   kind: PrincipalBinding['kind'],
@@ -147,7 +159,10 @@ const declare = (
   const decision = harnessed.gate.decide(compiled, at);
   const execution = harnessed.gate.execute(compiled, decision, {
     now: at,
-    confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: at },
+    confirmation: {
+      ...confirmation(compiled.confirmationPresentationSha256),
+      confirmedAt: at,
+    },
   });
   return {
     outcome: execution.receipt.outcome,
@@ -192,6 +207,40 @@ const grant = (
   ...overrides,
 });
 
+const registerWorkspaceOperator = (harnessed: Harness): void => {
+  const aliasFor = (task: string): string =>
+    `ctm-${'0'.repeat(20)}-${task}`;
+  harnessed.store.recordMindsPrincipalBinding({
+    protocol: 'continuum.minds-principal-binding.v1',
+    bindingId: prefixedId('mpb', requestCounter + 800),
+    bindingVersion: 1,
+    workspaceId: WORKSPACE_ID,
+    mindId: '11111111-1111-4111-8111-111111111111',
+    operatorUserId: OWNER_ID,
+    taskAliases: {
+      capture: aliasFor('capture'),
+      conversation: aliasFor('conversation'),
+      creation: aliasFor('creation'),
+      explanation: aliasFor('explanation'),
+      followup: aliasFor('followup'),
+      probe: aliasFor('probe'),
+    },
+    permittedOutboundTasks: ['capture'],
+    introduceAuthorization: {
+      evidenceClass: 'operator_attested',
+      interactionId: null,
+      acknowledgedAt: T0,
+      tenetSha256: `sha256:${'d'.repeat(64)}`,
+      tenetSummary: 'Test-only operator binding for delegated confirmation.',
+    },
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    capabilityManifestVersion: 'continuum.capabilities.v1',
+    supersedesBindingId: null,
+    boundAt: T0,
+  });
+};
+
 const forbidExports = (): ConstraintRecord => ({
   protocol: 'continuum.constraint-record.v1',
   constraintId: prefixedId('cns', requestCounter + 900),
@@ -235,7 +284,7 @@ const requestExport = (
   const decision = harnessed.gate.decide(compiled, T1);
   const execution = harnessed.gate.execute(compiled, decision, {
     now: T2,
-    confirmation: confirmation(RENDERED_DIGEST),
+    confirmation: confirmation(compiled.confirmationPresentationSha256),
   });
   return {
     outcome: execution.receipt.outcome,
@@ -266,7 +315,10 @@ const runExport = async (
   const decision = harnessed.gate.decide(compiled, at);
   const execution = await harnessed.gate.executeAction(compiled, decision, {
     now: at,
-    confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: at },
+    confirmation: {
+      ...confirmation(compiled.confirmationPresentationSha256),
+      confirmedAt: at,
+    },
     settledAt: T3,
     ...(options.adapterTimeoutMs === undefined
       ? {}
@@ -286,7 +338,9 @@ describe('agency declarations through the gate', () => {
     const record = intent();
     const first = declare(h, record);
     expect(first.outcome).toBe('confirmed_executed');
-    expect(h.store.getAgencyRecord(record.intentId)?.status).toBe('active');
+    expect(h.store.getAgencyRecord(WORKSPACE_ID, record.intentId)?.status).toBe(
+      'active',
+    );
 
     // Deterministic identity means a byte-identical re-declaration replays.
     const second = declare(h, record);
@@ -312,7 +366,7 @@ describe('agency declarations through the gate', () => {
     // that the stored text is untouched.
     const collided = declare(h, impostor);
     expect(collided.outcome).toBe('failed');
-    expect(h.store.getAgencyRecord(first.intentId)?.record).toMatchObject({
+    expect(h.store.getAgencyRecord(WORKSPACE_ID, first.intentId)?.record).toMatchObject({
       title: first.title,
     });
     expect(h.store.listAgencyEvents(WORKSPACE_ID)).toHaveLength(1);
@@ -333,8 +387,12 @@ describe('agency declarations through the gate', () => {
     };
     expect(declare(h, replacement, T2).outcome).toBe('confirmed_executed');
 
-    expect(h.store.getAgencyRecord(first.intentId)?.status).toBe('superseded');
-    expect(h.store.getAgencyRecord(replacement.intentId)?.status).toBe('active');
+    expect(h.store.getAgencyRecord(WORKSPACE_ID, first.intentId)?.status).toBe(
+      'superseded',
+    );
+    expect(h.store.getAgencyRecord(WORKSPACE_ID, replacement.intentId)?.status).toBe(
+      'active',
+    );
     // One declaration + one supersession flip + the original = 3 events.
     expect(h.store.listAgencyEvents(WORKSPACE_ID)).toHaveLength(3);
 
@@ -387,8 +445,11 @@ describe('the action plane performs one real, verified effect', () => {
     expect(executed.outcome).toBe('confirmed_executed');
 
     // The real effect exists on disk.
-    const written = readFileSync(join(h.exportRoot, 'brief.md'), 'utf8');
+    const target = exportedFile(h.exportRoot, 'brief.md');
+    const written = readFileSync(target, 'utf8');
     expect(written).toContain('# Continuity brief');
+    expect(statSync(target).mode & 0o077).toBe(0);
+    expect(statSync(join(h.exportRoot, WORKSPACE_ID)).mode & 0o077).toBe(0);
 
     // And the claim of success is backed by a stored observation whose
     // hash matches what an independent read found.
@@ -399,6 +460,107 @@ describe('the action plane performs one real, verified effect', () => {
     expect(observations).toHaveLength(1);
     expect(observations[0]?.matchesExpected).toBe(true);
     expect(observations[0]?.observedSha256).toBe(`sha256:${sha256Utf8(written)}`);
+  });
+
+  it('keeps provenance complete when the configured export root is very deep', async () => {
+    const base = freshDirectory('deep-provenance');
+    const deepRoot = join(
+      base,
+      'a'.repeat(100),
+      'b'.repeat(100),
+      'c'.repeat(100),
+    );
+    const h = harness('deep-provenance-store', [
+      createContinuityBriefExporter(deepRoot),
+    ]);
+    const requested = requestExport(h, 'continuity-brief-2026-08.md');
+    const executed = await runExport(h, requested.actionId!);
+    expect(executed.outcome).toBe('confirmed_executed');
+    const produced = h.store
+      .listImpactEdges(WORKSPACE_ID)
+      .find((edge) => edge.edgeKind === 'produced');
+    expect(produced?.to).toEqual({
+      kind: 'external_object',
+      id: `file:sha256:${sha256Utf8(
+        join(
+          deepRoot,
+          WORKSPACE_ID,
+          'continuity-brief-2026-08.md',
+        ),
+      )}`,
+    });
+    expect(produced?.to.id.length).toBeLessThanOrEqual(256);
+    expect(existsSync(
+      join(deepRoot, WORKSPACE_ID, 'continuity-brief-2026-08.md'),
+    )).toBe(true);
+  });
+
+  it('namespaces identical export names by Workspace', async () => {
+    const h = harness('workspace-paths');
+    const adapter = createContinuityBriefExporter(h.exportRoot);
+    const base = {
+      store: h.store,
+      params: { title: 'Workspace brief', fileName: 'same.md' },
+      now: T1,
+    } as const;
+
+    expect(
+      (await adapter.execute({ ...base, workspaceId: WORKSPACE_ID })).disposition,
+    ).toBe('applied');
+    expect(
+      (await adapter.execute({ ...base, workspaceId: OTHER_WORKSPACE_ID }))
+        .disposition,
+    ).toBe('applied');
+
+    expect(existsSync(exportedFile(h.exportRoot, 'same.md'))).toBe(true);
+    expect(
+      existsSync(exportedFile(h.exportRoot, 'same.md', OTHER_WORKSPACE_ID)),
+    ).toBe(true);
+  });
+
+  it('removes its unique staging file when publish fails after staging', async () => {
+    const h = harness('staging-cleanup');
+    const adapter = createContinuityBriefExporter(h.exportRoot);
+    const workspaceDirectory = join(h.exportRoot, WORKSPACE_ID);
+    const target = join(workspaceDirectory, 'blocked.md');
+    Object.defineProperty(h.store, 'listMemories', {
+      configurable: true,
+      value: () => {
+        // prepareExportTarget already accepted a missing target. Creating a
+        // directory during render deterministically makes rename fail after
+        // the staging file has been written, without a timing race.
+        mkdirSync(target, { recursive: false, mode: 0o700 });
+        return [];
+      },
+    });
+
+    const result = await adapter.execute({
+      store: h.store,
+      workspaceId: WORKSPACE_ID,
+      params: { title: 'Blocked export', fileName: 'blocked.md' },
+      now: T1,
+    });
+    expect(result.disposition).toBe('unknown');
+    expect(readdirSync(workspaceDirectory)).toEqual(['blocked.md']);
+  });
+
+  it('refuses a symbolic-link export target before an attempt can be recorded', () => {
+    const h = harness('target-symlink');
+    const adapter = createContinuityBriefExporter(h.exportRoot);
+    const workspaceDirectory = join(h.exportRoot, WORKSPACE_ID);
+    mkdirSync(workspaceDirectory, { recursive: true, mode: 0o700 });
+    const victim = join(h.exportRoot, 'outside-victim.md');
+    writeFileSync(victim, 'must remain unchanged', 'utf8');
+    symlinkSync(victim, exportedFile(h.exportRoot, 'linked.md'));
+    const input = {
+      store: h.store,
+      workspaceId: WORKSPACE_ID,
+      params: { title: 'Unsafe', fileName: 'linked.md' },
+      now: T1,
+    } as const;
+
+    expect(() => adapter.effectKey(input)).toThrow(/regular file/u);
+    expect(readFileSync(victim, 'utf8')).toBe('must remain unchanged');
   });
 
   it('refuses to claim success when the read-back disagrees with the effect', async () => {
@@ -442,7 +604,7 @@ describe('the action plane performs one real, verified effect', () => {
     // failure is what makes a retry a double-send.
     expect(state?.state).toBe('completion_unknown');
     expect(h.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(1);
-    expect(readFileSync(join(root, 'brief.md'), 'utf8')).toContain('#');
+    expect(readFileSync(exportedFile(root, 'brief.md'), 'utf8')).toContain('#');
   });
 
   it('leaves a visible started attempt when the effect throws', async () => {
@@ -536,7 +698,10 @@ describe('regressions from the adversarial review', () => {
       const decision = h.gate.decide(compiled, T3);
       const execution = await h.gate.reconcileAction(compiled, decision, {
         now: T3,
-        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+        confirmation: {
+          ...confirmation(compiled.confirmationPresentationSha256),
+          confirmedAt: T3,
+        },
       });
       return execution.receipt.outcome;
     };
@@ -587,7 +752,7 @@ describe('regressions from the adversarial review', () => {
     const actionId = requested.actionId!;
     await runExport(h, actionId);
     expect(h.store.getActionState(actionId)?.state).toBe('settled_succeeded');
-    const before = readFileSync(join(h.exportRoot, 'brief.md'), 'utf8');
+    const before = readFileSync(exportedFile(h.exportRoot, 'brief.md'), 'utf8');
     expect(before).toContain('# Continuity brief');
 
     const compiled = h.gate.compileActionCompensation({
@@ -600,7 +765,10 @@ describe('regressions from the adversarial review', () => {
     const decision = h.gate.decide(compiled, T3);
     const execution = await h.gate.compensateAction(compiled, decision, {
       now: T3,
-      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+      confirmation: {
+        ...confirmation(compiled.confirmationPresentationSha256),
+        confirmedAt: T3,
+      },
     });
     expect(execution.receipt.outcome).toBe('confirmed_executed');
     expect((execution.result as { compensated: boolean }).compensated).toBe(
@@ -608,7 +776,7 @@ describe('regressions from the adversarial review', () => {
     );
     expect(h.store.getActionState(actionId)?.state).toBe('compensated');
     // The reversal is real on disk, and it was read back independently.
-    const after = readFileSync(join(h.exportRoot, 'brief.md'), 'utf8');
+    const after = readFileSync(exportedFile(h.exportRoot, 'brief.md'), 'utf8');
     expect(after).toContain('Withdrawn');
     const observations = h.store.listOutcomeObservations(actionId);
     expect(observations.at(-1)?.matchesExpected).toBe(true);
@@ -640,7 +808,10 @@ describe('regressions from the adversarial review', () => {
     const decision = h.gate.decide(compiled, T3);
     const execution = await h.gate.compensateAction(compiled, decision, {
       now: T3,
-      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+      confirmation: {
+        ...confirmation(compiled.confirmationPresentationSha256),
+        confirmedAt: T3,
+      },
     });
     expect((execution.result as { compensated: boolean }).compensated).toBe(
       false,
@@ -675,7 +846,7 @@ describe('regressions from the adversarial review', () => {
     const actionId = requested.actionId!;
     await runExport(h, actionId);
     // The adapter writes to `root`, which the harness does not own.
-    const exportedBefore = readFileSync(join(root, 'brief.md'), 'utf8');
+    const exportedBefore = readFileSync(exportedFile(root, 'brief.md'), 'utf8');
 
     // Move the authority the brief renders from. expectedOutcome now
     // differs from what is on disk — exactly the state compensation runs in.
@@ -700,12 +871,17 @@ describe('regressions from the adversarial review', () => {
       h.gate.decide(compiled, T3),
       {
         now: T3,
-        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+        confirmation: {
+          ...confirmation(compiled.confirmationPresentationSha256),
+          confirmedAt: T3,
+        },
       },
     );
     // The file never changed, so no reversal happened — regardless of how
     // far the recomputed expectation has drifted.
-    expect(readFileSync(join(root, 'brief.md'), 'utf8')).toBe(exportedBefore);
+    expect(readFileSync(exportedFile(root, 'brief.md'), 'utf8')).toBe(
+      exportedBefore,
+    );
     expect((execution.result as { compensated: boolean }).compensated).toBe(
       false,
     );
@@ -751,7 +927,10 @@ describe('regressions from the adversarial review', () => {
     await h.gate
       .compensateAction(compiled, h.gate.decide(compiled, T3), {
         now: T3,
-        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+        confirmation: {
+          ...confirmation(compiled.confirmationPresentationSha256),
+          confirmedAt: T3,
+        },
       })
       .catch(() => null);
     // The reversal reached the real world; the record of it did not.
@@ -770,7 +949,10 @@ describe('regressions from the adversarial review', () => {
       h.gate.decide(reconcileCompiled, T3),
       {
         now: T3,
-        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+        confirmation: {
+          ...confirmation(reconcileCompiled.confirmationPresentationSha256),
+          confirmedAt: T3,
+        },
       },
     );
     expect(reconciled.receipt.outcome).toBe('confirmed_executed');
@@ -778,6 +960,61 @@ describe('regressions from the adversarial review', () => {
     expect(h.store.listUnsettledActions(WORKSPACE_ID)).toHaveLength(0);
     // The reversal that had already reached the real world is now recorded.
     expect(h.store.getActionState(actionId)?.state).toBe('compensated');
+  });
+
+  it('never returns an unpersisted receipt when settlement and receipt writes both fail', async () => {
+    const root = freshDirectory('double-persistence-failure');
+    const h = harness('double-persistence-failure', [
+      createContinuityBriefExporter(root),
+    ]);
+    const requested = requestExport(h, 'double-failure.md');
+    const actionId = requested.actionId!;
+
+    h.store.commitActionTransition = (() => {
+      throw new Error('database is locked while committing settlement');
+    }) as typeof h.store.commitActionTransition;
+    h.store.appendGateReceipt = (() => {
+      throw new Error('database is locked while appending fallback receipt');
+    }) as typeof h.store.appendGateReceipt;
+
+    const compiled = h.gate.compileActionExecution({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T2,
+    });
+    const decision = h.gate.decide(compiled, T2);
+
+    await expect(
+      h.gate.executeAction(compiled, decision, {
+        now: T2,
+        confirmation: {
+          ...confirmation(compiled.confirmationPresentationSha256),
+          confirmedAt: T2,
+        },
+        settledAt: T3,
+      }),
+    ).rejects.toMatchObject({
+      name: 'GatePersistenceUnavailableError',
+      code: 'GATE_PERSISTENCE_UNAVAILABLE',
+      actionId,
+      effectStatus: 'unknown',
+      recovery: 'reconcile_action',
+    } satisfies Partial<GatePersistenceUnavailableError>);
+
+    expect(readFileSync(exportedFile(root, 'double-failure.md'), 'utf8')).toContain(
+      'Continuity brief',
+    );
+    expect(h.store.getActionState(actionId)?.state).toBe('started');
+    expect(
+      h.store
+        .listGateReceipts(WORKSPACE_ID)
+        .filter(
+          (entry) =>
+            entry.proposal.proposalId === compiled.proposal.proposalId,
+        ),
+    ).toHaveLength(0);
   });
 
   it('refuses to compensate anything that is not a verified success', () => {
@@ -810,13 +1047,30 @@ describe('regressions from the adversarial review', () => {
     const decision = h.gate.decide(compiled, T2);
     const execution = await h.gate.reconcileAction(compiled, decision, {
       now: T2,
-      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T2 },
+      confirmation: {
+        ...confirmation(compiled.confirmationPresentationSha256),
+        confirmedAt: T2,
+      },
     });
     expect(execution.receipt.outcome).toBe('failed');
   });
 });
 
 describe('regressions from the multi-lens discovery audit', () => {
+  it('refuses a repair proposal whose corrected object does not exist', () => {
+    const h = harness('repair-missing-ref');
+    const desk = new AgencyDeskController({ store: h.store, gate: h.gate });
+    expect(() =>
+      desk.buildRepairProposal({
+        workspaceId: WORKSPACE_ID,
+        correctedRef: { kind: 'intent', id: prefixedId('itn', 9999) },
+        correctionSummary: 'The stated scope was wrong.',
+        createdBy: OWNER_ID,
+        at: T1,
+      }),
+    ).toThrow(/does not exist in workspace/u);
+  });
+
   it('releases the effect key once an action concludes successfully', async () => {
     // Previously settled_succeeded still counted as "open", so the one real
     // action was single-use per target FOREVER. Every earlier test routed
@@ -861,13 +1115,21 @@ describe('regressions from the multi-lens discovery audit', () => {
     // effect key, indefinitely and with no record of why.
     const root = freshDirectory('hang');
     const base = createContinuityBriefExporter(root);
+    let abortObserved = false;
     const hanging: ActionAdapter = {
       ...base,
-      async execute() {
-        await new Promise(() => {
-          // never resolves
+      async execute(input) {
+        await new Promise<void>((resolveAborted) => {
+          input.signal?.addEventListener(
+            'abort',
+            () => {
+              abortObserved = true;
+              resolveAborted();
+            },
+            { once: true },
+          );
         });
-        throw new Error('unreachable');
+        return { disposition: 'unknown', detail: 'adapter observed cancellation' };
       },
     };
     const h = harness('hang', [hanging]);
@@ -878,6 +1140,7 @@ describe('regressions from the multi-lens discovery audit', () => {
     expect(executed.outcome).toBe('confirmed_executed');
     const state = h.store.getActionState(requested.actionId!);
     expect(state?.state).toBe('completion_unknown');
+    expect(abortObserved).toBe(true);
     // The reason lives on the settlement, where the world's state is
     // described; the receipt describes what the gate did.
     const settlement = h.store
@@ -908,7 +1171,7 @@ describe('regressions from the multi-lens discovery audit', () => {
     expect(result.outcome).toBe('failed');
     expect(String(result.detail ?? '')).toMatch(/before any effect ran/u);
     // No file was written and the action never left authorized.
-    expect(existsSync(join(h.exportRoot, 'over.md'))).toBe(false);
+    expect(existsSync(exportedFile(h.exportRoot, 'over.md'))).toBe(false);
     expect(h.store.getActionState(overBudget.actionId!)?.state).toBe(
       'authorized',
     );
@@ -962,7 +1225,7 @@ describe('regressions from the multi-lens discovery audit', () => {
     const decision = h.gate.decide(compiled, T1);
     const execution = h.gate.execute(compiled, decision, {
       now: T2,
-      confirmation: confirmation(RENDERED_DIGEST),
+      confirmation: confirmation(compiled.confirmationPresentationSha256),
     });
     const actionId = (execution.result as { actionId: string }).actionId;
 
@@ -1006,7 +1269,7 @@ describe('regressions from the multi-lens discovery audit', () => {
       supersedesConstraintId: governed.constraintId,
     };
     expect(declare(h, outsider, T2).outcome).toBe('failed');
-    expect(h.store.getAgencyRecord(governed.constraintId)?.status).toBe(
+    expect(h.store.getAgencyRecord(WORKSPACE_ID, governed.constraintId)?.status).toBe(
       'active',
     );
 
@@ -1017,7 +1280,7 @@ describe('regressions from the multi-lens discovery audit', () => {
       scope: { ...governed.scope, scopePath: '/finance/reports' },
     };
     expect(declare(h, insider, T2).outcome).toBe('confirmed_executed');
-    expect(h.store.getAgencyRecord(governed.constraintId)?.status).toBe(
+    expect(h.store.getAgencyRecord(WORKSPACE_ID, governed.constraintId)?.status).toBe(
       'superseded',
     );
   });
@@ -1128,6 +1391,65 @@ describe('the notifyOwner obligation is enforced, not decorative', () => {
 });
 
 describe('constraints and delegation govern the plane', () => {
+  it('keeps desk reachability aligned with delegation for every principal kind', async () => {
+    const h = harness('reachable-policy');
+    const desk = new AgencyDeskController({ store: h.store, gate: h.gate });
+
+    expect(
+      desk.reachableCapabilities(WORKSPACE_ID, principal('human'), T1),
+    ).toContain('export.continuity.brief');
+    for (const kind of ['mind', 'service', 'worker'] as const) {
+      const reachable = desk.reachableCapabilities(
+        WORKSPACE_ID,
+        principal(kind),
+        T1,
+      );
+      expect(reachable).not.toContain('export.continuity.brief');
+    }
+    expect(
+      desk.reachableCapabilities(WORKSPACE_ID, principal('mind'), T1),
+    ).toContain('simulation.continue');
+
+    registerWorkspaceOperator(h);
+    declare(h, grant({ maxUses: 1 }), T1);
+    expect(
+      desk.reachableCapabilities(
+        WORKSPACE_ID,
+        principal('mind'),
+        T2,
+        '/projects/demo',
+      ),
+    ).toContain('export.continuity.brief');
+
+    const requested = requestExport(h, 'delegated-once.md');
+    const executed = await runExport(
+      h,
+      requested.actionId!,
+      {},
+      principal('mind'),
+      T2,
+    );
+    expect(executed.verdict).toBe('CONFIRM_REQUIRED');
+    expect(executed.outcome).toBe('confirmed_executed');
+    expect(
+      desk.reachableCapabilities(WORKSPACE_ID, principal('mind'), T2),
+    ).not.toContain('export.continuity.brief');
+
+    const expired = harness('reachable-expired');
+    const expiredDesk = new AgencyDeskController({
+      store: expired.store,
+      gate: expired.gate,
+    });
+    declare(expired, grant({ expiresAt: T3 }), T1);
+    expect(
+      expiredDesk.reachableCapabilities(
+        WORKSPACE_ID,
+        principal('mind'),
+        T_LATER,
+      ),
+    ).not.toContain('export.continuity.brief');
+  });
+
   it('a declared constraint forbids the capability at decide time', () => {
     const h = harness('constrained');
     declare(h, forbidExports());
@@ -1164,7 +1486,10 @@ describe('constraints and delegation govern the plane', () => {
 
     const execution = await h.gate.executeAction(compiled, decision, {
       now: T3,
-      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T2 },
+      confirmation: {
+        ...confirmation(compiled.confirmationPresentationSha256),
+        confirmedAt: T2,
+      },
     });
     expect(execution.receipt.outcome).toBe('void_stale');
     // No effect ran under the superseded reading of authority.
@@ -1262,7 +1587,10 @@ describe('the plane refuses to improvise', () => {
     const decision = h.gate.decide(compiled, T2);
     const execution = h.gate.execute(compiled, decision, {
       now: T3,
-      confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T2 },
+      confirmation: {
+        ...confirmation(compiled.confirmationPresentationSha256),
+        confirmedAt: T2,
+      },
     });
     expect(execution.receipt.outcome).toBe('failed');
     expect(execution.receipt.detail).toMatch(/executeAction/u);
@@ -1333,7 +1661,7 @@ describe('reopen and replay', () => {
     const decision = first.gate.decide(compiled, T1);
     const requestExecution = first.gate.execute(compiled, decision, {
       now: T2,
-      confirmation: confirmation(RENDERED_DIGEST),
+      confirmation: confirmation(compiled.confirmationPresentationSha256),
     });
     const requested = {
       actionId: (requestExecution.result as { actionId: string }).actionId,
@@ -1442,7 +1770,10 @@ describe('reopen and replay', () => {
     const inFlight = stalled.gate
       .executeAction(compiled, decision, {
         now: T2,
-        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T2 },
+        confirmation: {
+          ...confirmation(compiled.confirmationPresentationSha256),
+          confirmedAt: T2,
+        },
         settledAt: T3,
       })
       .catch(() => null);
@@ -1480,7 +1811,10 @@ describe('reopen and replay', () => {
       reopened.gate.decide(reconcileCompiled, T3),
       {
         now: T3,
-        confirmation: { ...confirmation(RENDERED_DIGEST), confirmedAt: T3 },
+        confirmation: {
+          ...confirmation(reconcileCompiled.confirmationPresentationSha256),
+          confirmedAt: T3,
+        },
       },
     );
     expect(reconciled.receipt.outcome).toBe('confirmed_executed');
@@ -1518,7 +1852,7 @@ describe('reopen and replay', () => {
     await runExport(h, requested.actionId!);
     const observation = h.store.listOutcomeObservations(requested.actionId!)[0]!;
 
-    writeFileSync(join(h.exportRoot, 'brief.md'), 'tampered', 'utf8');
+    writeFileSync(exportedFile(h.exportRoot, 'brief.md'), 'tampered', 'utf8');
     // The observation records what was true at settlement; it is evidence,
     // not a live view. Detecting later drift is a fresh verification.
     expect(

@@ -12,9 +12,17 @@ import {
   DelegationGrantIdSchema,
   GoalIdSchema,
   CapabilityGapIdSchema,
+  ColophonArtifactIdSchema,
+  ColophonProjectIdSchema,
+  ContributionCapsuleIdSchema,
+  ContributionRecallIdSchema,
+  DisclosureReceiptIdSchema,
   ImpactEdgeIdSchema,
   IntentIdSchema,
   OutcomeObservationIdSchema,
+  ArtifactDerivationIdSchema,
+  LineageDisputeIdSchema,
+  ObservedContributionIdSchema,
   PlanTaskIdSchema,
   RepairProposalIdSchema,
   EventIdSchema,
@@ -26,6 +34,7 @@ import {
   RequestIdSchema,
   SimulationIdSchema,
   SourceEventIdSchema,
+  TrustLensExplanationIdSchema,
 } from '@continuum/contracts';
 import {
   sha256CanonicalJson,
@@ -39,7 +48,14 @@ type DeterministicPrefix =
   | 'agy'
   | 'atc'
   | 'ate'
+  | 'art'
+  | 'clp'
+  | 'clr'
   | 'cfl'
+  | 'cpc'
+  | 'ctr'
+  | 'dsr'
+  | 'drv'
   | 'evt'
   | 'gcr'
   | 'mem'
@@ -54,11 +70,13 @@ type DeterministicPrefix =
   | 'gol'
   | 'ime'
   | 'itn'
+  | 'lnd'
   | 'obs'
   | 'req'
   | 'rpr'
   | 'sim'
   | 'src'
+  | 'tle'
   | 'tsk';
 
 const ID_SCHEMAS = {
@@ -68,7 +86,14 @@ const ID_SCHEMAS = {
   agy: AgencyEventIdSchema,
   atc: AttentionCardIdSchema,
   ate: AttentionEventIdSchema,
+  art: ColophonArtifactIdSchema,
+  clp: ColophonProjectIdSchema,
+  clr: ContributionRecallIdSchema,
   cfl: ConflictIdSchema,
+  cpc: ContributionCapsuleIdSchema,
+  ctr: ObservedContributionIdSchema,
+  dsr: DisclosureReceiptIdSchema,
+  drv: ArtifactDerivationIdSchema,
   evt: EventIdSchema,
   gcr: GroundedContextReceiptIdSchema,
   mem: MemoryIdSchema,
@@ -83,11 +108,13 @@ const ID_SCHEMAS = {
   gol: GoalIdSchema,
   ime: ImpactEdgeIdSchema,
   itn: IntentIdSchema,
+  lnd: LineageDisputeIdSchema,
   obs: OutcomeObservationIdSchema,
   req: RequestIdSchema,
   rpr: RepairProposalIdSchema,
   sim: SimulationIdSchema,
   src: SourceEventIdSchema,
+  tle: TrustLensExplanationIdSchema,
   tsk: PlanTaskIdSchema,
 } as const;
 

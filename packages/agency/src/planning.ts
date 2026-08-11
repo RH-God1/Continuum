@@ -24,6 +24,16 @@ export interface PlanEnvironment {
   readonly reachableCapabilityIds: readonly string[];
   /** Verified outcome observation ids, by task. */
   readonly verifiedObservationsByTask: Readonly<Record<string, number>>;
+  /**
+   * Manual conditions proved outside this pure engine. The exact statement
+   * and a non-empty evidence identity are both required; absence fails closed.
+   */
+  readonly manualPreconditionEvidenceByTask?: Readonly<
+    Record<
+      string,
+      readonly { readonly statement: string; readonly evidenceId: string }[]
+    >
+  >;
 }
 
 export interface DerivedTaskState {
@@ -34,6 +44,7 @@ export interface DerivedTaskState {
   readonly unmetDependencies: readonly string[];
   readonly missingCapabilities: readonly string[];
   readonly unreachableCapabilities: readonly string[];
+  readonly unmetManualPreconditions: readonly string[];
 }
 
 const TERMINAL: ReadonlySet<PlanTaskStatus> = new Set([
@@ -62,6 +73,12 @@ export const derivePlanState = (
       const unmetDependencies: string[] = [];
       const missingCapabilities: string[] = [];
       const unreachableCapabilities: string[] = [];
+      const unmetManualPreconditions: string[] = [];
+      const manualEvidence = new Set(
+        (environment.manualPreconditionEvidenceByTask?.[task.taskId] ?? [])
+          .filter((entry) => entry.evidenceId.trim().length > 0)
+          .map((entry) => entry.statement),
+      );
 
       for (const dependencyId of task.dependsOnTaskIds) {
         const dependency = byId.get(dependencyId);
@@ -94,9 +111,12 @@ export const derivePlanState = (
             unreachableCapabilities.push(precondition.capabilityId);
           }
         } else {
-          reasons.push(
-            `manual precondition needs a human check: ${precondition.statement}`,
-          );
+          if (!manualEvidence.has(precondition.statement)) {
+            unmetManualPreconditions.push(precondition.statement);
+            reasons.push(
+              `manual precondition needs explicit evidence: ${precondition.statement}`,
+            );
+          }
         }
       }
 
@@ -123,7 +143,8 @@ export const derivePlanState = (
       } else if (
         missingCapabilities.length > 0 ||
         unreachableCapabilities.length > 0 ||
-        unmetDependencies.length > 0
+        unmetDependencies.length > 0 ||
+        unmetManualPreconditions.length > 0
       ) {
         derivedStatus = 'blocked';
       } else if (task.status === 'done_unverified') {
@@ -136,8 +157,13 @@ export const derivePlanState = (
             'completion is claimed but no verified outcome observation is bound to this task',
           );
         }
-      } else if (task.status === 'pending') {
+      } else if (task.status === 'pending' || task.status === 'blocked') {
         derivedStatus = 'ready';
+        if (task.status === 'blocked') {
+          reasons.push(
+            'stored status is blocked, but no dependency, capability, or manual precondition is currently unmet',
+          );
+        }
       }
 
       return {
@@ -148,6 +174,9 @@ export const derivePlanState = (
         unmetDependencies: [...new Set(unmetDependencies)].sort(),
         missingCapabilities: [...new Set(missingCapabilities)].sort(),
         unreachableCapabilities: [...new Set(unreachableCapabilities)].sort(),
+        unmetManualPreconditions: [
+          ...new Set(unmetManualPreconditions),
+        ].sort(),
       };
     });
 

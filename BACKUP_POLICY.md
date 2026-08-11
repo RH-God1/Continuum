@@ -1,11 +1,33 @@
 # Continuum 备份策略
 
-> status: minds_readonly_gate_completion_baseline_verified
+> status: colophon_assurance_program_v0_2_baseline_verified
 
 ## 项目与外部位置
 
 - 项目根目录：`/Users/r/Documents/ChatGPT/香港黑马`
 - 外部备份根目录：`/Users/r/Backups/Continuum`
+- 当前全面审查与修复前基线：`CONTINUUM-FULL-AUDIT-REPAIR-BASELINE-20260810-212011-71b0dc19`（当前完整 tracked/untracked Git 工作树、live Schema v10 数据库与匹配 v2 Anchor；2373/2373 文件 SHA-256 和权限清单一致，忽略目录时间戳后的 checksum dry-run 零差异，DB/Anchor 成对只读重开 verified；不含 Keychain 条目、Key 值、Broker 日志或 Socket）
+- 当前全面审查与修复基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260810-212011__CONTINUUM-FULL-AUDIT-REPAIR-20260810__71b0dc19`
+- 当前 Colophon Assurance Program v0.2 实施前基线：`CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-BASELINE-20260810-162903-dd225d51`（当前完整 tracked/untracked Git 工作树、live Schema v10 数据库与匹配 v2 Anchor；2267/2267 文件 SHA-256 和权限清单一致，checksum dry-run 零差异，DB/Anchor 成对只读重开 verified；不含 Keychain 条目、Key 值、Broker 日志或 Socket）
+- 当前 Colophon Assurance Program v0.2 基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260810-162903__CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-20260810__dd225d51`
+- 当前 Colophon Seal 实验实现前基线：`CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-BASELINE-20260810-130858-9cb6cac5`（当前完整 tracked/untracked Git 工作树、live Schema v10 数据库与匹配 v2 Anchor；2139/2139 文件 SHA-256 和权限清单一致，DB/Anchor 成对只读重开 verified；不含 Keychain 条目、Key 值、Broker 日志或 Socket）
+- 当前 Colophon Seal 实验实现基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260810-130858__CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810__9cb6cac5`
+- 当前 Colophon Seal 规范变更前基线：`CONTINUUM-COLOPHON-SEAL-SPEC-BASELINE-20260810-122807-9f593498`（当前完整 tracked/untracked Git 工作树、live Schema v10 数据库与匹配 v2 Anchor；2100/2100 文件 SHA-256 和权限清单已生成，内容校验无差异，DB/Anchor 成对只读重开 verified；不含 Keychain 条目、Key 值、Broker 日志或 Socket）
+- 当前 Colophon Seal 规范基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260810-122807__CONTINUUM-COLOPHON-SEAL-SPEC-20260810__9f593498`
+- 当前 Colophon MVP 变更前基线：`CONTINUUM-COLOPHON-MVP-BASELINE-20260809-234236-3f7bfd8e`（当前完整 tracked/untracked Git 工作树、live Schema v9 数据库与匹配 v2 Anchor；2003/2003 文件 SHA-256 和权限一致，DB/Anchor 成对只读重开 verified；不含 Keychain 条目、Key 值、Broker 日志或 Socket）
+- 当前 Colophon MVP 基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260809-234236__CONTINUUM-COLOPHON-MVP-20260809__3f7bfd8e`
+- 当前全量完成审计变更前基线：`CONTINUUM-COMPLETION-AUDIT-BASELINE-20260809-200844-1b436750`（当前完整 tracked/untracked Git 工作树、Schema v8 live 数据库与匹配 v2 Anchor；1950/1950 文件 SHA-256 和权限一致，DB/Anchor 成对只读重开 verified；不含 Keychain 条目、Key 值、Broker 日志或 Socket）
+- 当前全量完成审计基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260809-200844__CONTINUUM-COMPLETION-AUDIT-20260809__1b436750`
+- 当前 Secret Broker CLI 修复前范围化基线：`CONTINUUM-SECRET-BROKER-CLI-BASELINE-20260809-141113-c9f63f9c`（51 个仓库源码/文档、已安装 Broker/client、LaunchAgent 与安全 Shell wrapper；逐文件 SHA-256 和权限一致；不含 Keychain 条目、Key 值、日志、Socket 或数据库）
+- 当前 Secret Broker CLI 修复基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260809-141113__CONTINUUM-SECRET-BROKER-CLI-REPAIR-20260809__c9f63f9c`
+- 当前多 Provider Secret Channel 变更前基线：`CONTINUUM-SECRET-CHANNEL-BASELINE-20260809-002351-00627311`（当前完整脏工作树、Schema v8 live 数据库、匹配 Anchor、已安装 Broker、Codex/Claude MCP 条目及 Keychain ACL 元数据；1887/1887 文件哈希一致并成对只读重开验证；不含 Key 值）
+- 当前多 Provider Secret Channel 基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260809-002351__CONTINUUM-SECRET-CHANNEL-MULTIPROVIDER-20260809__00627311`
+- 当前 Secret Broker 变更前基线：`CONTINUUM-SECRET-BROKER-BASELINE-20260808-230557-27e7e276`（当前完整脏工作树、Schema v8 live 数据库、匹配 Anchor、Codex/Claude/shell 主机配置及 Keychain ACL 元数据；1825/1825 文件哈希一致并成对只读重开验证；不含 Key 值）
+- 当前 Secret Broker 基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260808-230557__CONTINUUM-SECRET-BROKER-20260808__27e7e276`
+- 当前 Personal Trust Lens 产品接线前基线：`CONTINUUM-PERSONAL-TRUST-LENS-BASELINE-20260808-200949-c3df34f8`（完整脏工作树、Schema v7 live 数据库与匹配 Anchor；1750/1750 文件哈希一致并成对只读重开验证）
+- 当前 Personal Trust Lens 基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260808-200949__CONTINUUM-PERSONAL-TRUST-LENS-20260808__c3df34f8`
+- 当前 Bazaar Trust Lens 任务变更前基线：`CONTINUUM-TRUST-LENS-BASELINE-20260808-172235-c5be1ce5`（完整脏工作树、Schema v7 live 数据库与匹配 Anchor；1604/1604 文件哈希一致并成对只读重开验证）
+- 当前 Bazaar Trust Lens 基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260808-172235__CONTINUUM-BAZAAR-TRUST-LENS-20260808__c5be1ce5`
 - 当前 Continuity Desk 任务完成态恢复点：`CONTINUUM-COMPLETION-20260807-220749-d2e2cebb`（commit `c1efbfe`、281 项门禁、v5 live 库与座席绑定；准确路径 `/Users/r/Backups/Continuum/Continuum（备份）__20260807-220749__CONTINUUM-CONTINUITY-DESK-20260807__d2e2cebb`）
 - 当前 Continuity Desk 任务变更前基线：`CONTINUUM-BASELINE-20260807-212311-b67993d0`（clean `e7f4083`、Schema v4 live 库与匹配 Anchor；成对重开验证；准确路径 `/Users/r/Backups/Continuum/Continuum（备份）__20260807-212311__CONTINUUM-CONTINUITY-DESK-20260807__b67993d0`）
 - 当前桌面落地任务完成态恢复点：`CONTINUUM-COMPLETION-20260807-205433-895a1c13`（commit `dcfba78`、269 项门禁、桌面 App 与付费 recall 复验后的完整树与匹配 Anchor）
@@ -20,7 +42,7 @@
 - 当前完成后基线准确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260807-004516__CONTINUUM-AUDIT-REMEDIATION-20260806__72e5f7f6`
 - 本轮变更前已验证基线：`CONTINUUM-BASELINE-20260806-224334-2294d79f`（接管暂停时脏树、开始本轮修复前）
 - 本轮中间已验证基线：`CONTINUUM-BASELINE-20260807-003734-f9658061`（在发现旧 verify 改写派生 FTS 页之前，保留审计；由 `72e5f7f6` 取代）
-- 当前 Journal Head Anchor：`/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`（Schema v4 真实本地库；仓库外、数据库目录外、同文件系统；不是第二设备备份）
+- 当前 Journal Head Anchor：`/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`（迁移完成后匹配 live Schema v10 主库；v2 payload 覆盖全部 authority journals，含 Colophon；仓库外、数据库目录外、同文件系统；不是第二设备备份）
 - 上一已验证基线：`CONTINUUM-BASELINE-20260806-100917-ee5afdc8`（ADR-003 与 Steps 10—12 后）
 - 历史已验证基线：`CONTINUUM-BASELINE-20260806-080605-585947d7`（主体系统落地后，含 git 历史与 live 数据库）
 - 更早已验证基线：`CONTINUUM-BASELINE-20260806-061201-3a50bd5f`（首次真实 Minds 闭环后）
@@ -28,7 +50,7 @@
 - 历史已验证基线：`CONTINUUM-BASELINE-20260805-173138-5674b730`（Step 9 修改前）、`CONTINUUM-BASELINE-20260805-163818-f64be252`（Step 7.5/8 前）、`CONTINUUM-BASELINE-20260805-220156-8f2cdfa3`（Step 1—7 前，均保留）
 - 当前恢复来源：已验证外部基线、尚未提交的 Git 工作树与本轮补丁记录。Git 不能替代外部基线。
 
-外部备份根目录已由用户确认为上述绝对路径。任何后续高风险范围若超出当前基线，仍须在首次修改前重新判断是否需要新的范围级恢复点。Journal Anchor 与快照承担不同职责：前者检测 Memory Journal Head 回退，后者提供可恢复文件副本；二者不能互相替代。
+外部备份根目录已由用户确认为上述绝对路径。任何后续高风险范围若超出当前基线，仍须在首次修改前重新判断是否需要新的范围级恢复点。Journal Anchor 与快照承担不同职责：当前 v2 Anchor 检测已登记 authority journals 的头向量回退，快照提供可恢复文件副本；二者不能互相替代。
 
 ## 触发条件
 

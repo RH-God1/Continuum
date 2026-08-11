@@ -27,7 +27,10 @@ import {
 } from '@continuum/contracts';
 import { sha256CanonicalJson, type JsonValue } from '@continuum/memory-kernel';
 
-import { ContinuumSQLiteStore } from '../src/index.js';
+import {
+  CONTINUUM_SQLITE_SCHEMA_VERSION,
+  ContinuumSQLiteStore,
+} from '../src/index.js';
 
 const TASK_TEMP_ROOT = fileURLToPath(
   new URL('../../../.agent-tmp/', import.meta.url),
@@ -45,8 +48,11 @@ const freshDatabasePath = (label: string): string => {
   return join(directory, 'continuum.sqlite');
 };
 
-const openStore = (databasePath: string): ContinuumSQLiteStore => {
-  const store = ContinuumSQLiteStore.open({ databasePath });
+const openStore = (
+  databasePath: string,
+  options: { allowSchemaMigration?: boolean } = {},
+): ContinuumSQLiteStore => {
+  const store = ContinuumSQLiteStore.open({ databasePath, ...options });
   stores.push(store);
   return store;
 };
@@ -65,6 +71,7 @@ afterEach(() => {
 });
 
 const WORKSPACE = 'wsp_11111111-1111-4111-8111-111111111111';
+const OTHER_WORKSPACE = 'wsp_22222222-2222-4222-8222-222222222222';
 const OWNER = 'usr_55555555-5555-4555-8555-555555555555';
 const EXECUTOR = 'svc_99999999-9999-4999-8999-999999999999';
 const T0 = '2026-08-08T02:00:00.000Z';
@@ -91,6 +98,7 @@ const bundleFor = (
     capabilityId: string;
     input: JsonValue;
     principalKind: 'human' | 'service';
+    workspaceId?: string;
     verdict?: 'ALLOW' | 'CONFIRM_REQUIRED';
     outcome?: ExecutionReceipt['outcome'];
     rateLimitPerDay?: number | null;
@@ -101,7 +109,8 @@ const bundleFor = (
   receipt: ExecutionReceipt;
   executionInput: JsonValue;
 } => {
-  const head = store.getWorkspaceJournalHead(WORKSPACE);
+  const workspaceId = parts.workspaceId ?? WORKSPACE;
+  const head = store.getWorkspaceJournalHead(workspaceId);
   const verdict =
     parts.verdict ?? (parts.principalKind === 'human' ? 'CONFIRM_REQUIRED' : 'ALLOW');
   const outcome =
@@ -112,7 +121,7 @@ const bundleFor = (
     protocol: 'continuum.proposal.v1',
     proposalId: freshId('prp'),
     requestId: freshId('req'),
-    workspaceId: WORKSPACE,
+    workspaceId,
     capabilityId: parts.capabilityId,
     principal: {
       protocol: 'continuum.principal-binding.v1',
@@ -120,7 +129,7 @@ const bundleFor = (
       kind: parts.principalKind,
       displayName:
         parts.principalKind === 'human' ? 'Owner' : 'Agency Executor',
-      workspaceId: WORKSPACE,
+      workspaceId,
       mindId: null,
       ruleId: null,
       ruleVersion: null,
@@ -130,7 +139,7 @@ const bundleFor = (
     evidenceSourceIds: [],
     evidenceTaint: 'user_authored',
     basedOnProjectionCursor: {
-      workspaceId: WORKSPACE,
+      workspaceId,
       sequence: head.sequence,
       digest: head.digest,
     },
@@ -175,7 +184,7 @@ const bundleFor = (
     outcome,
     executionInputSha256: proposal.inputSha256,
     cursorAtExecution: {
-      workspaceId: WORKSPACE,
+      workspaceId,
       sequence: head.sequence,
       digest: head.digest,
     },
@@ -216,7 +225,7 @@ const agencyEventFor = (
 ): AgencyEvent => ({
   protocol: 'continuum.agency-event.v1',
   agencyEventId: freshId('agy'),
-  workspaceId: WORKSPACE,
+  workspaceId: record.workspaceId,
   recordKind: agencyRecordKind(record),
   recordId: agencyRecordId(record),
   kind,
@@ -233,9 +242,10 @@ const declareIntent = (
   edges: readonly ImpactEdge[] = [],
 ): void => {
   const bundle = bundleFor(store, {
-    capabilityId: 'intent.declare',
+    capabilityId: 'agency.declare',
     input: { kind: 'intent.declare', intentId: record.intentId } as JsonValue,
     principalKind: 'human',
+    workspaceId: record.workspaceId,
   });
   store.commitAgencyTransition({
     events: [agencyEventFor(record, bundle.proposal.proposalId, 'declared')],
@@ -332,12 +342,15 @@ const startAction = (store: ContinuumSQLiteStore, actionId: string): void => {
     input: { kind: 'action.start', actionId } as JsonValue,
     principalKind: 'service',
   });
-  store.commitActionTransition({
-    events: [actionEventFor(actionId, 'started', bundle.proposal.proposalId)],
-    observation: null,
-    impactEdges: [],
-    ...bundle,
-  });
+  store.beginActionAttempt(
+    actionEventFor(actionId, 'started', bundle.proposal.proposalId),
+    {
+      proposalId: bundle.proposal.proposalId,
+      capabilityId: bundle.proposal.capabilityId,
+      rateLimitPerDay: null,
+      delegationGrantId: null,
+    },
+  );
 };
 
 const settleAction = (
@@ -381,13 +394,103 @@ const settleAction = (
 };
 
 describe('agency journal storage', () => {
+  it('scopes identical record ids to their Workspace without an existence oracle', () => {
+    const databasePath = freshDatabasePath('workspace-isolation');
+    const store = openStore(databasePath);
+    const sharedId = freshId('itn');
+    const first = intentRecord({ intentId: sharedId, title: 'Workspace A intent' });
+    declareIntent(store, first);
+
+    expect(store.getAgencyRecord(OTHER_WORKSPACE, sharedId)).toBeNull();
+
+    const second = intentRecord({
+      intentId: sharedId,
+      workspaceId: OTHER_WORKSPACE,
+      title: 'Workspace B intent',
+    });
+    declareIntent(store, second);
+
+    expect(store.getAgencyRecord(WORKSPACE, sharedId)?.record).toMatchObject({
+      title: 'Workspace A intent',
+      workspaceId: WORKSPACE,
+    });
+    expect(
+      store.getAgencyRecord(OTHER_WORKSPACE, sharedId)?.record,
+    ).toMatchObject({
+      title: 'Workspace B intent',
+      workspaceId: OTHER_WORKSPACE,
+    });
+    expect(store.listAgencyRecords(WORKSPACE)).toHaveLength(1);
+    expect(store.listAgencyRecords(OTHER_WORKSPACE)).toHaveLength(1);
+
+    store.close();
+    const reopened = openStore(databasePath);
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(reopened.listAgencyRecords(OTHER_WORKSPACE)).toHaveLength(1);
+  });
+
+  it.each([6, 7, 8] as const)(
+    'migrates the v%s global projection key without changing authority events',
+    (sourceVersion) => {
+      const databasePath = freshDatabasePath(
+        `v${String(sourceVersion)}-projection-migration`,
+      );
+      const store = openStore(databasePath);
+      const sharedId = freshId('itn');
+      declareIntent(store, intentRecord({ intentId: sharedId }));
+      const authorityBefore = store.listAgencyEvents(WORKSPACE);
+      store.close();
+
+      const raw = new DatabaseSync(databasePath, { defensive: false });
+      raw.exec(`
+        DROP INDEX agency_records_kind_status;
+        ALTER TABLE agency_records RENAME TO agency_records_v9;
+        CREATE TABLE agency_records (
+          record_id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL,
+          record_kind TEXT NOT NULL,
+          status TEXT NOT NULL,
+          record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+          last_agency_event_id TEXT NOT NULL REFERENCES agency_events(agency_event_id),
+          updated_at TEXT NOT NULL
+        ) STRICT;
+        INSERT INTO agency_records (
+          record_id, workspace_id, record_kind, status, record_json,
+          last_agency_event_id, updated_at
+        )
+        SELECT
+          record_id, workspace_id, record_kind, status, record_json,
+          last_agency_event_id, updated_at
+        FROM agency_records_v9;
+        DROP TABLE agency_records_v9;
+        CREATE INDEX agency_records_kind_status
+          ON agency_records (workspace_id, record_kind, status, record_id);
+        PRAGMA user_version = ${String(sourceVersion)};
+      `);
+      raw.close();
+
+      const migrated = openStore(databasePath, { allowSchemaMigration: true });
+      expect(migrated.listAgencyEvents(WORKSPACE)).toEqual(authorityBefore);
+      declareIntent(
+        migrated,
+        intentRecord({ intentId: sharedId, workspaceId: OTHER_WORKSPACE }),
+      );
+      expect(migrated.listAgencyRecords(OTHER_WORKSPACE)).toHaveLength(1);
+      const version = new DatabaseSync(databasePath, { readOnly: true });
+      expect(version.prepare('PRAGMA user_version').get()).toEqual({
+        user_version: CONTINUUM_SQLITE_SCHEMA_VERSION,
+      });
+      version.close();
+    },
+  );
+
   it('declares, updates, and supersedes records with verified reopen', () => {
     const databasePath = freshDatabasePath('declare');
     const store = openStore(databasePath);
     const first = intentRecord();
     declareIntent(store, first);
 
-    const stored = store.getAgencyRecord(first.intentId);
+    const stored = store.getAgencyRecord(WORKSPACE, first.intentId);
     expect(stored?.status).toBe('active');
     expect(stored?.recordKind).toBe('intent');
 
@@ -397,7 +500,7 @@ describe('agency journal storage', () => {
       title: 'Keep exports verifiable (tightened)',
     });
     const bundle = bundleFor(store, {
-      capabilityId: 'intent.declare',
+      capabilityId: 'agency.declare',
       input: { kind: 'intent.declare', intentId: second.intentId } as JsonValue,
       principalKind: 'human',
     });
@@ -413,8 +516,12 @@ describe('agency journal storage', () => {
       impactEdges: [],
       ...bundle,
     });
-    expect(store.getAgencyRecord(first.intentId)?.status).toBe('superseded');
-    expect(store.getAgencyRecord(second.intentId)?.status).toBe('active');
+    expect(store.getAgencyRecord(WORKSPACE, first.intentId)?.status).toBe(
+      'superseded',
+    );
+    expect(store.getAgencyRecord(WORKSPACE, second.intentId)?.status).toBe(
+      'active',
+    );
     expect(
       store.listAgencyRecords(WORKSPACE, { statuses: ['active'] }),
     ).toHaveLength(1);
@@ -434,7 +541,7 @@ describe('agency journal storage', () => {
 
     const orphan = intentRecord();
     const orphanBundle = bundleFor(store, {
-      capabilityId: 'intent.declare',
+      capabilityId: 'agency.declare',
       input: { kind: 'x' } as JsonValue,
       principalKind: 'human',
     });
@@ -449,7 +556,7 @@ describe('agency journal storage', () => {
     ).toThrow(/cannot be updated before it is declared/u);
 
     const rewriteBundle = bundleFor(store, {
-      capabilityId: 'intent.declare',
+      capabilityId: 'agency.declare',
       input: { kind: 'y' } as JsonValue,
       principalKind: 'human',
     });
@@ -468,13 +575,32 @@ describe('agency journal storage', () => {
     ).toThrow(/creation time/u);
   });
 
+  it('rejects an agency event authorized by an unrelated capability', () => {
+    const store = openStore(freshDatabasePath('agency-capability-binding'));
+    const record = intentRecord();
+    const unrelated = bundleFor(store, {
+      capabilityId: 'memory.note.capture',
+      input: { kind: 'unrelated' } as JsonValue,
+      principalKind: 'human',
+    });
+    expect(() =>
+      store.commitAgencyTransition({
+        events: [
+          agencyEventFor(record, unrelated.proposal.proposalId, 'declared'),
+        ],
+        impactEdges: [],
+        ...unrelated,
+      }),
+    ).toThrow(/requires capability agency\.declare/u);
+  });
+
   it('requires a supersession batch to flip the old record atomically', () => {
     const store = openStore(freshDatabasePath('supersede'));
     const first = intentRecord();
     declareIntent(store, first);
     const second = intentRecord({ supersedesIntentId: first.intentId });
     const bundle = bundleFor(store, {
-      capabilityId: 'intent.declare',
+      capabilityId: 'agency.declare',
       input: { kind: 'z' } as JsonValue,
       principalKind: 'human',
     });
@@ -495,7 +621,7 @@ describe('agency journal storage', () => {
     declareIntent(store, record);
 
     const withdraw = bundleFor(store, {
-      capabilityId: 'intent.declare',
+      capabilityId: 'agency.declare',
       input: { kind: 'withdraw' } as JsonValue,
       principalKind: 'human',
     });
@@ -510,10 +636,12 @@ describe('agency journal storage', () => {
       impactEdges: [],
       ...withdraw,
     });
-    expect(store.getAgencyRecord(record.intentId)?.status).toBe('withdrawn');
+    expect(store.getAgencyRecord(WORKSPACE, record.intentId)?.status).toBe(
+      'withdrawn',
+    );
 
     const reopen = bundleFor(store, {
-      capabilityId: 'intent.declare',
+      capabilityId: 'agency.declare',
       input: { kind: 'reopen' } as JsonValue,
       principalKind: 'human',
     });
@@ -530,7 +658,9 @@ describe('agency journal storage', () => {
         ...reopen,
       }),
     ).toThrow(/terminal status cannot be reopened/u);
-    expect(store.getAgencyRecord(record.intentId)?.status).toBe('withdrawn');
+    expect(store.getAgencyRecord(WORKSPACE, record.intentId)?.status).toBe(
+      'withdrawn',
+    );
   });
 
   it('stores impact edges beside declarations and dedupes identical edges', () => {
@@ -692,6 +822,64 @@ describe('agency journal storage', () => {
 });
 
 describe('action lifecycle storage', () => {
+  it('binds transition receipts and pre-effect reservations to their capability and proposal', () => {
+    const store = openStore(freshDatabasePath('action-capability-binding'));
+    const actionId = freshId('acn');
+    const unrelated = bundleFor(store, {
+      capabilityId: 'export.continuity.brief',
+      input: { kind: 'action.request', actionId } as JsonValue,
+      principalKind: 'human',
+    });
+    expect(() =>
+      store.commitActionTransition({
+        events: [
+          actionEventFor(
+            actionId,
+            'requested',
+            unrelated.proposal.proposalId,
+          ),
+          actionEventFor(
+            actionId,
+            'authorized',
+            unrelated.proposal.proposalId,
+          ),
+        ],
+        observation: null,
+        impactEdges: [],
+        ...unrelated,
+      }),
+    ).toThrow(/requires capability action\.request/u);
+
+    requestAndAuthorize(store, actionId);
+    const attempt = bundleFor(store, {
+      capabilityId: 'export.continuity.brief',
+      input: { kind: 'action.start', actionId } as JsonValue,
+      principalKind: 'service',
+    });
+    const marker = actionEventFor(
+      actionId,
+      'started',
+      attempt.proposal.proposalId,
+    );
+    expect(() =>
+      store.beginActionAttempt(marker, {
+        proposalId: freshId('prp'),
+        capabilityId: attempt.proposal.capabilityId,
+        rateLimitPerDay: null,
+        delegationGrantId: null,
+      }),
+    ).toThrow(/reservation is not bound to its proposal/u);
+    expect(() =>
+      store.beginActionAttempt(marker, {
+        proposalId: attempt.proposal.proposalId,
+        capabilityId: 'action.compensate',
+        rateLimitPerDay: null,
+        delegationGrantId: null,
+      }),
+    ).toThrow(/requires capability export\.continuity\.brief/u);
+    expect(store.getActionState(actionId)?.state).toBe('authorized');
+  });
+
   it('walks request→authorize→start→settle with paired verification', () => {
     const databasePath = freshDatabasePath('happy');
     const store = openStore(databasePath);
@@ -797,16 +985,17 @@ describe('action lifecycle storage', () => {
       input: { kind: 'action.retry', actionId } as JsonValue,
       principalKind: 'service',
     });
-    store.commitActionTransition({
-      events: [
-        actionEventFor(actionId, 'started', bundle.proposal.proposalId, {
-          attemptNumber: 2,
-        }),
-      ],
-      observation: null,
-      impactEdges: [],
-      ...bundle,
-    });
+    store.beginActionAttempt(
+      actionEventFor(actionId, 'started', bundle.proposal.proposalId, {
+        attemptNumber: 2,
+      }),
+      {
+        proposalId: bundle.proposal.proposalId,
+        capabilityId: bundle.proposal.capabilityId,
+        rateLimitPerDay: null,
+        delegationGrantId: null,
+      },
+    );
     expect(store.getActionState(actionId)?.attemptNumber).toBe(2);
     settleAction(store, actionId, 'succeeded', { attemptNumber: 2 });
     expect(store.getActionState(actionId)?.verified).toBe(true);
@@ -870,7 +1059,7 @@ describe('a delegation bound that does not depend on settlement', () => {
 
     const reserve = (actionId: string, effectKey: string): void => {
       const bundle = bundleFor(store, {
-        capabilityId: 'export.continuity.brief',
+        capabilityId: 'action.request',
         input: { kind: 'action.execute', actionId } as JsonValue,
         // The principal shape is irrelevant here: the bound is enforced by
         // the reservation table, not by who is asking.
@@ -931,7 +1120,7 @@ describe('a delegation bound that does not depend on settlement', () => {
 });
 
 describe('the versioned journal anchor', () => {
-  const anchorPathFor = (databasePath: string): string => {
+  const anchorPathFor = (): string => {
     const directory = realpathSync(
       mkdtempSync(join(TASK_TEMP_ROOT, 'anchor-')),
     );
@@ -954,7 +1143,7 @@ describe('the versioned journal anchor', () => {
      * forbid. The upgrade now happens under the same explicit confirmation.
      */
     const databasePath = freshDatabasePath('anchor-v1');
-    const journalAnchorPath = anchorPathFor(databasePath);
+    const journalAnchorPath = anchorPathFor();
     const bootstrapped = ContinuumSQLiteStore.open({
       databasePath,
       journalAnchorPath,

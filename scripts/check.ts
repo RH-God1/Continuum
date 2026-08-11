@@ -1,11 +1,126 @@
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { existsSync, lstatSync, readdirSync, readlinkSync } from 'node:fs';
 
 import { resolveNestedPnpm } from './lib/nested-pnpm.ts';
 import { requireNodeTestFiles } from './lib/test-inventory.ts';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const scratchRoot = resolve(projectRoot, '.agent-tmp');
+
+const scratchSnapshot = (): ReadonlyMap<string, string> => {
+  const snapshot = new Map<string, string>();
+  if (!existsSync(scratchRoot)) return snapshot;
+  const pending: readonly [string, string][] = [['', scratchRoot]];
+  const queue = [...pending];
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (current === undefined) break;
+    const [relativePath, absolutePath] = current;
+    for (const entry of readdirSync(absolutePath, { withFileTypes: true })) {
+      const entryRelative = relativePath.length === 0
+        ? entry.name
+        : `${relativePath}/${entry.name}`;
+      const entryAbsolute = resolve(absolutePath, entry.name);
+      const metadata = lstatSync(entryAbsolute);
+      if (entry.isDirectory()) {
+        snapshot.set(entryRelative, 'directory');
+        queue.push([entryRelative, entryAbsolute]);
+      } else if (entry.isSymbolicLink()) {
+        snapshot.set(entryRelative, `symlink:${readlinkSync(entryAbsolute)}`);
+      } else {
+        snapshot.set(
+          entryRelative,
+          `file:${String(metadata.size)}:${String(metadata.mtimeMs)}`,
+        );
+      }
+    }
+  }
+  return snapshot;
+};
+
+const scratchBefore = scratchSnapshot();
+
+const sourceFiles = (root: string): readonly string[] => {
+  const files: string[] = [];
+  if (!existsSync(root)) return files;
+  const pending = [root];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined) break;
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const absolute = resolve(current, entry.name);
+      if (entry.isDirectory()) pending.push(absolute);
+      else if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+        files.push(absolute);
+      }
+    }
+  }
+  return files.sort();
+};
+
+const compilerOutputStem = (path: string): string | null => {
+  for (const suffix of ['.d.ts.map', '.js.map', '.d.ts', '.js']) {
+    if (path.endsWith(suffix)) return path.slice(0, -suffix.length);
+  }
+  return null;
+};
+
+const verifyCompilerArtifacts = (): readonly string[] => {
+  const issues: string[] = [];
+  for (const parent of ['apps', 'packages']) {
+    const parentPath = resolve(projectRoot, parent);
+    for (const entry of readdirSync(parentPath, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const packageRoot = resolve(parentPath, entry.name);
+      if (!existsSync(resolve(packageRoot, 'tsconfig.build.json'))) continue;
+      const sources = sourceFiles(resolve(packageRoot, 'src'));
+      const expected = new Map<string, number>();
+      for (const source of sources) {
+        const stem = relative(packageRoot, source).slice(0, -'.ts'.length);
+        const sourceMtime = lstatSync(source).mtimeMs;
+        for (const suffix of ['.js', '.js.map', '.d.ts', '.d.ts.map']) {
+          expected.set(`${stem}${suffix}`, sourceMtime);
+        }
+      }
+      const distRoot = resolve(packageRoot, 'dist');
+      const allDistFiles: string[] = [];
+      if (existsSync(distRoot)) {
+        const pending = [distRoot];
+        while (pending.length > 0) {
+          const current = pending.pop();
+          if (current === undefined) break;
+          for (const output of readdirSync(current, { withFileTypes: true })) {
+            const absolute = resolve(current, output.name);
+            if (output.isDirectory()) pending.push(absolute);
+            else if (output.isFile()) allDistFiles.push(absolute);
+          }
+        }
+      }
+      const seen = new Set<string>();
+      for (const output of allDistFiles) {
+        const outputRelative = relative(distRoot, output);
+        if (compilerOutputStem(outputRelative) === null) continue;
+        seen.add(outputRelative);
+        const sourceMtime = expected.get(outputRelative);
+        if (sourceMtime === undefined) {
+          issues.push(`orphan:${relative(projectRoot, output)}`);
+        } else if (lstatSync(output).mtimeMs < sourceMtime) {
+          issues.push(`stale:${relative(projectRoot, output)}`);
+        }
+      }
+      for (const expectedOutput of expected.keys()) {
+        if (!seen.has(expectedOutput)) {
+          issues.push(
+            `missing:${relative(projectRoot, resolve(distRoot, expectedOutput))}`,
+          );
+        }
+      }
+    }
+  }
+  return issues.sort();
+};
 let rootTests: readonly string[];
 try {
   rootTests = requireNodeTestFiles(resolve(projectRoot, 'tests'));
@@ -13,42 +128,25 @@ try {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
-const checks: readonly (readonly [string, readonly string[]])[] = [
+type CheckStep = readonly [string, readonly string[]];
+
+// Build the whole dependency graph before any consumer is allowed to resolve
+// workspace package exports. Every package intentionally exports `dist/`, so
+// typechecking or testing first would consume missing or stale compiler output
+// and misdiagnose a build-state problem as a source defect.
+const buildChecks: readonly CheckStep[] = [
   ['node', ['scripts/verify-project-structure.ts']],
   ['node', ['scripts/verify-repository-boundary.ts']],
+  ['pnpm', ['run', 'build']],
+];
+
+const validationChecks: readonly CheckStep[] = [
+  ['pnpm', ['-r', '--workspace-concurrency=1', '--if-present', 'typecheck']],
+  ['pnpm', ['-r', '--workspace-concurrency=1', '--if-present', 'test']],
+  // Cross-workspace and frozen-evidence tests run after all source tests. A
+  // deliberately stale review packet may fail this phase, but it can no
+  // longer prevent the API/worker/compiler artifacts from being produced.
   ['node', ['--test', ...rootTests]],
-  ['pnpm', ['--filter', '@continuum/memory-kernel', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/memory-kernel', 'test']],
-  ['pnpm', ['--filter', '@continuum/memory-kernel', 'build']],
-  ['pnpm', ['--filter', '@continuum/contracts', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/contracts', 'test']],
-  ['pnpm', ['--filter', '@continuum/contracts', 'build']],
-  ['pnpm', ['--filter', '@continuum/memory-domain', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/memory-domain', 'test']],
-  ['pnpm', ['--filter', '@continuum/memory-domain', 'build']],
-  ['pnpm', ['--filter', '@continuum/storage-sqlite', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/storage-sqlite', 'test']],
-  ['pnpm', ['--filter', '@continuum/storage-sqlite', 'build']],
-  ['pnpm', ['--filter', '@continuum/minds-adapter', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/minds-adapter', 'test']],
-  ['pnpm', ['--filter', '@continuum/minds-adapter', 'build']],
-  ['pnpm', ['--filter', '@continuum/agency', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/agency', 'test']],
-  ['pnpm', ['--filter', '@continuum/agency', 'build']],
-  ['pnpm', ['--filter', '@continuum/controller', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/controller', 'test']],
-  ['pnpm', ['--filter', '@continuum/controller', 'build']],
-  ['pnpm', ['--filter', '@continuum/reconciliation', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/reconciliation', 'test']],
-  ['pnpm', ['--filter', '@continuum/reconciliation', 'build']],
-  ['pnpm', ['--filter', '@continuum/worker', 'typecheck']],
-  // Build before test: one worker test spawns the built bin to prove the
-  // process really starts, scans, and shuts down on a signal.
-  ['pnpm', ['--filter', '@continuum/worker', 'build']],
-  ['pnpm', ['--filter', '@continuum/worker', 'test']],
-  ['pnpm', ['--filter', '@continuum/api', 'typecheck']],
-  ['pnpm', ['--filter', '@continuum/api', 'test']],
-  ['pnpm', ['--filter', '@continuum/api', 'build']],
   // The capability doc claims to be a projection of the registry; this is
   // what makes that claim true rather than aspirational.
   ['node', ['scripts/generate-capability-docs.ts', '--check']],
@@ -63,54 +161,120 @@ const checks: readonly (readonly [string, readonly string[]])[] = [
 
 const nestedPnpm = resolveNestedPnpm(process.env, process.execPath);
 
-for (const [command, args] of checks) {
-  // 'pnpm' steps must not bet on a global pnpm (see lib/nested-pnpm.ts);
-  // 'node' steps reuse the exact binary already running this gate.
-  const [argv0, argv]: readonly [string, readonly string[]] =
-    command === 'pnpm'
-      ? [nestedPnpm.command, [...nestedPnpm.leadingArgs, ...args]]
-      : command === 'node'
-        ? [process.execPath, args]
-        : [command, args];
-  const result = spawnSync(argv0, [...argv], {
-    cwd: projectRoot,
-    encoding: 'utf8',
-    stdio: 'inherit',
-    shell: false
-  });
-  if (result.error !== undefined) {
-    // A spawn error has no exit status; reporting nothing here is how the
-    // gate once died silently. A check that cannot run is a failing check.
+const runChecks = (checks: readonly CheckStep[]): void => {
+  for (const [command, args] of checks) {
+    // 'pnpm' steps must not bet on a global pnpm (see lib/nested-pnpm.ts);
+    // 'node' steps reuse the exact binary already running this gate.
+    const [argv0, argv]: readonly [string, readonly string[]] =
+      command === 'pnpm'
+        ? [nestedPnpm.command, [...nestedPnpm.leadingArgs, ...args]]
+        : command === 'node'
+          ? [process.execPath, args]
+          : [command, args];
+    const result = spawnSync(argv0, [...argv], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      stdio: 'inherit',
+      shell: false
+    });
+    if (result.error !== undefined) {
+      // A spawn error has no exit status; reporting nothing here is how the
+      // gate once died silently. A check that cannot run is a failing check.
+      console.error(
+        JSON.stringify(
+          {
+            outcome: 'check_step_could_not_run',
+            step: [command, ...args].join(' '),
+            resolvedCommand: [argv0, ...argv].join(' '),
+            pnpmResolution: nestedPnpm.source,
+            error: result.error.message
+          },
+          null,
+          2
+        )
+      );
+      process.exitCode = 1;
+      break;
+    }
+    if (result.status !== 0) {
+      console.error(
+        JSON.stringify(
+          {
+            outcome: 'check_step_failed',
+            step: [command, ...args].join(' '),
+            exitCode: result.status,
+            signal: result.signal ?? null
+          },
+          null,
+          2
+        )
+      );
+      process.exitCode = result.status ?? 1;
+      break;
+    }
+  }
+};
+
+runChecks(buildChecks);
+if ((process.exitCode ?? 0) === 0) {
+  const artifactIssues = verifyCompilerArtifacts();
+  if (artifactIssues.length > 0) {
     console.error(
       JSON.stringify(
         {
-          outcome: 'check_step_could_not_run',
-          step: [command, ...args].join(' '),
-          resolvedCommand: [argv0, ...argv].join(' '),
-          pnpmResolution: nestedPnpm.source,
-          error: result.error.message
+          outcome: 'check_compiler_artifact_drift',
+          phase: 'after_build',
+          issues: artifactIssues,
         },
         null,
-        2
-      )
+        2,
+      ),
     );
     process.exitCode = 1;
-    break;
   }
-  if (result.status !== 0) {
+}
+if ((process.exitCode ?? 0) === 0) {
+  runChecks(validationChecks);
+}
+
+const scratchAfter = scratchSnapshot();
+const scratchChanges = [
+  ...[...scratchAfter.entries()]
+    .filter(([path, value]) => scratchBefore.get(path) !== value)
+    .map(([path]) => `added_or_changed:${path}`),
+  ...[...scratchBefore.keys()]
+    .filter((path) => !scratchAfter.has(path))
+    .map((path) => `removed:${path}`),
+].sort();
+if (scratchChanges.length > 0) {
+  console.error(
+    JSON.stringify(
+      {
+        outcome: 'check_scratch_residue_detected',
+        changes: scratchChanges.slice(0, 100),
+        omittedChanges: Math.max(0, scratchChanges.length - 100),
+      },
+      null,
+      2,
+    ),
+  );
+  process.exitCode = 1;
+}
+
+if ((process.exitCode ?? 0) === 0) {
+  const artifactIssues = verifyCompilerArtifacts();
+  if (artifactIssues.length > 0) {
     console.error(
       JSON.stringify(
         {
-          outcome: 'check_step_failed',
-          step: [command, ...args].join(' '),
-          exitCode: result.status,
-          signal: result.signal ?? null
+          outcome: 'check_compiler_artifact_drift',
+          phase: 'after_validation',
+          issues: artifactIssues,
         },
         null,
-        2
-      )
+        2,
+      ),
     );
-    process.exitCode = result.status ?? 1;
-    break;
+    process.exitCode = 1;
   }
 }

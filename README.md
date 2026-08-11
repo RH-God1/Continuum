@@ -7,20 +7,54 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 
 ## 当前状态
 
-`VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE`（此前状态 `CONTINUITY_DESK_LANDED` 与
+`COLOPHON_MVP_LOCAL_OPERABLE` + `COLOPHON_SEAL_ASSURANCE_V0_2_LOCAL_OPERABLE` +
+`VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE` +
+`PERSONAL_TRUST_LENS_LOCAL_OPERABLE_LIVE_CALL_READY`（此前状态
+`BAZAAR_TRUST_LENS_V0_1_LOCAL_OPERABLE`、`CONTINUITY_DESK_LANDED` 与
 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
 
 本轮刻意**不**使用 `LANDED`：该阶段没有部署验证，行动平面只有一个本机适配器，
 常驻 Worker 没有守护、重启策略或告警。按 `docs/INVARIANTS.md` 的事实等级，
 `LOCAL_OPERABLE` 是当前证据支持的最高等级。
 
-当前代码已经形成可在本机运行和重启恢复的产品切片：
+当前代码已经形成可在本机运行和重启恢复的产品切片。当前唯一参赛产品主线是
+`Continuum Colophon — Verifiable Lineage for Persistent Minds`；Contribution Airlock
+是它的内嵌内核，不是第二个产品：
+
+- Continuum Colophon：Creator 用 Contribution Capsule 明确允许任务、最小上下文、
+  排除项和 Context Lease；每次人工交接、观察到的贡献、Artifact 派生、人类审批、
+  争议、外部发布记录、边界复核与零上下文 recall 核对进入模型外只追加谱系；
+  产品只声明 `Machine-verifiable Observed Contribution Lineage`，不认证法律作者身份；
+- Colophon Seal 实验 Trust Core：项目所有者已决定用交易对手共同确认、独立透明度锚、
+  Supersession/Status 和独立 Trusted Verifier 替换面向外部的运营方中心信任核心，
+  同时保留 Claim Compiler、Proof Airlock、Audience Binding、泄漏报告与 Non-claims。
+  当前已按 ADR-010/ADR-011 实现实验 JSON/Ed25519 Profile、A/N/D/T 正交保证、
+  k-of-n Non-equivocation Receipt、Reject Coverage Matrix、朴素 Oracle、P1—P8、
+  离线 CLI、Schema v11 只追加验证记录、Schema v12 Anchor 准入、Proposal Gate、API 与
+  Web Seal Laboratory；
+  它们可在本地真实运行，当前为 D2/T0、`independent_crypto_review=none`、
+  `production_security_approval=false`。该 Profile 不是 WebAuthn/COSE/SCITT，现有
+  Gate/Journal Anchor 也不能冒充交易对手共同签名或独立 Transparency Receipt；
+- Policy-constrained Context Minimization：父→子 Capsule 的非公开 creator context
+  只能保留原摘要或带排除理由地减少，不能新增、变形或复活；Controller 在可复制
+  预览形成前检查，重放时再次检查；
+- 诚实的人工交接边界：本轮没有自动发送 Capsule。Disclosure Receipt 固定记录
+  `retention_status=provider_unknown`、`propagation_status=unknown`、
+  `lease_enforcement=not_enforceable_externally`；Mind 输出与 recall 只记为
+  `operator_attested`，没有伪装成第一方 Adapter 实际观察；
 
 - 第一方 Memory Kernel：严格 Plain JSON、Canonical JSON、SHA-256、只追加事件链；
 - Zod 合同与 Memory Domain：Source、Proposal、Evidence、Memory、Grounding、
   Simulation、Commitment、Conflict 与 Reconciliation；
-- SQLite Schema v7：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
-  回执、模拟、注意力事件、可信时钟限速账本、不可变实例身份；
+- SQLite Schema v12：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
+  回执、模拟、注意力事件、可信时钟限速账本、不可变实例身份，以及与
+  `COMPLETED explanation` 审计原子配对的只追加 Personal Trust Lens 解释记录；
+  v9 将可重建的 agency 最新态投影主键收窄到 Workspace，避免跨 Workspace
+  存在性泄露；v10 增加 `colophon_lineage_events` 只追加权威、可重建
+  `colophon_projects` 投影，以及与成功 Gate Receipt 的精确批次配对校验；v11 新增
+  `colophon_seal_verifications` 只追加验证观察，保存 Bundle/报告与外部 Trust Store
+  身份摘要，不把结果升级成项目真相；v12 新增外部 Journal Anchor 绑定的只追加
+  准入记录，数据库一旦显式绑定就不能在省略 Anchor 时继续写入；
 - 仓库外日志头锚点：真实本地库已绑定到
   `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`，
   每次最外层权威事务与锚点在同一 SQLite 事务边界内推进；
@@ -29,12 +63,30 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - 第一方 Minds HTTP Transport 与 Adapter：严格协议解析、只读 Mind 清单／详情／
   余额健康检查、出站批准、预算与 Kill Switch、AbortSignal 传播、历史水位线、
   回声防误归因以及错误对象降敏；
-- 127.0.0.1 API 与无外部依赖 Web 演示面：Host/Origin/JSON 媒体类型防护，
-  所有权威写入仍经过 Proposal Gate；状态响应不含数据库／锚点绝对路径；
+- Bazaar Trust Lens v0.1：无 Key 的公开 Bazaar `search`／`inspect`、六维能力暴露、
+  Blast Radius、六类保守 signals、Observed／Inferred／Unknown 证据账本、稳定
+  observable-surface fingerprint、本地报告 delta，以及无脚本/无外部资源的独立
+  HTML 报告；它不 Equip、不批准能力，也不是安全认证；
+- Personal Trust Lens：在上述确定性报告之后，由所有者选择同 Workspace 的 active
+  human-approved 记忆和本次临时陈述；prepare 只生成精确出站清单，最终按钮再次验证
+  候选表面与两个 SHA-256 后才允许一次 `explanation` 调用。结构化 Mind 结果只引用
+  已发送 evidence/context，作为非权威解释原子入库并按 requestId 回放；不 Equip、
+  不审批记忆、不改变确定性报告；
+- 127.0.0.1 API 与无外部依赖 Web 产品面：Host/Origin/JSON 媒体类型防护，
+  所有权威写入仍经过 Proposal Gate；状态响应不含数据库／锚点绝对路径；公开
+  Trust Lens 无 Key 可用，只有服务端完整配置后才暴露一个两步确认的 Ask Mind 路径；
+  Colophon 的准备缓存有界且只驻留进程内，执行时重验 Workspace、展示摘要、
+  确认期限和权威状态切片；
 - 用量与原生记忆置换对账的本地半环；
 - 桌面启动器 `Continuum.app`（`apps/desktop` + `scripts/build-desktop-app.ts`）：
   指向规范仓库的薄壳，从非秘密身份记录读取配置，启动／打开／优雅停止本地
   产品面；不接触 API Key，不复制仓库或数据库；
+- Agent-opaque Keychain API Channel（`apps/secret-broker` + ADR-007）：Codex 与
+  Claude Code 通过同一个无 Key MCP 选择编译期 provider/operation，由原生
+  Broker 从 Keychain 读 Key 并完成 API 调用；Agent 不能指定任意路由或得到
+  Key。当前实调 provider 只有 Minds 的只读 GET；付费、写入、消息、Equip、
+  记忆出站和桌面 Ask Mind 均没有被隐式授权；Shell 的 `minds` 兼容入口也只经
+  同一 Broker 执行只读命令，不向父 Shell 或任意子进程注入 Key；
 - 可验证智能体层（v6）：意图、约束、决策、目标／任务、授权、能力缺口、修复提案
   以只追加 `agency_events` 记录并投影为最新快照；约束图按 scope／主体／能力前缀
   解析且只能收紧裁决；上下文编译器把被排除的记录连同原因一起返回；计划的
@@ -52,7 +104,9 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
   `action.compensate` 以「目标不再匹配原始预期」证明撤销确实发生；
 - 获取与批评：能力获取止于适配器提案（运行期不自我扩展注册表），
   独立批评器输出五种裁决且恒不自称独立审查；
-- Continuity Desk（`apps/web`）：事件/意图驱动的连续性工作台——「现在需要你」
+- Creator Colophon Page + Continuity Desk（`apps/web`）：首屏是纸张、墨色与朱红
+  印记的创作谱系面，使用真实同源 API 完成项目、Capsule、贡献、审批、边界、争议、
+  发布观察与 recall 核对；原有事件/意图驱动的连续性工作台继续保留——「现在需要你」
   卡片流（触发原因、涉及记忆与证据、动作后果、事后回执）、模拟空间、权威
   记忆、AI 座席授权面板与审计轨迹；按钮自述来自与 Mind 座席共用的能力目录
   （`GET /api/capabilities`，风险等级由注册表推导）；
@@ -70,6 +124,16 @@ Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时
 
 以下结论必须严格区分：
 
+- `COLOPHON_MVP_LOCAL_OPERABLE`：contracts、Airlock、Schema v10、Gate、API 与
+  Creator Web surface 已接入真实本地路径；隔离浏览器验证走完创建→人工交接回执→
+  贡献/派生→审批→边界暂停/复核→发布观察→recall→争议，并完成移动端与 a11y 检查；
+  本轮 live Minds 调用、Cognition 消耗和外部发布均为 0；
+- `COLOPHON_SEAL_EXPERIMENTAL_LOCAL_OPERABLE`：严格纯数据 Bundle、分离 Trust Store、
+  角色感知 A0—A4、N0—N3、D2/T0、Checkpoint/Merkle、签名 Receipt/Status、
+  Reject Coverage Matrix、Oracle/属性/fuzz、离线 CLI、Gate/API/Web 与 Schema v12
+  路径已本地实现并回归（Seal 记录始于 v11，Anchor 准入为 v12）；它不代表真实交易对手签名、现实外部 Witness/Monitor、
+  WebAuthn/COSE/SCITT 合规、独立审查、生产安全批准或部署；
+
 - `OPERABLE_LOCAL_SLICE`：本地 API/Web、SQLite 重放、stub Continue Work 和人工
   审阅路径可运行并有集成测试；桌面启动器完成真实启动→探测→优雅停止循环；
 - `LIVE_CONTRACT_VERIFIED_ONCE`：2026-08-06 曾在用户明确授权下完成一次极小
@@ -78,6 +142,16 @@ Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时
   根级门禁全部通过（数量见 `docs/STATUS.md`），含一次真实本机文件导出并由独立读回路径复验；v5→v6 迁移已先在隔离副本演练、
   再在**真实 live 库**上有人值守执行并复验（完整性与锚点 verified，8 条权威事件
   不变）；本轮**没有**发生任何付费 Minds 调用；
+- `BAZAAR_TRUST_LENS_READONLY_LIVE_VERIFIED`：2026-08-08 在显式移除 Key 环境变量后，
+  对公开 Bazaar 的 Gmail 完整版、Gmail 只读版与一个 Skill 执行真实 GET；完整版
+  如实暴露 list 60／detail 30 的矛盾，只读版没有观察到写／删／外发，缺工具表面的
+  Skill 返回 `INDETERMINATE`。这不是运行时行为、OAuth scope 或安全验证；
+- `PERSONAL_TRUST_LENS_PUBLIC_RUNTIME_VERIFIED`：真实 live Schema v7→v8 纯追加迁移、
+  座席绑定 v1→v2（新增 `explanation` 授权）、DB/Anchor 成对重开以及本地 Web 的
+  搜索→真实公开候选→六维报告→选择一条 active human-approved 记忆→prepare 均已
+  实际运行。Animoca Minds Auth 的 135/9 工具矛盾和通用 `ExecuteAction` 使首版分类
+  缺陷暴露并已修正；本轮 Builder Key 尚未进入服务进程，因此最终 Ask Mind 按钮保持
+  禁用、解释记录为 0、Cognition 消耗为 0，不能声称 live explanation 已完成；
 - `LIVE_RECALL_REVERIFIED_POST_FIX`：2026-08-07 晚，在所有者按
   doctor→consent 顺序的明确授权下，修复后的发送路径完成第二次窄范围付费
   闭环（单次 grounded recall）：出站清单以当轮 payload SHA-256 绑定双同意，
@@ -102,6 +176,10 @@ Transport 为幂等 GET 增加单次有界连接重试（POST 明确排除以防
 corepack pnpm check
 corepack pnpm status:generate
 corepack pnpm docs:capabilities
+corepack pnpm secret-broker:build
+corepack pnpm secret-broker:verify
+corepack pnpm --filter @continuum/bazaar-trust-lens build
+node packages/bazaar-trust-lens/dist/src/cli.js search gmail --kind all
 ```
 
 桌面应用构建与安装（薄壳启动器，详见 `apps/desktop/README.md`）：
@@ -130,8 +208,14 @@ pnpm journal-anchor:verify
 3. `docs/ARCHITECTURE.md`
 4. `docs/INVARIANTS.md`
 5. `docs/adr/ADR-004-total-severance.md`
-6. `docs/MINDS_PROTOCOL.md`
-7. `docs/CLAIMS.md`
-8. `docs/LIMITATIONS.md`
-9. `docs/IDEA_PROVENANCE.md`
-10. `docs/TEST_REPORT.md`
+6. `docs/adr/ADR-008-continuum-colophon.md`
+7. `docs/adr/ADR-009-colophon-seal-trust-core.md`
+8. `docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md`
+9. `docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md`
+10. `docs/COLOPHON_TRACEABILITY.md`
+11. `docs/adr/ADR-005-bazaar-trust-lens-boundary.md`
+12. `docs/MINDS_PROTOCOL.md`
+13. `docs/CLAIMS.md`
+14. `docs/LIMITATIONS.md`
+15. `docs/IDEA_PROVENANCE.md`
+16. `docs/TEST_REPORT.md`

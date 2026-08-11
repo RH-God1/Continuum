@@ -14,6 +14,7 @@ interface RecordedRequest {
   readonly method: string;
   readonly headers: Record<string, string>;
   readonly body: string | undefined;
+  readonly redirect: RequestRedirect | undefined;
 }
 
 const jsonResponse = (body: unknown, status = 200): Response =>
@@ -70,6 +71,7 @@ class ScriptedFetch {
       method: init?.method ?? 'GET',
       headers: { ...((init?.headers ?? {}) as Record<string, string>) },
       body: typeof init?.body === 'string' ? init.body : undefined,
+      redirect: init?.redirect,
     });
     const next = this.#queue.shift();
     if (next === undefined) {
@@ -118,6 +120,7 @@ describe('request shape and authentication', () => {
     expect(request?.headers[BUILDER_API_KEY_HEADER]).toBe('padded-key');
     expect(request?.headers['Accept']).toBe('application/json');
     expect(request?.method).toBe('GET');
+    expect(request?.redirect).toBe('error');
   });
 
   it('refuses an empty key at construction', () => {
@@ -194,6 +197,17 @@ describe('error surfaces', () => {
     );
   });
 
+  it('never exposes a merely well-shaped upstream string as a local error code', async () => {
+    const canary = 'sk-live-CANARY0123456789abcdefXYZ';
+    const { port } = client([jsonResponse({ error: canary }, 500)]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect((failure as MindsApiError).code).toBe(
+      'unrecognized_upstream_code',
+    );
+    expect(JSON.stringify(failure)).not.toContain(canary);
+    expect(String(failure)).not.toContain(canary);
+  });
+
   it('never retains non-JSON error bodies', async () => {
     const { port } = client([textResponse('gateway exploded', 500)]);
     const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
@@ -262,6 +276,32 @@ describe('error surfaces', () => {
     expect(inspectable).not.toContain(BUILDER_API_KEY_HEADER);
     expect(failure.code).toBe('http_error');
     expect('cause' in failure).toBe(false);
+  });
+});
+
+describe('response byte limits', () => {
+  it('rejects an oversized successful JSON body before parsing it', async () => {
+    const oversized = JSON.stringify({ payload: 'x'.repeat(4 * 1_024 * 1_024) });
+    const { port } = client([
+      new Response(oversized, {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ]);
+    await expect(port.getMind(MIND_ID)).rejects.toMatchObject({
+      code: 'response_too_large',
+      status: 200,
+    });
+  });
+
+  it('rejects an oversized error body without retaining its content', async () => {
+    const sentinel = 'oversized-sensitive-upstream-body';
+    const { port } = client([
+      textResponse(`${sentinel}${'x'.repeat(64 * 1_024)}`, 500),
+    ]);
+    const failure = await port.getMind(MIND_ID).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'response_too_large', status: 500 });
+    expect(String(failure)).not.toContain(sentinel);
   });
 });
 
@@ -454,7 +494,7 @@ describe('message sanitisation', () => {
 });
 
 describe('cognition usage (reconciliation read)', () => {
-  it('queries the usage endpoint with window parameters and passes payload through', async () => {
+  it('queries the usage endpoint with window parameters for downstream projection', async () => {
     const { port, scripted } = client([
       jsonResponse({ data: [{ interval: 'day', total: 3 }] }),
     ]);
@@ -553,6 +593,7 @@ describe('waitForReply', () => {
     expect(scripted.requests).toHaveLength(1);
     expect(scripted.requests[0]?.url).toContain('/v1/messaging/events?alias=a');
     expect(scripted.requests[0]?.headers['Accept']).toBe('text/event-stream');
+    expect(scripted.requests[0]?.redirect).toBe('error');
   });
 
   it('falls back to history polling when the stream fails, then finds the reply', async () => {
@@ -583,6 +624,17 @@ describe('waitForReply', () => {
     ]);
     const outcome = await port.waitForReply({ alias: 'a', timeoutMs: 0 });
     expect(outcome).toEqual({ timedOut: true });
+    expect(scripted.requests).toHaveLength(2);
+  });
+
+  it('abandons an unterminated oversized SSE frame and falls back safely', async () => {
+    const { port, scripted } = client([
+      sseResponse([`data: ${'x'.repeat(1 * 1_024 * 1_024)}`]),
+      jsonResponse([]),
+    ]);
+    await expect(
+      port.waitForReply({ alias: 'a', timeoutMs: 0 }),
+    ).resolves.toEqual({ timedOut: true });
     expect(scripted.requests).toHaveLength(2);
   });
 

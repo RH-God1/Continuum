@@ -1,10 +1,10 @@
 # Continuum Test Report
 
-> status: VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE
-> recorded_at: 2026-08-08（可验证智能体阶段）
+> status: COLOPHON_MVP_LOCAL_OPERABLE + COLOPHON_SEAL_EXPERIMENTAL_LOCAL_OPERABLE_NOT_PRODUCTION + VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE
+> recorded_at: 2026-08-10（追加 Colophon Seal 实验实现、对抗性自审与完整回归证据）
 > environment: macOS 26.3, Node v24.16.0, corepack pnpm 11.9.0（本机无独立 pnpm）
-> repository: `main@7aeeba6` + 本任务收尾提交
-> task: CONTINUUM-AGENCY-20260808
+> repository: `main@0468230` + 当前保留的未提交工作树（未 stage/commit/push）
+> current_task: CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810
 > independent_review: not_performed（实现与审查为同一执行主体）
 
 ## 1. 根级门禁
@@ -209,9 +209,868 @@ anchor sha256 bdc0f093… 前后一致
 - 补偿路径（`compensate`）已写入但无调用方，属 `WRITTEN`；`notifyOwner` 义务
   被声明但无实现；
 - 未做突然断电、磁盘写缓存失效、文件系统损坏、跨进程并发或部署重挂载测试；
-- `CapabilityReliability.userCorrections` 恒为 0（缺少数据源，不代表未发生纠正）；
+- `CapabilityReliability.userCorrections` 已统计指向 action 的 RepairProposal；外部手工
+  纠正而未提交 RepairProposal 的情况仍不可见，因此 0 不代表现实中未发生纠正；
 - 影响图只含被显式声明的边（声明证据边、目标→意图、任务→目标、动作→任务/目标），
   修复提案覆盖范围以此为限并在截断时上报；
 - `beginActionAttempt` 不校验 `proposalId` 对应真实提案（此时回执尚不存在）；
   伪造的尝试会以未结算动作出现，可由 `reconcileAction` 清除；
 - `requireSuccessfulReceipt` 只校验回执存在且成功，不校验其对应同一能力。
+
+## 5. Bazaar Trust Lens v0.1 收尾验证（2026-08-08）
+
+### 5.1 首轮失败与修复
+
+- 首次类型检查发现 `parseSavedCandidateCapabilityReport` 对 `unknown` 的缩窄不成立；
+  改为显式结构校验，并补充候选字段、六维完整性与 fingerprint 防篡改检查。
+- 首次报告测试为 21/22：断言把已转义的文字 `&lt;img src=...&gt;` 误当真实标签属性。
+  证实输出不存在实际 `<img>`／`<script>` 后，将断言收紧到真实标签中的属性，重跑通过。
+- 首次 Playwright 渲染因 bundled Chromium 不存在而失败；没有下载新浏览器，改用本机
+  已安装 Chrome 后成功。后续视觉审查发现并修复：60/30 工具矛盾只在 JSON、HTML
+  unknown 截断会隐藏词典限制、移动端三列表格过密三项透明度/可读性问题。
+- 审查还修复了普通 `message/email` 被误判为“对外通信”、响应体读取期间取消未映射、
+  `localeCompare` 可能让 fingerprint 随 locale 漂移，以及 list/detail 缺字段不补齐。
+
+### 5.2 包级最终结果
+
+```text
+corepack pnpm --filter @continuum/bazaar-trust-lens typecheck  PASS
+corepack pnpm --filter @continuum/bazaar-trust-lens test       PASS — 5 files / 25 tests
+corepack pnpm --filter @continuum/bazaar-trust-lens build      PASS
+```
+
+覆盖：固定主机 GET-only/无认证头、响应边界、body-stream abort、错误降敏、真实字段
+规范化、控制字节和 unsafe ID、list/detail 矛盾、只读通信误报、限制性命名不一致、
+Skill unknown、稳定 fingerprint、delta、篡改拒绝、HTML 注入/离线性/响应式语义、
+CLI search/inspect/diff 与错误码。
+
+### 5.3 真实公开 Bazaar（无 Key）
+
+实际命令均以 `env -u MINDS_BUILDER_API_KEY -u BUILDER_API_KEY` 执行；只产生公开 GET，
+没有 Equip、Minds 消息或 Cognition：
+
+| candidate | public result | report result |
+|---|---|---|
+| Gmail Suite v3 `dcbc93b2-...` | list 60 tools / detail 30 | BROAD；R/W/D/COMM high，AUTH medium，FIN none_observed；矛盾可见 |
+| Gmail Suite READ ONLY `e98f94b9-...` | list/detail 11/11 | READ high、AUTH medium；W/D/COMM/FIN none_observed；external_side_effect not_detected |
+| Google_Auth_Manager `d480453e-...` | Skill detail 无 tool surface | 六维 unknown，INDETERMINATE |
+
+两次独立 Gmail GET 观察的 surface fingerprint 相同
+`sha256:fcd51696327b78537caafbeeee7e746cad29c9eef2f1095208478e77203a2c1b`；
+CLI delta 返回 unchanged、0 tool changes。它只证明当时两份公开观察相同。
+
+### 5.4 真实 HTML 与根级回归
+
+- 本机 Chrome：1440×1000 与 390×844；两者 `scrollWidth == clientWidth`；6 个能力卡、
+  9 行透明度完整；移动端 table computed display 为 block；脚本 0、图片 0；网络记录只
+  含本地 `file://...gmail-suite-v3.html`。
+- `corepack pnpm check`：PASS；结构 234、边界 6 不变量、全部包 typecheck/test/build、
+  文档投影检查与真实文件型 SQLite operational smoke 全通过；合计 491 项测试；smoke
+  `spentCognition=0`、`networkCalls=0`。
+
+未执行：Equip、付费 Minds、OAuth scope、运行时行为、生产部署、自动采样/告警、
+不同模型或独立人员审查。`independent_review: not_performed`。
+
+## 6. Personal Trust Lens 真实产品接线（2026-08-08）
+
+### 6.1 第一轮实现与真实运行发现
+
+- 新增选择性个人上下文、双哈希 prepare/execute、专用 `explanation` task、固定结构化
+  输出、SQLite v8 原子记录与 API/Web 入口后，定向合同、Adapter、Storage、Controller
+  和 HTTP 测试通过。
+- live 主库有人值守纯追加迁移 v7→v8；active `MindsPrincipalBinding` 追加 v2，只增加
+  `explanation` 允许范围。迁移后仍为 8 条权威记忆事件、1 Workspace，完整性与仓库外
+  v2 Anchor 均 verified，`journalAnchorCoverage=all_authority_journals`。
+- 真实本地 API/Web 在无 Key 模式运行：搜索 `github` 返回 2 个公开候选；选择
+  Animoca Minds Auth `10ee782c-bb2e-f111-ad1d-0ea9a5017e89`，list 声明 135 个工具、
+  detail 返回 9 个并包含 `ConnectUser`、`ExecuteAction`。首版报告误称未观察到 write／
+  external side effect，说明旧 491 项绿色测试没有覆盖通用 action broker。
+- 修复后重新读取同一真实候选：总体 `BROAD_OBSERVED_CAPABILITY_SURFACE`；read high、
+  write medium、authority high；通用执行器未公开的 delete/communicate/financial 下游
+  改为 unknown；135/9 scope mismatch、sensitive action 与 external side effect 均可见。
+  同时增加“读取型 POST 且无变更信号”回归，避免把 RPC search 机械扩大为 write。
+
+### 6.2 选择性上下文与浏览器流程
+
+- 在真实 live 数据中选择一条 active + human-approved 记忆
+  `mem_8c2fab56-cbf7-42df-8c3d-4f121288d95e`，页面展示其精确文本、候选公开报告、问题、
+  发送字段、payload SHA-256 与 presentation SHA-256。
+- prepare 只做本地计算；没有写入 `trust_lens_explanations`，没有 Minds 消息，没有
+  Cognition。因为服务进程没有 `MINDS_BUILDER_API_KEY`，最终按钮保持 disabled，状态
+  明确显示“Ask Mind 未配置服务端凭据”。
+- UI 在真实 Chrome 中完成搜索、候选选择、六维报告、证据／未知、记忆选择、prepare
+  与 manifest 展开检查；未观察到明显横向溢出或内容遮挡。该证据是本机交互审查，
+  不是不同模型或独立 UX 审查。
+
+### 6.3 审查中追加修复
+
+- 通用 `appendMindsAuditRecord` 原先仍可单独写入 `COMPLETED explanation`，绕过解释
+  与审计原子配对，下一次开库会触发完整性失败。现在存储层直接拒绝，只有
+  `commitPersonalTrustLensExplanation` 可提交完成态；回归确认失败写入计数仍为 0。
+- API preflight 原先对 STARTED-only 调用只有“永久阻止”而没有 HTTP 运行面的恢复
+  配置。现在默认仍禁止盲重试，但操作者审查审计及 Minds 历史后，可用
+  `CONTINUUM_ACKNOWLEDGE_DANGLING` 精确确认旧 interaction 再重启；确认不删除、补写
+  或预先放行其他调用。
+- 默认问题由“这个候选是否适合”改为要求同时说明价值、条件、未知以及支持／反对装备
+  的证据，并明确不得默认赞成或反对，避免模型被界面单向引导。
+- 最新真实 Chrome 复走中，第一次候选 detail 读取遭遇 connection-level `TypeError`；
+  旧页面只弹 toast、报告区永久停留在“正在读取”。现在固定主机的无副作用 GET 只对
+  network_error 单次重试，且最终失败会替换成明确的“本次公开读取未完成”重试卡。
+  重启最新版后同一真实搜索→检查→选记忆→prepare 成功完成。
+
+### 6.4 当前全仓库结果
+
+实际命令：
+
+```text
+pnpm --filter @continuum/bazaar-trust-lens typecheck/test/build  PASS — 28 tests
+pnpm --filter @continuum/storage-sqlite typecheck/test/build    PASS — 58 tests
+pnpm --filter @continuum/api typecheck/test/build               PASS — 26 tests
+pnpm check                                                       PASS
+```
+
+首次全量 `pnpm check` 合计 503 项；加入真实网络失败回归后，最终门禁实测为 504 项：
+root 21、memory-kernel 23、contracts 57、memory-domain 14、storage-sqlite 58、
+minds-adapter 63、bazaar-trust-lens 28、agency 26、controller 164、
+reconciliation 10、worker 14、api 26。全部类型检查／构建通过；Capability docs current；
+真实文件型 operational smoke 完成 API 启动、声明、计划、真实本机文件效果、独立读回、
+停止、Anchor 复验、重启恢复、Worker pass 与双连接，`networkCalls=0`、
+`spentCognition=0`。
+
+### 6.5 仍未执行
+
+- 本轮授权的一次真实 Minds explanation 尚未执行：Builder Console 中现有 active Key
+  的秘密值不可恢复，服务端环境也未配置 Key。需要所有者安全配置现有 Key，或明确授权
+  新建专用 `continuum-runtime` Key；不得用离线 provider 测试冒充。
+- 未 Equip、未自动 Equip、未读取真实 OAuth grant、未执行候选运行时行为、未生产部署、
+  未签名／公证桌面应用、未执行独立审查。
+
+`independent_review: not_performed`
+
+## 7. Colophon Seal 安全/证据规范候选（2026-08-10）
+
+### 7.1 范围与固定状态
+
+本轮完整读取项目所有者的两份裁决后，把 Colophon 面向外部的信任核心
+冻结为：
+
+```text
+Colophon Seal — Countersigned, Transparency-Anchored,
+Claim-Scoped Lineage Attestation
+```
+
+本轮不实现密码学运行时，因为用户裁决把具名独立密码学审查设为实现前门禁。
+固定状态为：
+
+```text
+architecture_candidate = true
+model_adversarial_review = performed
+independent_crypto_review = not_performed
+production_security_approval = false
+implementation_status = specification_only
+```
+
+规范对象为 `docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md` v0.1.0，
+SHA-256 为
+`d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010`。
+`docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md` 绑定该精确 Digest，并冻结具名
+审查者信息、独立性、必审范围、10 个必答问题、Finding 字段和允许结论。
+
+### 7.2 变更前恢复点
+
+- backup id：`CONTINUUM-COLOPHON-SEAL-SPEC-BASELINE-20260810-122807-9f593498`；
+- 精确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260810-122807__CONTINUUM-COLOPHON-SEAL-SPEC-20260810__9f593498`；
+- 2100 个项目文件、9,639,538 字节，另有 20,480 字节匹配 Anchor；
+- 内容校验无差异，2100/2100 文件 SHA-256 和权限清单已生成；
+- 备份 DB + Anchor 成对只读重开为 verified，8 events、1 Workspace、0 issues；
+- 不包含 Keychain 条目、Key 值、Broker 日志或 Socket。
+
+### 7.3 对抗性设计审查结论
+
+本次模型自审查不构成独立密码学审查，但在用户的方案 B 上增加了四个承重性
+风险/解法，已进入规范与外部审查问题：
+
+1. **多签发者映射**：SCITT Signed Statement 是单 Issuer 对象；多个 Steward
+   必须分别对同一 Claim Digest 生成可验证 Evidence，不得把未定义的“多签包”
+   直接称为 SCITT Statement。
+2. **WebAuthn 不是 SCITT 签名格式**：WebAuthn Assertion 的 RP ID、Origin、
+   challenge、UP/UV 与 authenticator data 必须作为独立证据验证，不能直接当作
+   COSE_Sign1。
+3. **双层分叉问题**：`anchor_slot_id` 把同一作品/序号的矛盾 Checkpoint
+   压到可比较槽位，但恶意运营方仍可在创世时向不同参与方展示不同
+   `work_subject`。因此创世 Subject Commitment 也必须由相关 Steward 共同绑定并
+   外部登记。
+4. **Credential Registry 是信任根**：WebAuthn 签名只证明某凭据控制；账号身份、
+   法律身份、角色资格、恢复和轮换必须由独立可审计的 Registry/Authority 语义
+   提供，不得从“签名有效”自动升格。
+
+另外，规范将历史密码学有效性与当前状态分离，验证结果必须使用
+`PASS / FAIL / PARTIAL / STALE / NOT_PROVEN` 的逐属性结果；纯数据 Bundle
+和 Presentation HTML 都不能携带自我授信的根或唯一判定逻辑。
+
+### 7.4 首轮失败、根因与修复
+
+新增规范门首次定向运行为 6 项中 4 通过、2 失败。两个失败均来自新测试使用
+`.` 跨越 Markdown 换行，而不是规范缺少边界。将其修正为分立语义断言后，第二次
+运行又发现 Markdown 反引号在 TypeScript template literal 中被过度转义。最终改用精确
+字节 `includes` 并直接计算规范 SHA-256。
+
+修复后：
+
+```text
+node --test tests/colophon-seal-spec.test.ts
+PASS — 7 tests, 0 failed, 0 skipped
+```
+
+没有删除失败断言；规范的精确字节在修复测试时保持不变。
+
+### 7.5 结构、安全、全仓与 live 数据证据
+
+```text
+node scripts/verify-project-structure.ts                 PASS — 279 formal / 43 critical paths
+node scripts/verify-repository-boundary.ts               PASS — 6 repository-severance invariants
+git diff --check                                         PASS
+corepack pnpm audit --prod --audit-level=low --json     PASS — 0 advisories at all severities
+corepack pnpm check                                      PASS — root 34 + packages 532 = 566 tests
+corepack pnpm status:generate                            PASS — docs/STATUS.md regenerated from 566 tests
+```
+
+所有 Workspace 类型检查、构建、套件和操作烟测通过。操作烟测含隔离文件型 SQLite、
+外部临时 Anchor、真实本地 API socket、文件效果独立读回、停机、重启、Worker 和双连接；
+`networkCalls=0`、`spentCognition=0`。
+
+live 数据对只读复验：
+
+```text
+database SHA-256 before/after  060065d0338621353e0cbed8b9001845445a40d4525452c5cc2ae2de0f0d3046
+anchor SHA-256 before/after    811b7f5f045b6c8c844a9b77eefc01e3c188a46da6050fae8a4f0dbea0bf74b9
+journalTailAnchor             verified
+journalAnchorCoverage         all_authority_journals
+authorityIntegrity            verified
+events / workspaces / issues  8 / 1 / 0
+```
+
+源 SQLite 在验证前后完全同哈希；工具只对一致性临时副本做重建，然后删除临时副本。
+
+### 7.6 未验证范围与残余风险
+
+- 未执行具名独立密码学审查；
+- 未实现或测试 WebAuthn 共同签名、SCITT/COSE Receipt、外部 Transparency
+  Service/Witness、Status Service、Seal Bundle 或 Trusted Verifier；
+- 未做跨语言规范编码互操作、密码测试向量、攻击演练、实现级安全审查或部署；
+- 既有 Secret Broker 的 `SecKeychain*`/`SecACL*` 依赖继续产生 macOS deprecation
+  warning；当前构建通过，但它是未来宿主兼容风险，与本轮 Seal 规范无关；
+- 没有访问真实 Minds、没有读取或输出 Key、没有 Cognition 消耗、没有付款、
+  没有发送/发布/部署/外部写入。
+
+`independent_review: not_performed`
+
+## 8. Continuum Colophon 本地 MVP（2026-08-09—10）
+
+> task_id: `CONTINUUM-COLOPHON-MVP-20260809`
+> product_line: `Continuum Colophon — Verifiable Lineage for Persistent Minds`
+> scope: contracts → Airlock → Schema v10 → Gate/Controller → loopback API → Creator Web → live migration/restart
+> explicit exclusions: Cognition 充值、真实 Minds、Cognition 消耗、Circle/Equip、付款、自动发送、外部发布、部署和独立审查
+
+### 8.1 变更前恢复点
+
+- backup id：`CONTINUUM-COLOPHON-MVP-BASELINE-20260809-234236-3f7bfd8e`；
+- 精确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260809-234236__CONTINUUM-COLOPHON-MVP-20260809__3f7bfd8e`；
+- 2003 个项目文件、8,847,469 字节，另含 20,480 字节匹配 v2 Anchor；
+- 项目内容指纹 `3f7bfd8ee1668e3caa396fdc797470889d76e3dae4edec97187522561790cb45`；
+- 源/副本逐文件 SHA-256 与权限一致；源与副本 DB/Anchor 哈希一致，四项
+  `quick_check=ok`；备份 DB + Anchor 成对只读重开为 verified、8 events、1
+  Workspace、0 issues。
+
+### 8.2 实现与第一轮定向结果
+
+- contracts：Project、Artifact、Context Atom、Capsule、Disclosure Receipt、Observed
+  Contribution、Derivation、Dispute、Recall Reconciliation、Event/Projection 与 literal
+  claim boundary；
+- `packages/colophon`：哈希、Policy-constrained Context Minimization、单调收窄、
+  Receipt integrity、谱系 seal/reduce/replay 与四分类 recall；
+- Schema v10：`colophon_lineage_events` 只追加权威、Workspace-scoped 可重建
+  `colophon_projects`、v2 Anchor head、Gate Receipt 双向配对与 v9→v10 纯追加迁移；
+- Controller/Gate：9 个 human-only、high-risk、`CONFIRM_REQUIRED` 能力；
+- API/Web：0 写入 Capsule preview、有界易失 prepare、精确确认 execute、Creator
+  editorial surface 和完整本地操作流。
+
+定向最终结果：contracts 63/63、Colophon 7/7、storage 70/70、controller 168/168、
+API 29/29，根 Web/结构测试包含 6 项 Colophon/可访问性断言；全部 typecheck/build
+通过。
+
+### 8.3 本轮发现并修复的缺陷
+
+1. **跨 Workspace 的 prepared request 可被错误路由尝试执行。** 初版 execute 只按
+   requestId 查缓存，没有显式比对 URL Workspace。修复为 `prepared.plan.workspaceId`
+   必须等于路由 Workspace；回归断言错误 Workspace 得 410，而正确 Workspace 的
+   同一计划仍可执行一次。
+2. **子 Capsule 的隐私证明发生得太晚。** 初版单调收窄只在 Reducer/SQLite append
+   时检查；操作者可能先复制 preview，之后才发现不合规。修复为 Controller 在形成
+   可复制 Payload 前执行同一证明，Reducer 保留第二道 replay 防线；回归断言新增
+   私有 creator context 在 preview 阶段失败且权威写入 0。
+3. **根级 runner 最初没有运行新 Colophon 包。** 包级测试虽绿，但第一轮根门不能
+   作为完整证据。修复 `scripts/check.ts` 的 dependency order，并把合同、包、
+   Controller、API/Web、ADR/追溯文件加入结构关键路径；之后的根门实际运行 Colophon。
+4. **Web 隐藏态和 Receipt literal 有三处呈现缺陷。** `.colophon-empty[hidden]` 缺少
+   明确隐藏规则、dialog 的 CSS 变量作用域让确认按钮颜色错误、页面展示使用 camelCase
+   而非冻结字段名。已修为显式 hidden、dialog 内朱红确认按钮和
+   `retention_status`/`propagation_status` 原字段名，并用真实浏览器复验。
+5. **代码/文档漂移。** README、架构、存储、Demo、Claims、Limitations 与 File
+   Registry 仍停在 Schema v9/旧产品面；本轮统一到 Colophon MVP + Schema v10，并把
+   未验证的真实 Minds、Provider retention、法律作者、部署和独立审查明确降级。
+   最终状态生成首轮还因报告复述了 ADR-004 已切断名称而被边界门正确拒绝；改为中性
+   `Cognition 充值` 表述后，完整边界门与 559 项状态生成重新通过。
+
+### 8.4 隔离浏览器真实路径
+
+使用隔离本地 API 与临时 SQLite/Anchor（不是静态 Mock）完成：
+
+```text
+create project
+  -> Capsule preview（0 writes / prepared_not_disclosed）
+  -> manual disclosure attestation
+  -> contribution + derived（operator_attested）
+  -> creator approval
+  -> boundary_changed + future_handoffs_paused + review_required
+  -> review_resolved
+  -> external publication observation（Continuum external effect=false）
+  -> zero-context recall reconciliation（authoritative=false / witness=false）
+  -> dispute（旧事件保留）
+```
+
+最终临时 fixture 为 12 条谱系事件、9 条 Gate Receipt；取消创建的独立 fresh fixture
+保持 0 project/0 receipt/0 event。Chrome 控制台 0 warning/error；390×844 视口
+`body.scrollWidth === document.scrollWidth === 390`，布局变为单列；没有执行剪贴板
+写入测试，以免改变用户真实剪贴板。测试进程结束后临时项目没有进入 live 数据库。
+
+### 8.5 live v9→v10 与重启证据
+
+迁移前无进程占用主库/Anchor；一致性只读 verify 为
+`authorityIntegrity=verified`、`journalAnchorCoverage=all_authority_journals`、
+8 events、1 Workspace、0 issues。经当前 Store 正常 open 执行纯追加迁移：
+
+```text
+user_version                 9 -> 10
+quick_check                  ok -> ok
+foreign_key_check            0 issues
+tables                       30 -> 32
+added                        colophon_lineage_events, colophon_projects
+memory_events                8 -> 8
+minds_audit_events           14 -> 14
+gate_receipts                4 -> 4
+colophon_lineage_events      absent -> 0
+colophon_projects            absent -> 0
+database SHA-256             3f2f577b... -> c1313863...
+anchor SHA-256               811b7f5f... -> unchanged
+```
+
+对备份 v9 与 live v10 的 30 张既有表逐行稳定摘要比较：只有可重建 FTS5 的
+`memory_search_data`/`memory_search_idx` 内部页因 projection replay 改变；其余 28 张
+既有表完全一致，没有表被移除。迁移后 read-only Anchor verify 再次 verified。
+
+随后在显式移除 `MINDS_BUILDER_API_KEY`/`BUILDER_API_KEY` 的环境中，用 live DB/Anchor
+完成 API 真实启动→status→Colophon list→Web 首屏→SIGINT 优雅停止：
+
+- Store `READ_WRITE`，authority/Anchor 均 verified，issueCount 0；
+- Colophon projects 为空，claim 为 Observed Contribution Lineage，法律认证 false，
+  `liveMindsCalls=none`；
+- Minds explanation 明确 `not_configured`；
+- 停机后 8787 端口、DB/Anchor 文件句柄均释放，Anchor 再次 verified。
+
+正常 API open 会重建可派生 FTS5 projection，因此停机后的最终数据库文件 SHA-256
+为 `060065d0338621353e0cbed8b9001845445a40d4525452c5cc2ae2de0f0d3046`；
+这不是权威事件变化。最终 Anchor SHA-256 仍为
+`811b7f5f045b6c8c844a9b77eefc01e3c188a46da6050fae8a4f0dbea0bf74b9`，
+只读复验仍为 verified、8 events、0 issues。
+
+### 8.6 代码整洁、安全与最终门禁
+
+```text
+git diff --check                                      PASS
+Colophon TODO/FIXME/planned/stale Schema scan         PASS — 0 matches
+corepack pnpm audit --prod --audit-level=low --json  PASS — 1 production dependency / 0 advisories
+corepack pnpm check                                   PASS — 275 formal paths / 38 critical paths / 559 tests
+```
+
+分布：root 27；memory-kernel 23；contracts 63；Colophon 7；memory-domain 14；
+storage-sqlite 70；minds-adapter 63；bazaar-trust-lens 28；agency 26；controller 168；
+reconciliation 10；Secret Broker 17；worker 14；API 29。Capability docs 为 25 项；
+文件型 operational smoke 继续证明 `networkCalls=0`、`spentCognition=0`。
+
+依赖审计只说明当前 registry 已知 advisory 为 0，不证明未知漏洞不存在。既有 Swift
+`SecKeychain*`/`SecACL*` deprecation warning 仍存在且已登记。未执行：真实 Minds、
+Cognition、自动交接、Circle/Equip、付款、外部发布、生产部署、压力/灾难恢复、
+不同人员安全审查。
+
+`independent_review: not_performed`
+
+## 9. Agent-opaque Keychain API Channel（2026-08-09）
+
+### 9.1 定向门与安全自检
+
+```text
+corepack pnpm --filter @continuum/secret-broker typecheck  PASS
+corepack pnpm --filter @continuum/secret-broker test       PASS — 2 files / 12 tests
+corepack pnpm --filter @continuum/secret-broker build      PASS
+node scripts/build-secret-broker.ts                        PASS — 2 signed binaries / 2 offline self-tests
+node scripts/verify-secret-broker.ts                       PASS — problems=[] / keyValuesReadByVerifier=0
+```
+
+覆盖：两项通用 MCP inventory、响应值与字段名降敏、Broker 协议绑定、
+Key 暴露声明 fail-closed、未知工具、未知 provider、夹带任意 URL、启动等待、
+编译期 Host/Auth/Effect、先预检后读 Key、Keychain ACL 精确替换。
+
+### 9.2 首轮失败、诊断和修复
+
+- 第一次 `SIGTERM` 恢复测试失败：LaunchAgent 使用
+  `KeepAlive.SuccessfulExit=false`，Broker 正常 exit 0 后按配置不重启。改为
+  `KeepAlive=true`，并让验证器先使用客户端有界预连接重试等待 Socket；
+  最终 PID 86611→86748、`runs` 1→2，恢复后验证通过。
+- 对抗性降敏审查发现“上游把 Key 放入 JSON 字段名”边缘；已在原生
+  和 TS 两层降敏字段名。首次修复过度改名了普通 `authorization` 字段，
+  11 项回归中 1 项失败；改为“保留普通敏感字段名、隐藏其值；字段名本身
+  是精确 Key/JWT 时才改名”后 11/11 通过。
+- 实际日志显示并发审计曾因“JSON 与换行分两次 write”而粘行；改为完整
+  JSONL 单次 write，新增第 12 项源不变量。验证器记录探针前日志偏移，
+  并发执行三个请求后只解析新增字节，每行 JSON 均有效。旧日志作为审计
+  证据未被删除或改写。
+- Broker 签名内容变化后按规则停服、安装、由所有者在 macOS 原生弹窗
+  重绑 ACL；两个 read ACL 均只有 Broker（validation=OK），Key 值读取数为 0。
+- 最终 live 证明脚本首次重跑因一个未定义的本地校验变量在进入 Broker 前退出；
+  删除该多余行后复测通过。失败轮没有 Keychain 读取或网络调用。
+
+### 9.3 真实宿主、API 与根级结果
+
+- Codex 内置 CLI 与 Claude Code 的 user-scoped `continuum_keychain_api` 均显示
+  connected；Claude 权限只 allow 新服务的两个精确工具名，旧 6 条规则已移除；
+  安装 client 只有 `channel.js` 和 `mcp-server.js`。
+- 最终连续两次 `keychain_api_status` 在 44 ms 内通过，没有残留 SecurityAgent；
+  每次 `keychainAccessed=true`、`keyExposed=false`。
+- 最终签名版本以真实绑定 Mind 执行 `minds.get`：HTTP 200、read-only、
+  响应 63 字节、SHA-256
+  `331ffe028a4ca0765962c6089ca3b9c97663d8370df6164aef1471bee2c5530f`。
+  测试输出没有包含 Key、Mind ID 或响应正文。
+- `corepack pnpm check`：PASS；257 个正式路径，root 21 + packages 495 =
+  **516 项测试**。全部 typecheck/build 通过；operational smoke
+  `networkCalls=0`、`spentCognition=0`。
+
+未测：第二个真实 provider、付费/写入/发送 API、macOS 下一个大版本、不同模型或
+独立人员审查。`independent_review: not_performed`。
+
+## 10. Secret Broker Shell CLI 安装修复（2026-08-09）
+
+### 10.1 根因与修复
+
+- 主因 `D`：`~/.local/bin/continuum-minds` 仍调用已不存在的安装路径
+  `~/Library/Application Support/ContinuumSecretBroker/client/cli.js`。
+- `C` 成立：多 provider 精简时旧 CLI 源码被有意移除，安装器也明确清理
+  `cli.js`。`A` 不成立（没有重命名或移动），`B` 也不是独立 build 故障；构建忠实反映
+  当时只剩两个客户端源码的事实。
+- `E` 成立：安装器此前不管理两个 Shell wrapper，因此源/安装面变化后宿主入口仍漂移。
+- 修复增加一个复用 `channel.ts` 的源码型只读 CLI，build 生成 `dist/src/cli.js`；
+  安装器原子安装三个客户端并更新两个受限 wrapper。没有手工伪造构建物，也没有
+  恢复 `with-minds-keychain <任意进程>`。
+
+变更前恢复点：
+`CONTINUUM-SECRET-BROKER-CLI-BASELINE-20260809-141113-c9f63f9c`，51 个文件、
+1,131,849 字节、逐文件 SHA-256 与权限一致；不含 Keychain 条目或 Key 值。
+
+### 10.2 本机与离线回归
+
+```text
+@continuum/secret-broker typecheck                         PASS — exit 0
+@continuum/secret-broker test                              PASS — 2 files / 15 tests
+@continuum/secret-broker build                             PASS — exit 0
+corepack pnpm secret-broker:build                          PASS — 2 signed binaries / 2 offline self-tests
+node scripts/install-secret-broker.ts                      PASS — 3 clients + 2 safe wrappers
+node scripts/verify-secret-broker.ts                       PASS — problems=[] / keyValuesReadByVerifier=0
+官方 minds --version / --help                              PASS — 0.1.3 / exit 0
+corepack pnpm check                                        PASS — 258 formal paths / 519 tests
+```
+
+重新构建的两个原生二进制与安装前版本保持相同哈希和 designated requirement，因而
+本轮未运行 ACL manager、未改写 Keychain 条目或 trusted application。最终 verifier
+确认 Broker health、Codex/Claude MCP、Shell `status`、任意进程拒绝、文件权限、签名、
+Socket/ACL、日志与 `ps` 环境泄露门均通过。
+
+### 10.3 真实只读 Minds 结果
+
+- `minds status`：exit 0，Broker 可达，`keyExposed=false`。
+- `minds mind show --mind <已登记 live Mind>`：exit 0、HTTP 200，返回标识和名称；
+  标识与本机非秘密 identity 记录一致。
+- `minds list`：exit 2、HTTP 400；请求路径与本机官方 client-lib 0.1.3 相同。
+- `mind show` 的 live 响应没有 email、walletAddress 或 chain；没有用本地记录补值。
+
+因此本机 `MODULE_NOT_FOUND` 与 Secret Broker 安装已修复，但用户要求的全部 live
+字段/全零退出码被当前 Minds 上游行为阻塞。全程只有 GET/health；没有 send、
+continuation、introduce、equip/unequip、状态写入或 Cognition 消耗调用。Keychain
+只在 Broker 内为授权 GET 读取，条目/值/ACL 均未被修改。
+
+`independent_review: not_performed`。
+
+## 11. 先前完成度审计检查点（2026-08-09）
+
+> historical_checkpoint: 本节保留 2026-08-09 的 529 项阶段证据；当前 Colophon
+> 完成态与 559 项门禁以 §8 为准，不得用本节旧计数覆盖后续证据。
+
+> task_id: `CONTINUUM-COMPLETION-AUDIT-20260809`
+> scope: 完成既有本地构建、修复审计发现、全量回归、隔离浏览器流程与 live v9 迁移
+> explicit exclusions: 充值、付费 Minds、Keychain Key、宿主 ACL 复验、部署、发布和外部写入
+
+### 11.1 变更前恢复点
+
+- backup id：`CONTINUUM-COMPLETION-AUDIT-BASELINE-20260809-200844-1b436750`；
+- 精确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260809-200844__CONTINUUM-COMPLETION-AUDIT-20260809__1b436750`；
+- 1950 个项目文件、8,476,115 字节，另含匹配的 20,480 字节 v2 Anchor；
+- 源／副本逐文件 SHA-256 与权限一致，3 个 SQLite `quick_check=ok`；备份 DB + Anchor
+  成对只读重开为 verified，8 events、1 Workspace、0 issues。
+
+### 11.2 首轮门禁与缺陷诊断
+
+首轮 `corepack pnpm check` 在修改前为 258 个正式路径、519 项测试并全绿。进一步按
+真实路径审查后发现，绿色门禁仍遗漏以下问题：
+
+1. `agency_records` 使用跨 Workspace 全局主键，且 getter 未强制 Workspace；
+2. agency／action／impact 事件只要求“某个成功回执”，没有绑定实际授权 capability；
+3. `beginActionAttempt` 可被测试直接用伪造 proposalId 驱动，未要求预算预留、原动作
+   授权与 capability/proposal 绑定；
+4. Secret Broker 的 TS client 与 MCP stdio 在 JSON parse 前没有原始请求上限；
+5. 根桌面启动器测试使用固定端口，可能与无关本机进程冲突；
+6. 根 TypeScript 配置未强制 unused 检查，实际发现 7 个未使用 import／变量；
+7. Continuity Desk 两个 standalone select 没有可访问名称。
+
+### 11.3 修复与回归
+
+- Schema v9 只重建可派生 `agency_records`，主键改为
+  `(workspace_id, record_id)`；所有 getter/caller 强制 Workspace；增加同 ID 跨
+  Workspace 隔离与 v6／v7／v8→v9 权威事件不变测试。
+- agency repair/declare、action request/execute/reconcile/compensate 与 impact edge
+  均由 event kind 推导唯一 authorizing capability，并要求同 Workspace、同 proposal、
+  成功 outcome 的回执；不相关能力回执回归会失败关闭。
+- pre-effect marker 只能由 `beginActionAttempt` 写入；reservation 必须与 marker 的
+  proposal/capability 一致，且目标 action 必须已有成功 `action.request` 授权。
+- Broker client 在连接 Socket 前拒绝超过 32 KiB 的请求；MCP stdio 使用有界字节流
+  decoder，在累计超过 32 KiB 时立即丢弃至下一换行、在 `JSON.parse` 前失败关闭，
+  并验证后续合法请求仍可继续处理。
+- 根 `tsconfig.base.json` 启用 `noUnusedLocals`／`noUnusedParameters` 并清理 7 处死符号；
+  全 12 个 workspace typecheck 通过。
+- 桌面测试改为 test-owned ephemeral TCP guard；Web 两个 select 增加稳定 accessible
+  name，并新增 2 项根级文档地标／可访问名称回归。
+
+定向结果：storage 64、controller 164、Secret Broker 17、API 26、桌面启动器 6、
+Web accessibility 2，全部通过。
+
+### 11.4 隔离浏览器与真实本机动作
+
+使用全新临时 DB + 外部临时 Anchor、显式移除 Minds Key／Mind ID 的真实 API 进程，
+在本地浏览器完成：页面加载 → 本机候选记忆 → 人工批准 → Active 权威记忆 →
+动作请求 → `export.continuity.brief` 文件效果 → 独立读回 → 补偿撤销 → 独立读回 →
+确定性注意力扫描。最终为 5 条 memory events、7 条 gate receipts，控制台 0 warning/
+error；390×844 视口 `scrollWidth === clientWidth === 390`，所有表单控件均有可访问名称。
+临时效果文件由本轮补偿路径删除，临时 DB + Anchor 随后只读复验为 verified、0 issues。
+
+### 11.5 live v8→v9 迁移证据
+
+迁移前先执行一致性只读 snapshot verify，结果 `authorityIntegrity=verified`、
+`journalAnchorCoverage=all_authority_journals`、8 events、1 Workspace、0 issues。
+随后用正常 Store open 执行 v9 迁移并关闭：
+
+```text
+user_version                           8 -> 9
+quick_check                            ok -> ok
+16 protected journal/evidence digest  acd4608c52c889bcbb732f0b795125d9b524ca36ffed3402785313bf3e7de18f -> unchanged
+agency_records primary key             record_id -> (workspace_id, record_id)
+anchor checkpoint sequence             3 -> 3
+anchor heads digest                    sha256:4dbcd167...c8b55 -> unchanged
+anchor file SHA-256                    811b7f5f...bf74b9 -> unchanged
+post-migration DB SHA-256              3f2f577b6b56d36e123fdcabc1f0351fc59a93358ec47c6c440191fda5c4fb8c
+```
+
+16 张受保护表的行数逐表保持：memory 8、Minds audit 14、validated extraction 1、
+grounded receipt 2、gate receipt 4、simulation 2、attention 1、binding 2、instance 1，
+其余列出的 Trust Lens／budget／delegation／agency／action／observation／impact 为 0。
+迁移后 `journal-anchor:verify` 再次 verified；没有网络、Key 读取或 Cognition 消耗。
+
+### 11.6 最终门禁与安全结果
+
+```text
+git diff --check                                      PASS
+corepack pnpm audit --prod --audit-level=low --json  PASS — 0 advisories
+corepack pnpm check                                   PASS — 259 formal paths / 529 tests
+corepack pnpm status:generate                         PASS — docs/STATUS.md regenerated
+```
+
+最终分布：root 23；memory-kernel 23；contracts 57；memory-domain 14；
+storage-sqlite 64；minds-adapter 63；bazaar-trust-lens 28；agency 26；controller 164；
+reconciliation 10；Secret Broker 17；worker 14；API 26。全部 typecheck/build 通过；
+Capability docs current；文件型 operational smoke 完成 API、真实本机文件效果、独立
+读回、Anchor、重启、Worker 与双连接，`networkCalls=0`、`spentCognition=0`。
+
+已知 warning：Swift 使用的 `SecKeychain*`／`SecACL*` API 已被 Apple 标记 deprecated，
+不影响当前构建，但属于未来宿主迁移风险。未执行：真实 Minds、充值／付费、宿主级
+Secret Broker verifier、Keychain ACL、部署、发布、灾难恢复、高并发／大数据性能、
+不同人员安全审查。
+
+`independent_review: not_performed`
+
+## 12. Colophon Seal 实验实现、审查与落地闭环（2026-08-10）
+
+> task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
+> local_implementation_status: `OPERABLE`
+> production_profile_status: `NOT_APPROVED`
+> independent_review: `not_performed`
+
+### 12.1 变更前恢复点
+
+- backup id：`CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-BASELINE-20260810-130858-9cb6cac5`；
+- 精确路径：`/Users/r/Backups/Continuum/Continuum（备份）__20260810-130858__CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810__9cb6cac5`；
+- 项目副本 2,139 个文件、9,922,703 字节，另含 20,480 字节外部 Anchor；
+- 项目内容指纹 `9cb6cac558c6062ac354f2313555f886aa24da92cb2fd8ffcb8771aad978d852`；
+- live v10 DB SHA-256 `060065d0338621353e0cbed8b9001845445a40d4525452c5cc2ae2de0f0d3046`；
+- Anchor SHA-256 `811b7f5f045b6c8c844a9b77eefc01e3c188a46da6050fae8a4f0dbea0bf74b9`；
+- 源／副本逐文件哈希和权限一致，rsync dry-run 为空，3 个 SQLite `quick_check=ok`；
+  备份对只读重开为 8 events、1 Workspace、0 issues。
+
+### 12.2 真实实现范围
+
+- `packages/colophon-seal` 实现实验 canonical JSON、域分离/长度框架、salted
+  commitment、Ed25519 软件凭据、角色/主体/时间/撤销/妥协、双主体 A2、RFC 9162
+  风格 Merkle、Checkpoint/Receipt/Status、A0—A4、Bundle 和逐属性 Verifier；
+- `apps/colophon-verifier` 是分进程、无网络、无私钥、Bundle/Trust Store 分文件的 CLI，
+  对原始文件执行 O_NOFOLLOW、inode/size/mtime/ctime 与有界读取；它共享同一核心，
+  因此不是独立实现或独立审查；
+- Schema v11、Controller、Gate、API 与 Web Laboratory 已接成真实本地运行路径：
+  verify/prepare 0 authority writes，只有非 `FAIL` 报告能进入 human-only 精确二次确认，
+  Project Slice CAS 通过后才原子保存完整纯数据 Bundle、Report、Gate Receipt 和 Anchor；
+- SQLite 不保存 Trust Store 公钥或私钥；普通 API 响应只返回摘要。要做密码学重验必须
+  重新提供摘要一致的外部 Trust Store。
+
+### 12.3 TEST-1 定向结果
+
+```text
+@continuum/colophon-seal typecheck/test              PASS — 32/32
+@continuum/colophon-verifier typecheck/build/test   PASS — 4/4
+@continuum/storage-sqlite typecheck/test             PASS — 71/71
+@continuum/controller typecheck/test                 PASS — 168/168
+@continuum/api typecheck/test/build                  PASS — 30/30
+root policy/accessibility tests                      PASS — 36/36
+implementation source-manifest test                 PASS — 1/1
+verify:structure                                     PASS — 312 paths / 49 critical paths
+docs:capabilities:check                              PASS — 26 capabilities
+pnpm audit --audit-level=low                         PASS — 0 known vulnerabilities
+git diff --check                                     PASS
+```
+
+浏览器在真实临时 API/SQLite 上完成 Seal 文件装载、只读 verify、逐属性结果、prepare、
+精确确认和列表刷新；桌面 1440×1000 与移动 390×844 无水平溢出，控制台 0 error/warning，
+所有相关控件有可访问名称。临时环境没有 Minds Key，`networkCalls=0`、
+`spentCognition=0`。
+
+### 12.4 首轮自审发现与修复
+
+主要安全修复包括：去除 locale-dependent 摘要排序；safe-integer/BOM/Unicode/精确字节
+失败关闭；跨 Workspace/Project/Work Subject 拒绝；Bundle 生成时间、Checkpoint proof
+size/时间、Evidence ID、canonical SPKI、Key 生命周期重算；撤销/妥协不能靠无可信时间戳
+的历史 `signed_at` 规避；A2 至少两个不同 principal；Leakage Report 从实际 Bundle
+结构重算；错误 detail 和文件读取有界；SQLite/Gate/Anchor 原子配对；API 不返回 Key。
+
+第一次完整根门还找到一个测试真实性回归：CLI PASS 夹具仍让同一 principal 承担双方
+签名，Verifier 因而正确降为 A1。修复方式是保留 A2 安全规则，改用两把独立密钥、两个
+principal，并按 canonical 顺序排列随机 Key ID 与 Signature Evidence ID。真实构建后的
+CLI 随后连续运行 5 轮，每轮 4/4 全部通过，未出现测试抖动。
+
+最终整洁检查还发现 `nested-pnpm-*` 和 4 类 principal binding SQLite 夹具没有注册到
+测试清理钩子。根测试增加 `after`，storage 测试把每个 `mkdtemp` 根登记到既有
+`afterEach`；定向复测为 6/6 与 17/17，且没有产生新的同类残留。本轮逐项确认并清理
+11 个在两次完整门禁中出生的 Git-ignored 临时目录；旧目录、正式文件和用户数据均未动，
+这些夹具不可恢复但可由测试完全重建。
+
+### 12.5 第一轮完整根门
+
+修复后从仓库根重新执行：
+
+```text
+corepack pnpm check  PASS — 312 formal paths / 49 critical paths / 606 tests
+```
+
+全部 workspace typecheck/build 通过；file-backed smoke 覆盖临时 SQLite、外部临时
+Anchor、真实 loopback API、文件效果、重启、Worker 与双连接，最终
+`networkCalls=0`、`spentCognition=0`。Secret Broker 构建只执行无 Key 自检，报告
+`keyValuesRead=0`、`keyExposed=false`；现存 warning 是 Apple 已弃用的 `SecKeychain*`／
+`SecACL*` API，属于既有宿主迁移风险。
+
+### 12.6 当前不能升格的结论
+
+没有 WebAuthn/COSE/SCITT/RFC 3161 互操作，没有真实交易对手、外部 Transparency/
+Witness/Status、组织独立性证明、跨实现差分 verifier、具名专家审查、生产部署、性能/
+压力/断电或跨设备恢复证据。Signer Policy 尚无外部策略根；直接 API JSON 只能证明
+规范化后的对象语义，不能证明客户端原始文件字节。当前结论只能是本地实验切片
+`OPERABLE`，不能是生产安全 Profile、法律作者认证或独立第三方认证。
+
+`independent_review: not_performed`
+
+### 12.7 TEST-2、机器状态与 live 未变证据
+
+文档和登记完成后执行最终状态生成；该命令内部从头重跑完整根门，只有退出码 0 才更新
+`docs/STATUS.md`：
+
+```text
+corepack pnpm status:generate  PASS — 312 formal paths / 606 tests
+docs/STATUS.md                 PASS — generated_at 2026-08-10T07:07:47.218Z
+```
+
+随后不导入任何 Continuum runtime 代码，只用 Node 原生 SQLite
+`DatabaseSync(readOnly=true)` + `PRAGMA query_only=ON` 检查 live 对：
+
+```text
+data/live/continuum.sqlite
+  bytes                 544768
+  user_version          10
+  quick_check           ok
+  memory_events         8
+  colophon_lineage      0
+  SHA-256 before/after  060065d0338621353e0cbed8b9001845445a40d4525452c5cc2ae2de0f0d3046
+
+/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite
+  bytes                 20480
+  quick_check           ok
+  anchor_checkpoints    3
+  anchor_meta           1
+  SHA-256 before/after  811b7f5f045b6c8c844a9b77eefc01e3c188a46da6050fae8a4f0dbea0bf74b9
+```
+
+两份检查前后哈希均与任务前已验证基线相同；没有打开 Store、没有迁移 v11、没有生成
+WAL/journal、没有 authority write。最终已执行范围内未发现仍阻止本地实验切片运行的
+已知缺陷；生产采用仍受 §12.6 的外部/独立审查门约束。
+
+## 13. Colophon Seal Assurance Program v0.2 最终裁决实施（2026-08-10）
+
+> task_id: `CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-20260810`
+> local_implementation_status: `OPERABLE`
+> external_assurance_status: `NOT_APPROVED`
+> independent_review: `not_performed`
+
+### 13.1 裁决落地范围
+
+- 保留 Evidence A0—A4，新增互不替代的 N0—N3、D0—D4、T0—T3 与
+  crypto review 轴；当前真实程序固定为 D2/T0/review `none`；
+- A3 external 只在 A3 + N2 + D2 + independent design review 同时成立时允许；
+  A4 external 还必须有 fresh supersession/key/anchor status、D4/T2 与 independent
+  implementation review；跨组织不互信场景强制 T2；
+- 24 个可执行向量按五类 provenance 登记，只有 normative/oracle/adversarial 三类定义
+  conformance；19 行 Reject Coverage Matrix 采用精确 required-rule 集合，不使用百分比；
+- Canonical Byte、Commitment、Merkle Root/Inclusion、Checkpoint Link、Supersession
+  State 建立独立编码结构的朴素 Oracle；P1—P8、1,000 次 canonical round trip 与
+  512 次结构感知 mutation 已进入根门；
+- Checkpoint 生命周期、k-of-n Witness、Public Anchor 完整绑定、Monitor 独立边界、
+  Verifier disagreement quarantine、版本/profile/errata/supersession 解释规则已经接入；
+- CLI/API/Web 接受独立 Non-equivocation evidence 文件/对象；验证 identity、持久化
+  context、decision transcript 和 Gate blocker 均绑定该输入，畸形输入失败且 0 写入。
+
+### 13.2 变更前恢复点
+
+```text
+backup_id           CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-BASELINE-20260810-162903-dd225d51
+exact_path          /Users/r/Backups/Continuum/Continuum（备份）__20260810-162903__CONTINUUM-COLOPHON-ASSURANCE-PROGRAM-20260810__dd225d51
+project_files       2267
+project_bytes       10718757
+project_fingerprint dd225d5146859e074f633e7b9bc68d8762c7f9e8b590b45f2fcd35b4e6d5f265
+verification        rsync checksum dry-run empty; 2267/2267 hashes and modes equal;
+                    three SQLite quick checks ok; copied DB/Anchor pair verified
+```
+
+恢复点排除了 `node_modules`、`dist`、`coverage`、`.agent-tmp`、Broker socket/log、
+Keychain 条目和全部 Key 值；恢复时必须把 live DB 与 `external-anchor` 中的匹配 Anchor
+成对恢复，再执行根门和 Journal Anchor 验证。
+
+### 13.3 TEST-1 与审查后修复
+
+```text
+@continuum/colophon-seal typecheck/test             PASS — 66/66
+@continuum/api typecheck/test                       PASS — 30/30
+@continuum/colophon-verifier typecheck/test         PASS — 5/5
+root spec + Web accessibility                       PASS — 15/15
+implementation source manifest                      PASS — 78 pinned files
+git diff --check                                    PASS
+runtime TODO/FIXME/unsafe-eval scan                  PASS — no production hit
+```
+
+自审发现并修复了六个承重问题：
+
+1. Witness Receipt 原先只绑定 `policy_id`，可能发生同 ID 政策替换；现在签名并验证精确
+   `policy_digest`；
+2. 一个过期的额外 Witness 会错误否决已经足额的新鲜阈值；现在从新鲜、独立控制边界的
+   receipt 子集中计算 k-of-n，同时保留历史 N2 解释；
+3. legacy external receipt 可能由运营方同一控制边界自签；现在同边界最多 N0，未知边界
+   不能证明 N2/N3；
+4. 恶意构造的 verifier/implementation ID 或 transcript digest 可能绕开调用方静态类型；
+   现在全部运行时验证并失败关闭；
+5. v2 report 可能被重算摘要后自报 production approval、门放行或不一致 lifecycle；当前
+   schema 固定 review `none`、approval `false`、experimental 状态，并执行跨字段不变量；
+6. Web 曾把非 PASS 的 evidence 轴统一显示为绿色；现在 N1 明确显示 `PARTIAL`，无证据
+   不再产生成功色，并明确提示第三个外部 policy/receipt 输入。
+
+### 13.4 TEST-2 与依赖安全结果
+
+从根目录执行一次直接门禁；状态生成器先完整执行一次，证据文档定稿后再从头执行一次，
+总计三次完整根门：
+
+```text
+corepack pnpm check             PASS — 331 formal paths / 61 critical paths / 642 tests
+corepack pnpm status:generate   PASS × 2 — second/final full gates; docs/STATUS.md reports 642 tests
+corepack pnpm audit --prod --audit-level=low --json  PASS — 0 advisories
+corepack pnpm audit --audit-level=low --json         PASS — 0 advisories across reported graph
+```
+
+完整审计输出为 info/low/moderate/high/critical 全部 0；pnpm 元数据报告 1 个 production
+dependency、103 个 dev dependencies、52 个 optional dependencies、104 total dependencies。
+根门的 642 项由 root 37 + package/app 605 构成；所有 workspace typecheck/build、
+Capability docs、边界审计和 file-backed operational smoke 均通过。烟测覆盖 loopback API
+启停、SQLite/外部临时 Anchor、真实临时文件效果、重启恢复、Worker 与双连接，结果
+`networkCalls=0`、`spentCognition=0`。Secret Broker 只执行无 Key 自检，
+`keyValuesRead=0`、`keyExposed=false`。
+
+三次根门各留下一个可完全重建的 operational-smoke 临时目录，共 9 个文件、1,752 KiB
+磁盘块。核对路径和内容后，仅将本轮生成的 `8WuTJw`、`KirIu8`、`f8SYf3` 三个目录
+移动到 `/Users/r/.Trash/Continuum（临时测试，可恢复）__20260810-174500__CONTINUUM-COLOPHON-ASSURANCE-PROGRAM/`；
+未删除文件，仍可恢复，旧 `.agent-tmp` 内容未动。
+
+### 13.5 live 权威数据未变
+
+最终检查仅使用 Node 原生 `DatabaseSync(readOnly=true)` 与 `PRAGMA query_only=ON`：
+
+```text
+data/live/continuum.sqlite
+  bytes                 544768
+  user_version          10
+  quick_check           ok
+  memory_events         8
+  colophon_lineage      0
+  SHA-256 before/after  060065d0338621353e0cbed8b9001845445a40d4525452c5cc2ae2de0f0d3046
+
+/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite
+  bytes                 20480
+  quick_check           ok
+  anchor_checkpoints    3
+  anchor_meta           1
+  SHA-256 before/after  811b7f5f045b6c8c844a9b77eefc01e3c188a46da6050fae8a4f0dbea0bf74b9
+```
+
+四个 WAL/journal sidecar 均不存在；未打开 v11 Store、未迁移、未产生 authority write。
+本轮没有真实 Minds/API Key/Cognition、消息、Circle/Equip、付款、发布、部署或其他外部
+状态变更。
+
+### 13.6 不能升格的结论与残余风险
+
+- D2 Oracle、Corpus、Property/Fuzz 都由同一项目主体维护；没有 D3/D4；
+- CLI 复用同一核心，当前 T0；没有独立可构建实现 T2，也没有实现分歧实测；
+- N2/N3 只有本地控制边界夹具，没有真实外部 Witness/Monitor/Public Anchor 或组织
+  独立性注册表；fresh key-status completeness 仍未证明；
+- 没有具名独立密码学设计审查或实现审查，因此 A3/A4 external gate 均保持 blocked；
+- 没有生产性能、压力、断电、多进程竞争、跨设备恢复或部署证据；
+- Secret Broker 仍使用 Apple 已弃用的 `SecKeychain*`/`SecACL*` API，当前构建通过，
+  但未来 macOS 兼容迁移是明确风险。
+
+因此，本轮裁决在授权的本地实验范围内已经实现、接线、审查并两遍跑通；它仍不是外部
+保证或生产批准。`independent_review: not_performed`。

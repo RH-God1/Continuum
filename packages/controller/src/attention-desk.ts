@@ -53,6 +53,8 @@ export interface RankedAttentionItem {
 export interface AttentionSweepResult {
   readonly emitted: readonly AttentionCard[];
   readonly expiredCardIds: readonly string[];
+  /** Cards retired early because their deterministic source condition vanished. */
+  readonly retiredCardIds: readonly string[];
   readonly resurfacedCardIds: readonly string[];
   readonly skippedOpenDedupe: number;
   readonly skippedHandledDedupe: number;
@@ -103,6 +105,25 @@ export class AttentionDeskController {
     const expiredCardIds = this.#expireOverdue(workspaceId, now);
     const resurfacedCardIds = this.#resurfaceSnoozed(workspaceId, now);
 
+    const seeds: {
+      rule: AttentionRuleDefinition;
+      seed: AttentionCardSeed;
+    }[] = [];
+    for (const rule of ATTENTION_RULE_REGISTRY) {
+      for (const seed of rule.derive({
+        store: this.#store,
+        workspaceId,
+        nowIso: now,
+      })) {
+        seeds.push({ rule, seed });
+      }
+    }
+    const retiredCardIds = this.#retireMissingConditions(
+      workspaceId,
+      now,
+      new Set(seeds.map(({ seed }) => seed.dedupeKey)),
+    );
+
     const openKeys = new Set(
       this.#store
         .listAttentionItems(workspaceId, { states: ['active', 'snoozed'] })
@@ -122,19 +143,6 @@ export class AttentionDeskController {
     let skippedOpenDedupe = 0;
     let skippedHandledDedupe = 0;
     let skippedByEmissionCap = 0;
-    const seeds: {
-      rule: AttentionRuleDefinition;
-      seed: AttentionCardSeed;
-    }[] = [];
-    for (const rule of ATTENTION_RULE_REGISTRY) {
-      for (const seed of rule.derive({
-        store: this.#store,
-        workspaceId,
-        nowIso: now,
-      })) {
-        seeds.push({ rule, seed });
-      }
-    }
     // Highest-value candidates spend the daily emission allowance first.
     seeds.sort((a, b) =>
       b.seed.pushPriority !== a.seed.pushPriority
@@ -228,6 +236,7 @@ export class AttentionDeskController {
     return Object.freeze({
       emitted,
       expiredCardIds,
+      retiredCardIds,
       resurfacedCardIds,
       skippedOpenDedupe,
       skippedHandledDedupe,
@@ -340,6 +349,46 @@ export class AttentionDeskController {
       );
     }
     return Object.freeze(overdue.map((item) => item.card.cardId));
+  }
+
+  /**
+   * Retire open cards whose registered rule no longer derives their stable
+   * condition. The append-only event kind remains `expired` for schema/backward
+   * compatibility; an event before card.expiresAt is unambiguously an early
+   * condition retirement rather than TTL expiry.
+   */
+  #retireMissingConditions(
+    workspaceId: string,
+    now: string,
+    liveDedupeKeys: ReadonlySet<string>,
+  ): readonly string[] {
+    const retired = this.#store
+      .listAttentionItems(workspaceId, { states: ['active', 'snoozed'] })
+      .filter((item) => !liveDedupeKeys.has(item.card.dedupeKey));
+    const events: AttentionLifecycleEvent[] = retired.map((item) => ({
+      protocol: 'continuum.attention-event.v1',
+      attentionEventId: deterministicId('ate', 'continuum.attention-event.v1', [
+        item.card.cardId,
+        'condition-retired',
+        now,
+      ]) as AttentionLifecycleEvent['attentionEventId'],
+      workspaceId,
+      cardId: item.card.cardId,
+      kind: 'expired',
+      actorPrincipalId: null,
+      card: null,
+      snoozedUntil: null,
+      proposalId: null,
+      occurredAt: now,
+    }));
+    if (events.length > 0) {
+      this.#store.appendAttentionEvents(
+        cloneAndFreezeJson(
+          events as unknown as JsonValue,
+        ) as unknown as AttentionLifecycleEvent[],
+      );
+    }
+    return Object.freeze(retired.map((item) => item.card.cardId));
   }
 
   #resurfaceSnoozed(workspaceId: string, now: string): readonly string[] {

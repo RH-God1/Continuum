@@ -6,6 +6,6 @@ allowBuilds:
   esbuild: true
 
 overrides:
-  nanoid: 3.3.16
-  postcss: 8.5.19
+  nanoid: 3.3.17
+  postcss: 8.5.23
   rollup: 4.62.2

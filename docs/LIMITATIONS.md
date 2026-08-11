@@ -1,6 +1,6 @@
 # Continuum 当前限制
 
-> updated: 2026-08-08（可验证智能体阶段收尾）
+> updated: 2026-08-09（完成度、整洁性与安全复核收尾）
 > rule: 已实现能力、历史一次性 live 证据和仍待验证范围分别陈述
 
 1. 当前是单机 SQLite 产品切片。写事务使用 `BEGIN IMMEDIATE` 与 5 秒 busy
@@ -25,11 +25,15 @@
    live 库**上有人值守地执行并复验：`user_version` 5→6、`quick_check=ok`、
    `authorityIntegrity: verified`、`journalTailAnchor: verified`、8 条权威事件与
    14 条审计、2 条 grounded 回执、1 条座席绑定全部保持不变，锚点哈希
-   `bdc0f093…` 前后一致。v4 迁移与重开此前也在真实本地库完成。以上都不等同
-   突然断电、磁盘写缓存失效、文件系统损坏或部署重新挂载测试。
+   `bdc0f093…` 前后一致。v4 迁移与重开此前也在真实本地库完成。2026-08-09
+   又完成 live v8→v9 的派生 agency 投影迁移：16 张受保护权威／追加证据表摘要
+   `acd4608c…e18f`、行数及 Anchor heads digest 前后不变，`quick_check=ok`。
+   以上都不等同突然断电、磁盘写缓存失效、文件系统损坏或部署重新挂载测试。
 5. 日志头锚点为了让主库事务和锚点推进原子化，必须位于主库目录之外但与主库在
-   同一文件系统。它保护全 Workspace 的 Memory Journal Head 向量，不能独立发现
-   所有辅助表最后一行被离线删除，也不是第二设备备份。外部已验证快照仍是恢复来源。
+   同一文件系统。当前 v2 载荷保护全 Workspace Memory Journal Head 向量与已登记的
+   agency／action／observation／impact／gate／binding／Trust Lens authority journal
+   heads；它不覆盖每张派生表或追加证据表，也不能抵抗同时替换主库与 Anchor 的
+   管理员，更不是第二设备备份。外部已验证快照仍是恢复来源。
 6. SQLite 和锚点文件的 append-only 由数据库触发器、Authorizer、开库校验和外部
    Head 对比共同防护；拥有文件系统写权限的攻击者仍可能同时替换主库与锚点。
    真正的抗管理员篡改需要用户另行决定远程 WORM／签名／硬件信任根。
@@ -115,9 +119,10 @@
     决策→约束/意图、目标→决策/意图、任务→目标），以及动作请求时记录的
     动作→任务/目标边。它不会自动发现代码级或数据级的隐式依赖，因此
     `RepairProposal` 的覆盖范围以已登记的边为准，并在截断时显式上报。
-30. `CapabilityReliability` 的 `userCorrections` 目前恒为 0：尚未建立“所有者纠正了
-    某次动作结果”的显式记录通道。该计数器已在契约与计算中就位，但没有数据源，
-    因此不应被解读为“没有发生过纠正”。
+30. `CapabilityReliability.userCorrections` 已统计 `correctedRef.kind === 'action'` 的
+    RepairProposal，并通过动作保存的 `capabilityId` 归属到具体能力。它只代表所有者
+    在 Continuum 中提交的修复提案；在外部直接手工修正文件或结果而未登记提案时仍
+    不可见，因此 0 不能被解读为现实中从未发生纠正。
 31. Context Compiler 的预算裁剪按固定上限执行（意图 32、约束 64、记忆 128 等），
     被裁剪项以 `budget` 原因登记，`unknowns`／`conflicts`／`excluded` 超限时追加
     显式的省略提示。它没有相关性排序：超限时保留的是 ID 排序靠前的记录，而不是
@@ -132,16 +137,20 @@
 34. ~~`notifyOwner` 无人读取~~ **已过时，本轮更正**：由注册的注意力规则
     （`attention-rules.ts`）强制执行并有回归测试。此前本条与同一文件第 48 条、
     `docs/CLAIMS.md` 的「完成轮新增」段落互相矛盾。
-35. `beginActionAttempt` 校验状态合法性、身份与尝试序号，但不校验 `proposalId`
-    确实对应某个提案（此时回执尚不存在，无法校验）。伪造的 `started` 记录会以
-    未结算动作的形式出现，可由 `reconcileAction` 清除，但在此之前会占用其
-    effectKey。
-36. `requireSuccessfulReceipt` 只校验该 proposalId 存在成功回执，不校验该回执
-    对应同一能力。除 `simulation.promote` 外，agency／action／impact 事件没有
-    更强的回执交叉校验。
-37. `agency_records.record_id` 是全局主键且查找不带 Workspace 过滤。跨
-    Workspace 的取代被 `AgencyEventSchema` 的跨界校验拒绝，但同 id 声明会以
-    「内容不同」失败，从而泄露另一 Workspace 中存在该 id。
+35. **已收窄但尚未完全结构化消除。** `beginActionAttempt` 现在要求 pre-effect
+    marker 与预算／授权预留使用同一 proposalId 和 capability，并要求目标 action
+    已有同 Workspace 的 `authorized` 事件及成功 `action.request` 回执；普通 transition
+    入口也拒绝写入 pre-effect marker。残余边界是：效果尚未返回时不可能已有成功
+    回执，因此本次执行 Proposal 本身没有独立的 durable pre-effect authorization
+    journal。未来引入多适配器或多写入者前，建议增加一次性执行票据，而不是继续只靠
+    marker + reservation + 原 action 授权证明。
+36. ~~成功回执未校验同一能力。~~ **已修复。** agency 声明／修复、action 各阶段／
+    补偿与 impact edge 现在都根据实际 event kind 推导唯一授权 capability，并要求
+    同 Workspace、同 proposalId、成功 outcome 的匹配回执；不相关能力回执会失败关闭。
+37. ~~`agency_records.record_id` 是跨 Workspace 全局主键。~~ **已修复。** Schema v9
+    将这个可重建投影的主键改为 `(workspace_id, record_id)`，所有查询显式携带
+    Workspace；v6／v7／v8→v9 参数化迁移测试证明权威事件不变、相同 recordId 可在
+    两个 Workspace 共存，live v8→v9 迁移也保持全部受保护日志摘要不变。
 
 ## 完成轮之后仍然存在的限制（2026-08-08，两轮子智能体审查后如实登记）
 
@@ -242,13 +251,13 @@
 63. **本轮发现并修复的自造缺陷**：笔记身份最初未纳入 `scopePath` 与 `type`，
     于是同一主题在不同 scope 下会重放成同一条记忆（两个不同的东西被折叠成一个）。
     由「不同 scope 必须分开」这条碰撞测试当场发现。
-64. **仍未处理的效率事实（如实登记，未优化）**：Anchor v2 让每次写入提交都对六张
+64. **仍未处理的效率事实（如实登记，未优化）**：Anchor v2 让每次写入提交都对七张
     辅助日志各做一次 `COUNT(*)` 全表统计，成本随行数线性增长；`listGateReceipts`
     是无过滤全表载入且有多个热点调用方。本机单用户数据量下没有观察到实际影响，
     也**没有做过测量**，因此本轮不做没有依据的优化。
-65. **根级 `tests/desktop-launcher.test.ts` 探测固定端口 8791**：本机若有其他进程
-    占用该端口，`serverAlreadyRunning` 断言会失败。本轮实际遇到过一次（本地预览
-    服务器占用）。这是测试隔离缺陷，不是产品缺陷，尚未修复。
+65. ~~根级桌面启动器测试探测固定端口 8791。~~ **已修复。** 测试现在由自身在
+    ephemeral port 上建立 TCP guard，并把该端口写入隔离 identity；不会再误把其他
+    本机进程当作 Continuum，也不会清理不属于测试的进程或文件。
 66. `independent_review: not_performed`。本轮的审查代理在会话用量上限处中断
     （52 个中 12 个完成），其余结论均由本执行主体亲自核对代码或实测复现后采用；
     未经核对的代理结论没有进入本文件。
@@ -274,3 +283,220 @@
     **`docs/STATUS.md` 因此保持在上一次全量门禁的投影上，未重新生成**：它是
     `pnpm check` 的投影，在无法取得全仓库绿色门禁时重新生成会写入一个不成立的
     数字。这一条在另一会话完成后应当由一次真实的 `pnpm status:generate` 消除。
+
+## Bazaar Trust Lens 收尾更正与残余边界（2026-08-08）
+
+69. **第 68 条的临时阻塞已经解除。** Bazaar Trust Lens 当时的在制类型错误已修复；
+    v0.1 收尾为 25/25 包测试与 491 项根级投影。Personal Trust Lens 继续增加的测试与
+    当前总数以重新生成的 `docs/STATUS.md` 为准；旧数字只保留为阶段证据。
+70. **公开 Bazaar 元数据不完整且可能自相矛盾。** 真实 Gmail Suite v3 的 list
+    `toolCount=60`、detail 只有 30 条工具；Skill detail 可能没有 tools。报告保留矛盾
+    和 unknown，但无法知道遗漏的是哪些工具，也不能据此排除未返回的高影响能力。
+71. **分类器是有界启发式，不是语义证明。** 当前使用返回 HTTP method 与有限英语
+    动作词典；陌生命名、非英语描述、间接副作用、条件权限和数据依赖可能不被识别。
+    `NONE_OBSERVED` 只表示当前元数据未匹配，不表示能力不存在。
+72. **没有运行时或身份验证。** 本模块没有 Equip、沙盒执行、OAuth grant 读取、
+    供应商法律身份验证、源码审计、漏洞数据库、行为模拟或攻击测试；`tier=verified`
+    仅按原始 catalog 字段显示。
+73. **delta 不是自动漂移检测。** fingerprint 与 `diff before after` 能比较用户明确
+    提供的两份报告，但没有采样调度、持久历史、缺失响应解释或告警。工具消失既可能
+    是上游删除，也可能是目录暂时少返回，本模块不会猜测。
+74. **Minds 个性化解释已构建并接入桌面 API，但付费 live 调用仍未执行。** 选择性
+    human-approved 上下文、精确 egress approval、固定输出 schema、预算／悬空调用门、
+    SQLite v8 原子收据、重放和“不改写确定性报告”测试已经成立；真实 API/Web 也完成
+    公开搜索、检查、选记忆和 prepare。新 Keychain API Channel 是给 Agent 的独立
+    只读边界，不把 Key 注入桌面 API 进程，也不把用户对“只读连通”的授权
+    扩大成付费 explanation 授权。
+75. **独立审查未执行。** 本轮调查、实现、测试与审查由同一执行主体完成；真实公开
+    GET 与浏览器渲染提高了证据等级，但不构成第三方安全或发布审查。
+76. **远端调用和 SQLite 不能分布式原子提交。** 进程在回复与本地提交之间崩溃会
+    留下 STARTED-only；默认不自动重试，以免重复计费。该状态不再永久锁死 API：操作者
+    检查审计和 Minds 历史后，可用 `CONTINUUM_ACKNOWLEDGE_DANGLING` 精确确认旧
+    interaction 再重启。此确认不会恢复已经丢失的结构化解释，也不能证明平台侧是否
+    计费；它只是审计后继续运行的显式选择。
+77. **桌面启动器仍不读取秘密。** 双击 `Continuum.app` 能运行公开报告与 prepare，
+    但不会从 Builder Console、浏览器会话或 Keychain 提取 Key。已批准并实现的
+    Keychain 集成只属于独立签名 Broker，不改变桌面应用的账户边界。
+78. **分类器仍是启发式。** 对 `ExecuteAction` 这类通用 broker，当前会把已观察到的
+    POST／OAuth 连接标为 write/authority，并把未公开下游的删除、通信、财务标为
+    unknown；这比 `none_observed` 诚实，但不是实际下游能力枚举。读取型 POST 仅在名称／
+    描述清楚呈读取形态且无变更信号时保持 read-only，仍可能遇到陌生命名误判。
+79. **通道是多 provider 架构，但当前只有一个真实 provider。** 仓库当前只声明
+    `MINDS_BUILDER_API_KEY`，因此只注册并实调了 Minds。下一个 API 不是“放一个 Key 就
+    自动猜路由”；还必须加入审计过的 origin、认证、操作和参数合同。
+80. **故意不支持 Agent 可写的动态 provider 配置。** 因为 Agent 与 Broker 处在同一
+    macOS 用户下，如果 Broker 信任一份 Agent 能改的 URL/Header 清单，它就可以把 Key
+    发到任意主机。编译期注册表是必要边界，不是多余复杂度。
+81. **macOS Keychain ACL API 已 deprecated。** 当前接口仍是绑定 trusted application
+    并阻止 `/usr/bin/security` 直读的可用系统能力；macOS 升级或 Broker 签名变化后
+    必须重新授权和实调，不能仅依赖旧测试。
+82. **这不是硬件安全模块。** 边界防止 Agent/MCP/普通日志取得 Key，不声称能
+    抵抗 root、内核、调试器、已获得本机交互授权的恶意程序，或同用户对 Broker
+    内存的攻击。
+83. `independent_review: not_performed`。本通道由同一执行主体实现、对抗性自审与实调；
+    它不构成第三方渗透、Apple 认证或生产安全保证。
+84. **当前 Minds Builder 只读合同存在上游差异。** 2026-08-09 经修复后的受限
+    `minds list` 到达官方 `/v1/humans/{humanId}/minds`，但返回 HTTP 400；同一凭据对
+    已登记 live Mind 执行 `/v1/minds/{mindId}` 返回 HTTP 200，却只有 `mindId/name`，没有
+    当前官方 CLI 文档写明的 email、walletAddress 或 chain。原生 Broker 的路径、
+    `humanId` JWT claim 解析与本机官方 client-lib 0.1.3 一致；本地不得用
+    `live-identity.json` 合成 list，也不得伪造缺失字段。需要 Minds 官方确认账户路由或
+    API/文档漂移；在此之前不能宣称用户要求的全部 live 读取均退出 0。
+
+## 完成度、整洁性与安全复核（2026-08-09）
+
+85. **当前批准的本地产品范围已完整跑通，不等于生产落地。** 最终机器投影为
+    259 个正式路径、root 23 + packages 503 = 526 项测试，类型检查、构建、原生
+    Broker 离线自检、文件型 SQLite/Anchor 冒烟、浏览器真实流程和 live v9 重开均通过。
+    仍没有远程认证、TLS、生产持久卷、守护／告警、升级编排、灾难恢复或发布证据，
+    所以最高事实等级仍是 `LOCAL_OPERABLE`，不是 `LANDED`。
+86. **依赖审计不是漏洞不存在证明。** `pnpm audit --prod --audit-level=low` 对当前唯一
+    production dependency 报告 0 个已知 advisory；本轮也对回环请求、Socket 请求大小、
+    动态 SQL 白名单、进程启动方式、日志降敏和 Workspace 边界做了源码复核。它不能
+    替代不同人员的渗透测试、供应链签名验证或未知漏洞发现。
+87. **Swift Keychain ACL 接口仍有 deprecation warning。** 当前构建、签名和零读取
+    self-test 通过，但 `SecKeychain*`／`SecACL*` 属于 Apple 已弃用 API；迁移到新的
+    Secret Management／授权机制会改变宿主安全模型，需单独架构决定与实机验证，
+    不能在本轮静默替换。
+88. **本轮没有运行宿主级 `secret-broker:verify`。** 该入口会检查已安装 Broker、
+    Keychain ACL 与宿主连接状态；用户本轮明确要求先不处理充值，且完成本地代码审计
+    不需要接触凭据或宿主授权元数据。仓库内 Broker 构建、协议、大小门和离线自检已
+    通过，但不把它冒充当前宿主安装状态。
+89. **没有付费或外部写入证据。** 本轮未调用真实 Minds、未读取 Keychain Key、未
+    Equip、未发送消息、未部署、未发布、未安装，也未产生 Cognition 消耗；因此这些
+    路径维持既有历史/未验证等级，不能从 526 项本地绿色测试外推为当前可用。
+90. `independent_review: not_performed`。全部实现、诊断、安全复核和浏览器验证由同一
+    执行主体完成；结论是当前定义范围内未发现阻塞本地运行的已知问题，不是独立安全
+    认证或发布批准。
+
+## Continuum Colophon 本地 MVP 边界（2026-08-10）
+
+91. **交接与贡献目前是人工观察，不是 Provider 审计。** 页面生成精确 Capsule，用户
+    自己复制并在外部完成交接，再人工确认 Receipt；Mind 输出和 recall 也由用户粘贴，
+    固定为 `operator_attested`。当前 Colophon UI/API 没有接线
+    `controller_observed` 的真实 interactionId/reply fingerprint 路径。
+92. **Continuum 不能执行或证明 Provider 侧 Lease。** 人工交接固定
+    `lease_enforcement=not_enforceable_externally`，retention 为 `provider_unknown`，
+    propagation 为 `unknown`。本地 lease 只限制何时可以登记交接，不会让已复制内容
+    从 Provider、聊天记录或系统剪贴板中自动消失。
+93. **复制按钮会把 Capsule 放入系统剪贴板。** 这是用户显式触发的本地效果，不是
+    Minds 发送；但剪贴板可被其他获授权应用或同步服务读取，Continuum 当前不做安全
+    剪贴板、自动清空或平台级数据防泄漏。高敏感交接应由用户先检查精确 JSON。
+94. **Policy-constrained Context Minimization 不是语义最小化证明。** 当前能证明的是
+    父→子非公开 creator context 没有新增、变形、遗漏排除或复活；它不能证明保留的
+    每句话在语义上都是完成任务的绝对最小集合，也不能判断用户最初输入是否过度披露。
+95. **本地数据库内容未加密。** Artifact 原文、实际披露的 minimalContext、人工粘贴的
+    Mind 输出和 recall 原文保存在本地 SQLite；excludedContext 不复制被排除原文，
+    但这不能替代磁盘加密、账户隔离、备份加密和端点安全。
+96. **API 仍是单用户 loopback 边界。** Host/Origin/JSON 防护和 Workspace 过滤已有
+    测试，但没有登录、TLS、RBAC、CSRF token、远程租户模型或恶意本机进程隔离；任何
+    能访问同一用户回环端口的本机代码都不应被视为不可信多租户。
+97. **准备态是有界、易失的。** Capsule preview 与 mutation plan 各最多保留 128 条，
+    到期会清除，进程重启会全部丢失；这是为了不把未确认计划伪装成权威。代价是确认
+    页面跨重启不能恢复，必须重新生成并重新核对。
+98. **没有真实多 Mind live 演示。** 浏览器完成的是隔离本地 API/SQLite 全流程，Mind
+    结果由操作者输入，Cognition 为 0；它证明产品控制流和账本，不证明 Minds 当前
+    账户路由、生成质量、跨 Alias 长期记忆或平台稳定性。
+99. **没有自动 Circle、Alias 管理或发布。** `recipientMindId` 与独立 Alias 由用户
+    提供；Continuum 不创建/修改 Circle、不发送 Telegram、不 Equip、不替用户发布。
+    `published` 只是用户提供的外部发布观察记录，固定 external effect=false。
+100. **这不是法律作者或版权裁决系统。** Claim 固定为
+    `Machine-verifiable Observed Contribution Lineage`，法律作者认证恒 false；账本
+    不能替代合同、版权登记、平台条款、争议调查或法院判断。
+101. **容量与部署尚未验证。** 合同对单项目 artifacts/capsules 等集合设有 512 上限、
+    API Body 1 MiB、单内容 500,000 字符等保护，但没有做接近上限的性能、并发 writer、
+    长时间运行、突然断电、生产持久卷、远程备份恢复或浏览器兼容矩阵测试。
+102. **独立审查未执行。** 本轮合同、实现、修复、浏览器验证和安全审查由同一执行主体
+    完成；`independent_review: not_performed`。本地全绿不能升格为第三方安全认证、
+    Provider 审计或生产发布批准。
+
+## Colophon Seal 本地实验实现边界（2026-08-10）
+
+103. **Trust Core 仅达到本地实验实现。** `packages/colophon-seal`、同库 CLI、Schema v12、
+     Controller、API 与 Web Laboratory 已形成真实运行路径；这不是生产 Profile，且没有
+     WebAuthn、COSE/SCITT 互操作、外部 Transparency/Witness/Status Service、真实交易
+     对手凭据或部署证据。实现前冻结规范仍是审查基线，ADR-010 另行记录“先实现，再审查”。
+104. **Gate 不是 Counterparty Signature。** 现有确认表示 Continuum 内部的人类授权，
+     服务器仍能写入该记录；没有由交易对手控制凭据生成并被独立验证的签名，因此旧
+     `approved` Event 不能自动达到 A1/A2。
+105. **本地 Journal Anchor 不是独立透明度。** 它与数据库处于同一运营边界，能检测
+     一部分日志头回退，但不能单独阻止或公开发现运营方向两个验证者展示不同历史，
+     不能达到 A3。
+106. **WebAuthn 不自动证明法律身份。** 即使未来断言签名有效，也只直接证明已注册凭据
+     控制；账号绑定、Credential Registry 与法律身份仍需要各自信任根和证据。
+107. **SCITT 对齐不等于 SCITT 合规。** RFC 9943 的单 Issuer Statement、多人 WebAuthn
+     Assertion、COSE Sign1 与 Colophon Checkpoint 如何互操作仍待专家审查和测试。
+108. **防分叉是有条件可检测。** 外部锚、冲突槽、共同创世 Subject、Witness/Monitor
+     和 Trust Store 任一缺失都会降低 `equivocation_detectability`；禁止宣传绝对
+     non-equivocation。
+109. **离线 Bundle 不知道未来状态。** 它只能报告 `status_as_of`；超过 Profile 的
+     freshness 窗口必须是 `STALE`，不能声称目前仍未被争议、撤回、替代或受密钥妥协
+     影响。
+110. **私有证明仍泄漏元数据。** 在 Padding 等 Layer 2 经过独立审查前，RFC 9162/9942
+     风格 Inclusion Proof 会暴露 Tree Size/Leaf Position；稳定 Credential、时间桶和
+     Anchor 频率也可能形成关联线索。
+111. **独立密码学审查仍是生产采用的门。** 所有者已把顺序改为“先实现，再审查”，
+     因此本地实验实现可以继续；但模型只能做对抗性自审。具名专家仍须同时审查冻结
+     规范、实现级 Review Packet、测试向量和精确源码摘要。当前
+     `independent_crypto_review=none`、
+     `production_security_approval=false`。
+112. **CLI 不是独立实现或独立审查。** `apps/colophon-verifier` 与 API/Controller 复用
+     同一个 `@continuum/colophon-seal` 包。分进程、禁网络、禁私钥和分离 Trust Store
+     能缩小运行边界，却不能发现共享算法缺陷。
+113. **持久记录不能脱离原 Trust Store 重验密码学。** SQLite 保存完整纯数据 Bundle、
+     Verifier Report 及其摘要，以保留被验证对象；它刻意不保存 Trust Store 公钥或任何
+     私钥。要重验签名，审计方必须取得摘要完全一致的外部 Trust Store；仅重开库能验证
+     Bundle 结构、追加链、配对和摘要内部一致性，不能重演外部密码学判断。Bundle 本身
+     也可能包含经选择披露的内容，因此备份与数据库访问控制必须覆盖这类数据。
+114. **签名时间不是可信时间戳。** 实验 Profile 没有 TSA 或透明日志证明每条签名实际在
+     `signed_at` 时刻产生，因此只要某凭据在验证时已 revoked/compromised，当前实现就
+     拒绝用历史 `signed_at` 规避状态；这会牺牲一部分历史可验证性来防止倒签。
+115. **签名 Status Snapshot 不等于完整状态日志。** 当前可以验证签名状态、前驱与
+     freshness，但没有外部 completeness oracle、split-genesis monitor 或持续 Witness；
+     Bundle 的 `status_as_of` 仍可能遗漏验证者从未见到的分支，相关结论必须保留
+     `NOT_PROVEN`/Non-claims。
+116. **最小披露检查不是通用 DLP。** 编译器检查声明范围、计数、Non-claims、Audience、
+     commitment 与已知敏感字段；它不能识别任意业务字段里伪装的秘密。Web 的字段名
+     扫描只是附加拒绝规则，不得宣传为自动隐私证明。
+117. **容量上限不相同。** 核心 Bundle 上限为 4 MiB，API Body 和 Web 文件装载上限为
+     1 MiB；对象 512、叶 65,536 等限制是拒绝资源滥用的实验上限，不是性能承诺。
+118. **真实 live 库仍是 v10。** 本轮只在隔离临时库验证历史迁移与当前 v10→v12
+     迁移演练；没有
+     打开或迁移 `data/live/continuum.sqlite`。生产或 live 启动前必须另行批准迁移，并先
+     复验数据库与仓库外 Journal Anchor 的成对恢复点。
+119. **Signer Policy 仍缺少外部策略根。** 当前实现会把签名角色、主体、阈值和 Claim
+     Version 精确绑定到编译结果并在验证时重算，但策略仍由同一实验编译路径写入
+     Bundle；还没有独立 Policy Registry、策略摘要见证或治理变更日志，因此不能把
+     “策略自洽”升格为“外部机构认可该策略”。
+120. **API 与原始文件字节的证明层级不同。** Web Laboratory 会对文件执行 fatal UTF-8、
+     BOM、canonical JSON、Unicode 与安全整数检查，CLI 也验证精确文件字节；直接 API
+     调用只收到已经被 HTTP JSON parser 解析的对象，因此能验证规范化语义，不能追溯
+     客户端最初上传的字节是否 canonical。需要精确字节证据时必须使用文件入口或未来的
+     `application/octet-stream` 验证端点。
+121. **不同签名主体不等于组织独立。** A2 实验策略已要求至少两个不同 principal，A3
+     receipt 也必须使用不同于 compiler 的 principal/key；但 Trust Store 没有组织控制权、
+     雇佣关系或共同受控硬件的证明。当前机器只能证明凭据和声明主体不同，不能证明法律、
+     经济或运营意义上的独立性。
+122. **A、N、D、T 不可合并。** 高 A 不证明防分叉，高 N 不证明实现正确，高 D 不证明
+     Verifier 发布渠道可信，高 T 也不证明 Claim 的现实内容；任何总分都会隐藏短板。
+123. **本地 N2/N3 不是外部部署证据。** 当前测试用本地生成、不同
+     `trust_boundary_id` 的 Key 验证 k-of-n、public anchor 和 monitor 算法；没有现实
+     组织、持续 gossip、公开可用性或外部服务 SLA。
+124. **D2 仍有共同缺陷风险。** 朴素 Oracle 刻意使用不同结构，但与生产代码共享语言、
+     仓库、维护主体和部分概念假设；它们不能升级为 D3/D4。
+125. **T0 不支持不信任官方发布方的用途。** 进程分离 CLI 与 API 共享核心和依赖；在
+     可公开复现、独立构建与第二实现证据出现前，cross-organization untrusted gate
+     必须关闭。
+126. **A4 external 的 key freshness 尚无外部证据模型。** 当前 Trust Store 会拒绝已知
+     revoke/compromise，但没有单独签名、证明完整性且新鲜的 key-status receipt；报告
+     固定列出 `KEY_STATUS_NOT_FRESH` blocker。
+127. **向量闭包不等于所有攻击闭包。** 19 行 Reject Coverage Matrix 只覆盖当前冻结的
+     required rule set；未知攻击、规范缺失、供应链和现实治理错误仍可能存在。
+128. **可发布不等于已发布。** 规范、语料和 CLI 已整理为可审查工件，但本轮没有执行
+     外部发布、部署、签名 release 或第三方通知。
+129. **裸 RFC 9162 Inclusion Proof 不独立证明声明的 Tree Size。** 当前实现会拒绝
+     `leaf_index >= tree_size`，并验证路径、Root、Checkpoint 与前驱/一致性关系；但在
+     没有额外邻接根、注册日志大小或独立外部证据时，同一 proof shape 仍可能对应同一
+     二次幂区间内的多个声明大小。Verifier 因此把 `tree_size_binding` 明确报告为
+     `NOT_PROVEN`，不得把签名字段或 Leakage Report 中“已披露大小”误述为“大小已被
+     proof 独立认证”。

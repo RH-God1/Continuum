@@ -6,6 +6,8 @@ import {
 import type { PrincipalBinding } from '@continuum/contracts';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
+export const MAX_SCANNER_INTERVAL_MS = 2_147_483_647;
+
 /**
  * The resident scanner. Its purpose is narrow on purpose: detect changes,
  * surface what needs attention, and report what is unresolved. It does not
@@ -34,9 +36,12 @@ export interface ScannerOptions {
 
 export interface ScanPassResult {
   readonly workspaceId: string;
+  /** False means the configured identity has no append-only authority yet. */
+  readonly workspaceKnown: boolean;
   readonly at: string;
   readonly emitted: number;
   readonly expired: readonly string[];
+  readonly retired: readonly string[];
   readonly resurfaced: readonly string[];
   readonly skippedByEmissionCap: number;
   /** Actions whose real-world state is unresolved; reported, never guessed. */
@@ -76,7 +81,9 @@ export class ContinuumScanner {
       store: options.store,
       gate: options.gate,
     });
-    this.#workspaceIds = [...options.workspaceIds];
+    // Config already de-duplicates, but the scanner is also a public package
+    // boundary and must not double-scan when embedded callers bypass main.ts.
+    this.#workspaceIds = [...new Set(options.workspaceIds)];
     this.#operator = options.operatorPrincipal;
     this.#clock = options.clock;
     this.#maxPasses = options.maxPasses ?? null;
@@ -101,7 +108,10 @@ export class ContinuumScanner {
   /** One deterministic pass over every configured workspace. */
   scanOnce(): readonly ScanPassResult[] {
     if (this.#stopped) return [];
-    if (this.#maxPasses !== null && this.#passes >= this.#maxPasses) return [];
+    if (this.#maxPasses !== null && this.#passes >= this.#maxPasses) {
+      this.#stopped = true;
+      return [];
+    }
     this.#passes += 1;
     const at = this.#clock();
     const results: ScanPassResult[] = [];
@@ -109,13 +119,25 @@ export class ContinuumScanner {
       if (this.#stopped) break;
       results.push(this.#scanWorkspace(workspaceId, at));
     }
+    if (this.#maxPasses !== null && this.#passes >= this.#maxPasses) {
+      this.#stopped = true;
+    }
     return Object.freeze(results);
   }
 
   #scanWorkspace(workspaceId: string, at: string): ScanPassResult {
     const errors: string[] = [];
+    let workspaceKnown = false;
+    try {
+      workspaceKnown = this.#store.workspaceHasAuthority(workspaceId);
+    } catch (error) {
+      errors.push(
+        `workspace identity scan failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     let emitted = 0;
     let expired: readonly string[] = [];
+    let retired: readonly string[] = [];
     let resurfaced: readonly string[] = [];
     let skippedByEmissionCap = 0;
 
@@ -126,6 +148,7 @@ export class ContinuumScanner {
         const sweep = this.#attention.sweep(workspaceId, at);
         emitted = sweep.emitted.length;
         expired = sweep.expiredCardIds;
+        retired = sweep.retiredCardIds;
         resurfaced = sweep.resurfacedCardIds;
         skippedByEmissionCap = sweep.skippedByEmissionCap;
       } catch (error) {
@@ -153,7 +176,11 @@ export class ContinuumScanner {
     let capabilityGaps: ScanPassResult['capabilityGaps'] = [];
     let blockedTaskIds: readonly string[] = [];
     try {
-      const plan = this.#agency.planState(workspaceId, this.#operator, at);
+      const workspaceOperator: PrincipalBinding = {
+        ...this.#operator,
+        workspaceId: workspaceId as PrincipalBinding['workspaceId'],
+      };
+      const plan = this.#agency.planState(workspaceId, workspaceOperator, at);
       capabilityGaps = plan.gapSeeds.map((seed) => ({
         capabilityId: seed.requiredCapabilityId,
         availability: seed.availability,
@@ -170,9 +197,11 @@ export class ContinuumScanner {
 
     return {
       workspaceId,
+      workspaceKnown,
       at,
       emitted,
       expired,
+      retired,
       resurfaced,
       skippedByEmissionCap,
       unsettledActions,
@@ -204,15 +233,24 @@ export const runScannerLoop = (
   onPass: (results: readonly ScanPassResult[]) => void,
   options: ScannerLoopOptions = {},
 ): (() => void) => {
-  if (!Number.isInteger(intervalMs) || intervalMs < 1_000) {
-    throw new Error('the scanner interval must be at least 1000ms');
+  if (
+    !Number.isSafeInteger(intervalMs) ||
+    intervalMs < 1_000 ||
+    intervalMs > MAX_SCANNER_INTERVAL_MS
+  ) {
+    throw new Error(
+      `the scanner interval must be a safe integer of at least 1000ms and at most ${String(MAX_SCANNER_INTERVAL_MS)}ms`,
+    );
   }
+  if (scanner.stopped) return () => {};
   const timer = setInterval(() => {
     if (scanner.stopped) {
       clearInterval(timer);
       return;
     }
-    onPass(scanner.scanOnce());
+    const results = scanner.scanOnce();
+    onPass(results);
+    if (scanner.stopped) clearInterval(timer);
   }, intervalMs);
   if (options.keepProcessAlive !== true) timer.unref?.();
   return () => {

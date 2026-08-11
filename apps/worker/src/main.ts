@@ -10,7 +10,11 @@ import {
 } from '@continuum/controller';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
-import { ContinuumScanner, runScannerLoop } from './scanner.js';
+import {
+  MAX_SCANNER_INTERVAL_MS,
+  ContinuumScanner,
+  runScannerLoop,
+} from './scanner.js';
 
 /**
  * The resident scanner process. It is deliberately the smallest thing that
@@ -79,27 +83,34 @@ export const readWorkerConfig = (
     'CONTINUUM_JOURNAL_ANCHOR_PATH',
     env['CONTINUUM_JOURNAL_ANCHOR_PATH'],
   );
-  const workspaceIds = (env['CONTINUUM_WORKSPACE_ID'] ?? '')
+  const configuredWorkspaceIds = (env['CONTINUUM_WORKSPACE_ID'] ?? '')
     .split(',')
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
-  if (workspaceIds.length === 0) {
+  if (configuredWorkspaceIds.length === 0) {
     fail('CONTINUUM_WORKSPACE_ID is required (comma-separated for several)');
   }
-  const malformed = workspaceIds.filter(
+  const malformed = configuredWorkspaceIds.filter(
     (entry) => !/^wsp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(entry),
   );
   if (malformed.length > 0) {
     fail(`CONTINUUM_WORKSPACE_ID must be wsp_ identities: ${malformed.join(', ')}`);
   }
+  const workspaceIds = [...new Set(configuredWorkspaceIds)];
   const operatorUserId = env['CONTINUUM_OPERATOR_USER_ID'] ?? '';
   if (!/^usr_[0-9a-f-]{36}$/u.test(operatorUserId)) {
     fail('CONTINUUM_OPERATOR_USER_ID must be a usr_ identity');
   }
   const rawInterval = env['CONTINUUM_WORKER_INTERVAL_MS'];
   const intervalMs = rawInterval === undefined ? 300_000 : Number(rawInterval);
-  if (!Number.isInteger(intervalMs) || intervalMs < 1_000) {
-    fail('CONTINUUM_WORKER_INTERVAL_MS must be an integer of at least 1000');
+  if (
+    !Number.isSafeInteger(intervalMs) ||
+    intervalMs < 1_000 ||
+    intervalMs > MAX_SCANNER_INTERVAL_MS
+  ) {
+    fail(
+      `CONTINUUM_WORKER_INTERVAL_MS must be a safe integer between 1000 and ${String(MAX_SCANNER_INTERVAL_MS)}`,
+    );
   }
   const rawMax = env['CONTINUUM_WORKER_MAX_PASSES'];
   const maxPasses = rawMax === undefined ? null : Number(rawMax);
@@ -119,6 +130,8 @@ export const readWorkerConfig = (
 
 export interface RunningWorker {
   readonly scanner: ContinuumScanner;
+  /** Resolves after the timer is cleared and the Store is closed. */
+  readonly done: Promise<void>;
   stop(): void;
 }
 
@@ -184,26 +197,44 @@ export const startWorker = (
     maxPasses: config.maxPasses,
   });
 
+  let resourcesClosed = false;
+  let resolveDone: (() => void) | null = null;
+  const done = new Promise<void>((resolve) => {
+    resolveDone = resolve;
+  });
+  const finish = (): void => {
+    if (resourcesClosed) return;
+    resourcesClosed = true;
+    try {
+      store.close();
+    } catch {
+      // Already closed; completion and shutdown remain idempotent.
+    }
+    resolveDone?.();
+  };
+  const reportPass = (results: unknown): void => {
+    onPass(results);
+    if (scanner.stopped) finish();
+  };
+
   // First pass immediately, so starting the worker does something
   // observable rather than sitting silent for a full interval.
-  onPass(scanner.scanOnce());
+  reportPass(scanner.scanOnce());
   // A dedicated worker process must stay alive between passes.
-  const stopLoop = runScannerLoop(scanner, config.intervalMs, onPass, {
-    keepProcessAlive: true,
-  });
+  const stopLoop = scanner.stopped
+    ? () => {}
+    : runScannerLoop(scanner, config.intervalMs, reportPass, {
+        keepProcessAlive: true,
+      });
 
   let stopped = false;
   const stop = (): void => {
     if (stopped) return;
     stopped = true;
     stopLoop();
-    try {
-      store.close();
-    } catch {
-      // Already closed; shutting down must not itself throw.
-    }
+    finish();
   };
-  return { scanner, stop };
+  return { scanner, done, stop };
 };
 
 /** Process entry: start, log each pass as one JSON line, stop on signal. */
@@ -238,4 +269,19 @@ export const main = (): void => {
       adapters: config.exportRoot === null ? 'none' : 'continuity-brief',
     }),
   );
+  void worker.done.then(() => {
+    if (
+      config.maxPasses !== null &&
+      worker.scanner.passes >= config.maxPasses
+    ) {
+      console.log(
+        JSON.stringify({
+          outcome: 'worker_completed',
+          reason: 'max_passes_reached',
+          passes: worker.scanner.passes,
+        }),
+      );
+      process.exit(0);
+    }
+  });
 };

@@ -94,9 +94,19 @@ const withOverflowNote = (
   entries: readonly string[],
   limit: number,
   label: string,
+  excluded: Excluded[],
 ): readonly string[] => {
   if (entries.length <= limit) return [...entries];
   const kept = entries.slice(0, limit - 1);
+  entries.slice(limit - 1).forEach((entry, offset) => {
+    excluded.push({
+      ref: {
+        kind: 'external_object',
+        id: `context-budget:${label}:${String(limit - 1 + offset)}:${sha256CanonicalJson(entry)}`,
+      },
+      reason: 'budget',
+    });
+  });
   return [
     ...kept,
     `(+${String(entries.length - kept.length)} further ${label} entries omitted by the context budget)`,
@@ -131,6 +141,21 @@ export const compileContextPackage = (
   input: ContextCompilerInput,
 ): ContextPackage => {
   const excluded: Excluded[] = [];
+  const requestedGoal =
+    input.goalId === null
+      ? null
+      : input.goals.find((goal) => goal.goalId === input.goalId) ?? null;
+  const requestedIntentIds = new Set(requestedGoal?.intentIds ?? []);
+  const requestedDecisionIds = new Set(
+    requestedGoal?.decisionRecordIds ?? [],
+  );
+  const requestedTaskIds = new Set(
+    input.goalId === null
+      ? []
+      : input.tasks
+          .filter((task) => task.goalId === input.goalId)
+          .map((task) => task.taskId),
+  );
 
   const activeIntents = [...input.intents]
     .sort((left, right) => left.intentId.localeCompare(right.intentId))
@@ -143,6 +168,13 @@ export const compileContextPackage = (
         return false;
       }
       if (!scopesOverlap(intent.scope.scopePath, input.scopePath)) {
+        excluded.push({
+          ref: { kind: 'intent', id: intent.intentId },
+          reason: 'out_of_scope',
+        });
+        return false;
+      }
+      if (input.goalId !== null && !requestedIntentIds.has(intent.intentId)) {
         excluded.push({
           ref: { kind: 'intent', id: intent.intentId },
           reason: 'out_of_scope',
@@ -178,6 +210,16 @@ export const compileContextPackage = (
         excluded.push({
           ref: { kind: 'decision', id: decision.decisionRecordId },
           reason: 'superseded',
+        });
+        return false;
+      }
+      if (
+        input.goalId !== null &&
+        !requestedDecisionIds.has(decision.decisionRecordId)
+      ) {
+        excluded.push({
+          ref: { kind: 'decision', id: decision.decisionRecordId },
+          reason: 'out_of_scope',
         });
         return false;
       }
@@ -219,6 +261,13 @@ export const compileContextPackage = (
         });
         return false;
       }
+      if (input.goalId !== null && goal.goalId !== input.goalId) {
+        excluded.push({
+          ref: { kind: 'goal', id: goal.goalId },
+          reason: 'out_of_scope',
+        });
+        return false;
+      }
       return true;
     });
 
@@ -228,7 +277,9 @@ export const compileContextPackage = (
     .filter((task) => {
       const terminal =
         task.status === 'done_verified' || task.status === 'abandoned';
-      if (terminal || !openGoalIds.has(task.goalId)) {
+      const outsideRequestedGoal =
+        input.goalId !== null && task.goalId !== input.goalId;
+      if (terminal || outsideRequestedGoal || !openGoalIds.has(task.goalId)) {
         excluded.push({
           ref: { kind: 'task', id: task.taskId },
           reason: 'out_of_scope',
@@ -242,6 +293,18 @@ export const compileContextPackage = (
     .sort((left, right) => left.gapId.localeCompare(right.gapId))
     .filter((gap) => {
       if (gap.status === 'resolved' || gap.status === 'rejected') {
+        excluded.push({
+          ref: { kind: 'external_object', id: gap.gapId },
+          reason: 'out_of_scope',
+        });
+        return false;
+      }
+      if (
+        input.goalId !== null &&
+        gap.neededForGoalId !== input.goalId &&
+        (gap.neededForTaskId === null ||
+          !requestedTaskIds.has(gap.neededForTaskId))
+      ) {
         excluded.push({
           ref: { kind: 'external_object', id: gap.gapId },
           reason: 'out_of_scope',
@@ -304,18 +367,29 @@ export const compileContextPackage = (
       (task) => ({ kind: 'task' as const, id: task.taskId }),
       excluded,
     ),
-    openAttentionCardIds: [...input.openAttentionCardIds]
-      .sort()
-      .slice(0, LIMITS.attention),
-    availableCapabilities: capabilities.slice(0, LIMITS.capabilities),
+    openAttentionCardIds: budgetTrim(
+      [...input.openAttentionCardIds].sort(),
+      LIMITS.attention,
+      (cardId) => ({ kind: 'external_object' as const, id: `attention:${cardId}` }),
+      excluded,
+    ),
+    availableCapabilities: budgetTrim(
+      capabilities,
+      LIMITS.capabilities,
+      (capability) => ({
+        kind: 'external_object' as const,
+        id: `capability:${capability.capabilityId}`,
+      }),
+      excluded,
+    ),
     capabilityGaps: budgetTrim(
       openGaps,
       LIMITS.gaps,
       (gap) => ({ kind: 'external_object' as const, id: gap.gapId }),
       excluded,
     ),
-    unknowns: withOverflowNote(input.unknowns, 32, 'unknown'),
-    conflicts: withOverflowNote(input.conflicts, 32, 'conflict'),
+    unknowns: withOverflowNote(input.unknowns, 32, 'unknown', excluded),
+    conflicts: withOverflowNote(input.conflicts, 32, 'conflict', excluded),
     // The exclusion audit is itself capped, so it must say when it was cut.
     // A silently truncated "here is everything withheld" list is the same
     // dishonesty the audit exists to prevent.

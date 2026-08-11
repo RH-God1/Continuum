@@ -1,0 +1,22 @@
+{
+  "name": "@continuum/bazaar-trust-lens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only capability due-diligence preview for the public Minds Bazaar catalog",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "bin": {
+    "continuum-bazaar-lens": "./dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "cli": "node dist/src/cli.js",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

@@ -23,6 +23,16 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 | `simulation.promote` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `attention.emit` | low | attention | reversible | none | worker | SIMULATION_ONLY | 15m | 7 | gate |
 | `attention.dismiss` | low | attention | reversible | none | human | — | 15m | — | gate |
+| `colophon.project.create` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.capsule.disclose` | high | lineage_authority | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.contribution.record` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.project.approve` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.project.dispute` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.project.publish` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.boundary.change` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.boundary.resolve` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.recall.reconcile` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.seal.import` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `agency.declare` | medium | agency_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `agency.repair.propose` | low | agency_authority | reversible | none | human, service | CONFIRM_REQUIRED | 15m | 32 | gate |
 | `action.request` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
@@ -170,6 +180,146 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 义务：决策 TTL 15 分钟
 - 污点：不敏感（本能力不消费证据内容）
 
+## `colophon.project.create` — 创建 Colophon 项目
+
+创建创作者项目和第一份内容制品；只声明可机器验证的观察式贡献谱系，不认证法律作者身份。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — created project + initial artifact event draft
+- 输出合同：ColophonProjectProjection + ExecutionReceipt
+- 前置状态：项目身份在该 Workspace 中不存在；确认哈希绑定完整项目和首份制品
+- 预期持久记录：colophon_lineage_events：created；gate_receipts：confirmed_executed
+- 幂等规则：requestId 确定项目、制品和事件身份；项目只允许 created 一次
+- 失败与恢复：项目事件、投影和 Gate 回执同一 SQLite 事务，失败零落盘
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.capsule.disclose` — 确认 Contribution Capsule 已披露
+
+在用户完成精确的人工交接后，记录最小上下文胶囊与披露回执；不由 Continuum 静默发送。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — capsule_approved + operator-mediated DisclosureReceipt
+- 输出合同：更新后的 ColophonProjectProjection + ExecutionReceipt
+- 前置状态：项目 active 且未暂停；用户已把预览中的精确 Capsule 人工交给目标 Mind；租约仍有效
+- 预期持久记录：colophon_lineage_events：capsule_approved；gate_receipts：confirmed_executed
+- 幂等规则：一个 capsuleId 只能记录一次；重复或过期胶囊失败关闭
+- 失败与恢复：本地事务失败不会生成披露回执；外部人工披露无法撤回，需显式重试并保留真实时间
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.contribution.record` — 记录观察式贡献
+
+把操作者粘贴回来的 Mind 输出记录为 observed contribution，并由模型外 Controller 添加派生关系。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — contributed + controller-derived event batch
+- 输出合同：ObservedContribution + output artifact + derivation + ExecutionReceipt
+- 前置状态：项目 active；Capsule 已有披露回执且未被使用；输出内容由操作者确认，证据级别为 operator_attested
+- 预期持久记录：colophon_lineage_events：contributed + derived；gate_receipts：confirmed_executed
+- 幂等规则：一个 Capsule 只能授权一个 observed contribution
+- 失败与恢复：两条谱系事件、投影和回执原子提交，失败不留下孤立输出
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.project.approve` — 批准最终制品
+
+由创作者从项目制品中选择一个并记录 Approved；Mind 不能替代批准。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — approved event
+- 输出合同：selectedArtifactId + approved state + ExecutionReceipt
+- 前置状态：项目 active，至少一条 observed contribution，目标制品属于本项目
+- 预期持久记录：colophon_lineage_events：approved；gate_receipts：confirmed_executed
+- 幂等规则：状态机只允许 active → approved
+- 失败与恢复：原子事务失败保持原项目状态
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.project.dispute` — 提出谱系争议
+
+保留原历史并追加 Disputed 事件；绝不静默改写既有贡献。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — disputed event
+- 输出合同：open LineageDispute + disputed state + ExecutionReceipt
+- 前置状态：目标 observed contribution 存在且 disputeId 未使用
+- 预期持久记录：colophon_lineage_events：disputed；gate_receipts：confirmed_executed
+- 幂等规则：争议身份唯一；纠正继续使用新事件表达
+- 失败与恢复：失败不改变项目；既有历史始终保留
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.project.publish` — 记录发布观察
+
+记录创作者已在 Continuum 之外发布获批制品；此能力本身不上传、不发布、不联系第三方。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — published observation event
+- 输出合同：published state + local publication reference + ExecutionReceipt
+- 前置状态：项目 approved；目标等于创作者选中的制品；外部发布已由人完成
+- 预期持久记录：colophon_lineage_events：published；gate_receipts：confirmed_executed
+- 幂等规则：状态机只允许 approved → published；不会重复执行外部发布
+- 失败与恢复：只记录本地事实；失败不产生任何外部副作用
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.boundary.change` — 记录边界变化并暂停交接
+
+边界变化不破坏既有谱系；原子追加 boundary_changed、future_handoffs_paused、review_required。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — three-event boundary batch
+- 输出合同：review_required projection with future handoffs paused
+- 前置状态：项目不处于未解决的 review_required
+- 预期持久记录：colophon_lineage_events：boundary_changed + future_handoffs_paused + review_required；gate_receipts：confirmed_executed
+- 幂等规则：未解决的边界审查阻止再次开启
+- 失败与恢复：三事件和回执原子提交；过去的贡献历史不被删除
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.boundary.resolve` — 解决边界审查
+
+由创作者确认新边界并恢复暂停前的精确项目状态。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — review_resolved event
+- 输出合同：恢复 stateBeforeReview 并解除未来交接暂停
+- 前置状态：项目处于 review_required 且保存了暂停前状态
+- 预期持久记录：colophon_lineage_events：review_resolved；gate_receipts：confirmed_executed
+- 幂等规则：解决后同一 review 不能再次解决
+- 失败与恢复：失败继续保持暂停和 review_required
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.recall.reconcile` — 记录贡献回忆对账
+
+对零谱系上下文的 Mind 自述与 Controller ledger 做保守分类；结果永远 non-authoritative。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — recall_reconciled event
+- 输出合同：memory_match|partial|conflict|unknown 非权威对账记录
+- 前置状态：项目存在；输入明确 contextInjected=false；operator_attested 不伪装 API 审计
+- 预期持久记录：colophon_lineage_events：recall_reconciled；gate_receipts：confirmed_executed
+- 幂等规则：每次观察有独立 reconciliationId；不改写任何贡献事件
+- 失败与恢复：失败不改变项目状态，也不把模型自述提升为权威事实
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.seal.import` — 导入实验性 Colophon Seal 验证记录
+
+用独立提供的公开信任库重新验证纯数据 Seal；只追加保存 bundle、报告和信任库摘要，不将结果提升为法律作者身份或项目真相。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ColophonSealController.prepareImport → ProposalGate.compileColophonSealImport；输入绑定独立 trust store、audience、purpose、nonce 与验证时间
+- 输出合同：append-only StoredSealVerification + confirmed ExecutionReceipt；不保存 trust store 公钥或任何私钥
+- 前置状态：项目存在；实验性验证器结果不是 FAIL；信任库由 bundle 之外独立提供；命名加密学审查尚未完成
+- 预期持久记录：colophon_seal_verifications：完整 bundle + 验证报告 + trust store identity/digest；gate_receipts：confirmed_executed
+- 幂等规则：验证身份由 workspace、project、bundle digest、trust-store digest 和完整验证上下文确定；重复导入失败关闭
+- 失败与恢复：Seal 记录、Gate 回执和 Journal Anchor 在同一 SQLite 事务中推进；失败零权威落盘，且没有外部副作用
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
 ## `agency.declare` — 声明意图／约束／决策／计划／授权
 
 把 Intent、Constraint、Decision、Goal、Task、Delegation、Gap、Acquisition 声明写入只追加的 agency 日志；纠正表达为 update 或 supersession，永不改写。
@@ -189,7 +339,7 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 在事实、决策或约束被纠正后遍历影响图，生成 RepairProposal；只提出，不自行修改任何下游内容。
 
 - 风险等级：low（由效果域/可逆性/批准者推导）
-- 输入合同：RepairEngine.proposeRepair — { correctedRef, correctionSummary, maxNodes?, maxDepth? }
+- 输入合同：RepairEngine.proposeRepair — { correctedRef, correctionSummary }
 - 输出合同：RepairProposal 记录（open）+ 回执；受影响项均附遍历路径
 - 前置状态：被纠正对象存在于同一 Workspace；影响图可读
 - 预期持久记录：agency_events：repair 声明；gate_receipts

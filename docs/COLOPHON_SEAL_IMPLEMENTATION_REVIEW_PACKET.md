@@ -1,0 +1,263 @@
+# Colophon Seal 实现级审查包
+
+> packet_version: `0.2.1-experimental`
+> task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
+> prepared_at: `2026-08-10T17:17:05+08:00`
+> refrozen_at: `2026-08-11T01:43:07+08:00`
+> refrozen_by_task: `CONTINUUM-FULL-AUDIT-REPAIR-20260810`
+> implementation_status: `experimental_local_operable_assurance_v0_2`
+> independent_review: `not_performed`
+> independent_crypto_review: `none`
+> production_security_approval: `false`
+> deployment_status: `not_deployed`
+
+> **Re-freeze notice.** The source manifest below was re-frozen after the
+> full-tree audit-repair round. 33 of 78 pinned files changed; the frozen
+> specification `COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md`
+> (`d40525a3…f010`) did **not** change, so the ADR-010 implement-then-review
+> ordering still holds and no reviewed artefact was retroactively rewritten.
+> Because `independent_crypto_review` is still `none`, this re-freeze
+> invalidates no external review — it moves the review target from the
+> pre-repair bytes to the repaired bytes. Any future named reviewer must be
+> given this manifest, not the `0.2.0` one. The repairs that moved these
+> bytes include the signer-authority matrix, in-bundle supersession handling,
+> the Merkle leaf-index bound, and `status_head_digest` verification.
+
+## 1. 审查对象与顺序决定
+
+本包是实现级审查输入，不替换或追溯改写实现前冻结的
+`COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md`。冻结规范 SHA-256 为：
+
+```text
+d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010
+```
+
+ADR-010 记录项目所有者随后作出的顺序决定：先建立真实、可运行、失败关闭的本地实验
+Profile，再把精确源码、测试和限制交给具名密码学与实现审查。该决定允许实验实现，
+没有批准 WebAuthn、COSE/SCITT、外部透明度、生产部署或商业/法律采用。
+
+ADR-011 与 `COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md` 进一步冻结 A/N/D/T 正交保证、
+外部使用门、Reject Coverage Matrix、P1—P8、Checkpoint lifecycle 与分歧隔离。
+v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追溯升级旧报告。
+
+## 2. 当前真实运行边界
+
+- `packages/colophon-seal`：严格 canonical JSON、域分离 framing、带盐 commitment、
+  Ed25519 软件实验签名、角色/主体/密钥状态策略、RFC 9162 风格 Merkle、Checkpoint、
+  Transparency Receipt/Status Snapshot schema、纯数据 Bundle、逐属性 Verifier，以及
+  N0—N3、D0—D4、T0—T3 和外部使用门；
+- `packages/colophon-seal/conformance`：24 个版本化向量、19 行精确 Reject Coverage
+  Matrix；只有 normative/oracle/adversarial provenance 定义 conformance；
+- `src/oracles.ts` 与属性/fuzz 测试：独立编码结构的 Canonical/Commitment/Merkle/
+  Inclusion/Checkpoint/Supersession Oracle、P1—P8 和结构感知失败关闭；仍是同仓库 D2；
+- Non-equivocation input：Bundle 外固定 policy digest，k-of-n Witness/Public Anchor、
+  Monitor 和 control-boundary 去重；安全 Producer 先验完整 Bundle、operator signature
+  与 consistency proof，再推导并签名所有 protected anchor fields；
+- `apps/colophon-verifier`：Bundle 与 Trust Store 分文件、无网络、无 SQLite、无私钥的
+  进程分离 CLI；可选第三个 canonical input 文件提供 Witness/Anchor 证据。它复用同一
+  核心，**不是独立实现或独立审查**，当前 T0；
+- Controller/Gate/API/Web：只读 verify 为 0 authority writes；只有非 `FAIL` 结果可以
+  prepare，并在精确二次人工确认、TTL 与 Project Slice CAS 后导入；
+- SQLite v11：原子保存完整纯数据 Bundle、报告、摘要、Gate Receipt 和 Journal Anchor，
+  不保存 Trust Store 公钥或任何私钥；普通 API 列表不返回 Bundle；
+- live `data/live/continuum.sqlite` 仍是 v10，本任务没有打开、迁移或写入 live DB；
+- 没有真实 Minds 调用、Cognition 消耗、消息、Circle/Equip、付款、外部发布或部署。
+- 当前实际保证程序固定 D2/T0/review `none`，三个 external gate 都会列出真实 blocker，
+  `production_status=experimental`、`production_security_approval=false`。
+
+## 3. 本轮对抗性自审已修复项
+
+1. 禁止 locale-aware 排序进入 Seal/Anchor 摘要；统一使用原始 UTF-16 代码单元顺序。
+2. canonical JSON 拒绝非 safe integer、非法 Unicode、BOM、非精确 UTF-8 canonical bytes。
+3. 对对象输入同样执行 4 MiB Bundle 上限，并限制对象、证明路径和叶数量。
+4. 所有披露 Claim 必须与 selected Claim 的 Workspace、Project、Work Subject 完全一致；
+   Claim/Checkpoint/签名证据不得晚于 Bundle 生成时间。
+5. Signature Evidence ID、canonical Ed25519 SPKI DER、Key ID、角色、主体、有效期、
+   revoke/compromise 状态全部重新计算或验证。
+6. 没有可信签名时间戳时，验证时已经 revoked/compromised 的凭据不能用历史
+   `signed_at` 规避当前状态。
+7. Checkpoint successor 强制前驱摘要、唯一下一序号、时间不回退和 proof old/new size
+   与两份签名 Checkpoint 精确一致。
+8. A2 必须覆盖策略要求的全部 role/principal pair，并至少包含两个不同主体；一个主体
+   持有多个角色只能达到 A1。
+9. Leakage Report 的计数、时间精度、树大小、可链接性下界、关系披露、opening 数量、
+   hidden commitment 数量和 mandatory Non-claims 从实际 Bundle 结构重算，不接受编译器
+   低报。
+10. 恶意大量签名/回执错误不会让报告 schema 因 detail 超限而抛出；detail 有界截断。
+11. CLI 以 `O_NOFOLLOW` 打开 regular file，绑定 device/inode/size/mtime/ctime，并按预检
+    尺寸有界读取，避免竞态增长把 `readFile()` 变成无上限内存分配。
+12. Seal 验证记录、执行输入、Gate Receipt、项目存在性和 Anchor head 原子配对；v10→
+    v11 迁移保留既有 lineage event/projection 精确 JSON 与摘要。
+13. 完整根门发现 CLI 的旧 PASS 夹具仍由同一主体承担双方签名；保持 verifier 的 A2
+    双主体规则不变，改为两把独立测试密钥与两个 principal 共同覆盖策略；随机 Key ID
+    必须按 canonical 原始字符串顺序排列，避免夹具偶发不满足 Trust Store schema；两类
+    回归都纳入真实构建进程测试。
+14. 将 A、N、D、T 和密码学审查拆成正交轴；报告的所有决策字段进入 transcript digest，
+    任一 statement、gate、axis 或 check 篡改均被拒绝。
+15. 单独提供的 Non-equivocation policy/receipts 进入 verification identity 和持久化
+    context；删改 Receipt 不能留下仍自洽的 N2/N3 存储记录。
+16. Witness/Public Anchor Producer 不接受调用方自报 root、sequence 或
+    `consistency_validated`；它只在验证完整 bundle、operator checkpoint signature 与
+    predecessor consistency 后签名推导值。
+17. 同 principal 或同 `trust_boundary_id` 的多把 Key 不重复计入 k-of-n；运营方控制边界
+    的 Receipt 使验证失败关闭，Monitor 还必须与所用 Witness 控制边界分离。
+18. Checkpoint 生命周期拒绝越级，N1 之前不能标为 externally anchored，N2 之前不能
+    标为 usable；Verifier 分歧强制 quarantine，不允许多数票/人工覆盖/偏爱官方。
+19. Reject Coverage Matrix 以完整 required rule set 代替百分比；向量来源由 schema
+    导出 conformance status，regression/fuzz 不能静默成为规范。
+
+这些是同一执行主体的安全自审结果；它们不能替代不同实现、具名密码学专家或独立人员。
+
+## 4. 具名审查必须回答的问题
+
+1. Canonical JSON、safe-integer 限制、uint64 framing 与全部 domain tag 是否排除了跨类型
+   重放、歧义编码和第二原像边界混淆？
+2. Ed25519 SPKI/Key ID、角色授权、同主体多 Key/多角色、轮换、撤销和 compromise 语义
+   是否需要更强的 Credential Registry 或可信时间戳？
+3. A0—A4 的降级顺序是否与每种 Claim Profile 的现实主体权限一致；A2 的“不同主体”
+   和 A3 的“外部服务独立性”还需要哪些可验证组织属性？
+4. 当前 RFC 9162 风格 leaf input（`0x00 || UTF8(sha256:<hex>)`）、inclusion 和 consistency
+   实现是否与所声明的实验 Profile 精确一致；是否应改用注册 TransItem/COSE 格式？
+5. `anchor_slot_id`、共同创世 Subject、Checkpoint successor、Witness/Monitor 如何组合，
+   才能把 `equivocation_detectability` 从 `PARTIAL` 升级，而不产生绝对防分叉误导？
+6. 签名 Status Snapshot、Checkpoint 的 `status_head_digest` 与完整状态日志之间应如何绑定；
+   在没有 completeness oracle 时，A4 名称和允许说法是否仍过强？
+7. Signer Policy 目前由 Bundle 携带、由 compiler signature 绑定，并与 Claim 的 version、
+   roles、affected principals 对齐；是否必须再由外部 Policy Registry/Digest 认证？
+8. 完整 Bundle 入库、稳定 Key ID、主体 ID、时间、树大小和 proof path 的关联风险是否已
+   被 Leakage Report 足够保守地表达；是否需要 Padding/一次性凭据/分层加密？
+9. prepare 阶段验证后不保留 Trust Store，只保存其 digest；execute 与 reopen 如何在不把
+   Trust Key 写入 SQLite 的前提下增加跨进程复验或独立 verifier attestation？
+10. API 的 JSON 对象传输与 CLI 的精确 canonical bytes 验证是否应拆成不同 Profile ID，
+    以避免把“对象语义相同”误说成“收到的原始文件字节相同”？
+11. A/N/D/T 门是否遗漏可让 A3/A4 external 被错误放行的组合；A4 的 fresh key status
+    应采用什么 completeness 与签名模型？
+12. k-of-n policy、组织控制边界和 Witness/Monitor 独立性如何由现实注册表证明，而不
+    信任自报 `trust_boundary_id`？
+13. Oracle 与生产实现是否仍共享了会形成共同缺陷的底层假设；P1—P8 的有限生成域和
+    24 个 conformance vectors 需要怎样扩张？
+14. decision transcript、差分报告 identity 与 quarantine 是否足以处理两个实现对
+    parsing、状态或政策产生不同解释的情况？
+
+## 5. 已知不能批准的内容
+
+- 没有真实交易对手、Credential Registry、WebAuthn ceremony 或法律身份根；
+- 没有 COSE/SCITT/RFC 3161 互操作或 conformance suite；
+- 没有现实外部 Transparency/Witness/Status/Key Status Service、gossip/monitor 或
+  completeness oracle；N2/N3 只用本地生成的控制边界夹具验证算法；
+- CLI 与 API 共享同一 verifier 核心，没有跨实现差分验证；
+- 本地 Oracle、Corpus、属性和 fuzz 均由同一实现主体维护，只建立 D2；没有 D3/D4/T2；
+- 没有性能/压力/长时间/断电/多进程/生产持久卷/跨设备恢复证据；
+- 没有具名专家或独立人员审查，`production_security_approval=false`。
+
+## 6. 精确源码清单
+
+下列摘要是本包的机器校验审查边界。根级测试会逐文件重新计算；任一字节改变都必须
+更新本包并重新执行完整门禁。
+
+<!-- SOURCE_MANIFEST_BEGIN -->
+```text
+4c9215b3afae40564ecc8e6f0ecbb56155bac94bfb65dfd07291ed86a3f6045b  apps/api/package.json
+2a12ea8ed62716bd5439bc5d46adbbcbe0e3b9d1e50eb5a7478e4441c2654d7e  apps/api/src/main.ts
+e9809388ec75aed0d8c6f05056212469df55ef7926161ba3db620638a73eb1e7  apps/api/src/server.ts
+d3cf5cf299d8b3d875c98a896002ea32cdb04f81bd621b5c6181987d98398b28  apps/api/test/colophon-api.test.ts
+7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
+d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md
+a2ea91468a87480c882cb338fcc1db6e42e592a45e1eae56cbad0bf98bc0e0ec  apps/colophon-verifier/package.json
+be25d24cd3649c8f284724d6aa87e733b91c3a1475d8a2cc2076d11a7edb566e  apps/colophon-verifier/src/cli.ts
+80741a808b50b48a458968d45d697d55a1e4aeb112e42127c6dfe0533849cebe  apps/colophon-verifier/test/cli.test.ts
+649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  apps/colophon-verifier/tsconfig.build.json
+9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  apps/colophon-verifier/tsconfig.json
+096b8d1fb438e2b53e00b7cc90f0b5c195c4870983e9a6d2918591ea54f4bb5c  apps/colophon-verifier/vitest.config.ts
+9501474a1aaaf7eeb048a849ac3fa977164d9393e0a51fef3d31788abba3be5c  apps/web/index.html
+a93587fd7b78a1597a44739b3ab136449628f1324edc1a05805e11c676495f66  docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md
+e6a0ef5d79c358c3030a71f980a70e516d149a2551283c960c0bd9b80a6c12d7  docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md
+d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010  docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md
+fe7428f02642715f99c301699b95803a0d640d2a267e247c3aa64a081611da52  docs/COLOPHON_TRACEABILITY.md
+7ec5affa7d5f620f632af74f009ab860920aa9077e5a118196bc72df3ca11807  docs/adr/ADR-009-colophon-seal-trust-core.md
+f90f9f990177274861e74ea20843e8d536e61945447846b19a413724dd665d3f  docs/adr/ADR-010-colophon-seal-implementation-before-review.md
+415a4ffd8df4c51d1ff1b421b4e839538297fc707ca2b95a3326b36d888c9c3d  docs/adr/ADR-011-colophon-seal-orthogonal-assurance-program.md
+e544c0e1030270ea8312ad96396d6e8c545d09f08adf140292f399c27105c9a4  docs/colophon-seal/CLARIFICATION_LOG.md
+dd792c5d4b55cbe5859658b6d7b51ecd7000bbcb49472acbb3b61aaeb7e3d58e  docs/colophon-seal/ERRATA.md
+b4d91aca2b96153c3396d94be1eba370c74a7941f4903c9f723538fd85c10f14  docs/colophon-seal/PROFILE_HISTORY.md
+1153d8ffc9bd5f449c7a320facb68ec77f3624a1366cce9def004ea989e2fbb9  docs/colophon-seal/README.md
+994b45aae2b31e9798e878b2fe1a45260fa4851a8db8416f5c46756ebe7b72da  packages/colophon-seal/README.md
+8249f20f1855760ddeb1942ca064185f054d26a8c250ba1ebf5b64b304adc866  packages/colophon-seal/conformance/README.md
+15a0acd759ade6ec5caa400b2929043429f221ec60e3b64eed3dafae83dd1c4b  packages/colophon-seal/conformance/reject-coverage-matrix.json
+ec34401bb96dbad115db28bd99e0ad2c17f6e2aab5a09786937c5e871db78123  packages/colophon-seal/conformance/vector-manifest.json
+b0d5941e402c2021714042023fdd9450260e172a85a09dacd84546704edb9db0  packages/colophon-seal/package.json
+f2b58df27c498102b7e4111b692115211aeb07b8bae06670b63ad90b3fb175d5  packages/colophon-seal/src/assurance.ts
+5c1963d4939727be816403a15afc37623487c1a8e83f69b1a010a09949923afa  packages/colophon-seal/src/bundle.ts
+a52e70cd1b94f7a3e9fa196d559de1b0ac0a3f3fa96980f6f9592bafb1d6aa12  packages/colophon-seal/src/claim.ts
+3bcc730d7d6e3ab87ee8b651a3074d19002eb485d2577582b9d684decd03acef  packages/colophon-seal/src/conformance.ts
+1e00e90663cffbbe639c88c9117d6d3d6150449bd5cc6b3fede84468c7da559c  packages/colophon-seal/src/constants.ts
+fabc98f21317733d6c6918ccdea2d238a20d2ae8c86b96e860048a8c7f9e8d00  packages/colophon-seal/src/encoding.ts
+696577901a9ad0bde4a36c9a72f8d2a3c59f8f065ca34c34ba6b9a3b3d4f86c9  packages/colophon-seal/src/evidence.ts
+39796784d46a19b32307d81dadb26e5263fd7044d33a6886a84cc2814cdb6460  packages/colophon-seal/src/index.ts
+b4324f31bc552c093290e223f453da55352d93be37400bd7a77914eae6c2a3a1  packages/colophon-seal/src/merkle.ts
+55852cf17c2537ba5b8d4b44705632fe22c5956b85a03d9b57dcd0f0010ceff1  packages/colophon-seal/src/non-equivocation.ts
+f12e01996fd05dd13e95fd4d7b8525b17b6162ab098cfa06fc827f1ab391f42d  packages/colophon-seal/src/oracles.ts
+cc4e4349f4e30edb9c03d001a204cb3de3a846c57f30e0964fad2840954d4726  packages/colophon-seal/src/policy.ts
+535e559d3c753d09a87d4ff828a9326d80fa266780d3538154f71307edb52b8a  packages/colophon-seal/src/record.ts
+44bc23aed0f89ec9ce1f9236baad1c61c41070280573e940570d16898eb865b8  packages/colophon-seal/src/schemas.ts
+b1705cf8d75df1a538726fc43fb6f1f3b987b78bc950db3a6bdf1650aac6f33a  packages/colophon-seal/src/signatures.ts
+6f9cfff9ae083b1c6a265bc8498a773434507b303bbb9ebf34c3c7c0b4378b08  packages/colophon-seal/src/verifier.ts
+7d8ed7e86890052178927f73ba1bee12f57081bfcbf279b48bd2a91cd15365ab  packages/colophon-seal/test/assurance.test.ts
+1d171a7e2788dd79d9f91273d8442e003e96b1dd06946474fab7e3ff2b1c70bd  packages/colophon-seal/test/bundle-verifier.test.ts
+df291c47a05d9c6a3d2477b16c76ed343c49af0f5cd9a33ea35b63a657b68082  packages/colophon-seal/test/conformance-corpus.test.ts
+91ff616c201d20e1242649b56bca9be2367c685a6e03db9484d1841ace8a0ea1  packages/colophon-seal/test/encoding-claim.test.ts
+25b20dd594694b49157f318cf83203ac061f848f627f1b71d5a1976638f12596  packages/colophon-seal/test/fixture.ts
+dd7bef8e96a282870616d7e63f2cfcb32c7558caecefd4f97ea6417ed32a287d  packages/colophon-seal/test/merkle.test.ts
+d545d685e2ad461ab3a5bedc7c9fbf47ad3c89505d837a40f11559d48a6787f1  packages/colophon-seal/test/non-equivocation.test.ts
+9c46ab8317803eef405bdd89c767fdef6bcd91c48878ba0f1ba90f2a613e0316  packages/colophon-seal/test/oracles-property.test.ts
+eff2a6660190b3418d53c628a74af806283b9c47e67d4b2ad72259632de54174  packages/colophon-seal/test/record-integrity.test.ts
+9b6251e7c430f189f53ceedfb9e2f7f64d7f8df955cca44592c7cd06e6d96831  packages/colophon-seal/test/signatures-policy.test.ts
+49dbab1a8af053aa5fc117550bf310b41db60e41527b12972de5f3c810f0a7cb  packages/colophon-seal/test/structure-fuzz.test.ts
+649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  packages/colophon-seal/tsconfig.build.json
+9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  packages/colophon-seal/tsconfig.json
+11de2ec53e20be3b7f5003814f84d20068c6b86a60f2f72112c898f9b1bfc601  packages/colophon-seal/vitest.config.ts
+120e2fc9757a60ac92bc9b73f6af1ca8bc153baf8407d4a5ef411de94d3c2ef1  packages/controller/package.json
+f4bda9cdcd559c41d028212f37745f524b164455348b9ffa357353dfc96beb4d  packages/controller/src/capabilities.ts
+f317085c54e5c132ee322387b71d06f92c9735745b3b9719c22ee9810d62f848  packages/controller/src/colophon-seal-controller.ts
+702d5a698547dd9117f4ee9e9a44982d72d823ff40d84485f05b91c755827887  packages/controller/src/proposal-gate.ts
+acbc0ced4c703dbb1b00cf9edc8ba52da157fcaf546e416543668f69e37c3746  packages/controller/test/proposal-gate.test.ts
+3c62d6fd811792a5676608832a52b4a41c82c15333537ccf085dea350b3584bf  packages/storage-sqlite/package.json
+641813157a6404b35074a3b9d2f126cfd10d8cc354660b419f49356a0aad2ec1  packages/storage-sqlite/src/schema.ts
+cfc47212d11d4972cd2b20a4715789f82296943d9a2716608b33a2ab4f4b4df1  packages/storage-sqlite/src/store.ts
+6764aed72efa68711e1f3b22ccd745120d61adbab943bb9497c8ecd1d80932d1  packages/storage-sqlite/test/agency-store.test.ts
+ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/storage-sqlite/test/colophon-store.test.ts
+84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
+d788cbdfd3e6334f3e3abe865b9c76e8052c37f80c4f56a23d676c5c9808baea  pnpm-lock.yaml
+d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace.yaml
+74b1d00e966733e882a8e065afe544358366a6319a483f0e8fd745f7e775ade4  scripts/check.ts
+9ce07ae5cec420afe5113d16fe19ec0d0711211ab29a4e49fbe42b28836ccf6d  scripts/verify-project-structure.ts
+6a535c69e651064c083f6c01214b4e3488a1eb395cb17d7be0b2bf791e1245cd  tests/colophon-seal-implementation-review.test.ts
+ca795ed23fc99337f5992afb467d5b5a0bc33afc66ee15054340d86b19a35677  tests/colophon-seal-spec.test.ts
+3680af1aafef7aa9cba39e3e0ef02ae79a639712e80e0b6f57a4054cd42bbe43  tests/web-accessibility.test.ts
+e8ba612a976d63acda589adae2a58bc001588133f4353b2faea0b5dd224ecc6a  tsconfig.base.json
+```
+<!-- SOURCE_MANIFEST_END -->
+
+## 7. 审查结论模板
+
+具名审查者的交付至少应包含：
+
+```text
+reviewer_legal_name:
+organization_or_independent_capacity:
+reviewed_packet_version:
+verified_source_manifest: yes/no
+reviewed_spec_sha256:
+reviewed_implementation_commit_or_snapshot:
+cryptographic_findings:
+implementation_findings:
+privacy_and_metadata_findings:
+interoperability_findings:
+required_changes:
+decision: reject | approve_experimental_only | approve_with_required_changes | approve_profile
+production_security_approval: true/false
+signature_or_verifiable_review_receipt:
+```
+
+在这份模板被真实具名审查者完成、摘要核验并处理所有 required changes 之前，Continuum
+只能声明 `experimental_local_operable`，不得声明独立审查、标准合规或生产安全批准。

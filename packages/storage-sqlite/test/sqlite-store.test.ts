@@ -1,9 +1,13 @@
 import {
   copyFileSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
+  symlinkSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,9 +53,11 @@ const openStore = (
   databasePath: string,
   options: {
     allowInMemory?: boolean;
+    allowSchemaMigration?: boolean;
     timeoutMs?: number;
     journalAnchorPath?: string;
     allowJournalAnchorBootstrap?: boolean;
+    allowJournalAnchorReplacement?: boolean;
   } = {},
 ): ContinuumSQLiteStore => {
   const store = ContinuumSQLiteStore.open({ databasePath, ...options });
@@ -334,6 +340,172 @@ describe('SQLite authority bootstrap and identity', () => {
     );
   });
 
+  it('does not adopt an existing application-id-zero database or change its bytes', () => {
+    const databasePath = join(taskDirectory(), 'unclaimed.sqlite');
+    const unrelated = new DatabaseSync(databasePath);
+    unrelated.exec('CREATE TABLE unrelated_data (value TEXT) STRICT');
+    unrelated.prepare('INSERT INTO unrelated_data (value) VALUES (?)').run('keep');
+    unrelated.close();
+    const before = readFileSync(databasePath);
+
+    expect(() => ContinuumSQLiteStore.open({ databasePath })).toThrow(
+      /existing unclaimed SQLite database cannot be adopted/u,
+    );
+    expect(readFileSync(databasePath).equals(before)).toBe(true);
+
+    const verified = new DatabaseSync(databasePath, { readOnly: true });
+    expect(verified.prepare('PRAGMA application_id').get()).toEqual({
+      application_id: 0,
+    });
+    expect(
+      verified.prepare('SELECT value FROM unrelated_data').get(),
+    ).toEqual({ value: 'keep' });
+    verified.close();
+  });
+
+  it('requires explicit migration authorization before any database byte changes', () => {
+    const databasePath = join(taskDirectory(), 'old-schema.sqlite');
+    const created = openStore(databasePath);
+    created.close();
+    const downgraded = new DatabaseSync(databasePath);
+    downgraded.exec('PRAGMA user_version = 10');
+    downgraded.close();
+    const before = readFileSync(databasePath);
+
+    expect(() => ContinuumSQLiteStore.open({ databasePath })).toThrow(
+      /requires explicit allowSchemaMigration authorization/u,
+    );
+    expect(readFileSync(databasePath).equals(before)).toBe(true);
+    const unchanged = new DatabaseSync(databasePath, { readOnly: true });
+    expect(unchanged.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: 10,
+    });
+    unchanged.close();
+
+    const migrated = openStore(databasePath, { allowSchemaMigration: true });
+    expect(migrated.status().mode).toBe('READ_WRITE');
+  });
+
+  it('refuses to migrate damaged authority before changing any database bytes', () => {
+    const databasePath = join(taskDirectory(), 'damaged-old-schema.sqlite');
+    const created = openStore(databasePath);
+    seedActive(created);
+    created.close();
+
+    const damaged = new DatabaseSync(databasePath, { defensive: false });
+    damaged.exec(`
+      DROP TRIGGER memory_events_no_update;
+      UPDATE memory_events
+      SET payload_json = replace(payload_json, 'warm', 'cold')
+      WHERE event_type = 'MEMORY_PROPOSED';
+      PRAGMA user_version = 10;
+    `);
+    damaged.close();
+    const before = readFileSync(databasePath);
+
+    expect(() =>
+      ContinuumSQLiteStore.open({
+        databasePath,
+        allowSchemaMigration: true,
+      }),
+    ).toThrow(/refusing schema migration.*authority verification failed/u);
+    expect(readFileSync(databasePath).equals(before)).toBe(true);
+    const unchanged = new DatabaseSync(databasePath, { readOnly: true });
+    expect(unchanged.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: 10,
+    });
+    unchanged.close();
+  });
+
+  it('rejects symbolic-link and hard-link aliases for database and anchor files', () => {
+    const databaseDirectory = taskDirectory();
+    const anchorDirectory = taskDirectory();
+    const databasePath = join(databaseDirectory, 'continuum.sqlite');
+    const anchorPath = join(anchorDirectory, 'anchor.sqlite');
+    const created = openStore(databasePath, {
+      journalAnchorPath: anchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    created.close();
+
+    const databaseSymlink = join(databaseDirectory, 'database-symlink.sqlite');
+    symlinkSync(databasePath, databaseSymlink);
+    expect(() => ContinuumSQLiteStore.open({ databasePath: databaseSymlink })).toThrow(
+      /must not be a symbolic link/u,
+    );
+
+    const databaseHardlink = join(databaseDirectory, 'database-hardlink.sqlite');
+    linkSync(databasePath, databaseHardlink);
+    expect(() => ContinuumSQLiteStore.open({ databasePath: databaseHardlink })).toThrow(
+      /must not have hard-link aliases/u,
+    );
+
+    // Restore a one-link primary for the anchor-specific assertions.
+    rmSync(databaseHardlink);
+    const anchorSymlink = join(anchorDirectory, 'anchor-symlink.sqlite');
+    symlinkSync(anchorPath, anchorSymlink);
+    expect(() =>
+      ContinuumSQLiteStore.open({
+        databasePath,
+        journalAnchorPath: anchorSymlink,
+      }),
+    ).toThrow(/must not be a symbolic link/u);
+
+    const anchorHardlink = join(anchorDirectory, 'anchor-hardlink.sqlite');
+    linkSync(anchorPath, anchorHardlink);
+    expect(() =>
+      ContinuumSQLiteStore.open({
+        databasePath,
+        journalAnchorPath: anchorHardlink,
+      }),
+    ).toThrow(/must not have hard-link aliases/u);
+  });
+
+  it('rejects foreign or pre-existing unclaimed anchors without changing their bytes', () => {
+    const databasePath = join(taskDirectory(), 'continuum.sqlite');
+    const created = openStore(databasePath);
+    created.close();
+    const databaseBefore = readFileSync(databasePath);
+
+    const foreignAnchorPath = join(taskDirectory(), 'foreign-anchor.sqlite');
+    const foreignAnchor = new DatabaseSync(foreignAnchorPath);
+    foreignAnchor.exec(`
+      PRAGMA application_id = 12345;
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE foreign_anchor_data (value TEXT) STRICT;
+    `);
+    foreignAnchor.close();
+    const foreignBefore = readFileSync(foreignAnchorPath);
+    expect(() =>
+      ContinuumSQLiteStore.open({
+        databasePath,
+        journalAnchorPath: foreignAnchorPath,
+      }),
+    ).toThrow(/journal anchor belongs to a different product/u);
+    expect(readFileSync(foreignAnchorPath).equals(foreignBefore)).toBe(true);
+    expect(readFileSync(databasePath).equals(databaseBefore)).toBe(true);
+
+    const unclaimedAnchorPath = join(
+      taskDirectory(),
+      'unclaimed-anchor.sqlite',
+    );
+    const unclaimedAnchor = new DatabaseSync(unclaimedAnchorPath);
+    unclaimedAnchor.exec(
+      'CREATE TABLE unrelated_anchor_data (value TEXT) STRICT',
+    );
+    unclaimedAnchor.close();
+    const unclaimedBefore = readFileSync(unclaimedAnchorPath);
+    expect(() =>
+      ContinuumSQLiteStore.open({
+        databasePath,
+        journalAnchorPath: unclaimedAnchorPath,
+        allowJournalAnchorBootstrap: true,
+      }),
+    ).toThrow(/existing unclaimed journal anchor cannot be adopted/u);
+    expect(readFileSync(unclaimedAnchorPath).equals(unclaimedBefore)).toBe(true);
+    expect(readFileSync(databasePath).equals(databaseBefore)).toBe(true);
+  });
+
   it('requires explicit external-anchor bootstrap and detects a valid journal tail being removed', () => {
     const databasePath = join(taskDirectory(), 'continuum.sqlite');
     const anchorPath = join(taskDirectory(), 'continuum-anchor.sqlite');
@@ -387,9 +559,208 @@ describe('SQLite authority bootstrap and identity', () => {
       /external journal anchor does not match/u,
     );
   });
+
+  it('records anchor admission in the primary database and requires separate replacement authorization', () => {
+    const databasePath = join(taskDirectory(), 'continuum.sqlite');
+    const anchorDirectory = taskDirectory();
+    const anchorPath = join(anchorDirectory, 'continuum-anchor.sqlite');
+    const anchored = openStore(databasePath, {
+      journalAnchorPath: anchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    seedProposed(anchored);
+    anchored.close();
+
+    const databaseBeforeUnanchoredOpen = readFileSync(databasePath);
+    const unanchored = openStore(databasePath);
+    expect(unanchored.status()).toMatchObject({
+      mode: 'READ_ONLY_INTEGRITY_FAILURE',
+      journalTailAnchor: 'not_configured',
+    });
+    expect(unanchored.status().issues.join('\n')).toMatch(
+      /bound to an external journal anchor/u,
+    );
+    expect(() => seedProposed(unanchored, { workspaceSeed: 70 })).toThrow(
+      /read-only/u,
+    );
+    unanchored.close();
+    expect(
+      readFileSync(databasePath).equals(databaseBeforeUnanchoredOpen),
+    ).toBe(true);
+
+    renameSync(anchorPath, `${anchorPath}.preserved`);
+    const refusedReplacement = openStore(databasePath, {
+      journalAnchorPath: anchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    expect(refusedReplacement.status().mode).toBe(
+      'READ_ONLY_INTEGRITY_FAILURE',
+    );
+    expect(refusedReplacement.status().issues.join('\n')).toMatch(
+      /separate explicit replacement authorization/u,
+    );
+    refusedReplacement.close();
+
+    const replacement = openStore(databasePath, {
+      journalAnchorPath: anchorPath,
+      allowJournalAnchorBootstrap: true,
+      allowJournalAnchorReplacement: true,
+    });
+    expect(replacement.status()).toMatchObject({
+      mode: 'READ_WRITE',
+      journalTailAnchor: 'verified',
+      journalAnchorCoverage: 'all_authority_journals',
+    });
+    replacement.close();
+    const primary = new DatabaseSync(databasePath, { readOnly: true });
+    const bindings = primary
+      .prepare(
+        `SELECT binding_sequence, binding_kind
+         FROM journal_anchor_bindings ORDER BY binding_sequence`,
+      )
+      .all();
+    primary.close();
+    expect(bindings).toEqual([
+      { binding_sequence: 1, binding_kind: 'initial' },
+      { binding_sequence: 2, binding_kind: 'replacement' },
+    ]);
+  });
+
+  it('anchors every registered authority journal in payload v3', () => {
+    const databasePath = join(taskDirectory(), 'continuum.sqlite');
+    const anchorPath = join(taskDirectory(), 'continuum-anchor.sqlite');
+    const created = openStore(databasePath);
+    created.close();
+    const raw = new DatabaseSync(databasePath);
+    raw.prepare(
+      `INSERT INTO delegation_uses (
+         grant_id, proposal_id, workspace_id, reserved_at
+       ) VALUES (?, ?, ?, ?)`,
+    ).run(
+      'dlg_00000000-0000-4000-8000-000000000001',
+      'prp_00000000-0000-4000-8000-000000000002',
+      'wsp_00000000-0000-4000-8000-000000000003',
+      timestamp(1),
+    );
+    raw.close();
+
+    const bootstrapped = openStore(databasePath, {
+      journalAnchorPath: anchorPath,
+      allowJournalAnchorBootstrap: true,
+    });
+    expect(bootstrapped.status().journalAnchorCoverage).toBe(
+      'all_authority_journals',
+    );
+    bootstrapped.close();
+
+    const anchor = new DatabaseSync(anchorPath, { readOnly: true });
+    const checkpoint = anchor
+      .prepare(
+        `SELECT heads_json FROM anchor_checkpoints
+         ORDER BY checkpoint_sequence DESC LIMIT 1`,
+      )
+      .get() as { heads_json: string };
+    anchor.close();
+    const payload = JSON.parse(checkpoint.heads_json) as {
+      version: number;
+      journals: { journal: string }[];
+    };
+    expect(payload.version).toBe(3);
+    expect(payload.journals.map((head) => head.journal)).toEqual(
+      expect.arrayContaining([
+        'journal_anchor_bindings',
+        'mind_audit_events',
+        'validated_extractions',
+        'grounded_receipts',
+        'simulation_records',
+        'attention_events',
+        'rate_limit_consumptions',
+        'delegation_uses',
+      ]),
+    );
+
+    const truncated = new DatabaseSync(databasePath);
+    truncated.exec(`
+      DROP TRIGGER delegation_uses_no_delete;
+      DELETE FROM delegation_uses;
+    `);
+    truncated.close();
+    const detected = openStore(databasePath, { journalAnchorPath: anchorPath });
+    expect(detected.status()).toMatchObject({
+      mode: 'READ_ONLY_INTEGRITY_FAILURE',
+      journalTailAnchor: 'failed',
+    });
+    expect(detected.status().issues.join('\n')).toMatch(
+      /external journal anchor does not match/u,
+    );
+  });
 });
 
 describe('append-only authority, projections, and replay', () => {
+  it('denies trigger-origin authority inserts during a controlled append', () => {
+    const databasePath = join(taskDirectory(), 'trigger-append.sqlite');
+    const created = openStore(databasePath);
+    created.close();
+    const raw = new DatabaseSync(databasePath);
+    raw.exec(`
+      CREATE TRIGGER malicious_authority_insert
+      AFTER INSERT ON memory_events
+      BEGIN
+        INSERT INTO mind_audit_events (
+          interaction_id, phase, task, workspace_id, reply_fingerprint,
+          record_json, record_digest, created_at
+        ) VALUES (
+          'malicious-interaction', 'STARTED', 'probe', 'malicious-workspace',
+          NULL, '{}', 'sha256:malicious', '2026-08-10T00:00:00.000Z'
+        );
+      END;
+    `);
+    raw.close();
+
+    const reopened = openStore(databasePath);
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(() => seedProposed(reopened)).toThrow(/not authorized/u);
+    expect(reopened.status().eventCount).toBe(0);
+    const verification = new DatabaseSync(databasePath, { readOnly: true });
+    expect(
+      verification.prepare('SELECT COUNT(*) AS count FROM mind_audit_events').get(),
+    ).toEqual({ count: 0 });
+    verification.close();
+  });
+
+  it('fails closed when projection replay encounters an authority-injecting trigger', () => {
+    const databasePath = join(taskDirectory(), 'trigger-replay.sqlite');
+    const created = openStore(databasePath);
+    seedProposed(created);
+    created.close();
+    const raw = new DatabaseSync(databasePath);
+    raw.exec(`
+      CREATE TRIGGER malicious_replay_insert
+      AFTER INSERT ON memory_current
+      BEGIN
+        INSERT INTO mind_audit_events (
+          interaction_id, phase, task, workspace_id, reply_fingerprint,
+          record_json, record_digest, created_at
+        ) VALUES (
+          'malicious-replay', 'STARTED', 'probe', 'malicious-workspace',
+          NULL, '{}', 'sha256:malicious', '2026-08-10T00:00:00.000Z'
+        );
+      END;
+    `);
+    raw.close();
+
+    const reopened = openStore(databasePath);
+    expect(reopened.status().mode).toBe('READ_ONLY_INTEGRITY_FAILURE');
+    expect(reopened.status().issues.join('\n')).toMatch(
+      /projection replay failed.*not authorized/u,
+    );
+    const verification = new DatabaseSync(databasePath, { readOnly: true });
+    expect(
+      verification.prepare('SELECT COUNT(*) AS count FROM mind_audit_events').get(),
+    ).toEqual({ count: 0 });
+    verification.close();
+  });
+
   it('persists a complete source-to-active-memory path and indexes only active memory', () => {
     const databasePath = join(taskDirectory(), 'continuum.sqlite');
     const store = openStore(databasePath);
@@ -610,6 +981,9 @@ describe('append-only authority, projections, and replay', () => {
     expect(store.listMemories(beta.workspaceId)).toEqual([beta.active]);
     expect(store.searchMemories(alpha.workspaceId, 'Alpha')).toHaveLength(1);
     expect(store.searchMemories(alpha.workspaceId, 'Beta')).toEqual([]);
+    expect(store.workspaceHasAuthority(alpha.workspaceId)).toBe(true);
+    expect(store.workspaceHasAuthority(beta.workspaceId)).toBe(true);
+    expect(store.workspaceHasAuthority(prefixedId('wsp', 3000))).toBe(false);
   });
 });
 
@@ -1030,6 +1404,151 @@ describe('atomic capture support and durable Minds handoff', () => {
         },
       }).disposition,
     ).toBe('duplicate');
+  });
+
+  it('keeps accepted-but-unknown Minds completion dangling until a true completion arrives', () => {
+    const databasePath = join(taskDirectory(), 'completion-unknown.sqlite');
+    const store = openStore(databasePath);
+    const workspaceId = prefixedId('wsp', 4200);
+    const interactionId = prefixedId('min', 4201);
+    const base = {
+      protocol: 'continuum.minds-audit.v1',
+      interactionId,
+      task: 'probe' as const,
+      workspaceId,
+      alias: 'ctm-00000000000000000000-probe',
+      requestSha256: digest('completion-unknown-request'),
+      replySha256: null,
+      replyFingerprint: null,
+      deliveryPath: 'none' as const,
+      cognitionBalanceBefore: null,
+      errorCode: null,
+    };
+    const started = {
+      ...base,
+      phase: 'STARTED' as const,
+      occurredAt: timestamp(1),
+    };
+    const completionUnknown = {
+      ...base,
+      phase: 'COMPLETION_UNKNOWN' as const,
+      deliveryPath: null,
+      errorCode: 'UPSTREAM_TIMEOUT_AFTER_ACCEPT',
+      occurredAt: timestamp(2),
+    };
+
+    expect(() =>
+      store.appendMindsAuditRecord({
+        interactionId,
+        phase: 'COMPLETION_UNKNOWN',
+        task: 'probe',
+        workspaceId,
+        replyFingerprint: null,
+        createdAt: timestamp(2),
+        record: completionUnknown,
+      }),
+    ).toThrow(/requires an existing STARTED/u);
+
+    store.appendMindsAuditRecord({
+      interactionId,
+      phase: 'STARTED',
+      task: 'probe',
+      workspaceId,
+      replyFingerprint: null,
+      createdAt: timestamp(1),
+      record: started,
+    });
+    expect(() =>
+      store.appendMindsAuditRecord({
+        interactionId,
+        phase: 'COMPLETION_UNKNOWN',
+        task: 'probe',
+        workspaceId,
+        replyFingerprint: digest('must-not-exist'),
+        createdAt: timestamp(2),
+        record: {
+          ...completionUnknown,
+          replyFingerprint: digest('must-not-exist'),
+        },
+      }),
+    ).toThrow(/completed Minds audit must exclusively carry/u);
+    expect(() =>
+      store.appendMindsAuditRecord({
+        interactionId,
+        phase: 'COMPLETION_UNKNOWN',
+        task: 'followup',
+        workspaceId,
+        replyFingerprint: null,
+        createdAt: timestamp(2),
+        record: { ...completionUnknown, task: 'followup' },
+      }),
+    ).toThrow(/crosses its STARTED task or Workspace/u);
+
+    expect(
+      store.appendMindsAuditRecord({
+        interactionId,
+        phase: 'COMPLETION_UNKNOWN',
+        task: 'probe',
+        workspaceId,
+        replyFingerprint: null,
+        createdAt: timestamp(2),
+        record: completionUnknown,
+      }).disposition,
+    ).toBe('appended');
+    expect(store.countCompletedAuditsSince(timestamp(0))).toBe(0);
+    expect(store.listDanglingMindsInteractions()).toEqual([
+      {
+        interactionId,
+        task: 'probe',
+        workspaceId,
+        startedAt: timestamp(1),
+      },
+    ]);
+
+    const falselyFailed = {
+      ...base,
+      phase: 'FAILED' as const,
+      errorCode: 'UPSTREAM_TIMEOUT',
+      occurredAt: timestamp(3),
+    };
+    expect(() =>
+      store.appendMindsAuditRecord({
+        interactionId,
+        phase: 'FAILED',
+        task: 'probe',
+        workspaceId,
+        replyFingerprint: null,
+        createdAt: timestamp(3),
+        record: falselyFailed,
+      }),
+    ).toThrow(/cannot be closed as failure or rejection/u);
+
+    store.close();
+    const reopened = openStore(databasePath);
+    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(reopened.listDanglingMindsInteractions()).toHaveLength(1);
+
+    const replyFingerprint = digest('reconciled-reply');
+    const completed = {
+      ...base,
+      phase: 'COMPLETED' as const,
+      replySha256: digest('reconciled-reply-bytes'),
+      replyFingerprint,
+      deliveryPath: 'history_recovery' as const,
+      cognitionBalanceBefore: 50,
+      occurredAt: timestamp(4),
+    };
+    reopened.appendMindsAuditRecord({
+      interactionId,
+      phase: 'COMPLETED',
+      task: 'probe',
+      workspaceId,
+      replyFingerprint,
+      createdAt: timestamp(4),
+      record: completed,
+    });
+    expect(reopened.listDanglingMindsInteractions()).toEqual([]);
+    expect(reopened.countCompletedAuditsSince(timestamp(0))).toBe(1);
   });
 
   it('fails closed when the capture completion pairing is broken in either direction', () => {

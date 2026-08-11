@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
+  PersonalTrustLensContextSchema,
   type GroundedMemoryContext,
   type MemoryConflict,
   type MemoryProposal,
   type MemoryRecord,
+  type PersonalTrustLensContext,
   type SourceEvent,
 } from '@continuum/contracts';
 import {
@@ -253,6 +256,67 @@ const authorization = (
     ...overrides,
   },
 });
+
+const personalTrustLensContext = (): PersonalTrustLensContext =>
+  PersonalTrustLensContextSchema.parse({
+    protocol: 'continuum.personal-trust-lens-context.v1',
+    requestId: prefixedId('req', 301),
+    workspaceId: WORKSPACE_ID,
+    question: 'Does this fit a read-mostly workflow?',
+    reportSha256: digest('trust-report'),
+    candidate: {
+      kind: 'app',
+      id: 'github',
+      name: 'GitHub',
+      provider: 'Minds',
+      version: '1',
+      observableSurfaceFingerprint: digest('trust-candidate'),
+    },
+    evidenceCompleteness: 'partial',
+    assessment: {
+      label: 'MATERIAL_OBSERVED_CAPABILITY_SURFACE',
+      summary: 'Read and write tools are visible in the public catalog.',
+    },
+    capabilityExposure: [
+      'read',
+      'write',
+      'delete',
+      'communicate',
+      'financial',
+      'authority',
+    ].map((dimension) => ({
+      dimension,
+      level: dimension === 'read' ? 'high' : 'unknown',
+      basis: 'observed',
+      summary: `${dimension} finding`,
+      evidenceIds: ['ev.public.1'],
+    })),
+    blastRadius: [],
+    signals: [],
+    evidence: {
+      observed: [
+        {
+          id: 'ev.public.1',
+          kind: 'observed',
+          statement: 'The catalog exposes repository listing.',
+          sourceField: 'tools[0]',
+          toolName: 'list_repositories',
+        },
+      ],
+      inferred: [],
+      unknown: [],
+    },
+    approvedContext: [
+      {
+        contextId: 'ctx.operator.001',
+        sourceKind: 'operator_statement',
+        sourceId: null,
+        statement: 'I do not want automated publishing.',
+        sourceDigest: null,
+      },
+    ],
+    preparedAt: T0,
+  });
 
 const expectAdapterCode = async (
   promise: Promise<unknown>,
@@ -644,11 +708,15 @@ describe('extractMemory delivery and fail-closed gates', () => {
     const port = new FakeMindsPort();
     port.waitReply = null;
     port.history = [];
-    const { adapter } = harness(port);
+    const { adapter, audit } = harness(port);
     await expectAdapterCode(
       adapter.extractMemory(source, authorization('capture', source)),
       'TIMEOUT',
     );
+    expect(audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+      'COMPLETION_UNKNOWN',
+    ]);
   });
 });
 
@@ -1027,6 +1095,75 @@ describe('all approved Minds task contracts', () => {
   });
 });
 
+describe('Personal Trust Lens explanation task', () => {
+  const reply = (evidenceId: string) => ({
+    protocol: 'continuum.personal-trust-lens-explanation.v1' as const,
+    candidateId: 'github',
+    candidateFingerprint: digest('trust-candidate'),
+    summary: 'The observed read surface is useful, while write behavior needs conditions.',
+    fit: 'conditional_fit' as const,
+    recommendation: 'equip_only_with_conditions' as const,
+    benefits: [
+      {
+        text: 'Repository inspection supports the read-mostly workflow.',
+        evidenceIds: [evidenceId],
+        contextIds: ['ctx.operator.001'],
+      },
+    ],
+    concerns: [],
+    conditions: [],
+    unknowns: [],
+    uncertainty: 'partial' as const,
+    boundary: PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
+  });
+
+  it('returns a structured explanation bound to approved evidence and context', async () => {
+    const context = personalTrustLensContext();
+    const port = new FakeMindsPort();
+    port.waitReply = {
+      fingerprint: 'fp-trust-valid',
+      messageText: canonicalJson(reply('ev.public.1')),
+      senderType: 0,
+      senderId: MIND_ID,
+    };
+    const { adapter, audit } = harness(port);
+    const result = await adapter.explainBazaarCandidate(
+      context,
+      authorization('explanation', context),
+    );
+    expect(result.value.fit).toBe('conditional_fit');
+    expect(result.value.benefits[0]?.contextIds).toEqual(['ctx.operator.001']);
+    expect(result.receipt.task).toBe('explanation');
+    // The adapter persists STARTED immediately, then hands COMPLETED to the
+    // controller so it can be committed atomically with the explanation.
+    expect(audit.records().map((record) => record.phase)).toEqual(['STARTED']);
+    expect(result.completedAudit.phase).toBe('COMPLETED');
+  });
+
+  it('rejects a well-shaped reply that cites evidence outside the approved payload', async () => {
+    const context = personalTrustLensContext();
+    const port = new FakeMindsPort();
+    port.waitReply = {
+      fingerprint: 'fp-trust-invalid',
+      messageText: canonicalJson(reply('ev.invented')),
+      senderType: 0,
+      senderId: MIND_ID,
+    };
+    const { adapter, audit } = harness(port);
+    await expectAdapterCode(
+      adapter.explainBazaarCandidate(
+        context,
+        authorization('explanation', context),
+      ),
+      'PROTOCOL_INVALID',
+    );
+    expect(audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+      'FAILED',
+    ]);
+  });
+});
+
 describe('platform HTML transport framing (observed live 2026-08-06)', () => {
   const proposalJson =
     '{"protocol":"continuum.memory.v1","sourceEventId":"src_00000000-0000-4000-8000-000000000001","candidates":[]}';
@@ -1099,6 +1236,46 @@ describe('history recovery ordering (observed newest-first live 2026-08-06)', ()
 });
 
 describe('reply freshness watermark (live silent-Mind misattribution, 2026-08-06)', () => {
+  it('refuses before the paid send when non-empty history has no usable fingerprint', async () => {
+    const stale: MindsMessage = {
+      messageText: canonicalJson(proposal()),
+      senderType: 0,
+      senderId: MIND_ID,
+    };
+    const port = new FakeMindsPort();
+    port.historyBefore = [stale];
+    port.waitReply = stale;
+    port.history = [stale];
+    const { adapter, audit } = harness(port);
+    await expectAdapterCode(
+      adapter.extractMemory(source, authorization('capture', source)),
+      'PROTOCOL_INVALID',
+    );
+    expect(port.calls).not.toContain('sendMessage');
+    expect(audit.records().map((record) => record.phase)).toEqual([
+      'STARTED',
+      'FAILED',
+    ]);
+  });
+
+  it('does not accept a fingerprint-less SSE row after a real watermark', async () => {
+    const port = new FakeMindsPort();
+    port.historyBefore = [
+      { fingerprint: 'fp-before', messageText: 'old turn', senderType: 1 },
+    ];
+    port.waitReply = {
+      messageText: canonicalJson(proposal()),
+      senderType: 0,
+      senderId: MIND_ID,
+    };
+    port.history = [];
+    const { adapter } = harness(port);
+    await expectAdapterCode(
+      adapter.extractMemory(source, authorization('capture', source)),
+      'TIMEOUT',
+    );
+  });
+
   it('never attributes a pre-send reply to the new prompt and times out honestly', async () => {
     const stale: MindsMessage = {
       fingerprint: 'fp-before',
@@ -1117,7 +1294,7 @@ describe('reply freshness watermark (live silent-Mind misattribution, 2026-08-06
     );
     expect(audit.records().map((record) => record.phase)).toEqual([
       'STARTED',
-      'FAILED',
+      'COMPLETION_UNKNOWN',
     ]);
   });
 

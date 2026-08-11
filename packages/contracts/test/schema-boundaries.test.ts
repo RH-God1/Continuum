@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CanonicalTimestampSchema,
   ConflictResolutionOutcomeSchema,
   EvidenceBindingSchema,
   GroundedAnswerSchema,
@@ -37,6 +38,24 @@ const IDS = Object.freeze({
 
 const DIGEST = `sha256:${'a'.repeat(64)}`;
 const TIME = '2026-08-05T12:00:00.000Z';
+
+describe('canonical timestamp ordering contract', () => {
+  it('accepts only four-digit UTC years so lexical and temporal order agree', () => {
+    expect(CanonicalTimestampSchema.safeParse(TIME).success).toBe(true);
+    for (const value of [
+      '+275760-09-13T00:00:00.000Z',
+      '-271821-04-20T00:00:00.000Z',
+      '+010000-01-01T00:00:00.000Z',
+      '2026-08-05T12:00:00Z',
+    ]) {
+      expect(CanonicalTimestampSchema.safeParse(value).success).toBe(false);
+    }
+    const earlier = '2026-08-05T12:00:00.000Z';
+    const later = '2027-01-01T00:00:00.000Z';
+    expect(earlier < later).toBe(true);
+    expect(Date.parse(earlier) < Date.parse(later)).toBe(true);
+  });
+});
 
 const sourceEvent = () => ({
   protocol: 'continuum.source-event.v1',

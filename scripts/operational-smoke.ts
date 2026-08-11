@@ -18,11 +18,31 @@
  * named on failure.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const keepScratch = process.argv.slice(2).includes('--keep-scratch');
+const unexpectedArguments = process.argv
+  .slice(2)
+  .filter((value) => value !== '--keep-scratch');
+if (unexpectedArguments.length > 0) {
+  console.error(
+    JSON.stringify({
+      outcome: 'invalid_arguments',
+      allowed: ['--keep-scratch'],
+    }),
+  );
+  process.exit(64);
+}
 
 const apiModulePath = resolve(projectRoot, 'apps/api/dist/src/index.js');
 const workerModulePath = resolve(projectRoot, 'apps/worker/dist/src/index.js');
@@ -112,10 +132,49 @@ const expect = (step: string, condition: boolean, message: string): void => {
 // the same filesystem, exactly as the real deployment requires.
 const tempRoot = resolve(projectRoot, '.agent-tmp/CONTINUUM-AGENCY-20260808');
 mkdirSync(tempRoot, { recursive: true });
-const workDirectory = mkdtempSync(join(tempRoot, 'operational-smoke-'));
-const databaseDirectory = join(workDirectory, 'db');
-const anchorDirectory = join(workDirectory, 'anchor');
-const exportRoot = join(workDirectory, 'exports');
+const canonicalTempRoot = realpathSync(tempRoot);
+let workDirectory: string | null = realpathSync(
+  mkdtempSync(join(canonicalTempRoot, 'operational-smoke-')),
+);
+const cleanupScratch = (): void => {
+  if (keepScratch || workDirectory === null) return;
+  const exactDirectory = workDirectory;
+  workDirectory = null;
+  if (!exactDirectory.startsWith(`${canonicalTempRoot}/operational-smoke-`)) {
+    console.error(
+      JSON.stringify({
+        event: 'scratch_cleanup_refused',
+        reason: 'UNEXPECTED_SCRATCH_PATH',
+      }),
+    );
+    return;
+  }
+  try {
+    rmSync(exactDirectory, { recursive: true, force: true });
+  } catch {
+    console.error(
+      JSON.stringify({
+        event: 'scratch_cleanup_failed',
+        path: exactDirectory,
+      }),
+    );
+  }
+};
+process.once('exit', cleanupScratch);
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    cleanupScratch();
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  });
+}
+
+const scratchDirectory = workDirectory;
+if (scratchDirectory === null) {
+  throw new Error('SCRATCH_DIRECTORY_UNAVAILABLE');
+}
+const databaseDirectory = join(scratchDirectory, 'db');
+const anchorDirectory = join(scratchDirectory, 'anchor');
+const exportRoot = join(scratchDirectory, 'exports');
 mkdirSync(databaseDirectory, { recursive: true });
 mkdirSync(anchorDirectory, { recursive: true });
 const databasePath = join(databaseDirectory, 'continuum.sqlite');
@@ -185,7 +244,11 @@ const get = async (path: string): Promise<any> => {
 const post = async (path: string, body: unknown): Promise<any> => {
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    // The API refuses a mutation whose Origin is absent or foreign. A browser
+    // sets this header itself, so a smoke that omitted it was exercising a
+    // laxer path than the desk does — and the day the server stopped allowing
+    // an absent Origin, this script was the only caller that noticed.
+    headers: { 'content-type': 'application/json', origin: base },
     body: JSON.stringify(body),
   });
   const payload = (await response.json()) as any;
@@ -198,17 +261,42 @@ const post = async (path: string, body: unknown): Promise<any> => {
 const ws = (rest: string): string =>
   `/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}${rest}`;
 
-const declare = async (record_: Record<string, unknown>): Promise<any> =>
-  post(ws('/agency/declare'), {
+/**
+ * Ask the server to render the confirmation and hand back its digest.
+ *
+ * Recomputing the digest here re-implements the server's presentation shape
+ * in a second place, and the two drifted the moment `changeSummary` joined
+ * it: this script kept passing a hash the server no longer agreed with. The
+ * desk has always used the two-step flow; the smoke now exercises the same
+ * one, so the gate proves the real confirmation path rather than a synthetic
+ * one that only this file knows how to satisfy.
+ */
+const publishedHash = async (
+  path: string,
+  request: Record<string, unknown>,
+): Promise<string> => {
+  const published = await post(ws(path), request);
+  const hash: unknown = published?.renderedContextSha256;
+  if (typeof hash !== 'string' || hash.length === 0) {
+    fail('http_post', `POST ${path} returned no renderedContextSha256`);
+  }
+  return hash as string;
+};
+
+const declare = async (record_: Record<string, unknown>): Promise<any> => {
+  const declaration = {
     kind: 'declared',
     changeSummary: null,
     record: record_,
-    renderedContextSha256: sha256CanonicalJson({
-      protocol: 'continuum.agency-declaration-presentation.v1',
-      kind: 'declared',
-      record: record_,
-    }),
+  };
+  return post(ws('/agency/declare'), {
+    ...declaration,
+    renderedContextSha256: await publishedHash(
+      '/agency/presentation',
+      declaration,
+    ),
   });
+};
 
 // ---------------------------------------------------------------- step 3
 // Understand → constrain → plan.
@@ -317,14 +405,16 @@ await declare({
 // ---------------------------------------------------------------- step 4
 // Act on the real filesystem, then verify by independent read-back.
 const requestParams = { title: 'Operational smoke brief', fileName: 'smoke-brief.md' };
-const requested = await post(ws('/actions/request'), {
+const actionRequestBody = {
   capabilityId: 'export.continuity.brief',
   params: requestParams,
-  renderedContextSha256: sha256CanonicalJson({
-    protocol: 'continuum.action-request-presentation.v1',
-    capabilityId: 'export.continuity.brief',
-    params: requestParams,
-  }),
+};
+const requested = await post(ws('/actions/request'), {
+  ...actionRequestBody,
+  renderedContextSha256: await publishedHash(
+    '/actions/presentation',
+    actionRequestBody,
+  ),
 });
 expect(
   'request_action',
@@ -347,7 +437,10 @@ record('request_action', actionId);
     executed.outcome === 'confirmed_executed' && executed.result.verified === true,
     `execution returned ${String(executed.outcome)} verified=${String(executed.result?.verified)}`,
   );
-  const exportedPath = join(exportRoot, 'smoke-brief.md');
+  // Exports are isolated per Workspace on disk, so the brief lands under
+  // <exportRoot>/<workspaceId>/, not directly in the root. Asserting the flat
+  // path made this step prove only that *some* file existed somewhere.
+  const exportedPath = join(exportRoot, WORKSPACE_ID, 'smoke-brief.md');
   expect('effect_on_disk', existsSync(exportedPath), `no file at ${exportedPath}`);
   const written = readFileSync(exportedPath, 'utf8');
   expect(
@@ -363,15 +456,13 @@ record('request_action', actionId);
 {
   const response = await fetch(`${base}${ws('/actions/request')}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: base },
     body: JSON.stringify({
-      capabilityId: 'export.continuity.brief',
-      params: requestParams,
-      renderedContextSha256: sha256CanonicalJson({
-        protocol: 'continuum.action-request-presentation.v1',
-        capabilityId: 'export.continuity.brief',
-        params: requestParams,
-      }),
+      ...actionRequestBody,
+      renderedContextSha256: await publishedHash(
+        '/actions/presentation',
+        actionRequestBody,
+      ),
     }),
   });
   const payload = (await response.json()) as any;
@@ -527,6 +618,10 @@ console.log(
       databasePath,
       journalAnchorPath,
       exportRoot,
+      scratchRetained: keepScratch,
+      scratchCleanup: keepScratch
+        ? 'kept_by_explicit_flag'
+        : 'removed_on_process_exit',
       spentCognition: 0,
       networkCalls: 0,
       steps,

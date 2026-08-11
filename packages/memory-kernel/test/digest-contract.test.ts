@@ -6,7 +6,9 @@ import {
   assertPlainJsonData,
   canonicalJson,
   cloneAndFreezeJson,
+  deepFreeze,
   sha256CanonicalJson,
+  sha256Utf8,
 } from '../src/index.js';
 
 const nodeCanonicalDigest = (value: unknown): string =>
@@ -53,6 +55,11 @@ describe('strict JSON guard', () => {
     symbolKey[Symbol('hidden')] = 'value';
     const customArray = [1] as unknown[] & { extra?: number };
     customArray.extra = 2;
+    const hiddenNumericArrayProperty: unknown[] = [];
+    Object.defineProperty(hiddenNumericArrayProperty, '4294967295', {
+      enumerable: true,
+      value: 'not-an-array-index',
+    });
 
     const corpus: readonly unknown[] = [
       undefined,
@@ -67,6 +74,7 @@ describe('strict JSON guard', () => {
       accessor,
       symbolKey,
       customArray,
+      hiddenNumericArrayProperty,
       Object.create({ inherited: true }) as unknown,
     ];
 
@@ -81,6 +89,39 @@ describe('strict JSON guard', () => {
     expect(Object.isFrozen(adapted)).toBe(true);
     expect(Object.isFrozen(adapted.nested)).toBe(true);
     expect(Object.isFrozen(adapted.nested[0])).toBe(true);
+  });
+
+  it('rejects excessive nesting before recursive canonical emission can exhaust the stack', () => {
+    let nested: Record<string, unknown> = { leaf: true };
+    for (let depth = 0; depth < 300; depth += 1) nested = { nested };
+    expect(() => canonicalJson(nested)).toThrow(/maximum depth/u);
+  });
+
+  it('rejects unpaired UTF-16 surrogates on canonical and direct-text hash paths', () => {
+    const illFormed = 'a\uD83Db';
+    expect(illFormed.isWellFormed()).toBe(false);
+    expect(() => canonicalJson({ text: illFormed })).toThrow(
+      /unpaired UTF-16 surrogate/u,
+    );
+    expect(() => sha256Utf8(illFormed)).toThrow(/ill-formed UTF-16/u);
+  });
+
+  it('deep-freezes cyclic and very deep runtime objects without recursion', () => {
+    const cycle: { next?: unknown } = {};
+    cycle.next = cycle;
+    expect(deepFreeze(cycle)).toBe(cycle);
+    expect(Object.isFrozen(cycle)).toBe(true);
+
+    let root: { next?: unknown } = {};
+    let cursor = root;
+    for (let depth = 0; depth < 20_000; depth += 1) {
+      const next: { next?: unknown } = {};
+      cursor.next = next;
+      cursor = next;
+    }
+    expect(deepFreeze(root)).toBe(root);
+    expect(Object.isFrozen(root)).toBe(true);
+    expect(Object.isFrozen(cursor)).toBe(true);
   });
 });
 

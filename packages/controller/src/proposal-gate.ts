@@ -5,6 +5,7 @@ import {
   AttentionCardSchema,
   BoundedTextSchema,
   CanonicalTimestampSchema,
+  ColophonProjectIdSchema,
   ConflictResolutionActionSchema,
   ExecutionReceiptSchema,
   InteractionIdSchema,
@@ -47,6 +48,7 @@ import {
   cloneAndFreezeJson,
   sha256CanonicalJson,
   type JsonValue,
+  type Sha256Digest,
 } from '@continuum/memory-kernel';
 import { combineTaint, sourceProvenance } from '@continuum/memory-domain';
 import { resolveConstraints, resolveDelegation } from '@continuum/agency';
@@ -71,6 +73,17 @@ import {
   materializeAttentionCard,
 } from './attention-rules.js';
 import { CaptureToMemoryController } from './capture-controller.js';
+import {
+  COLOPHON_CAPABILITY_IDS,
+  colophonProjectSliceSha256,
+  parseColophonMutationPlan,
+  type ColophonMutationPlan,
+} from './colophon-controller.js';
+import {
+  COLOPHON_SEAL_IMPORT_CAPABILITY_ID,
+  parseColophonSealImportPlan,
+  type ColophonSealImportPlan,
+} from './colophon-seal-controller.js';
 import { assembleCreativeSlice } from './creative-slice.js';
 import {
   NOTE_CAPTURE_CONTROLLER_SERVICE_ID,
@@ -79,6 +92,16 @@ import {
 import { deterministicId } from './ids.js';
 import { evaluateProposal, type PolicyStoredInputs } from './policy.js';
 import {
+  actionExecutionPresentation,
+  actionRequestPresentation,
+  agencyDeclarationPresentation,
+  conflictResolutionPresentation,
+  noteCapturePresentation,
+  reviewPresentation,
+  simulationPromotionPresentation,
+  type ConfirmationPresentation,
+} from './presentations.js';
+import {
   SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID,
   buildSimulationPromotionPlan,
 } from './promote-simulation.js';
@@ -86,6 +109,54 @@ import {
 const fail = (message: string): never => {
   throw new Error(message);
 };
+
+export type GatePersistenceRecovery =
+  | 'retry_after_storage_recovers'
+  | 'reconcile_action';
+
+interface GatePersistenceContext {
+  readonly actionId: string | null;
+  readonly effectStatus: 'not_started' | 'unknown';
+  readonly recovery: GatePersistenceRecovery;
+}
+
+/**
+ * A gate result is not a receipt until the authoritative store accepts it.
+ * This error is deliberately structured so HTTP/CLI callers can distinguish
+ * storage unavailability from a rejected proposal without pretending that an
+ * in-memory receipt was persisted.
+ */
+export class GatePersistenceUnavailableError extends Error {
+  readonly code = 'GATE_PERSISTENCE_UNAVAILABLE' as const;
+  readonly workspaceId: string;
+  readonly proposalId: string;
+  readonly capabilityId: string;
+  readonly actionId: string | null;
+  readonly effectStatus: 'not_started' | 'unknown';
+  readonly recovery: GatePersistenceRecovery;
+
+  constructor(input: {
+    readonly workspaceId: string;
+    readonly proposalId: string;
+    readonly capabilityId: string;
+    readonly actionId: string | null;
+    readonly effectStatus: 'not_started' | 'unknown';
+    readonly recovery: GatePersistenceRecovery;
+  }) {
+    super(
+      input.recovery === 'reconcile_action'
+        ? 'the gate could not persist the outcome; the action must be reconciled before any retry'
+        : 'the gate could not persist its receipt; retry only after storage recovers',
+    );
+    this.name = 'GatePersistenceUnavailableError';
+    this.workspaceId = input.workspaceId;
+    this.proposalId = input.proposalId;
+    this.capabilityId = input.capabilityId;
+    this.actionId = input.actionId;
+    this.effectStatus = input.effectStatus;
+    this.recovery = input.recovery;
+  }
+}
 
 const unique = (values: readonly string[]): readonly string[] =>
   Object.freeze([...new Set(values)].sort());
@@ -116,6 +187,9 @@ const ADAPTER_BACKED_CAPABILITIES = ADAPTER_BACKED_CAPABILITY_IDS;
 /** Operations ON an action, as opposed to the action's own capability. */
 const COMPENSATION_CAPABILITY = 'action.compensate';
 const RECONCILE_CAPABILITY = 'action.reconcile';
+const COLOPHON_CAPABILITIES: ReadonlySet<string> = new Set(
+  COLOPHON_CAPABILITY_IDS,
+);
 
 /** Memory evidence a declaration cites, for taint re-derivation. */
 const agencyEvidenceMemoryIds = (record: AgencyRecord): readonly string[] => {
@@ -340,6 +414,10 @@ export type GateAttentionActionRequest = z.infer<
 export interface CompiledProposal {
   readonly proposal: ProposalEnvelope;
   readonly input: JsonValue;
+  /** Exact controller-rendered object the human must see before execution. */
+  readonly confirmationPresentation: ConfirmationPresentation | null;
+  /** Convenience digest; execution re-derives it and never trusts this field. */
+  readonly confirmationPresentationSha256: Sha256Digest | null;
 }
 
 export const GateConfirmationSchema = z
@@ -366,6 +444,7 @@ type ReceiptFactory = (
 type FinishFactory = (
   built: ExecutionReceipt,
   result?: unknown,
+  persistenceContext?: GatePersistenceContext,
 ) => GateExecution;
 
 /** Either a terminal (already-receipted) outcome or a verified go-ahead. */
@@ -1042,6 +1121,80 @@ export class ProposalGate {
     });
   }
 
+  /**
+   * Compiles a complete model-external Colophon event plan. The plan is
+   * already bound to the deterministic proposal ID and a server-rendered
+   * presentation hash; execution rechecks both the project slice and the
+   * exact presentation before it can append authority.
+   */
+  compileColophonMutation(
+    rawPlan: ColophonMutationPlan,
+    rawPrincipal: PrincipalBinding,
+  ): CompiledProposal {
+    const plan = parseColophonMutationPlan(rawPlan);
+    const principal = PrincipalBindingSchema.parse(rawPrincipal);
+    if (
+      principal.kind !== 'human' ||
+      principal.workspaceId !== plan.workspaceId
+    ) {
+      fail('Colophon authority plans require the human Workspace principal');
+    }
+    const input = cloneAndFreezeJson(plan as unknown as JsonValue) as JsonValue;
+    const externallyObserved =
+      plan.capabilityId === 'colophon.contribution.record' ||
+      plan.capabilityId === 'colophon.recall.reconcile';
+    return this.#compile({
+      request: {
+        requestId: plan.requestId,
+        workspaceId: plan.workspaceId,
+        principal,
+        at: plan.preparedAt,
+      },
+      capabilityId: plan.capabilityId,
+      input,
+      evidenceMemoryIds: [],
+      evidence: {
+        sourceIds: [],
+        taint: externallyObserved ? 'external_untrusted' : 'user_authored',
+      },
+      sliceSha256Override: plan.projectSliceSha256,
+    });
+  }
+
+  /**
+   * Compiles an already-verified experimental Seal import. The trust store
+   * itself is deliberately absent from the plan: verification happens in
+   * ColophonSealController and the persisted authority record keeps only
+   * the independently supplied store identity and digest.
+   */
+  compileColophonSealImport(
+    rawPlan: ColophonSealImportPlan,
+    rawPrincipal: PrincipalBinding,
+  ): CompiledProposal {
+    const plan = parseColophonSealImportPlan(rawPlan);
+    const principal = PrincipalBindingSchema.parse(rawPrincipal);
+    if (
+      principal.kind !== 'human' ||
+      principal.workspaceId !== plan.workspaceId
+    ) {
+      fail('Colophon Seal imports require the human Workspace principal');
+    }
+    const input = cloneAndFreezeJson(plan as unknown as JsonValue) as JsonValue;
+    return this.#compile({
+      request: {
+        requestId: plan.requestId,
+        workspaceId: plan.workspaceId,
+        principal,
+        at: plan.preparedAt,
+      },
+      capabilityId: COLOPHON_SEAL_IMPORT_CAPABILITY_ID,
+      input,
+      evidenceMemoryIds: [],
+      evidence: { sourceIds: [], taint: 'external_untrusted' },
+      sliceSha256Override: plan.projectSliceSha256,
+    });
+  }
+
   decide(compiled: CompiledProposal, decidedAtIso: string): PolicyDecision {
     const proposal = ProposalEnvelopeSchema.parse(compiled.proposal);
     if (sha256CanonicalJson(compiled.input) !== proposal.inputSha256) {
@@ -1165,13 +1318,27 @@ export class ProposalGate {
     const finish = (
       built: ExecutionReceipt,
       result: unknown = null,
+      persistenceContext: GatePersistenceContext = {
+        actionId: null,
+        effectStatus: 'not_started',
+        recovery: 'retry_after_storage_recovers',
+      },
     ): GateExecution => {
-      this.#store.appendGateReceipt({
-        proposal,
-        decision,
-        receipt: built,
-        executionInput,
-      });
+      try {
+        this.#store.appendGateReceipt({
+          proposal,
+          decision,
+          receipt: built,
+          executionInput,
+        });
+      } catch {
+        throw new GatePersistenceUnavailableError({
+          workspaceId: proposal.workspaceId,
+          proposalId: proposal.proposalId,
+          capabilityId: proposal.capabilityId,
+          ...persistenceContext,
+        });
+      }
       return { receipt: built, result };
     };
 
@@ -1211,6 +1378,18 @@ export class ProposalGate {
           receipt(
             'void_expired',
             `decision expired at ${decision.expiresAt}; re-derive the proposal`,
+          ),
+        ),
+      };
+    }
+    if (
+      this.#sliceForProposal(proposal, executionInput) !== proposal.sliceSha256
+    ) {
+      return {
+        terminal: finish(
+          receipt(
+            'void_stale',
+            'the state slice this proposal reasoned over has advanced; re-derive against the current projection',
           ),
         ),
       };
@@ -1261,19 +1440,26 @@ export class ProposalGate {
           'policy obliges a rendered-context hash: record what the confirming human saw',
         );
       }
-    }
-
-    if (
-      this.#sliceForProposal(proposal, executionInput) !== proposal.sliceSha256
-    ) {
-      return {
-        terminal: finish(
-          receipt(
-            'void_stale',
-            'the state slice this proposal reasoned over has advanced; re-derive against the current projection',
-          ),
-        ),
-      };
+      if (decision.obligations.requireRenderedContextHash) {
+        const currentPresentation = this.#confirmationPresentation(
+          proposal,
+          executionInput,
+        );
+        if (currentPresentation === null) {
+          fail(
+            `capability ${proposal.capabilityId} requires a presentation but has no controller renderer`,
+          );
+        }
+        const expectedPresentationSha256 =
+          sha256CanonicalJson(currentPresentation);
+        if (
+          confirmation.renderedContextSha256 !== expectedPresentationSha256
+        ) {
+          fail(
+            'confirmation hash does not match the controller-rendered presentation',
+          );
+        }
+      }
     }
 
     return {
@@ -1376,6 +1562,26 @@ export class ProposalGate {
         decision,
         input: executionInput,
         now,
+        confirmation,
+        receipt,
+        finish,
+      });
+    }
+    if (proposal.capabilityId === COLOPHON_SEAL_IMPORT_CAPABILITY_ID) {
+      return this.#dispatchColophonSealImport({
+        proposal,
+        decision,
+        input: executionInput,
+        confirmation,
+        receipt,
+        finish,
+      });
+    }
+    if (COLOPHON_CAPABILITIES.has(proposal.capabilityId)) {
+      return this.#dispatchColophon({
+        proposal,
+        decision,
+        input: executionInput,
         confirmation,
         receipt,
         finish,
@@ -1502,8 +1708,19 @@ export class ProposalGate {
     };
 
     let expected: { sha256: string; summary: string };
+    let preparedProvenanceEdges: readonly ImpactEdge[];
     try {
       expected = adapter.expectedOutcome(adapterInput);
+      // Provenance is part of admission, not a best-effort afterthought.
+      // Build and validate every edge before the durable attempt marker and
+      // before any external effect can run.
+      preparedProvenanceEdges = this.#buildProvenanceEdges(
+        adapter,
+        adapterInput,
+        proposal,
+        actionId,
+        settledAt,
+      );
       // Durable before the effect, and the budget/grant reservation lands
       // in the same transaction. If either is exhausted this throws and
       // nothing has happened yet — the alternative was running the effect
@@ -1609,6 +1826,10 @@ export class ProposalGate {
       decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed',
       `action ${actionId} settled ${outcome}`,
     );
+    const persistenceFailureReceipt = receipt(
+      'failed',
+      `action ${actionId} settlement could not be persisted; the real-world effect may have landed and must be reconciled before any retry`,
+    );
     /**
      * Record what the effect actually consumed and produced. Without these
      * edges, correcting a memory the export asserted traverses the plan,
@@ -1617,13 +1838,7 @@ export class ProposalGate {
      */
     const provenanceEdges =
       outcome === 'succeeded'
-        ? this.#provenanceEdges(
-            adapter,
-            adapterInput,
-            proposal,
-            actionId,
-            settledAt,
-          )
+        ? preparedProvenanceEdges
         : [];
     try {
       this.#store.commitActionTransition({
@@ -1644,12 +1859,15 @@ export class ProposalGate {
           observation,
         },
       };
-    } catch (error) {
+    } catch {
       return finish(
-        receipt(
-          'failed',
-          `settlement could not be committed: ${errorDetail(error)}`,
-        ),
+        persistenceFailureReceipt,
+        null,
+        {
+          actionId,
+          effectStatus: 'unknown',
+          recovery: 'reconcile_action',
+        },
       );
     }
   }
@@ -1748,11 +1966,24 @@ export class ProposalGate {
       now,
     };
     let expected: { sha256: string; summary: string };
+    let preparedProvenanceEdges: readonly ImpactEdge[];
     try {
       expected = adapter.expectedOutcome(adapterInput);
+      preparedProvenanceEdges = reconcilingCompensation
+        ? []
+        : this.#buildProvenanceEdges(
+            adapter,
+            adapterInput,
+            proposal,
+            actionId,
+            settledAt,
+          );
     } catch (error) {
       return finish(
-        receipt('failed', `expected outcome unavailable: ${errorDetail(error)}`),
+        receipt(
+          'failed',
+          `expected outcome or provenance unavailable: ${errorDetail(error)}`,
+        ),
       );
     }
     const verified = await runVerify(
@@ -1867,11 +2098,18 @@ export class ProposalGate {
       decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed',
       `action ${actionId} reconciled ${matches ? 'succeeded' : 'failed'}`,
     );
+    const persistenceFailureReceipt = receipt(
+      'failed',
+      `action ${actionId} reconciliation could not be persisted; the action remains unresolved and reconciliation must be retried after storage recovers`,
+    );
     try {
       this.#store.commitActionTransition({
         events,
         observation: matches ? observation : null,
-        impactEdges: [],
+        impactEdges:
+          matches && !reconcilingCompensation
+            ? preparedProvenanceEdges
+            : [],
         proposal,
         decision,
         receipt: built,
@@ -1881,9 +2119,15 @@ export class ProposalGate {
         receipt: built,
         result: { actionId, reconciled: true, verified: matches },
       };
-    } catch (error) {
+    } catch {
       return finish(
-        receipt('failed', `reconciliation could not commit: ${errorDetail(error)}`),
+        persistenceFailureReceipt,
+        null,
+        {
+          actionId,
+          effectStatus: 'unknown',
+          recovery: 'reconcile_action',
+        },
       );
     }
   }
@@ -2107,6 +2351,10 @@ export class ProposalGate {
       decision.verdict === 'CONFIRM_REQUIRED' ? 'confirmed_executed' : 'executed',
       `action ${actionId} compensation ${succeeded ? 'verified' : 'not verified'}`,
     );
+    const persistenceFailureReceipt = receipt(
+      'failed',
+      `action ${actionId} compensation result could not be persisted; the reversal status is unknown and must be reconciled before any retry`,
+    );
     try {
       this.#store.commitActionTransition({
         events: [settled],
@@ -2121,12 +2369,15 @@ export class ProposalGate {
         receipt: built,
         result: { actionId, compensated: succeeded, observation },
       };
-    } catch (error) {
+    } catch {
       return finish(
-        receipt(
-          'failed',
-          `compensation settlement could not commit: ${errorDetail(error)}`,
-        ),
+        persistenceFailureReceipt,
+        null,
+        {
+          actionId,
+          effectStatus: 'unknown',
+          recovery: 'reconcile_action',
+        },
       );
     }
   }
@@ -2136,38 +2387,6 @@ export class ProposalGate {
    * consumed (so correcting one reaches the action) and at the object it
    * wrote (so a repair proposal can name the artifact).
    */
-  #provenanceEdges(
-    adapter: ActionAdapter,
-    adapterInput: Parameters<ActionAdapter['provenance']>[0],
-    proposal: ProposalEnvelope,
-    actionId: string,
-    at: string,
-  ): readonly ImpactEdge[] {
-    try {
-      return this.#buildProvenanceEdges(
-        adapter,
-        adapterInput,
-        proposal,
-        actionId,
-        at,
-      );
-    } catch {
-      /**
-       * Losing provenance costs traceability; losing the settlement would
-       * cost the record of what happened. Never trade the second for the
-       * first.
-       *
-       * The try used to wrap only `adapter.provenance()`, leaving every
-       * `ImpactEdgeSchema.parse` below it unprotected — so an ordinary long
-       * path (the id cap is 256 chars) threw straight out of
-       * `executeAction` AFTER the file was on disk, stranding the action in
-       * `started` with no settlement and no observation. The boundary
-       * belongs around everything that can throw, not around one call.
-       */
-      return [];
-    }
-  }
-
   #buildProvenanceEdges(
     adapter: ActionAdapter,
     adapterInput: Parameters<ActionAdapter['provenance']>[0],
@@ -2283,6 +2502,83 @@ export class ProposalGate {
       return parts.finish(
         parts.receipt('failed', errorDetail(error)),
       );
+    }
+  }
+
+  #dispatchColophon(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly confirmation: GateConfirmation | null;
+    readonly receipt: ReceiptFactory;
+    readonly finish: FinishFactory;
+  }): GateExecution {
+    try {
+      const plan = parseColophonMutationPlan(parts.input);
+      if (
+        plan.capabilityId !== parts.proposal.capabilityId ||
+        plan.workspaceId !== parts.proposal.workspaceId ||
+        parts.confirmation?.renderedContextSha256 !==
+          plan.presentationSha256
+      ) {
+        fail(
+          'Colophon confirmation does not bind the exact server-rendered plan',
+        );
+      }
+      const built = parts.receipt(
+        'confirmed_executed',
+        `Colophon ${plan.capabilityId} committed locally; no external send or publication was performed`,
+        plan.events.map((event) => event.eventId),
+      );
+      const committed = this.#store.commitColophonLineageWithGateReceipt({
+        events: plan.events,
+        proposal: parts.proposal,
+        decision: parts.decision,
+        receipt: built,
+        executionInput: parts.input,
+      });
+      return { receipt: built, result: committed };
+    } catch (error) {
+      return parts.finish(parts.receipt('failed', errorDetail(error)));
+    }
+  }
+
+  #dispatchColophonSealImport(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly confirmation: GateConfirmation | null;
+    readonly receipt: ReceiptFactory;
+    readonly finish: FinishFactory;
+  }): GateExecution {
+    try {
+      const plan = parseColophonSealImportPlan(parts.input);
+      if (
+        plan.capabilityId !== parts.proposal.capabilityId ||
+        plan.workspaceId !== parts.proposal.workspaceId ||
+        parts.confirmation?.renderedContextSha256 !==
+          plan.presentationSha256
+      ) {
+        fail(
+          'Colophon Seal confirmation does not bind the exact server-rendered verification report',
+        );
+      }
+      const built = parts.receipt(
+        'confirmed_executed',
+        `Experimental Colophon Seal verification ${plan.verification.verification_id} stored locally; no project truth upgrade or external effect was performed`,
+        [plan.verification.authority_event_id],
+      );
+      const committed =
+        this.#store.commitColophonSealVerificationWithGateReceipt({
+          verification: plan.verification,
+          proposal: parts.proposal,
+          decision: parts.decision,
+          receipt: built,
+          executionInput: parts.input,
+        });
+      return { receipt: built, result: committed };
+    } catch (error) {
+      return parts.finish(parts.receipt('failed', errorDetail(error)));
     }
   }
 
@@ -2733,7 +3029,143 @@ export class ProposalGate {
       policyVersion: 'continuum.policy.v1',
       createdAt: request.at,
     });
-    return Object.freeze({ proposal, input: parts.input });
+    const confirmationPresentation = this.#confirmationPresentation(
+      proposal,
+      parts.input,
+    );
+    return Object.freeze({
+      proposal,
+      input: parts.input,
+      confirmationPresentation,
+      confirmationPresentationSha256:
+        confirmationPresentation === null
+          ? null
+          : sha256CanonicalJson(confirmationPresentation),
+    });
+  }
+
+  /**
+   * One presentation renderer for every capability that declares the
+   * rendered-context obligation. API, CLI and direct callers may display the
+   * copy on CompiledProposal, but execution always re-renders from current
+   * authority here so a fabricated CompiledProposal cannot bless a hash.
+   */
+  #confirmationPresentation(
+    proposal: ProposalEnvelope,
+    input: JsonValue,
+  ): ConfirmationPresentation | null {
+    const capability =
+      findCapability(proposal.capabilityId) ??
+      fail(`capability ${proposal.capabilityId} is not in the registry`);
+    if (!capability.obligations.requireRenderedContextHash) return null;
+
+    const record = input as Record<string, unknown>;
+    if (
+      proposal.capabilityId === 'memory.review.approve' ||
+      proposal.capabilityId === 'memory.review.reject'
+    ) {
+      const memory =
+        this.#store.getMemory(MemoryIdSchema.parse(record['memoryId'])) ??
+        fail('review presentation names an absent memory');
+      return reviewPresentation(
+        memory,
+        record['action'] as 'APPROVE' | 'REJECT',
+        record['rationale'] as string | null,
+      );
+    }
+    if (proposal.capabilityId === 'conflict.resolve') {
+      const memoryId = MemoryIdSchema.parse(record['memoryId']);
+      const memory =
+        this.#store.getMemory(memoryId) ??
+        fail('conflict presentation names an absent memory');
+      const conflicts = this.#store.listConflictsForProposedMemory(
+        memoryId,
+        'unresolved',
+      );
+      const existingMemories = conflicts
+        .map((conflict) => this.#store.getMemory(conflict.existingMemoryId))
+        .filter((entry) => entry !== null);
+      return conflictResolutionPresentation({
+        memory,
+        conflicts,
+        existingMemories,
+        expectedVersion: record['expectedVersion'] as number,
+        action: record['action'] as string,
+        rationale: record['rationale'] as string | null,
+        correction: (record['correction'] ?? null) as JsonValue | null,
+      });
+    }
+    if (proposal.capabilityId === 'memory.note.capture') {
+      return noteCapturePresentation({
+        claim: record['claim'] as string,
+        subject: record['subject'] as string,
+        type: record['type'] as string,
+        scopePath: record['scopePath'] as string,
+        note: record['note'] as string | null,
+      });
+    }
+    if (proposal.capabilityId === 'simulation.promote') {
+      const simulation = this.#store
+        .listSimulationRecords(proposal.workspaceId)
+        .find((entry) => entry.simulationId === record['simulationId']);
+      if (simulation === undefined) {
+        return fail('promotion presentation names an absent simulation');
+      }
+      return simulationPromotionPresentation(
+        simulation,
+        record['conceptIndex'] as number,
+      );
+    }
+    if (proposal.capabilityId === 'agency.declare') {
+      return agencyDeclarationPresentation(
+        AgencyRecordSchema.parse(record['record']),
+        record['declarationKind'] as 'declared' | 'updated',
+        record['changeSummary'] as string | null,
+      );
+    }
+    if (proposal.capabilityId === 'action.request') {
+      return actionRequestPresentation(
+        record['capabilityId'] as string,
+        record['params'] as Readonly<Record<string, unknown>>,
+        record['goalId'] as string | null,
+        record['taskId'] as string | null,
+      );
+    }
+    if (
+      ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId) ||
+      proposal.capabilityId === RECONCILE_CAPABILITY ||
+      proposal.capabilityId === COMPENSATION_CAPABILITY
+    ) {
+      const state =
+        this.#store.getActionState(record['actionId'] as string) ??
+        fail('action presentation names an absent action');
+      const operation =
+        proposal.capabilityId === RECONCILE_CAPABILITY
+          ? 'reconcile'
+          : proposal.capabilityId === COMPENSATION_CAPABILITY
+            ? 'compensate'
+            : 'execute';
+      return actionExecutionPresentation(state, operation);
+    }
+    if (
+      COLOPHON_CAPABILITIES.has(proposal.capabilityId) ||
+      proposal.capabilityId === COLOPHON_SEAL_IMPORT_CAPABILITY_ID
+    ) {
+      const planPresentation = record['presentation'];
+      if (
+        planPresentation === null ||
+        typeof planPresentation !== 'object' ||
+        Array.isArray(planPresentation)
+      ) {
+        return fail('Colophon plan has no confirmation presentation');
+      }
+      return cloneAndFreezeJson(
+        planPresentation as JsonValue,
+      ) as ConfirmationPresentation;
+    }
+    return fail(
+      `capability ${proposal.capabilityId} requires a presentation but has no controller renderer`,
+    );
   }
 
   #cursor(workspaceId: string): ProjectionCursor {
@@ -2755,6 +3187,21 @@ export class ProposalGate {
     input: JsonValue,
   ): string {
     const record = input as Record<string, unknown>;
+    if (proposal.capabilityId === COLOPHON_SEAL_IMPORT_CAPABILITY_ID) {
+      const projectId = ColophonProjectIdSchema.parse(record['projectId']);
+      return colophonProjectSliceSha256(
+        projectId,
+        this.#store.getColophonProject(proposal.workspaceId, projectId),
+      );
+    }
+    if (COLOPHON_CAPABILITIES.has(proposal.capabilityId)) {
+      const projectId = ColophonProjectIdSchema.parse(record['projectId']);
+      const project = this.#store.getColophonProject(
+        proposal.workspaceId,
+        projectId,
+      );
+      return colophonProjectSliceSha256(projectId, project);
+    }
     if (proposal.capabilityId === 'simulation.continue') {
       return this.#sliceForContinuation(
         proposal.workspaceId,
@@ -2798,11 +3245,14 @@ export class ProposalGate {
       const superseded = supersededIdOf(declaration);
       return sha256CanonicalJson(
         cloneAndFreezeJson({
-          target: this.#store.getAgencyRecord(recordId),
+          target: this.#store.getAgencyRecord(proposal.workspaceId, recordId),
           superseded:
             superseded === null
               ? null
-              : this.#store.getAgencyRecord(superseded),
+              : this.#store.getAgencyRecord(
+                  proposal.workspaceId,
+                  superseded,
+                ),
         } as unknown as JsonValue) as JsonValue,
       );
     }
@@ -3005,6 +3455,15 @@ export class ProposalGate {
     const sourceTaint = combineTaint(
       sources.map((source) => sourceProvenance(source)),
     );
+    if (proposal.capabilityId === COLOPHON_SEAL_IMPORT_CAPABILITY_ID) {
+      return 'external_untrusted';
+    }
+    if (COLOPHON_CAPABILITIES.has(proposal.capabilityId)) {
+      return proposal.capabilityId === 'colophon.contribution.record' ||
+        proposal.capabilityId === 'colophon.recall.reconcile'
+        ? 'external_untrusted'
+        : 'user_authored';
+    }
     if (proposal.capabilityId === 'attention.emit') {
       const card = (input as Record<string, unknown>)['card'] as AttentionCard;
       return combineTaint([
@@ -3071,10 +3530,12 @@ const ADAPTER_TIMEOUT_MS = 30_000;
 const withTimeout = async <T>(
   work: Promise<T>,
   timeoutMs: number,
+  onTimeout?: () => void,
 ): Promise<{ ok: true; value: T } | { ok: false; timedOut: true }> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<{ ok: false; timedOut: true }>((resolve) => {
     timer = setTimeout(() => {
+      onTimeout?.();
       resolve({ ok: false, timedOut: true });
     }, timeoutMs);
     timer.unref?.();
@@ -3095,7 +3556,12 @@ const runEffect = async (
   timeoutMs: number = ADAPTER_TIMEOUT_MS,
 ): Promise<{ disposition: 'applied' | 'unknown'; detail: string }> => {
   try {
-    const raced = await withTimeout(adapter.execute(input), timeoutMs);
+    const controller = new AbortController();
+    const raced = await withTimeout(
+      adapter.execute({ ...input, signal: controller.signal }),
+      timeoutMs,
+      () => controller.abort(),
+    );
     if (!raced.ok) {
       // A timeout is the canonical unknown: the effect may well have
       // landed, so calling it a failure is how a retry double-sends.
@@ -3123,7 +3589,12 @@ const runVerify = async (
   timeoutMs: number = ADAPTER_TIMEOUT_MS,
 ): Promise<Awaited<ReturnType<ActionAdapter['verify']>> | null> => {
   try {
-    const raced = await withTimeout(adapter.verify(input), timeoutMs);
+    const controller = new AbortController();
+    const raced = await withTimeout(
+      adapter.verify({ ...input, signal: controller.signal }),
+      timeoutMs,
+      () => controller.abort(),
+    );
     // A verify that hangs proves nothing, exactly like one that throws.
     return raced.ok ? raced.value : null;
   } catch {

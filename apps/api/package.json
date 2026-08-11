@@ -17,9 +17,12 @@
   },
   "dependencies": {
     "@continuum/agency": "workspace:*",
+    "@continuum/bazaar-trust-lens": "workspace:*",
+    "@continuum/colophon-seal": "workspace:*",
     "@continuum/contracts": "workspace:*",
     "@continuum/controller": "workspace:*",
     "@continuum/memory-kernel": "workspace:*",
+    "@continuum/minds-adapter": "workspace:*",
     "@continuum/storage-sqlite": "workspace:*",
     "zod": "4.4.3"
   }

@@ -5,7 +5,8 @@
 
 ## 目的
 
-把已有的本地产品面（`apps/api` + `apps/web`）包装成可以从 Finder 双击的
+把已有的本地产品面（Creator Colophon Page + Continuity Desk，由 `apps/api` +
+`apps/web` 组成）包装成可以从 Finder 双击的
 `Continuum.app`。启动器是**指向规范仓库的薄壳**，不是仓库副本：复制仓库会
 分叉权威 SQLite 对，因此被明确排除。
 
@@ -29,8 +30,12 @@
 
 ## 边界
 
-- 不读取、不接触 Minds Builder API Key；启动的 API 面没有任何 Cognition
-  消耗路由（付费入口只在 CLI 的显式同意门后）。
+- 不读取、不接触 Minds Builder API Key；因此双击启动仍能真实运行公开 Bazaar、
+  确定性报告、完整本地 Colophon 和 Trust Lens prepare，但 Ask Mind 按钮保持禁用。
+  Colophon 的人工 Capsule/谱系路径始终不需要 Key；以受信任服务端环境注入 Key 后
+  启动同一个 API main 才会开放两步精确确认的 explanation 路径。ADR-007 已批准并
+  单独实现 Codex／Claude Code 的 GET-only Secret Broker，但它没有接入桌面 API、
+  没有付费方法，也不构成让本薄壳读取 Keychain 的授权。
 - 拒绝停止端口上不是 Continuum API 入口的进程；不删除任何数据。
 - 仓库未构建（`apps/api/dist` 缺失）时失败关闭并给出 `corepack pnpm check`
   修复指引，不在 GUI 语境下自动构建。

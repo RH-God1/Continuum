@@ -294,10 +294,12 @@ describe('proposal gate: one codepath for every principal', () => {
 
     const execution = gate.execute(compiled, decision, {
       now: T4,
-      confirmation: confirmation(digest(77)),
+      confirmation: confirmation(compiled.confirmationPresentationSha256),
     });
     expect(execution.receipt.outcome).toBe('confirmed_executed');
-    expect(execution.receipt.renderedContextSha256).toBe(digest(77));
+    expect(execution.receipt.renderedContextSha256).toBe(
+      compiled.confirmationPresentationSha256,
+    );
     expect(execution.receipt.eventIds).toHaveLength(1);
     expect(execution.receipt.cursorAtExecution.sequence).toBe(5);
     expect(store.getMemory(memoryId)?.status).toBe('active');
@@ -313,7 +315,7 @@ describe('proposal gate: one codepath for every principal', () => {
 
     const replay = gate.execute(compiled, decision, {
       now: T4,
-      confirmation: confirmation(digest(77)),
+      confirmation: confirmation(compiled.confirmationPresentationSha256),
     });
     expect(replay.receipt.outcome).toBe('void_stale');
   });
@@ -337,6 +339,12 @@ describe('proposal gate: one codepath for every principal', () => {
         confirmation: confirmation(null),
       }),
     ).toThrow(/rendered-context hash/u);
+    expect(() =>
+      gate.execute(compiled, decision, {
+        now: T4,
+        confirmation: confirmation(digest(999)),
+      }),
+    ).toThrow(/does not match the controller-rendered presentation/u);
   });
 
   it('binds human confirmation identity and causal time to the execution', async () => {
@@ -402,7 +410,7 @@ describe('proposal gate: one codepath for every principal', () => {
     });
     const execution = gate.execute(compiled, decision, {
       now: T4,
-      confirmation: confirmation(digest(213)),
+      confirmation: confirmation(compiled.confirmationPresentationSha256),
     });
     expect(execution.receipt.outcome).toBe('failed');
     expect(execution.receipt.detail).toMatch(/receipt-build failure/u);
@@ -577,7 +585,7 @@ describe('proposal gate: one codepath for every principal', () => {
     });
     const execution = gate.execute(compiled, decision, {
       now: T4,
-      confirmation: confirmation(digest(78)),
+      confirmation: confirmation(compiled.confirmationPresentationSha256),
     });
     expect(execution.receipt.outcome).toBe('void_stale');
   });
@@ -645,6 +653,7 @@ describe('capability manifest declarations (shared catalogue)', () => {
       if (
         capability.effectDomain === 'external_egress' ||
         capability.effectDomain === 'memory_authority' ||
+        capability.effectDomain === 'lineage_authority' ||
         capability.reversibility === 'irreversible'
       ) {
         expect(risk).toBe('high');

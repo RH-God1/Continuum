@@ -103,6 +103,8 @@ export const EffectDomainSchema = z.enum([
   'attention',
   /** Declarations that govern future agent behaviour (intents, constraints, plans…). */
   'agency_authority',
+  /** Creator-approved, append-only Colophon contribution and boundary lineage. */
+  'lineage_authority',
   /** Real effects on this machine outside the database (e.g. file export) — no third party. */
   'local_effect',
 ]);

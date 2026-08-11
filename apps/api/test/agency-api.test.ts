@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { sha256CanonicalJson } from '@continuum/memory-kernel';
+import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
 import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.js';
 
@@ -13,10 +14,15 @@ import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.
  * the server's presentation shapes exactly; if they drift, the API 409s —
  * which is the point.
  */
-const declarationHash = (record: unknown, kind: 'declared' | 'updated') =>
+const declarationHash = (
+  record: unknown,
+  kind: 'declared' | 'updated',
+  changeSummary: string | null = null,
+) =>
   sha256CanonicalJson({
     protocol: 'continuum.agency-declaration-presentation.v1',
     kind,
+    changeSummary,
     record,
   } as never);
 
@@ -24,11 +30,15 @@ const declarationHash = (record: unknown, kind: 'declared' | 'updated') =>
 const actionRequestHash = (
   capabilityId: string,
   params: Record<string, unknown>,
+  goalId: string | null = null,
+  taskId: string | null = null,
 ) =>
   sha256CanonicalJson({
     protocol: 'continuum.action-request-presentation.v1',
     capabilityId,
     params,
+    goalId,
+    taskId,
   } as never);
 
 const TASK_TEMP_ROOT = fileURLToPath(
@@ -82,7 +92,7 @@ const get = async (path: string): Promise<any> => {
 const post = async (path: string, body: unknown): Promise<any> => {
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: base },
     body: JSON.stringify(body),
   });
   const payload = (await response.json()) as any;
@@ -235,7 +245,10 @@ describe('the agency loop over HTTP, zero spend', () => {
     expect(executed.result.verified).toBe(true);
 
     // 5. VERIFY: the effect is real and the claim is backed by evidence.
-    const written = readFileSync(join(exportRoot, 'brief.md'), 'utf8');
+    const written = readFileSync(
+      join(exportRoot, WORKSPACE_ID, 'brief.md'),
+      'utf8',
+    );
     expect(written).toContain('Keep an exportable continuity brief');
     const actions = await get(ws('/actions'));
     expect(actions.actions[0].state).toBe('settled_succeeded');
@@ -446,7 +459,7 @@ describe('the agency loop over HTTP, zero spend', () => {
         edge.to.kind === 'external_object',
     );
     expect(produced).toHaveLength(1);
-    expect(produced[0].to.id).toMatch(/provenance\.md$/u);
+    expect(produced[0].to.id).toMatch(/^file:sha256:[0-9a-f]{64}$/u);
 
     // Correcting the ACTION reaches the artifact it produced.
     const repair = await post(ws('/agency/repair'), {
@@ -467,9 +480,27 @@ describe('the agency loop over HTTP, zero spend', () => {
   it('closes a repair proposal, so the desk does not accumulate forever', async () => {
     // Gaps and repairs could be opened but never closed: the desk grew
     // items with no way for the owner to say "handled".
+    const correctedIntentId = freshId('itn');
+    await declareRecord({
+      protocol: 'continuum.intent-record.v1',
+      intentId: correctedIntentId,
+      workspaceId: WORKSPACE_ID,
+      title: 'Keep the repair lifecycle test grounded',
+      goal: 'Resolve a repair only for an object that exists.',
+      scope: { scopePath: '/', objects: ['repair lifecycle'] },
+      allowed: ['local repair proposal'],
+      forbidden: ['repairing a missing object'],
+      reason: 'An empty traversal must not be mistaken for an all-clear.',
+      evidenceMemoryIds: [],
+      sourceEventId: null,
+      status: 'active',
+      supersedesIntentId: null,
+      declaredBy: OPERATOR_ID,
+      createdAt: T0,
+    });
     const repair = await post(ws('/agency/repair'), {
       correctedKind: 'intent',
-      correctedId: freshId('itn'),
+      correctedId: correctedIntentId,
       correctionSummary: 'A correction that will then be dismissed.',
     });
     const recordId = repair.proposal.repairProposalId as string;
@@ -483,7 +514,11 @@ describe('the agency loop over HTTP, zero spend', () => {
       recordId,
       status: 'dismissed',
       note: 'handled outside Continuum',
-      renderedContextSha256: declarationHash(updated, 'updated'),
+      renderedContextSha256: declarationHash(
+        updated,
+        'updated',
+        'handled outside Continuum',
+      ),
     });
     // Dismissing a proposal is reversible and owner-initiated, so the
     // policy lets the owner self-approve it.
@@ -515,10 +550,68 @@ describe('the agency loop over HTTP, zero spend', () => {
     expect(second.outcome).toBe('failed');
   });
 
+  it('returns a structured 503 when an effect lands but no settlement or fallback receipt can persist', async () => {
+    const params = {
+      title: 'Persistence ambiguity brief',
+      fileName: 'persistence-ambiguity.md',
+    };
+    const requested = await post(ws('/actions/request'), {
+      capabilityId: 'export.continuity.brief',
+      params,
+      renderedContextSha256: actionRequestHash(
+        'export.continuity.brief',
+        params,
+      ),
+    });
+    const actionId = requested.result.actionId as string;
+    const listed = await get(ws('/actions'));
+    const target = listed.actions.find((entry: any) => entry.actionId === actionId);
+
+    const prototype = ContinuumSQLiteStore.prototype;
+    const commitActionTransition = prototype.commitActionTransition;
+    const appendGateReceipt = prototype.appendGateReceipt;
+    let response: Response;
+    try {
+      prototype.commitActionTransition = (() => {
+        throw new Error('database is locked while committing settlement');
+      }) as typeof prototype.commitActionTransition;
+      prototype.appendGateReceipt = (() => {
+        throw new Error('database is locked while appending fallback receipt');
+      }) as typeof prototype.appendGateReceipt;
+      response = await fetch(`${base}${ws('/actions/execute')}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: base },
+        body: JSON.stringify({
+          actionId,
+          renderedContextSha256: target.executeContextSha256,
+        }),
+      });
+    } finally {
+      prototype.commitActionTransition = commitActionTransition;
+      prototype.appendGateReceipt = appendGateReceipt;
+    }
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: 'gate_persistence_unavailable',
+      capabilityId: 'export.continuity.brief',
+      actionId,
+      effectStatus: 'unknown',
+      recovery: 'reconcile_action',
+    });
+    expect(
+      readFileSync(join(exportRoot, WORKSPACE_ID, params.fileName), 'utf8'),
+    ).toContain(params.title);
+    const after = await get(ws('/actions'));
+    expect(
+      after.actions.find((entry: any) => entry.actionId === actionId).state,
+    ).toBe('started');
+  });
+
   it('reports an unregistered capability as a 500-safe refusal, never a fake success', async () => {
     const response = await fetch(`${base}${ws('/actions/request')}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: base },
       body: JSON.stringify({
         capabilityId: 'instagram.publish.reel',
         params: {},
@@ -526,8 +619,13 @@ describe('the agency loop over HTTP, zero spend', () => {
       }),
     });
     expect(response.ok).toBe(false);
-    const payload = (await response.json()) as any;
-    expect(JSON.stringify(payload)).toMatch(/absent|adapter/u);
+    const payload = (await response.json()) as {
+      error: string;
+      errorId: string;
+    };
+    expect(payload.error).toBe('internal_error');
+    expect(payload.errorId).toMatch(/^err_[0-9a-f-]+$/u);
+    expect(JSON.stringify(payload)).not.toMatch(/absent|adapter/u);
   });
 
   it('exposes the impact graph the declarations built', async () => {
