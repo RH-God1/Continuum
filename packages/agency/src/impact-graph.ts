@@ -34,8 +34,16 @@ export interface TraversalOptions {
   /** Guard against pathological graphs; reported, never silent. */
   readonly maxNodes?: number;
   readonly maxDepth?: number;
-  /** Action ids whose real-world effect is verified as having happened. */
-  readonly executedActionIds?: readonly string[];
+  /**
+   * Action ids whose real-world effect is verified as having happened.
+   *
+   * Required: when it was optional, omitting it made every already-executed
+   * action assess as `needs_reassessment`, so the proposal stated in words
+   * "No already-executed effects were found downstream of this correction"
+   * about an action that HAD produced a verified effect on disk. Omission
+   * answered permissively, on the honesty-critical field.
+   */
+  readonly executedActionIds: readonly string[];
 }
 
 export interface TraversalResult {
@@ -53,11 +61,11 @@ export interface TraversalResult {
 export const traverseImpact = (
   edges: readonly ImpactEdge[],
   corrected: ImpactNode,
-  options: TraversalOptions = {},
+  options: TraversalOptions,
 ): TraversalResult => {
   const maxNodes = options.maxNodes ?? 64;
   const maxDepth = options.maxDepth ?? 8;
-  const executedActions = new Set(options.executedActionIds ?? []);
+  const executedActions = new Set(options.executedActionIds);
 
   // Dependents of N: everything that declared it depends_on / derived_from
   // N, plus everything N produced or affects.

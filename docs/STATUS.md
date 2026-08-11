@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-11T07:48:13.802Z
-> git: 890c2a8 (dirty working tree) — Typecheck the 28 files nothing was typechecking, and find root tests one directory down
+> generated_at: 2026-08-11T07:56:12.403Z
+> git: edc59e4 (dirty working tree) — The desk could not write anything, and its own test agreed that it could
 - root gate: **PASS**
 - formal structure paths verified: 337
 - passing tests: root 72 + packages 675 = **747**

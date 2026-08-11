@@ -43,8 +43,17 @@ export interface DelegationQuery {
   readonly capabilityId: string;
   readonly scopePath: string;
   readonly now: string;
-  /** Uses already consumed per grant, from the durable receipt trail. */
-  readonly usesByGrantId?: Readonly<Record<string, number>>;
+  /**
+   * Uses already consumed per grant, from the durable receipt trail.
+   *
+   * Required, and required for the same reason `journalAnchorPath` became
+   * required one layer up: when it was optional, omitting it made every grant
+   * read as zero uses consumed, so an exhausted `maxUses: 1` grant returned
+   * `granted: true`. Omission answered PERMISSIVELY. Every in-repo caller
+   * already supplies it, so the risk was never a live hole — it was the public
+   * contract of an exported function, waiting for the next caller.
+   */
+  readonly usesByGrantId: Readonly<Record<string, number>>;
 }
 
 export interface DelegationDecision {
@@ -78,7 +87,7 @@ export const resolveDelegation = (
 
   const grants = rawGrants.map((grant) => DelegationGrantSchema.parse(grant));
   const nearMisses: DelegationDecision['nearMisses'][number][] = [];
-  const uses = query.usesByGrantId ?? {};
+  const uses = query.usesByGrantId;
 
   for (const grant of [...grants].sort((left, right) =>
     left.grantId.localeCompare(right.grantId),

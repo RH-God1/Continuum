@@ -629,6 +629,7 @@ describe('delegation', () => {
         capabilityId: 'export.continuity.brief',
         scopePath: '/',
         now: T1,
+        usesByGrantId: {},
       }).granted,
     ).toBe(true);
 
@@ -640,6 +641,7 @@ describe('delegation', () => {
         capabilityId: 'export.continuity.brief',
         scopePath: '/',
         now: T1,
+        usesByGrantId: {},
       }).grantId,
     ).toBe(live.grantId);
 
@@ -650,6 +652,7 @@ describe('delegation', () => {
         capabilityId: 'export.continuity.brief',
         scopePath: '/',
         now: T1,
+        usesByGrantId: {},
       }).granted,
     ).toBe(false);
   });
@@ -668,6 +671,7 @@ describe('delegation', () => {
         capabilityId: 'export.continuity.brief',
         scopePath: '/',
         now: T1,
+        usesByGrantId: {},
       });
       expect(decision.granted).toBe(false);
       expect(decision.nearMisses[0]?.reason).toBe(reason);
@@ -697,6 +701,7 @@ describe('delegation', () => {
         capabilityId: 'export.continuity.brief',
         scopePath,
         now: T1,
+        usesByGrantId: {},
       }).granted;
 
     expect(ask('/projects/demo')).toBe(true);
@@ -713,6 +718,7 @@ describe('delegation', () => {
         capabilityId: 'export.continuity.brief',
         scopePath: '/projects/demo',
         now: T1,
+        usesByGrantId: {},
       }).granted,
     ).toBe(true);
   });
@@ -799,7 +805,7 @@ describe('impact graph and repair', () => {
       edges.push(edge(next, previous, 'depends_on'));
       previous = next;
     }
-    const result = traverseImpact(edges, root, { maxDepth: 3 });
+    const result = traverseImpact(edges, root, { maxDepth: 3, executedActionIds: [] });
     expect(result.truncated).toBe(true);
     expect(result.truncationReason).toMatch(/depth 3/u);
     expect(summarizeRepair('scope narrowed', result).summary).toMatch(
@@ -812,6 +818,7 @@ describe('impact graph and repair', () => {
     const result = traverseImpact(
       [edge({ kind: 'decision', id: 'dcr_y' }, memory, 'depends_on')],
       memory,
+      { executedActionIds: [] },
     );
     expect(summarizeRepair('fact corrected', result).stillValid).toHaveLength(0);
   });
