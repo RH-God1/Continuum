@@ -204,7 +204,10 @@ const assertServerRuntime = (): void => {
   }
 };
 
-const asRecord = (value: unknown, endpoint: string): Record<string, unknown> => {
+export const asMindsRecord = (
+  value: unknown,
+  endpoint: string,
+): Record<string, unknown> => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new MindsApiError({
       status: 200,
@@ -215,8 +218,11 @@ const asRecord = (value: unknown, endpoint: string): Record<string, unknown> => 
   return value as Record<string, unknown>;
 };
 
-const asConversation = (value: unknown, endpoint: string): MindsConversation => {
-  const record = asRecord(value, endpoint);
+export const parseMindsConversation = (
+  value: unknown,
+  endpoint: string,
+): MindsConversation => {
+  const record = asMindsRecord(value, endpoint);
   const conversationId = record['conversationId'];
   if (typeof conversationId !== 'string' || conversationId.length === 0) {
     throw new MindsApiError({
@@ -234,7 +240,9 @@ const asConversation = (value: unknown, endpoint: string): MindsConversation => 
   };
 };
 
-const sanitizeMessageRecord = (raw: Record<string, unknown>): MindsMessage => {
+export const sanitizeMindsMessageRecord = (
+  raw: Record<string, unknown>,
+): MindsMessage => {
   const next: Record<string, unknown> = { ...raw };
   if (
     (next['senderType'] === undefined || next['senderType'] === null) &&
@@ -247,6 +255,36 @@ const sanitizeMessageRecord = (raw: Record<string, unknown>): MindsMessage => {
     delete next['subject'];
   }
   return next as MindsMessage;
+};
+
+export const parseMindsCognitionBalance = (
+  rawPayload: unknown,
+): { readonly mindId: string; readonly cognition: number } => {
+  if (
+    typeof rawPayload !== 'object' ||
+    rawPayload === null ||
+    Array.isArray(rawPayload)
+  ) {
+    throw new MindsApiError({
+      status: 200,
+      code: 'credits_protocol_drift',
+      message: 'Minds /credits protocol drift: payload is not a JSON object',
+    });
+  }
+  const raw = rawPayload as Record<string, unknown>;
+  const swarm = raw['swarm'];
+  if (typeof swarm !== 'number' || !Number.isFinite(swarm)) {
+    throw new MindsApiError({
+      status: 200,
+      code: 'credits_protocol_drift',
+      message:
+        'Minds /credits protocol drift: payload carries no finite numeric swarm field',
+    });
+  }
+  return {
+    mindId: String(raw['mindId'] ?? ''),
+    cognition: swarm,
+  };
 };
 
 interface ReplyDetectionContext {
@@ -312,7 +350,9 @@ export const parseSseFrame = (frame: string): MindsMessage | null => {
   }
   if (data.length === 0) return null;
   try {
-    return sanitizeMessageRecord(asRecord(JSON.parse(data), 'SSE event'));
+    return sanitizeMindsMessageRecord(
+      asMindsRecord(JSON.parse(data), 'SSE event'),
+    );
   } catch {
     return null;
   }
@@ -320,7 +360,6 @@ export const parseSseFrame = (frame: string): MindsMessage | null => {
 
 export interface HttpMindsClientOptions {
   readonly builderApiKey: string;
-  readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
@@ -340,7 +379,10 @@ export class HttpMindsClient implements MindsClientPort {
       throw new Error('Minds builder API key must not be empty');
     }
     this.#builderApiKey = key;
-    this.#baseUrl = (options.baseUrl ?? MINDS_API_BASE_URL).replace(/\/$/u, '');
+    // The credential-bearing origin is compile-time fixed. Fetch injection is
+    // sufficient for tests; a configurable base URL would turn a test seam
+    // into a credential-exfiltration path for any future caller.
+    this.#baseUrl = MINDS_API_BASE_URL;
     this.#fetchImpl =
       options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.#sleep =
@@ -372,7 +414,7 @@ export class HttpMindsClient implements MindsClientPort {
       });
     }
     return raw.map((item) => {
-      const record = asRecord(item, '/v1/humans/{humanId}/minds row');
+      const record = asMindsRecord(item, '/v1/humans/{humanId}/minds row');
       const mindId = record['mindId'];
       if (typeof mindId !== 'string' || mindId.length === 0) {
         throw new MindsApiError({
@@ -399,7 +441,7 @@ export class HttpMindsClient implements MindsClientPort {
       retryBadGateway: true,
       ...(signal === undefined ? {} : { signal }),
     });
-    return asRecord(raw, '/v1/minds/{mindId}') as {
+    return asMindsRecord(raw, '/v1/minds/{mindId}') as {
       readonly mindId: string;
       readonly isEnabled?: boolean;
     };
@@ -414,38 +456,9 @@ export class HttpMindsClient implements MindsClientPort {
       retryBadGateway: true,
       ...(signal === undefined ? {} : { signal }),
     });
-    if (
-      typeof rawPayload !== 'object' ||
-      rawPayload === null ||
-      Array.isArray(rawPayload)
-    ) {
-      // Non-object drift is still /credits drift: one contract clause, one
-      // error code, so callers keying on credits_protocol_drift see every
-      // shape violation of this endpoint.
-      throw new MindsApiError({
-        status: 200,
-        code: 'credits_protocol_drift',
-        message:
-          'Minds /credits protocol drift: payload is not a JSON object',
-      });
-    }
-    const raw = rawPayload as Record<string, unknown>;
-    const swarm = raw['swarm'];
-    if (typeof swarm !== 'number' || !Number.isFinite(swarm)) {
-      // The vendor client silently coerced this drift to a balance of 0;
-      // Continuum instead refuses, so "genuinely 0" stays distinguishable
-      // from "the payload no longer carries a numeric swarm field".
-      throw new MindsApiError({
-        status: 200,
-        code: 'credits_protocol_drift',
-        message:
-          'Minds /credits protocol drift: payload carries no finite numeric swarm field',
-      });
-    }
-    return {
-      mindId: String(raw['mindId'] ?? ''),
-      cognition: swarm,
-    };
+    // The vendor client silently coerced shape drift to 0. Keep the shared
+    // parser fail-closed so the direct and Broker transports cannot disagree.
+    return parseMindsCognitionBalance(rawPayload);
   }
 
   async ensureConversation(
@@ -460,7 +473,7 @@ export class HttpMindsClient implements MindsClientPort {
         body: { alias, mindId },
         ...(signal === undefined ? {} : { signal }),
       });
-      return asConversation(created, '/v1/messaging/conversation');
+      return parseMindsConversation(created, '/v1/messaging/conversation');
     } catch (error) {
       if (
         !(error instanceof MindsApiError) ||
@@ -468,7 +481,7 @@ export class HttpMindsClient implements MindsClientPort {
       ) {
         throw error;
       }
-      const existing = asConversation(
+      const existing = parseMindsConversation(
         await this.#requestJson({
           path: `/v1/messaging/conversations/${encodeURIComponent(alias)}`,
           retryBadGateway: true,
@@ -536,7 +549,7 @@ export class HttpMindsClient implements MindsClientPort {
     readonly messageText: string;
     readonly signal?: AbortSignal;
   }): Promise<Readonly<Record<string, unknown>>> {
-    const raw = asRecord(
+    const raw = asMindsRecord(
       await this.#requestJson({
         path: '/v1/messaging/message',
         method: 'POST',
@@ -656,7 +669,9 @@ export class HttpMindsClient implements MindsClientPort {
       });
     }
     return raw.map((row) =>
-      sanitizeMessageRecord(asRecord(row, '/v1/messaging/histories row')),
+      sanitizeMindsMessageRecord(
+        asMindsRecord(row, '/v1/messaging/histories row'),
+      ),
     );
   }
 

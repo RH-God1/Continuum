@@ -28,6 +28,7 @@ import {
   type CreativeContext,
   type FollowUpContext,
   type MindsClientPort,
+  type MindsInvocationTransportContext,
   type MindsMessage,
   type MindsTask,
   type NativeRecallProbe,
@@ -140,7 +141,15 @@ class FakeMindsPort implements MindsClientPort {
   sentPrompt: string | null = null;
   ensureConversationSignal: AbortSignal | undefined;
   sendMessageSignal: AbortSignal | undefined;
+  readonly invocationContexts: MindsInvocationTransportContext[] = [];
+  onForInvocation: (() => void) | null = null;
   #historyCalls = 0;
+
+  forInvocation(context: MindsInvocationTransportContext): MindsClientPort {
+    this.onForInvocation?.();
+    this.invocationContexts.push(context);
+    return this;
+  }
 
   async getMind(mindId: string) {
     this.calls.push('getMind');
@@ -217,6 +226,7 @@ const harness = (
     minimumCognitionBalance?: number;
     maxCallsPerWindow?: number;
     maxPromptUtf8Bytes?: number;
+    admission?: ConstructorParameters<typeof VerifiableMindsAdapter>[0]['admission'];
   } = {},
 ): Harness => {
   const audit = new InMemoryMindsAuditSink();
@@ -226,6 +236,7 @@ const harness = (
   });
   let interaction = 0;
   const adapter = new VerifiableMindsAdapter({
+    admission: options.admission ?? { assertCanInvoke: () => undefined },
     mindId: MIND_ID,
     client: port,
     audit,
@@ -407,6 +418,23 @@ describe('Minds protocol foundations', () => {
     expect(killedFailure.message).not.toContain(localSecretSentinel);
     expect(killedFailure.stack ?? '').not.toContain(localSecretSentinel);
   });
+
+  it('distinguishes a local Broker outage from an unspecified upstream failure', async () => {
+    const port = new FakeMindsPort();
+    port.failure = Object.assign(
+      new Error('Minds Broker transport failed (broker_unavailable)'),
+      { code: 'broker_unavailable', status: 0 },
+    );
+    const { adapter } = harness(port);
+    await expect(
+      adapter.extractMemory(source, authorization('capture', source)),
+    ).rejects.toMatchObject({
+      name: 'MindsAdapterError',
+      code: 'BROKER_UNAVAILABLE',
+      status: null,
+      message: 'Minds Secret Broker is unavailable or not authorized',
+    });
+  });
 });
 
 describe('extractMemory delivery and fail-closed gates', () => {
@@ -433,6 +461,14 @@ describe('extractMemory delivery and fail-closed gates', () => {
       'waitForReply',
     ]);
     expect(result.receipt.historyFingerprintBefore).toBe('fp-before');
+    expect(port.invocationContexts).toHaveLength(1);
+    expect(port.invocationContexts[0]).toMatchObject({
+      interactionId: result.receipt.interactionId,
+      workspaceId: WORKSPACE_ID,
+      task: 'capture',
+      requestSha256: result.receipt.requestSha256,
+      egressApproval: authorization('capture', source).egressApproval,
+    });
     const sent = JSON.parse(port.sentPrompt ?? '') as Record<string, unknown>;
     expect(sent).toMatchObject({
       protocol: 'continuum.minds-task.v1',
@@ -455,6 +491,25 @@ describe('extractMemory delivery and fail-closed gates', () => {
     expect(
       canonicalJson([...audit.records(), result.completedAudit]),
     ).not.toContain(source.rawText);
+  });
+
+  it('creates the Broker invocation scope only after durable admission succeeds', async () => {
+    const port = new FakeMindsPort();
+    let admitted = false;
+    port.onForInvocation = () => {
+      expect(admitted).toBe(true);
+    };
+    const { adapter, audit } = harness(port, {
+      admission: {
+        assertCanInvoke: () => {
+          admitted = true;
+        },
+      },
+    });
+
+    await adapter.extractMemory(source, authorization('capture', source));
+    expect(port.invocationContexts).toHaveLength(1);
+    expect(audit.records()[0]?.phase).toBe('STARTED');
   });
 
   it('propagates the caller abort signal across conversation creation and the spending send', async () => {
@@ -599,6 +654,31 @@ describe('extractMemory delivery and fail-closed gates', () => {
     expect(port.calls).toEqual([]);
     expect(audit.records().map((record) => record.phase)).toEqual([
       'REJECTED',
+      'REJECTED',
+    ]);
+  });
+
+  it('records a local rejection and performs zero client work when admission refuses', async () => {
+    const port = new FakeMindsPort();
+    const rejected = harness(port, {
+      admission: {
+        assertCanInvoke: () => {
+          throw new MindsAdapterError(
+            'EGRESS_DENIED',
+            'test admission refused before metered work',
+          );
+        },
+      },
+    });
+    await expectAdapterCode(
+      rejected.adapter.extractMemory(
+        source,
+        authorization('capture', source),
+      ),
+      'EGRESS_DENIED',
+    );
+    expect(port.calls).toEqual([]);
+    expect(rejected.audit.records().map((record) => record.phase)).toEqual([
       'REJECTED',
     ]);
   });

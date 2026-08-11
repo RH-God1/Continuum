@@ -1,27 +1,37 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.1-experimental`
+> packet_version: `0.2.3-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-11T16:20:00+08:00`
-> refrozen_by_task: `CONTINUUM-FULL-AUDIT-REPAIR-20260810`
+> refrozen_at: `2026-08-11T22:58:00+08:00`
+> refrozen_by_task: `CONTINUUM-MINDS-LIVE-CONVERSATION-20260811`
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
-> **Re-freeze notice.** The source manifest below was re-frozen after the
-> full-tree audit-repair round. 33 of 78 pinned files changed; the frozen
+> **Re-freeze notice (0.2.3, 2026-08-11 晚).** Exactly one pinned file changed
+> since 0.2.2: `pnpm-lock.yaml`, because `zod@4.4.3` was added to the ROOT
+> `devDependencies` so root operator tools/tests can consume the typed
+> contracts schemas (live-conversation settlement round,
+> `CONTINUUM-MINDS-LIVE-CONVERSATION-20260811`). No `packages/colophon-seal`
+> source, spec, or other pinned byte changed in that round.
+>
+> **Re-freeze notice (0.2.2).** The source manifest below was re-frozen after the
+> Continuum/Minds full-landing repair round. 19 of 78 pinned files changed; the frozen
 > specification `COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md`
 > (`d40525a3…f010`) did **not** change, so the ADR-010 implement-then-review
 > ordering still holds and no reviewed artefact was retroactively rewritten.
 > Because `independent_crypto_review` is still `none`, this re-freeze
 > invalidates no external review — it moves the review target from the
 > pre-repair bytes to the repaired bytes. Any future named reviewer must be
-> given this manifest, not the `0.2.0` one. The repairs that moved these
-> bytes include the signer-authority matrix, in-bundle supersession handling,
-> the Merkle leaf-index bound, and `status_head_digest` verification.
+> given this manifest, not either earlier manifest. The changed bytes are integration
+> hardening: independent Workspace operator authority, exact Gate presentations,
+> server-side two-step Ask Mind admission, schema-v13 projections, stronger root
+> inventory/boundary checks, deterministic mutation vectors, bounded exhaustive-test
+> timing, and their regression tests. The frozen cryptographic
+> specification and Assurance Profile did not change.
 
 ## 1. 审查对象与顺序决定
 
@@ -58,10 +68,13 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
   核心，**不是独立实现或独立审查**，当前 T0；
 - Controller/Gate/API/Web：只读 verify 为 0 authority writes；只有非 `FAIL` 结果可以
   prepare，并在精确二次人工确认、TTL 与 Project Slice CAS 后导入；
-- SQLite v11：原子保存完整纯数据 Bundle、报告、摘要、Gate Receipt 和 Journal Anchor，
-  不保存 Trust Store 公钥或任何私钥；普通 API 列表不返回 Bundle；
-- live `data/live/continuum.sqlite` 仍是 v10，本任务没有打开、迁移或写入 live DB；
-- 没有真实 Minds 调用、Cognition 消耗、消息、Circle/Equip、付款、外部发布或部署。
+- SQLite v11 首次加入 Seal 观察；当前 Schema v13 继续原子保存完整纯数据 Bundle、报告、
+  摘要、Gate Receipt 和 Journal Anchor，不保存 Trust Store 公钥或任何私钥；普通 API
+  列表不返回 Bundle；
+- 当前 live `data/live/continuum.sqlite` 是干净切换后的 v13 活动对；切换前 v12 对只读
+  归档，精确证据见 `docs/LIVE-V13-CUTOVER-EVIDENCE-2026-08-11.json`；
+- 本轮只对 Minds 公共 Bazaar 执行无凭据 GET；没有需凭据的 Minds 消息或 Cognition
+  消耗，也没有 Circle/Equip、付款、外部发布或部署。
 - 当前实际保证程序固定 D2/T0/review `none`，三个 external gate 都会列出真实 blocker，
   `production_status=experimental`、`production_security_approval=false`。
 
@@ -157,10 +170,10 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 
 <!-- SOURCE_MANIFEST_BEGIN -->
 ```text
-4c9215b3afae40564ecc8e6f0ecbb56155bac94bfb65dfd07291ed86a3f6045b  apps/api/package.json
-2a12ea8ed62716bd5439bc5d46adbbcbe0e3b9d1e50eb5a7478e4441c2654d7e  apps/api/src/main.ts
-e9809388ec75aed0d8c6f05056212469df55ef7926161ba3db620638a73eb1e7  apps/api/src/server.ts
-d3cf5cf299d8b3d875c98a896002ea32cdb04f81bd621b5c6181987d98398b28  apps/api/test/colophon-api.test.ts
+05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
+03f5679ea45b5e773df2120dc7d76d571bd32c03cfb916d6999a329019e25a36  apps/api/src/main.ts
+f8abb7295e01d2aff2f6c2c7b4af2aa365867a4f058f45d5736e6de5dfa5c968  apps/api/src/server.ts
+87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md
 a2ea91468a87480c882cb338fcc1db6e42e592a45e1eae56cbad0bf98bc0e0ec  apps/colophon-verifier/package.json
@@ -169,7 +182,7 @@ be25d24cd3649c8f284724d6aa87e733b91c3a1475d8a2cc2076d11a7edb566e  apps/colophon-
 649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  apps/colophon-verifier/tsconfig.build.json
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  apps/colophon-verifier/tsconfig.json
 096b8d1fb438e2b53e00b7cc90f0b5c195c4870983e9a6d2918591ea54f4bb5c  apps/colophon-verifier/vitest.config.ts
-c05a8118db4018eed95a9dc14f50629bd1186be62da471050a2665fa89d63a7a  apps/web/index.html
+1988453b3cbf9477b3d412992f4ccb3c5d31875bbe38b544ea9d8c1b1f1983e0  apps/web/index.html
 a93587fd7b78a1597a44739b3ab136449628f1324edc1a05805e11c676495f66  docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md
 e6a0ef5d79c358c3030a71f980a70e516d149a2551283c960c0bd9b80a6c12d7  docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md
 d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010  docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md
@@ -209,31 +222,31 @@ df291c47a05d9c6a3d2477b16c76ed343c49af0f5cd9a33ea35b63a657b68082  packages/colop
 25b20dd594694b49157f318cf83203ac061f848f627f1b71d5a1976638f12596  packages/colophon-seal/test/fixture.ts
 dd7bef8e96a282870616d7e63f2cfcb32c7558caecefd4f97ea6417ed32a287d  packages/colophon-seal/test/merkle.test.ts
 d545d685e2ad461ab3a5bedc7c9fbf47ad3c89505d837a40f11559d48a6787f1  packages/colophon-seal/test/non-equivocation.test.ts
-9c46ab8317803eef405bdd89c767fdef6bcd91c48878ba0f1ba90f2a613e0316  packages/colophon-seal/test/oracles-property.test.ts
+64b31940e2ed1ddea9dd3ff277570f68813114f1b2c50987abdcc7678b5c1eec  packages/colophon-seal/test/oracles-property.test.ts
 eff2a6660190b3418d53c628a74af806283b9c47e67d4b2ad72259632de54174  packages/colophon-seal/test/record-integrity.test.ts
 9b6251e7c430f189f53ceedfb9e2f7f64d7f8df955cca44592c7cd06e6d96831  packages/colophon-seal/test/signatures-policy.test.ts
 49dbab1a8af053aa5fc117550bf310b41db60e41527b12972de5f3c810f0a7cb  packages/colophon-seal/test/structure-fuzz.test.ts
 649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  packages/colophon-seal/tsconfig.build.json
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  packages/colophon-seal/tsconfig.json
-11de2ec53e20be3b7f5003814f84d20068c6b86a60f2f72112c898f9b1bfc601  packages/colophon-seal/vitest.config.ts
+590744d52560a9c72fcb1924b528b9e266fad059da58d636dfe718e08e779995  packages/colophon-seal/vitest.config.ts
 120e2fc9757a60ac92bc9b73f6af1ca8bc153baf8407d4a5ef411de94d3c2ef1  packages/controller/package.json
-f4bda9cdcd559c41d028212f37745f524b164455348b9ffa357353dfc96beb4d  packages/controller/src/capabilities.ts
-f317085c54e5c132ee322387b71d06f92c9735745b3b9719c22ee9810d62f848  packages/controller/src/colophon-seal-controller.ts
-702d5a698547dd9117f4ee9e9a44982d72d823ff40d84485f05b91c755827887  packages/controller/src/proposal-gate.ts
+99b1c517e99110206967b198b268367d9682be76bcdc9d5d7330cf4dbbfc4687  packages/controller/src/capabilities.ts
+4b9ce71f9a59ee066997451454fb97137548733f445fe71999768dbc95b097f8  packages/controller/src/colophon-seal-controller.ts
+608ce2981dc99aa874c7d718ef028f6cc5d8a0ef36c917b10bed35d6ba3ee999  packages/controller/src/proposal-gate.ts
 acbc0ced4c703dbb1b00cf9edc8ba52da157fcaf546e416543668f69e37c3746  packages/controller/test/proposal-gate.test.ts
 3c62d6fd811792a5676608832a52b4a41c82c15333537ccf085dea350b3584bf  packages/storage-sqlite/package.json
-641813157a6404b35074a3b9d2f126cfd10d8cc354660b419f49356a0aad2ec1  packages/storage-sqlite/src/schema.ts
-cfc47212d11d4972cd2b20a4715789f82296943d9a2716608b33a2ab4f4b4df1  packages/storage-sqlite/src/store.ts
-6764aed72efa68711e1f3b22ccd745120d61adbab943bb9497c8ecd1d80932d1  packages/storage-sqlite/test/agency-store.test.ts
+919568448f0682370d605cc4a04587f73b49d64e8e04fedb36d493abe08f3b2b  packages/storage-sqlite/src/schema.ts
+a3aa1221b99527858863a6861a123148069c013d56adcbe5aebd69de3b3e7f3a  packages/storage-sqlite/src/store.ts
+9eb2dc6ae2351f693145a069aa815df2114a7b212baf5fcdea4d48824e9b5ce7  packages/storage-sqlite/test/agency-store.test.ts
 ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/storage-sqlite/test/colophon-store.test.ts
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
-d788cbdfd3e6334f3e3abe865b9c76e8052c37f80c4f56a23d676c5c9808baea  pnpm-lock.yaml
+51167e8179133166e370523535b716baf868f8423a1468badeb46e3cd027799d  pnpm-lock.yaml
 d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace.yaml
-077383c86241e2f9936e7f35634b825aac64206fabe288bafab18e15802dc850  scripts/check.ts
-9ce07ae5cec420afe5113d16fe19ec0d0711211ab29a4e49fbe42b28836ccf6d  scripts/verify-project-structure.ts
-6a535c69e651064c083f6c01214b4e3488a1eb395cb17d7be0b2bf791e1245cd  tests/colophon-seal-implementation-review.test.ts
-ca795ed23fc99337f5992afb467d5b5a0bc33afc66ee15054340d86b19a35677  tests/colophon-seal-spec.test.ts
-258883ddd47b64f288f55ddba672ddd1fdc30c6d070675ecfe48142926e7eaeb  tests/web-accessibility.test.ts
+43393862acdecaa811d6891db170e4cc638e89c4786cf26dcc8bfbbbad8ba990  scripts/check.ts
+43f8a94d57c0414a80725d333e749a7752e011dcd6abe13e15eaa00c6727524b  scripts/verify-project-structure.ts
+eed9715a7d9e91773b900215c4d30404aac10c51584756bc5499424b50207548  tests/colophon-seal-implementation-review.test.ts
+92047a62391e03958979ebb40f89d882f87bef63caa1dae4fc2bb57f6204c31f  tests/colophon-seal-spec.test.ts
+b81337b93f38636b42c25af4cc939af4161a3efa279e385b22fd325aea7aecf5  tests/web-accessibility.test.ts
 e8ba612a976d63acda589adae2a58bc001588133f4353b2faea0b5dd224ecc6a  tsconfig.base.json
 ```
 <!-- SOURCE_MANIFEST_END -->

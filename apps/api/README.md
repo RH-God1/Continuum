@@ -29,9 +29,12 @@ Continuum 引擎的本地 HTTP 面。当前状态：`LOCAL_OPERABLE_NOT_DEPLOYED
   它实现 ADR-010/011 的本地 JSON/Ed25519 v0.2 Profile，报告 A/N/D/T 和全部外部门；
   它不发起 WebAuthn/Steward 共同签名、不联网请求 Witness/Anchor，也不声明
   SCITT/COSE 合规、现实身份、D4/T2 或独立审查；
-- 公开 Bazaar search/inspect 与 Trust Lens prepare 不需要 Key；API 只在服务端环境
-  完整时启用唯一的 Cognition 消耗路由 `POST .../trust-lens/explain`，并要求当轮
-  payload/presentation 两个精确确认哈希；Key 值永不返回 Web 或写入日志／数据库。
+- 公开 Bazaar search/inspect 与 Trust Lens prepare 不需要 Key；API 在 Mind、
+  Workspace、独立操作者、预算和原生 Broker 配置完整时启用唯一的 Cognition 消耗
+  路由 `POST .../trust-lens/explain`。prepare 返回的单次 token、payload SHA-256 与
+  presentation SHA-256 必须全部匹配；token 在任何 Provider 交互前消费，进程内确认
+  窗口只覆盖该精确 context，结束后立即失效。API 进程不读取 Key；Key 值永不进入
+  Web、进程环境、日志或数据库。
 
 回环监听本身不足以防浏览器跨站简单表单或 DNS rebinding，因此 Host、Origin 和
 媒体类型三道请求级检查都是必要条件。尽管如此，本 API 没有账户认证、TLS、RBAC、
@@ -55,21 +58,24 @@ node apps/api/dist/src/main.js
 返回 503，避免把不存在的 nil Mind 身份写入 append-only 记录。该端点仍使用零消耗
 Stub Provider。
 
-要启用 Personal Trust Lens 的真实 Ask Mind，还必须由受信任的终端、Secret Manager
-或服务管理器向**服务端进程**提供 `MINDS_BUILDER_API_KEY`，并确保 active
-`MindsPrincipalBinding` 允许 `explanation`。不要把 Key 写进命令示例、Git、网页或
-普通日志。`CONTINUUM_MIN_COGNITION_FLOOR` 与
-`CONTINUUM_MAX_LIVE_CALLS_PER_DAY` 控制余额下限和 24 小时完成上限。
+要启用 Personal Trust Lens 的真实 Ask Mind，必须运行已经安装且通过当前
+trusted-application ACL 验证的 `ContinuumSecretBroker`，并确保 active
+`WorkspaceOperatorBinding` 与 `MindsPrincipalBinding` 都绑定同一操作者、座席允许
+`explanation`。`CONTINUUM_SECRET_BROKER_SOCKET` 可选地指定绝对 Socket 路径；
+`CONTINUUM_MIN_COGNITION_FLOOR` 与 `CONTINUUM_MAX_LIVE_CALLS_PER_DAY` 控制余额
+下限和 24 小时完成上限。API 启动时会主动移除继承的
+`MINDS_BUILDER_API_KEY`／`BUILDER_API_KEY`；不要把 Key 写进命令示例、Git、网页、
+普通日志或 API 进程环境。
 
-崩溃留下 STARTED-only interaction 时，默认禁止盲重试。操作者检查持久审计及 Minds
-历史后，可以用逗号分隔的
-`CONTINUUM_ACKNOWLEDGE_DANGLING=min_<uuid>[,...]` 精确确认已审查的旧调用再重启。
-它只恢复后续运行，不删除或伪造旧审计。
+崩溃留下 STARTED-only interaction 时，浏览器路径默认禁止盲重试，也不接受环境变量
+绕过。操作者必须先用受审计的 CLI 检查本地记录与 Minds 历史，再按 CLI 的精确
+interaction 恢复流程处理；旧审计不会被删除或伪造成失败。
 
 静态页面由 `apps/web/index.html` 提供。集成测试通过真实 HTTP socket 走
 continue → promote → review → attention → receipts，并覆盖 Host／Origin／JSON／
 大小限制与 nil Mind 失败路径；Trust Lens 集成覆盖无 Key 降级、prepare、一次解释、
-SQLite 原子记录和同 requestId 零重复消费回放。Colophon 集成覆盖项目创建、0 写入
+确认窗口内授权、窗口外拒绝、并发消费串行化、Broker 读／外部效果分道、SQLite
+原子记录和同 requestId 零重复消费回放。Colophon 集成覆盖项目创建、0 写入
 Capsule preview、人工披露回执、贡献/派生、审批、边界复核、发布观察、recall、
 争议、跨 Workspace execute 拒绝与同一确认的一次性消费。Seal 集成另覆盖只读验证
 0 写、未来/非 canonical/跨范围 Bundle 与畸形 Non-equivocation input 拒绝、prepare 后

@@ -4,6 +4,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
+// Root tests execute with Node after the root gate has built every workspace.
+// Import the shipped artifact so this test validates the same bytes consumers
+// load instead of relying on a TypeScript source loader.
+import { LOCAL_CONFORMANCE_CORPUS_DIGEST } from '../packages/colophon-seal/dist/src/assurance.js';
+
 const read = (path: string): string => readFileSync(resolve(path), 'utf8');
 
 const spec = read('docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md');
@@ -13,6 +18,7 @@ const claims = read('docs/CLAIMS.md');
 const limitations = read('docs/LIMITATIONS.md');
 const reviewPacket = read('docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md');
 const assuranceProfile = read('docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md');
+const profileHistory = read('docs/colophon-seal/PROFILE_HISTORY.md');
 const assuranceAdr = read(
   'docs/adr/ADR-011-colophon-seal-orthogonal-assurance-program.md',
 );
@@ -100,6 +106,7 @@ test('the named-review packet preserves v0.1 bytes and pins the v0.2 supplement'
     'd40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010',
   );
   assert.ok(reviewPacket.includes(`frozen_v0_1_sha256: \`${digest}\``));
+  assert.ok(profileHistory.includes(`\`${digest}\``));
   const assuranceDigest = createHash('sha256')
     .update(assuranceProfile, 'utf8')
     .digest('hex');
@@ -113,6 +120,16 @@ test('the named-review packet preserves v0.1 bytes and pins the v0.2 supplement'
   );
   assert.match(reviewPacket, /reviewer_legal_name/u);
   assert.match(reviewPacket, /approve_with_required_changes/u);
+});
+
+test('every external-review corpus digest replica matches the executable corpus', () => {
+  const token = LOCAL_CONFORMANCE_CORPUS_DIGEST;
+  // The review packet carries the digest in its metadata, reproducibility
+  // input block, and reviewer worksheet; the assurance profile carries the
+  // fourth documented replica identified by the census.
+  assert.equal(reviewPacket.split(token).length - 1, 3);
+  assert.equal(assuranceProfile.split(token).length - 1, 1);
+  assert.match(profileHistory, /任何规范性改变都要新增版本、更新 corpus digest/u);
 });
 
 test('v0.2 separates assurance axes and freezes the high-assurance placement', () => {

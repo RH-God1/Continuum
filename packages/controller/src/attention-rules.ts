@@ -11,13 +11,6 @@ import { deterministicId } from './ids.js';
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
 /**
- * How far back an executed effect still deserves a notice. Bounded so the
- * rule stays deterministic AND cannot grow without limit as the receipt
- * trail grows.
- */
-const NOTIFY_WINDOW_MS = 3 * DAY_MS;
-
-/**
  * A capability worth telling the owner about: one whose effect lands
  * somewhere other than the attention surface. Excluding the attention
  * domain is what stops a notice about a notice.
@@ -25,16 +18,6 @@ const NOTIFY_WINDOW_MS = 3 * DAY_MS;
 const notifiableCapability = (capabilityId: string): boolean => {
   const capability = findCapabilityDefinition(capabilityId);
   return capability !== null && capability.effectDomain !== 'attention';
-};
-const withinNotifyWindow = (completedAt: string, nowIso: string): boolean => {
-  const completed = Date.parse(completedAt);
-  const now = Date.parse(nowIso);
-  return (
-    Number.isFinite(completed) &&
-    Number.isFinite(now) &&
-    completed <= now &&
-    now - completed <= NOTIFY_WINDOW_MS
-  );
 };
 const HOURS_72_MS = 72 * 60 * 60 * 1_000;
 
@@ -176,13 +159,9 @@ export const ATTENTION_RULE_REGISTRY: readonly AttentionRuleDefinition[] =
       ruleId: 'attention.effect-notice',
       ruleVersion: 'v1',
       allowedCardKinds: Object.freeze(['effect_notice'] as const),
-      derive: ({ store, workspaceId, nowIso }: AttentionRuleContext) =>
+      derive: ({ store, workspaceId }: AttentionRuleContext) =>
         store
-          .listGateReceipts(workspaceId, {
-            since: new Date(
-              Date.parse(nowIso) - NOTIFY_WINDOW_MS,
-            ).toISOString(),
-          })
+          .listGateReceipts(workspaceId)
           .filter(
             (entry) =>
               entry.decision.obligations.notifyOwner &&
@@ -192,8 +171,7 @@ export const ATTENTION_RULE_REGISTRY: readonly AttentionRuleDefinition[] =
               // card, emit another, and amplify without bound.
               notifiableCapability(entry.proposal.capabilityId) &&
               (entry.receipt.outcome === 'executed' ||
-                entry.receipt.outcome === 'confirmed_executed') &&
-              withinNotifyWindow(entry.receipt.completedAt, nowIso),
+                entry.receipt.outcome === 'confirmed_executed'),
           )
           .map((entry) => ({
             kind: 'effect_notice' as const,
@@ -203,7 +181,7 @@ export const ATTENTION_RULE_REGISTRY: readonly AttentionRuleDefinition[] =
             relatedSimulationId: null,
             dedupeKey: `effect_notice:${entry.proposal.proposalId}`,
             pushPriority: 70,
-            ttlMs: 3 * DAY_MS,
+            ttlMs: 30 * DAY_MS,
           })),
     }),
     /**

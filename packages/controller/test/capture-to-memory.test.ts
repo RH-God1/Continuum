@@ -266,6 +266,7 @@ describe('Capture-to-Memory controller', () => {
       },
     };
     const adapter = new VerifiableMindsAdapter({
+      admission: { assertCanInvoke: () => undefined },
       mindId,
       client: port,
       audit: new SQLiteMindsAuditSink(store),
@@ -484,6 +485,106 @@ describe('Capture-to-Memory controller', () => {
       version: 4,
       epistemicMode: 'observed',
     });
+    store.close();
+  });
+
+  it('retracts an active memory through a human decision while preserving its event history', async () => {
+    const store = inMemoryStore();
+    const controller = controllerWith(
+      store,
+      new FunctionalExtractor((source) => extractionResult(source)),
+    );
+    const captured = await controller.capture(captureInput());
+    const memoryId = captured.memories[0]!.memory.memoryId;
+    const active = controller.reviewMemory({
+      requestId: prefixedId('req', 90),
+      memoryId,
+      expectedVersion: 3,
+      action: 'APPROVE',
+      decidedBy: REVIEWER_ID,
+      decidedAt: T3,
+      rationale: '确认采用',
+    });
+    expect(active.memory.status).toBe('active');
+
+    const retraction = {
+      requestId: prefixedId('req', 91),
+      memoryId,
+      expectedVersion: 4,
+      action: 'RETRACT' as const,
+      decidedBy: REVIEWER_ID,
+      decidedAt: T4,
+      rationale: '这项决定已经不再有效',
+    };
+    expect(controller.reviewMemory(retraction).memory).toMatchObject({
+      status: 'retracted',
+      version: 5,
+      epistemicMode: 'human_approved',
+    });
+    expect(controller.reviewMemory(retraction).memory.status).toBe('retracted');
+    expect(
+      store.readEvents(WORKSPACE_ID).map((event) => event.event_type),
+    ).toEqual([
+      'SOURCE_CAPTURED',
+      'MEMORY_PROPOSED',
+      'EVIDENCE_BOUND',
+      'MEMORY_SUBMITTED_FOR_REVIEW',
+      'MEMORY_APPROVED',
+      'MEMORY_RETRACTED',
+    ]);
+    expect(() =>
+      controller.reviewMemory({
+        ...retraction,
+        requestId: prefixedId('req', 92),
+      }),
+    ).toThrow(/stale or conflicts with a completed decision/u);
+    store.close();
+  });
+
+  it('expires an approved time-bounded memory at its exact validity boundary', async () => {
+    const store = inMemoryStore();
+    const controller = controllerWith(
+      store,
+      new FunctionalExtractor((source) =>
+        extractionResult(source, [
+          decisionCandidate(source, { validUntil: T4 }),
+        ]),
+      ),
+    );
+    const captured = await controller.capture(captureInput());
+    const memoryId = captured.memories[0]!.memory.memoryId;
+    expect(captured.memories[0]!.memory.validUntil).toBe(T4);
+    controller.reviewMemory({
+      requestId: prefixedId('req', 93),
+      memoryId,
+      expectedVersion: 3,
+      action: 'APPROVE',
+      decidedBy: REVIEWER_ID,
+      decidedAt: T3,
+      rationale: '只在约定窗口内有效',
+    });
+
+    expect(controller.expireMemories(WORKSPACE_ID, T3)).toEqual([]);
+    const expired = controller.expireMemories(WORKSPACE_ID, T4);
+    expect(expired).toHaveLength(1);
+    expect(expired[0]).toMatchObject({
+      memoryId,
+      status: 'expired',
+      version: 5,
+      validUntil: T4,
+      epistemicMode: 'human_approved',
+    });
+    expect(controller.expireMemories(WORKSPACE_ID, T5)).toEqual([]);
+    expect(
+      store.readEvents(WORKSPACE_ID).map((event) => event.event_type),
+    ).toEqual([
+      'SOURCE_CAPTURED',
+      'MEMORY_PROPOSED',
+      'EVIDENCE_BOUND',
+      'MEMORY_SUBMITTED_FOR_REVIEW',
+      'MEMORY_APPROVED',
+      'MEMORY_EXPIRED',
+    ]);
     store.close();
   });
 

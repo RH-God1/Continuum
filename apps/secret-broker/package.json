@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Agent-opaque MCP client for the native macOS Keychain API channel",
+  "exports": {
+    "./channel": {
+      "types": "./dist/src/channel.d.ts",
+      "import": "./dist/src/channel.js"
+    }
+  },
   "bin": {
     "continuum-minds": "./dist/src/cli.js",
     "continuum-keychain-api-mcp": "./dist/src/mcp-server.js"

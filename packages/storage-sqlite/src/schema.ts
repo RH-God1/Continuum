@@ -60,9 +60,15 @@ export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
  * Anchor baseline/replacement decision. Once the first record exists, an
  * opener that omits the Anchor must fail closed instead of advancing the
  * authority journals unanchored. Anchor payload v3 covers this record and
- * every other append-only authority journal.
+ * every append-only authority journal introduced through schema v12.
+ *
+ * v13 (2026-08-11, independent Workspace operator authority): adds an
+ * append-only, per-Workspace operator-binding chain. Human confirmations no
+ * longer derive their owner from a replaceable Minds seat. The migration
+ * also rebuilds only the agency_records projection to add a record-kind to
+ * status CHECK; append-only agency_events remain byte-identical.
  */
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 12;
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 13;
 
 export const CONTINUUM_SQLITE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS continuum_instance (
@@ -596,6 +602,33 @@ BEGIN
   SELECT RAISE(ABORT, 'minds_principal_bindings is append-only');
 END;
 
+CREATE TABLE IF NOT EXISTS workspace_operator_bindings (
+  binding_sequence INTEGER PRIMARY KEY,
+  binding_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  operator_user_id TEXT NOT NULL,
+  binding_version INTEGER NOT NULL CHECK (binding_version > 0),
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (workspace_id, binding_version)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS workspace_operator_bindings_workspace
+  ON workspace_operator_bindings (workspace_id, binding_version DESC);
+
+CREATE TRIGGER IF NOT EXISTS workspace_operator_bindings_no_update
+BEFORE UPDATE ON workspace_operator_bindings
+BEGIN
+  SELECT RAISE(ABORT, 'workspace_operator_bindings is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS workspace_operator_bindings_no_delete
+BEFORE DELETE ON workspace_operator_bindings
+BEGIN
+  SELECT RAISE(ABORT, 'workspace_operator_bindings is append-only');
+END;
+
 CREATE TABLE IF NOT EXISTS agency_events (
   agency_sequence INTEGER PRIMARY KEY,
   agency_event_id TEXT NOT NULL UNIQUE,
@@ -623,7 +656,16 @@ CREATE TABLE IF NOT EXISTS agency_records (
   record_kind TEXT NOT NULL
     CHECK (record_kind IN ('intent', 'constraint', 'decision', 'goal', 'task',
                            'delegation', 'repair', 'gap', 'acquisition')),
-  status TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (
+    (record_kind IN ('intent', 'constraint') AND status IN ('active', 'superseded', 'withdrawn')) OR
+    (record_kind = 'decision' AND status IN ('active', 'superseded')) OR
+    (record_kind = 'goal' AND status IN ('open', 'achieved', 'abandoned')) OR
+    (record_kind = 'task' AND status IN ('pending', 'ready', 'in_progress', 'blocked', 'done_unverified', 'done_verified', 'abandoned')) OR
+    (record_kind = 'delegation' AND status IN ('active', 'revoked', 'expired')) OR
+    (record_kind = 'repair' AND status IN ('open', 'accepted', 'dismissed')) OR
+    (record_kind = 'gap' AND status IN ('open', 'acquiring', 'resolved', 'rejected')) OR
+    (record_kind = 'acquisition' AND status IN ('proposed', 'shadow_tested', 'registered', 'rejected'))
+  ),
   record_json TEXT NOT NULL CHECK (json_valid(record_json)),
   last_agency_event_id TEXT NOT NULL REFERENCES agency_events(agency_event_id),
   updated_at TEXT NOT NULL,
@@ -961,7 +1003,16 @@ CREATE TABLE agency_records (
   record_kind TEXT NOT NULL
     CHECK (record_kind IN ('intent', 'constraint', 'decision', 'goal', 'task',
                            'delegation', 'repair', 'gap', 'acquisition')),
-  status TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (
+    (record_kind IN ('intent', 'constraint') AND status IN ('active', 'superseded', 'withdrawn')) OR
+    (record_kind = 'decision' AND status IN ('active', 'superseded')) OR
+    (record_kind = 'goal' AND status IN ('open', 'achieved', 'abandoned')) OR
+    (record_kind = 'task' AND status IN ('pending', 'ready', 'in_progress', 'blocked', 'done_unverified', 'done_verified', 'abandoned')) OR
+    (record_kind = 'delegation' AND status IN ('active', 'revoked', 'expired')) OR
+    (record_kind = 'repair' AND status IN ('open', 'accepted', 'dismissed')) OR
+    (record_kind = 'gap' AND status IN ('open', 'acquiring', 'resolved', 'rejected')) OR
+    (record_kind = 'acquisition' AND status IN ('proposed', 'shadow_tested', 'registered', 'rejected'))
+  ),
   record_json TEXT NOT NULL CHECK (json_valid(record_json)),
   last_agency_event_id TEXT NOT NULL REFERENCES agency_events(agency_event_id),
   updated_at TEXT NOT NULL,
@@ -980,5 +1031,51 @@ DROP TABLE agency_records_v8;
 CREATE INDEX agency_records_kind_status
   ON agency_records (workspace_id, record_kind, status, record_id);
 PRAGMA user_version = 9;
+COMMIT;
+`;
+
+/**
+ * v12→v13 changes only the rebuildable agency projection. The append-only
+ * agency journal remains untouched; the normal open-time replay immediately
+ * proves the copied projection against every authority event.
+ */
+export const CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK = `
+BEGIN IMMEDIATE;
+DROP INDEX IF EXISTS agency_records_kind_status;
+ALTER TABLE agency_records RENAME TO agency_records_v12;
+CREATE TABLE agency_records (
+  workspace_id TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  record_kind TEXT NOT NULL
+    CHECK (record_kind IN ('intent', 'constraint', 'decision', 'goal', 'task',
+                           'delegation', 'repair', 'gap', 'acquisition')),
+  status TEXT NOT NULL CHECK (
+    (record_kind IN ('intent', 'constraint') AND status IN ('active', 'superseded', 'withdrawn')) OR
+    (record_kind = 'decision' AND status IN ('active', 'superseded')) OR
+    (record_kind = 'goal' AND status IN ('open', 'achieved', 'abandoned')) OR
+    (record_kind = 'task' AND status IN ('pending', 'ready', 'in_progress', 'blocked', 'done_unverified', 'done_verified', 'abandoned')) OR
+    (record_kind = 'delegation' AND status IN ('active', 'revoked', 'expired')) OR
+    (record_kind = 'repair' AND status IN ('open', 'accepted', 'dismissed')) OR
+    (record_kind = 'gap' AND status IN ('open', 'acquiring', 'resolved', 'rejected')) OR
+    (record_kind = 'acquisition' AND status IN ('proposed', 'shadow_tested', 'registered', 'rejected'))
+  ),
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  last_agency_event_id TEXT NOT NULL REFERENCES agency_events(agency_event_id),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, record_id)
+) STRICT;
+INSERT INTO agency_records (
+  workspace_id, record_id, record_kind, status, record_json,
+  last_agency_event_id, updated_at
+)
+SELECT
+  workspace_id, record_id, record_kind, status, record_json,
+  last_agency_event_id, updated_at
+FROM agency_records_v12
+ORDER BY workspace_id, record_id;
+DROP TABLE agency_records_v12;
+CREATE INDEX agency_records_kind_status
+  ON agency_records (workspace_id, record_kind, status, record_id);
+PRAGMA user_version = 13;
 COMMIT;
 `;

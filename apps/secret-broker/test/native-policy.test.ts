@@ -45,13 +45,16 @@ describe('native provider policy invariants', () => {
     expect(nativeSource).toContain(
       'request.httpMethod = call.operation.method.rawValue',
     );
-    expect(nativeSource).toContain('guard operation.effect == .readOnly');
+    expect(nativeSource).toContain('guard operation.effect == .readOnly else');
+    expect(nativeSource).toContain('guard operation.effect != .readOnly else');
+    expect(nativeSource).toContain('try validateExecutionAuthorization(');
+    expect(nativeSource).toContain('case "message.send"');
     expect(nativeSource).toContain('completionHandler(nil)');
   });
 
   it('resolves provider and operation before reading Keychain', () => {
     const resolution = nativeSource.indexOf(
-      'let call = try resolveCall(parsed.parameters)',
+      'let call = try resolveCall(',
     );
     const preflight = nativeSource.indexOf('let prepared = try prepareCall(call)');
     const keyLoad = nativeSource.indexOf(
@@ -63,9 +66,9 @@ describe('native provider policy invariants', () => {
   });
 
   it('rejects caller-supplied routing material', () => {
-    expect(nativeSource).toContain(
-      'exactKeys(parameters, ["providerId", "operationId", "arguments"])',
-    );
+    expect(nativeSource).toContain('let expectedKeys: Set<String> = action == "channel.execute"');
+    expect(nativeSource).toContain('? ["providerId", "operationId", "arguments", "authorization"]');
+    expect(nativeSource).toContain(': ["providerId", "operationId", "arguments"]');
     expect(nativeSource).toContain('"url": "https://example.com"');
     expect(nativeSource).toContain('throw BrokerError.blocked("UNEXPECTED_ARGUMENTS")');
     expect(channelSource).not.toContain('MINDS_BUILDER_API_KEY');
@@ -120,7 +123,7 @@ describe('native provider policy invariants', () => {
       .toBeLessThan(aclSource.indexOf('findItem(service: service'));
   });
 
-  it('installs the source-built read-only CLI and never restores process injection', () => {
+  it('installs the source-built channel while keeping the shell CLI read-only', () => {
     expect(installerSource).toContain("['channel.js', 'cli.js', 'mcp-server.js'].map(");
     expect(installerSource).toContain('source: resolve(sourceClient, file)');
     expect(installerSource).toContain("clientFiles: ['channel.js', 'cli.js', 'mcp-server.js']");
@@ -184,5 +187,7 @@ describe('native provider policy invariants', () => {
       .toBeLessThan(installerSource.indexOf('applyPlan(statePlan)'));
     expect(verifierSource).toContain('INSTALLED_FILE_DIGEST_MISMATCH');
     expect(verifierSource).toContain('INSTALLED_BUILD_MANIFEST_MISMATCH');
+    expect(verifierSource).toContain('INSTALLED_BUILD_NOT_CURRENT_SOURCE');
+    expect(verifierSource).toContain('MCP_TOOL_CATALOG_INVALID');
   });
 });

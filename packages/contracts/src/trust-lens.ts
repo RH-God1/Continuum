@@ -293,6 +293,70 @@ export const PersonalTrustLensExplanationSchema = z
   })
   .strict();
 
+/**
+ * Binding validation between an explanation and the exact context that was
+ * (or will be) sent to the Mind. This is the single authority for the rule;
+ * the live adapter task and the completion-unknown settlement path must both
+ * call it rather than restating it.
+ */
+export const validatePersonalTrustLensExplanationBinding = (
+  context: z.infer<typeof PersonalTrustLensContextSchema>,
+  explanation: z.infer<typeof PersonalTrustLensExplanationSchema>,
+): void => {
+  if (
+    explanation.candidateId !== context.candidate.id ||
+    explanation.candidateFingerprint !==
+      context.candidate.observableSurfaceFingerprint
+  ) {
+    throw new Error(
+      'personal Trust Lens explanation names a different candidate surface',
+    );
+  }
+  const evidenceIds = new Set(
+    [
+      ...context.evidence.observed,
+      ...context.evidence.inferred,
+      ...context.evidence.unknown,
+    ].map((entry) => entry.id),
+  );
+  const contextIds = new Set(
+    context.approvedContext.map((entry) => entry.contextId),
+  );
+  const points = [
+    ...explanation.benefits,
+    ...explanation.concerns,
+    ...explanation.conditions,
+    ...explanation.unknowns,
+  ];
+  if (
+    points.some(
+      (point) =>
+        point.evidenceIds.some((id) => !evidenceIds.has(id)) ||
+        point.contextIds.some((id) => !contextIds.has(id)),
+    )
+  ) {
+    throw new Error(
+      'personal Trust Lens explanation cites evidence or context outside the approved payload',
+    );
+  }
+  if (
+    evidenceIds.size > 0 &&
+    !points.some((point) => point.evidenceIds.length > 0)
+  ) {
+    throw new Error(
+      'personal Trust Lens explanation must cite supplied deterministic evidence',
+    );
+  }
+  if (
+    contextIds.size > 0 &&
+    !points.some((point) => point.contextIds.length > 0)
+  ) {
+    throw new Error(
+      'personal Trust Lens explanation must use at least one approved personal context fact',
+    );
+  }
+};
+
 export const PersonalTrustLensInvocationReceiptSchema = z
   .object({
     protocol: z.literal('continuum.minds-invocation-receipt.v1'),

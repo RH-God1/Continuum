@@ -550,6 +550,52 @@ describe('the agency loop over HTTP, zero spend', () => {
     expect(second.outcome).toBe('failed');
   });
 
+  it('publishes and enforces the exact cancellation confirmation before releasing a held effect key', async () => {
+    const listed = await get(ws('/actions'));
+    const target = listed.actions.find(
+      (entry: any) =>
+        entry.state === 'authorized' &&
+        entry.request?.params?.fileName === 'second.md',
+    );
+    expect(target.cancelPresentation).toMatchObject({
+      protocol: 'continuum.action-operation-presentation.v1',
+      operation: 'cancel',
+      actionId: target.actionId,
+      state: 'authorized',
+    });
+
+    const forged = await fetch(`${base}${ws('/actions/cancel')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base },
+      body: JSON.stringify({
+        actionId: target.actionId,
+        renderedContextSha256: `sha256:${'0'.repeat(64)}`,
+      }),
+    });
+    expect(forged.status).toBe(409);
+
+    const cancelled = await post(ws('/actions/cancel'), {
+      actionId: target.actionId,
+      renderedContextSha256: target.cancelContextSha256,
+    });
+    expect(cancelled).toMatchObject({
+      outcome: 'confirmed_executed',
+      verdict: 'CONFIRM_REQUIRED',
+      action: { state: 'cancelled' },
+    });
+
+    const params = { title: 'Second brief', fileName: 'second.md' };
+    const retry = await post(ws('/actions/request'), {
+      capabilityId: 'export.continuity.brief',
+      params,
+      renderedContextSha256: actionRequestHash(
+        'export.continuity.brief',
+        params,
+      ),
+    });
+    expect(retry.outcome).toBe('confirmed_executed');
+  });
+
   it('returns a structured 503 when an effect lands but no settlement or fallback receipt can persist', async () => {
     const params = {
       title: 'Persistence ambiguity brief',

@@ -203,6 +203,71 @@ const created = (): {
   return { projection: result.projection, brief };
 };
 
+const withObservedContribution = (): {
+  projection: ColophonProjectProjection;
+  observed: ObservedContribution;
+  output: ColophonArtifact;
+} => {
+  let { projection, brief } = created();
+  const handoff = capsule({
+    id: 70,
+    mindId: mindA,
+    alias: 'dispute-test-mind',
+    source: brief,
+    minute: 2,
+    context: [],
+  });
+  ({ projection } = apply(
+    projection,
+    {
+      kind: 'capsule_approved',
+      capsule: handoff,
+      disclosureReceipt: {
+        protocol: 'continuum.disclosure-receipt.v1',
+        disclosureReceiptId: prefixed('dsr', 70),
+        projectId,
+        workspaceId,
+        capsuleId: handoff.capsuleId,
+        disclosed_to: mindA,
+        disclosed_at: time(2),
+        content_hash: contributionCapsuleSha256(handoff),
+        purpose: handoff.purpose,
+        retention_status: 'provider_unknown',
+        propagation_status: 'unknown',
+        lease_enforcement: 'not_enforceable_externally',
+        egress_mode: 'operator_mediated',
+      },
+    },
+    2,
+  ));
+  const output = artifact({
+    id: 71,
+    title: 'Observed contribution',
+    content: 'A contribution whose lineage may be disputed.',
+    creator: {
+      kind: 'mind',
+      mindId: mindA,
+      alias: handoff.recipientAlias,
+      evidenceClass: 'operator_attested',
+    },
+    minute: 3,
+  });
+  const observed = contribution({
+    id: 72,
+    capsule: handoff,
+    source: brief,
+    output,
+    role: 'original_concept',
+    minute: 3,
+  });
+  ({ projection } = apply(
+    projection,
+    { kind: 'contributed', contribution: observed, outputArtifact: output },
+    3,
+  ));
+  return { projection, observed, output };
+};
+
 describe('Contribution Airlock monotonic narrowing', () => {
   it('permits private context to shrink and records every dropped atom', () => {
     const { brief } = created();
@@ -298,6 +363,86 @@ describe('Contribution Airlock monotonic narrowing', () => {
 });
 
 describe('append-only Colophon lineage state machine', () => {
+  it('resolves disputes back to each exact pre-dispute state without rewriting the open event', () => {
+    for (const target of ['active', 'approved', 'published'] as const) {
+      let { projection, observed, output } = withObservedContribution();
+      let sequence = 4;
+      if (target === 'approved' || target === 'published') {
+        ({ projection } = apply(
+          projection,
+          {
+            kind: 'approved',
+            artifactId: output.artifactId,
+            approvedBy: userId,
+            note: 'Select before dispute.',
+          },
+          sequence,
+        ));
+        sequence += 1;
+      }
+      if (target === 'published') {
+        ({ projection } = apply(
+          projection,
+          {
+            kind: 'published',
+            artifactId: output.artifactId,
+            publishedBy: userId,
+            publicationReference: 'Observed publication before dispute.',
+            publicationObservedAt: time(sequence),
+            externalPublicationPerformedByContinuum: false,
+          },
+          sequence,
+        ));
+        sequence += 1;
+      }
+      const open = {
+        protocol: 'continuum.lineage-dispute.v1' as const,
+        disputeId: prefixed('lnd', 80 + sequence),
+        projectId,
+        workspaceId,
+        contributionId: observed.contributionId,
+        raisedBy: userId,
+        reason: `Verify the ${target} lineage observation.`,
+        status: 'open' as const,
+        raisedAt: time(sequence),
+      };
+      const opened = apply(
+        projection,
+        { kind: 'disputed', dispute: open },
+        sequence,
+      );
+      projection = opened.projection;
+      expect(projection.state).toBe('disputed');
+      expect(opened.event.body).toMatchObject({
+        kind: 'disputed',
+        dispute: { status: 'open' },
+      });
+      sequence += 1;
+      const resolved = {
+        ...open,
+        status: 'resolved' as const,
+        resolvedBy: userId,
+        resolution: 'The creator reviewed the evidence and closed the dispute.',
+        resumeState: target,
+        resolvedAt: time(sequence),
+      };
+      ({ projection } = apply(
+        projection,
+        { kind: 'disputed', dispute: resolved },
+        sequence,
+      ));
+      expect(projection.state).toBe(target);
+      expect(projection.disputes).toEqual([resolved]);
+      expect(() =>
+        apply(
+          projection,
+          { kind: 'disputed', dispute: resolved },
+          sequence + 1,
+        ),
+      ).toThrow(/existing open dispute|restore its exact pre-dispute state/u);
+    }
+  });
+
   it('replays two Mind handoffs through human approval and local publication record', () => {
     let { projection, brief } = created();
     const contextA = contextAtom('creator.private-a', 'Only the necessary motif.');

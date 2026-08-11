@@ -3,6 +3,15 @@
 > generated: 2026-08-11 · method: for each defect class, enumerate the FULL population and classify every member
 > `independent_review: not_performed` — one execution agent
 
+> **Remediation notice (2026-08-11).** This file is the immutable findings census
+> against its recorded input bytes, not a current unresolved-defect counter. Task
+> `CONTINUUM-MINDS-FULL-LANDING-20260811` used all 142 `DEFECT` members across the
+> nine classes as repair input, changed the affected code/contracts/tests/docs, and
+> reran the current 358-path/783-test root gate. Current closure evidence and the
+> nine-class remediation matrix are in `docs/TEST_REPORT.md` §14. The original
+> classifications below are intentionally retained for auditability; they were not
+> silently relabelled as an independent re-audit. `independent_review: not_performed`.
+
 Each class states a reproducible enumeration command, so the denominator is auditable.
 A finding without a denominator is a bug report; a finding with one tells you whether the class is closed.
 
@@ -47,7 +56,7 @@ NOT structurally closed — only closed at the instance we removed. The seed fix
   - *fix:* Scan dist/ for the two markers (source is scanned, so a clean src cannot produce a dirty dist — a hit means a non-generated or tampered artifact), and give apps/desktop a declared artifact contract so check.ts covers its dist.
 - **[DEFECT·high]** `repository-boundary isStoredData ('data' / 'data/')` — `scripts/lib/repository-boundary.ts:220`
   - The exemption is far broader than its own stated justification: the comment at line 27-30 justifies it for events sealed before 2026-08-06 carrying the frozen wire literal, yet the code exempts all of data/ from BOTH the severed-name scan AND the entirely unrelated FORBIDDEN_SOURCE_REFERENCE scan — even though containsSeveredName() already strips the sanctioned literal and would have passed sealed data anyway.
-  - *scenario:* data/live/live-identity.json is live configuration (not sealed events) holding databasePath and journalAnchorPath. If databasePath were repointed at /Users/r/Desktop/第二大脑/personal-brain-platform-architecture/..., the detector fires on the text but the gate never reads the file and reports no_runtime_external_source_reference PASS.
+  - *scenario:* data/live/live-identity.json is live configuration (not sealed events) holding databasePath and journalAnchorPath. If databasePath were repointed at the forbidden external-checkout marker assembled by the detector, the detector fires on the text but the gate never reads the file and reports no_runtime_external_source_reference PASS.
   - *fix:* Narrow the exemption to what the comment justifies: scan data/ text with the sanctioned-literal strip already in containsSeveredName, and exempt nothing from containsForbiddenSourceReference. Exempt only binary/DB blobs by extension.
 - **[DEFECT·medium]** `repository-boundary runtimeTextExtensions allowlist` — `scripts/lib/repository-boundary.ts:32`
   - Opt-in extension set; extname('') files are never read at all, yet the gate's violation text claims coverage of 'code, config, scripts, tests, docs, root manifests'.
@@ -55,7 +64,7 @@ NOT structurally closed — only closed at the instance we removed. The seed fix
   - *fix:* Invert the rule: read every file, skip by detected binary content (NUL byte / size cap), and emit the skipped set in the gate's JSON output.
 - **[DEFECT·medium]** `repository-boundary severanceTextExtensions allowlist` — `scripts/lib/repository-boundary.ts:57`
   - Same opt-in mechanism for the SEVERED_NAME_PRESENT scan; ADR-004 §3 zero-tolerance is enforced only over 25 chosen extensions.
-  - *scenario:* `# ignore diel outputs` in .gitignore, or a severed name in a Makefile target, is never read; the gate reports no_severed_predecessor_name PASS.
+  - *scenario:* an ignore rule for severed-predecessor outputs, or a severed name in a Makefile target, is never read; the gate reports no_severed_predecessor_name PASS.
   - *fix:* Same as runtimeTextExtensions: content-based skip, and report the skipped set.
 - **[DEFECT·high]** `test-inventory discoverNodeTestFiles entry.isFile()` — `scripts/lib/test-inventory.ts:14`
   - The module exists precisely to stop silent test loss ('an empty glob is a failure'), but it only detects TOTAL loss: any root test in a subdirectory of tests/ is never discovered and never runs, in both `pnpm check` and `pnpm test`.
@@ -860,4 +869,3 @@ NOT structurally closed — the class is closed only at the instances the seed f
   - *fix:* Add an explicit operator entry (e.g. `scripts/schema-migrate.ts` behind a --confirm-verified-recovery-baseline flag, mirroring the anchor bootstrap) that is the sole caller passing allowSchemaMigration, and make journal-anchor.ts's remediation name that exact command. Add a gate assertion that at least one non-test caller reaches every documented remediation.
 
 ---
-

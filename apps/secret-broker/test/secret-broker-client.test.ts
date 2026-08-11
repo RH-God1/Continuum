@@ -92,19 +92,23 @@ describe('agent-opaque Keychain API channel', () => {
       statusCode: 200,
       result: {
         apiKey: 'must-never-pass',
-        reflected: 'aaaaaaaaaa.bbbbbbbbbb.cccccccccc',
-        'dddddddddd.eeeeeeeeee.ffffffffff': 'credential-shaped field name',
+        reflected:
+          'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+        'eyJmaWVsZE5hbWUx.eeeeeeeeee.ffffffffff': 'credential-shaped field name',
+        // Plain dotted identifiers appear inside Continuum's own Minds
+        // payloads (Trust Lens evidence ids) and must round-trip untouched,
+        // or request-hash attribution and history recovery break.
+        evidenceId: 'unk.capability.communicate.opaque_action_broker',
         safe: 'visible',
       },
       errorCode: null,
     }));
     const result = await callBroker('channel.status', {}, { socketPath });
     expect(JSON.stringify(result)).not.toContain('must-never-pass');
-    expect(JSON.stringify(result)).not.toContain(
-      'aaaaaaaaaa.bbbbbbbbbb.cccccccccc',
-    );
-    expect(JSON.stringify(result)).not.toContain(
-      'dddddddddd.eeeeeeeeee.ffffffffff',
+    expect(JSON.stringify(result)).not.toContain('eyJhbGciOiJIUzI1NiJ9');
+    expect(JSON.stringify(result)).not.toContain('eyJmaWVsZE5hbWUx');
+    expect(JSON.stringify(result)).toContain(
+      'unk.capability.communicate.opaque_action_broker',
     );
     expect(JSON.stringify(result)).toContain('visible');
     expect(result.keyExposed).toBe(false);
@@ -289,7 +293,7 @@ describe('agent-opaque Keychain API channel', () => {
     expect(response).toMatchObject({ outcome: 'ok', keyExposed: false });
   });
 
-  it('advertises one generic status tool and one read-only call tool', async () => {
+  it('advertises separate read-only and admitted-effect tools', async () => {
     const response = await handleMcpRequest({
       jsonrpc: '2.0',
       id: 1,
@@ -301,15 +305,26 @@ describe('agent-opaque Keychain API channel', () => {
     expect(tools.map((tool) => tool['name'])).toEqual([
       'keychain_api_status',
       'keychain_api_call',
+      'keychain_api_execute',
     ]);
-    for (const tool of tools) {
+    for (const tool of tools.slice(0, 2)) {
       expect((tool['annotations'] as Record<string, unknown>)['readOnlyHint']).toBe(true);
       expect((tool['annotations'] as Record<string, unknown>)['destructiveHint']).toBe(false);
     }
-    expect(BROKER_ACTIONS).toEqual(['channel.status', 'channel.call']);
+    expect((tools[2]?.['annotations'] as Record<string, unknown>)['readOnlyHint']).toBe(
+      false,
+    );
+    expect((tools[2]?.['annotations'] as Record<string, unknown>)['destructiveHint']).toBe(
+      false,
+    );
+    expect(BROKER_ACTIONS).toEqual([
+      'channel.status',
+      'channel.call',
+      'channel.execute',
+    ]);
   });
 
-  it('maps only provider, operation, and arguments into the native call', () => {
+  it('maps read-only and authorized-effect tools into distinct native lanes', () => {
     expect(
       brokerCallForTool('keychain_api_call', {
         provider: 'minds',
@@ -332,6 +347,66 @@ describe('agent-opaque Keychain API channel', () => {
         url: 'https://example.com',
       }),
     ).toThrow('INVALID_TOOL_ARGUMENTS');
+
+    const authorization = {
+      protocol: 'continuum.minds-broker-execution.v1',
+      interactionId: 'min_00000000-0000-0000-0000-000000000000',
+      workspaceId: 'wsp_00000000-0000-0000-0000-000000000000',
+      task: 'probe',
+      requestSha256: `sha256:${'1'.repeat(64)}`,
+      egressPayloadSha256: `sha256:${'2'.repeat(64)}`,
+      argumentsSha256: `sha256:${'3'.repeat(64)}`,
+      approvedBy: 'usr_00000000-0000-0000-0000-000000000000',
+      approvedAt: '2026-08-11T00:00:00.000Z',
+      expiresAt: '2026-08-11T00:05:00.000Z',
+    };
+    expect(
+      brokerCallForTool('keychain_api_execute', {
+        provider: 'minds',
+        operation: 'message.send',
+        arguments: {
+          alias: 'ctm-00000000000000000000-probe',
+          messageText: 'hello',
+        },
+        authorization,
+      }),
+    ).toEqual({
+      action: 'channel.execute',
+      parameters: {
+        providerId: 'minds',
+        operationId: 'message.send',
+        arguments: {
+          alias: 'ctm-00000000000000000000-probe',
+          messageText: 'hello',
+        },
+        authorization,
+      },
+    });
+    expect(() =>
+      brokerCallForTool('keychain_api_execute', {
+        provider: 'minds',
+        operation: 'message.send',
+        arguments: {},
+      }),
+    ).toThrow('INVALID_TOOL_ARGUMENTS');
+  });
+
+  it('cancels an in-flight socket request through AbortSignal', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'continuum-channel-abort-'));
+    const socketPath = join(directory, 'broker.sock');
+    const server = createServer((socket) => {
+      socket.once('data', () => undefined);
+    });
+    await listenFixture(server, socketPath, directory);
+    trackFixture(server, directory);
+    const controller = new AbortController();
+    const pending = callBroker('channel.status', {}, {
+      socketPath,
+      timeoutMs: 2_000,
+      signal: controller.signal,
+    });
+    setTimeout(() => controller.abort(), 20);
+    await expect(pending).rejects.toThrow('BROKER_ABORTED');
   });
 
   it('rejects unknown MCP tools without reaching the broker', async () => {
@@ -359,6 +434,23 @@ describe('agent-opaque Keychain API channel', () => {
         authorization: '[REDACTED_CREDENTIAL_FIELD]',
         value: 'safe',
       },
+    });
+    // JWT-shaped strings are removed; plain dotted identifiers — which appear
+    // in Continuum's own Minds payloads (evidence ids) — must round-trip
+    // byte-identically or request-hash attribution and history recovery break.
+    expect(
+      redactBrokerPayload({
+        sessionJwt:
+          'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+        evidenceId: 'unk.capability.communicate.opaque_action_broker',
+        summary:
+          'declared_observed_scope_mismatch persists across capability.communicate.opaque_action_broker and friends',
+      }),
+    ).toEqual({
+      sessionJwt: '[REDACTED_CREDENTIAL]',
+      evidenceId: 'unk.capability.communicate.opaque_action_broker',
+      summary:
+        'declared_observed_scope_mismatch persists across capability.communicate.opaque_action_broker and friends',
     });
     const cyclic: Record<string, unknown> = {};
     cyclic['self'] = cyclic;

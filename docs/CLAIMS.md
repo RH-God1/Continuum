@@ -1,6 +1,6 @@
 # Continuum Claims
 
-> updated: 2026-08-10
+> updated: 2026-08-11
 > evidence class: local implementation and self-review unless explicitly marked live
 
 ## 当前有证据支持
@@ -16,13 +16,15 @@
 
 ### 权威记忆与持久化
 
-- 当前源码 Schema v12 以 `memory_events` 为记忆权威事实，以
+- 当前源码与新建 live 库均为 Schema v13，以 `memory_events` 为记忆权威事实，以
   `colophon_lineage_events` 为 Colophon 谱系权威；Current、Evidence、Conflict、
   FTS5、Attention Item 与 `colophon_projects` 均为可重建投影或派生状态。v11 新增的
   `colophon_seal_verifications` 是只追加验证记录；v12 的 `journal_anchor_bindings`
-  记录显式 Anchor 基线/替换决定，并使已绑定数据库在省略 Anchor 时失败关闭。两者都
-  不取代前两类权威历史。本轮未打开、
-  未迁移真实 live 库；live 库仍保持 v10 和任务前字节摘要。
+  记录显式 Anchor 基线/替换决定，并使已绑定数据库在省略 Anchor 时失败关闭；v13 的
+  `workspace_operator_bindings` 是独立于 Minds 座席的 Workspace 操作者只追加链。
+  它们都不取代前两类权威历史。旧 v12 live 数据库与匹配 v3 Anchor 已按原字节、只读
+  归档；新 v13 live 对从空库初始化，并通过真实 Proposal Gate／人工确认恢复唯一一条
+  active human-approved 记忆。该动作不是原地迁移，也没有把模型输出升级成权威。
 - 2026-08-09 的 live v8→v9 迁移只重建 `agency_records` 派生投影并把主键改为
   `(workspace_id, record_id)`；16 张受保护权威／追加证据表的序列化 SHA-256
   `acd4608c…e18f`、所有行数、v2 Anchor checkpoint 与 heads digest 前后不变，
@@ -35,8 +37,8 @@
 - v4 为数据库分配不可变实例身份，并以仓库外、同文件系统的独立 SQLite 文件保存
   全 Workspace 日志头向量。真实本地库已从 v3 迁移到 v4，锚点 bootstrap 与独立
   reopen verify 均返回 `authorityIntegrity: verified` 和 `journalTailAnchor: verified`。
-- 当前 v2 锚点覆盖已登记的全部 authority journals 并能检测已锚定头向量删除或回退；
-  v1 备份仍按 `memory_journal_only` 如实校验。它不是整个文件系统、同时替换主库与
+- 当前 v4 锚点覆盖 Schema v13 已登记的全部 authority journals 并能检测已锚定头向量
+  删除或回退；v1—v3 备份仍按各自覆盖范围如实校验。它不是整个文件系统、同时替换主库与
   Anchor 的管理员或远程备份的通用防篡改证明。
 - `journal-anchor:verify` 用 SQLite backup API 创建主库／锚点的一致性临时副本，
   Store 的 Projection 重建只作用于副本；真实源文件以只读方式打开，并有源 SHA-256
@@ -69,8 +71,10 @@
 - API 强制监听 `127.0.0.1`，并额外验证完整 Host、同源 Origin 和
   `application/json` 媒体类型；跨站简单表单、DNS rebinding 形态、Host 前缀伪装、
   非 JSON mutation 均有负向测试。
-- API 默认不暴露付费 Minds 路径；服务端环境与 active binding 完整时，只开放
-  Personal Trust Lens 的 `explanation` 路径，且必须经过 prepare 后的双哈希精确确认。
+- API 默认不持有凭据；Broker、独立 Workspace 操作者、active seat 与预算配置完整时，
+  只开放 Personal Trust Lens 的 `explanation` 路径，且必须经过 prepare 后的一次性
+  token、双哈希确认与执行期 context guard。Adapter 持久化 STARTED 后才生成短期、
+  operation 参数摘要绑定的 Broker 外部效果票据。
   未配置时公开报告继续运行；未配置真实 Mind ID 时拒绝 Continue Work，避免把虚构的
   nil Mind 身份写入只追加记录。
 - Root test inventory 把 `tests/*.test.ts` 发现结果解析成具体文件并在空目录时失败；
@@ -91,7 +95,7 @@
   `retention_status=provider_unknown`、`propagation_status=unknown`；人工复制路径
   固定 `lease_enforcement=not_enforceable_externally`，不伪造 Provider 删除或传播
   控制。
-- Schema v10 首次将 `colophon_lineage_events` 设为只追加权威；当前 v12 源码继续保留
+- Schema v10 首次将 `colophon_lineage_events` 设为只追加权威；当前 v13 源码继续保留
   该语义，项目投影仍可从事件重建。
   每个 proposal 的完整有序谱系批次与一条 capability-matched 成功 Gate Receipt
   原子提交并双向开库校验；追加 trigger、authorizer、篡改、断链、投影偏离和
@@ -354,35 +358,67 @@
 当前**不能**声称：公开工具列表完整、Catalog `verified` 等于 Continuum 安全结论、
 provider label 证明发布者身份、已观察真实 OAuth scopes／租户策略／源码／运行时行为、
 已自动检测历史漂移、Skill 相似度百分比可靠、本轮 Minds 个性化解释已经真实调用，
-或任何候选已被批准／装备。桌面 API 进程仍未接入 Builder Key，因此真实解释记录为 0、
-本轮 Cognition 消耗为 0；这不是用测试可以替代的最后运行门槛。
+  或任何候选已被批准／装备。桌面 API 已接到无 Key 原生 Broker，但当前 Broker 签名的
+  Keychain ACL 尚未由所有者授权，且最近已知余额低于默认 floor 1，因此真实解释记录
+  为 0、本轮 Cognition 消耗为 0；这不是用测试可以替代的最后运行门槛。
 `independent_review: not_performed`。
+（2026-08-11 晚更新：上述「真实解释记录为 0」是该轮当时的真实状态快照；当前状态见
+本文件末尾《真实 Minds 付费对话与 UNKNOWN 结算》一节。）
 
-## Agent-opaque Keychain API Channel（2026-08-09）
+## Agent-opaque Keychain API Channel（2026-08-09 历史 live；2026-08-11 当前修复）
 
-以下有当前源码、已安装宿主、macOS ACL 元数据、真实只读 API 和当前根门证据支持：
+以下有当前源码和离线构建／合同证据支持：
 
-- Codex 和 Claude Code 只获得 `keychain_api_status` / `keychain_api_call`
-  两项通用 MCP 工具；Claude 的无提示 allow 规则也只有这两个精确工具名。
+- MCP 定义 `keychain_api_status`、`keychain_api_call` 和受准入约束的
+  `keychain_api_execute` 三项工具；Claude 的无提示 allow 规则仍只有状态和只读两个
+  精确工具名，不宽放 execute。
   MCP 进程不知道 Keychain service、官方 Host 或认证 Header。
 - 原生 Broker 在读 Keychain 前完成 provider、operation、effect 和全参数预检；
   未知 provider 和夹带 URL 的请求均返回 `keychainAccessed=false`。
 - 每条审计 JSON 与换行一次写入；宿主验证器并发发送三个探针，只解析本轮
   新增日志，全部是独立有效 JSONL 且无凭据形状。
-- Minds Keychain 项的两个 secret-read ACL 都只信任已安装 Broker，
-  `/usr/bin/security` 不在列表中；最终连续两次状态读取 44 ms 完成，没有
-  `SecurityAgent` 弹窗残留。
-- 最终签名版本通过完整 MCP→Broker→Keychain→Minds 链路执行一次
+- 2026-08-09 当时的 Minds Keychain ACL 只信任当时已安装 Broker；该历史签名通过
+  完整 MCP→Broker→Keychain→Minds 链路执行一次
   `minds.get`，HTTP 200；响应为 63 字节，SHA-256
   `331ffe028a4ca0765962c6089ca3b9c97663d8370df6164aef1471bee2c5530f`。
-  证据输出没有打印 Key、Mind 标识或响应正文。
-- LaunchAgent 在 Broker 正常 `SIGTERM` 退出后从 PID 86611 恢复为 86748，
+  证据输出没有打印 Key、Mind 标识或响应正文。该证据不能自动覆盖新签名。
+- 历史 LaunchAgent 在 Broker 正常 `SIGTERM` 退出后从 PID 86611 恢复为 86748，
   `runs` 从 1 变为 2；恢复后首轮完整安全门通过。
 - Shell `minds` 兼容入口现由仓库 `src/cli.ts` 构建并安装；`status` 与已登记 live
   Mind 的 `mind show` 经 Broker 成功，父 Shell、进程参数、日志与错误对象均不接收 Key。
   旧 `with-minds-keychain <任意进程>` 形态被回归测试和宿主验证器拒绝。
+- 2026-08-11 当前版本增加六项 GET、两项固定 POST、读／外部效果双 lane 和完整短期
+  票据。原生自测覆盖参数篡改、固定 body、Unicode 跨运行时摘要与零 Key／零网络；
+  TypeScript 合同覆盖 Broker 响应绑定和 API 的单次确认窗口。
 
-以下不得过度声称：当前真实 provider 只有 Minds；本轮 `get` 实测 200，但上游只返回
-`mindId/name`，`list` 返回 HTTP 400，因此 email/wallet/chain 的官方 CLI 文档合同尚未
-在当前账户链路成立；付费、写入、发送和桌面 explanation 未被授权；同用户/root/内核
-攻击不在该边界的保证范围内。`independent_review: not_performed`。
+以下不得过度声称：当前真实 provider 只有 Minds；当前签名尚未取得
+`MINDS_BUILDER_API_KEY` Keychain ACL，验证器报告 `KEYCHAIN_READ_ACL_MISSING`，doctor
+以 `CREDENTIAL_UNAVAILABLE` 失败关闭，因此当前 Broker 版本没有真实 GET/POST 或
+桌面 explanation 证据。同用户/root/内核攻击不在该边界的保证范围内。
+`independent_review: not_performed`。
+
+## 真实 Minds 付费对话与 UNKNOWN 结算（2026-08-11 晚）
+
+以下有当前实测、只追加审计与 `docs/LIVE-MINDS-CONVERSATION-EVIDENCE-2026-08-11.json`
+机器证据支持：
+
+- 所有者两次在 macOS SecurityAgent 原生批准了当前 Broker 签名的 Keychain read
+  ACL；宿主 `secret-broker:verify` 以 problems 0 通过，`keyValuesReadByVerifier=0`。
+- 一次真实付费对话经由生产 API 的 Personal Trust Lens 两步精确确认完成发送：
+  `message.send` HTTP 200，Mind 在 77 秒后返回完全符合固定 schema 的解释 JSON
+  （引用只落在已发送 evidence/context ID 内，未回显 correctExample）。
+- 单次轮询传输失败使该调用如实落为 `COMPLETION_UNKNOWN`；新增的
+  `settle-unknown` 以只读 history、requestSha 归因和 live 同套深度校验把它
+  向上结算为 `COMPLETED`，解释记录与审计在单一事务内配对提交；结算 0 消息、
+  0 Cognition，幂等重跑为 `already_settled`，dangling 归零。
+- 结算后：`journal-anchor:verify` verified／issues 0；API 冷重启后
+  `trustLensExplanationCount 0→1` 并干净停止；reconcile 报告
+  `completedByTask {explanation:1}`、unknown 0；窗口内观测余额下降约 4.36
+  cognition（`swarm` 1354.29 → 1350.02）。
+- 本轮暴露并修复三项真实缺陷（UNKNOWN 无结算写入者、Broker 凭据启发式改写
+  合法载荷、reconciliation 缺 UNKNOWN 相位），各自带回归测试。
+
+当前**不能**声称：平台扣费已逐调用对账（usage 端点窗口内无可识别行）；结算
+覆盖 explanation 以外的任务；live 等待路径已对轮询传输失败硬化；本轮经过独立
+模型／人员／第三方安全审查（`independent_review: not_performed`）；系统已生产
+部署。

@@ -1,9 +1,11 @@
 import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const userHome = homedir();
 const installRoot = resolve(
   userHome,
@@ -29,6 +31,10 @@ const codexBinary = '/Applications/ChatGPT.app/Contents/Resources/codex';
 const compatibilityCli = resolve(userHome, '.local/bin/continuum-minds');
 const legacySafeWrapper = resolve(userHome, '.local/bin/with-minds-keychain');
 const installedBuildManifest = resolve(installRoot, 'build-manifest.json');
+const sourceBuildManifest = resolve(
+  projectRoot,
+  'apps/secret-broker/dist/install-manifest.json',
+);
 const installedState = resolve(installRoot, 'install-state.json');
 const account = process.env['USER'] ?? '';
 const serviceFlags = process.argv.flatMap((value, index, values) =>
@@ -175,6 +181,14 @@ try {
   }
 } catch {
   problems.push('INSTALL_STATE_UNAVAILABLE');
+}
+
+try {
+  if (sha256(installedBuildManifest) !== sha256(sourceBuildManifest)) {
+    problems.push('INSTALLED_BUILD_NOT_CURRENT_SOURCE');
+  }
+} catch {
+  problems.push('SOURCE_OR_INSTALLED_BUILD_MANIFEST_UNAVAILABLE');
 }
 
 try {
@@ -340,6 +354,55 @@ const mcpProbe = spawnSync(process.execPath, [mcp, '--socket', socket], {
 if (mcpProbe.status !== 0) problems.push('MCP_PROBE_FAILED');
 if (credentialShape.test(outputText(mcpProbe.stdout))) {
   problems.push('MCP_CREDENTIAL_SHAPE');
+}
+
+const mcpListProbe = spawnSync(process.execPath, [mcp, '--socket', socket], {
+  encoding: 'utf8',
+  shell: false,
+  timeout: 10_000,
+  input: `${JSON.stringify({
+    jsonrpc: '2.0',
+    id: 10,
+    method: 'tools/list',
+  })}\n`,
+  env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+});
+if (mcpListProbe.status !== 0) problems.push('MCP_LIST_PROBE_FAILED');
+try {
+  const listResponse = JSON.parse(outputText(mcpListProbe.stdout).trim()) as Record<
+    string,
+    unknown
+  >;
+  const result = listResponse['result'] as Record<string, unknown> | undefined;
+  const tools = result?.['tools'];
+  const names = Array.isArray(tools)
+    ? tools.map((tool) =>
+        typeof tool === 'object' && tool !== null
+          ? (tool as Record<string, unknown>)['name']
+          : null,
+      )
+    : [];
+  if (
+    JSON.stringify(names) !==
+      JSON.stringify([
+        'keychain_api_status',
+        'keychain_api_call',
+        'keychain_api_execute',
+      ]) ||
+    !Array.isArray(tools) ||
+    (tools[0] as Record<string, unknown> | undefined)?.['annotations'] ===
+      undefined ||
+    ((tools[2] as Record<string, unknown> | undefined)?.['annotations'] as
+      | Record<string, unknown>
+      | undefined)?.['readOnlyHint'] !== false
+  ) {
+    problems.push('MCP_TOOL_CATALOG_INVALID');
+  }
+} catch {
+  problems.push('MCP_TOOL_CATALOG_UNAVAILABLE');
+}
+if (credentialShape.test(outputText(mcpListProbe.stdout))) {
+  problems.push('MCP_LIST_CREDENTIAL_SHAPE');
 }
 
 const cliProbe = spawnSync(compatibilityCli, ['status', '--socket', socket], {
@@ -569,7 +632,11 @@ console.log(
       broker,
       socket,
       providersVerified: ['minds'],
-      mcpToolsVerified: ['keychain_api_status', 'keychain_api_call'],
+      mcpToolsVerified: [
+        'keychain_api_status',
+        'keychain_api_call',
+        'keychain_api_execute',
+      ],
       shellCompatibilityVerified: true,
       aclServicesVerified: keychainServices.length,
       keyValuesReadByVerifier: 0,

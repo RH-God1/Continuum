@@ -460,10 +460,11 @@
      扫描只是附加拒绝规则，不得宣传为自动隐私证明。
 117. **容量上限不相同。** 核心 Bundle 上限为 4 MiB，API Body 和 Web 文件装载上限为
      1 MiB；对象 512、叶 65,536 等限制是拒绝资源滥用的实验上限，不是性能承诺。
-118. **真实 live 库仍是 v10。** 本轮只在隔离临时库验证历史迁移与当前 v10→v12
-     迁移演练；没有
-     打开或迁移 `data/live/continuum.sqlite`。生产或 live 启动前必须另行批准迁移，并先
-     复验数据库与仓库外 Journal Anchor 的成对恢复点。
+118. ~~**真实 live 库仍是 v10。**~~ **该历史限制已由 2026-08-11 干净切换取代。**
+     原 v12 数据库与匹配 Anchor 已按原哈希只读归档；当前活动对为 Schema v13 +
+     Anchor payload v4，只恢复经正常 Capture／人工 Review／APPROVE 产生的一条活动记忆。
+     归档和活动对的精确路径、摘要与恢复方法见
+     `docs/LIVE-V13-CUTOVER-EVIDENCE-2026-08-11.json`。
 119. **Signer Policy 仍缺少外部策略根。** 当前实现会把签名角色、主体、阈值和 Claim
      Version 精确绑定到编译结果并在验证时重算，但策略仍由同一实验编译路径写入
      Bundle；还没有独立 Policy Registry、策略摘要见证或治理变更日志，因此不能把
@@ -500,3 +501,51 @@
      二次幂区间内的多个声明大小。Verifier 因此把 `tree_size_binding` 明确报告为
      `NOT_PROVEN`，不得把签名字段或 Leakage Report 中“已披露大小”误述为“大小已被
      proof 独立认证”。
+
+## Minds 全面修复后的当前边界（2026-08-11）
+
+130. **旧审计条目是历史快照，不是当前结论。** 上述关于 Schema v10/v12、两工具
+     只读 Broker、API 未接线等陈述记录了各自产生时的真实状态；当前源码与 live 对为
+     Schema v13，Minds Broker 为 8 个固定 operation，并且 Personal Trust Lens 已接到
+     Broker。不能回写历史测试数字，但当前状态必须以本节、`docs/STATUS.md` 和本轮
+     实测为准。
+131. **当前签名仍被 Keychain ACL 阻断。** 仓库构建产物的零 Key／零网络自测通过；
+     最终安装后的原生服务必须保持停止，直到当前签名重新取得 ACL。宿主验证器报告
+     `KEYCHAIN_READ_ACL_MISSING:MINDS_BUILDER_API_KEY`，doctor 以
+     `CREDENTIAL_UNAVAILABLE` 失败关闭。Mac 当时锁定，智能体不能代替所有者确认原生
+     Keychain 弹窗，也不得改用 `security -w`、环境 Key 或放宽 ACL 绕过。
+132. **本轮没有当前 Broker 版本的真实 Minds 对话。** 六项只读和两项固定 POST、短期
+     参数摘要绑定授权、持久 STARTED、预算与回复校验均有本地合同证据；这些证据不等于
+     官方服务实际收到消息。官方公共 Bazaar 的无凭据 GET 已通过生产 API 真实执行；
+     需凭据的 Broker GET/POST、消息与 Cognition 消耗均为 0。
+133. **最近已知余额低于默认 floor。** 任务附件记录的最近余额为
+     `0.26861639663261944`，默认 `CONTINUUM_MIN_COGNITION_FLOOR=1`。该值可能已经变化，
+     但在 ACL 恢复后的只读 balance 检查证明足够之前，任何付费调用都必须失败关闭。
+     本任务没有充值、付款或改变账户权限的授权。
+134. **本地 Continuum 运行不等于 Minds 运行。** 当前 live v13 数据库、外部 v4 Anchor、
+     API 启动/停止/重启、真实 Proposal Gate 审批、stub Continue Work、Attention 和
+     requestId 幂等均在本机实际执行；stub 明确是零网络 Simulation，不能描述为 Mind
+     生成或平台记忆。
+135. **独立审查仍未执行。** 当前修复、对抗测试、Broker 自测、仓库门禁和运行验证由
+     同一执行主体完成；`independent_review: not_performed`。本地全绿不会自动满足部署、
+     第三方安全审查或生产发布批准。
+
+## 真实对话完成后的当前边界（2026-08-11 晚）
+
+136. **131—133 已被本轮实测取代。** 所有者两次原生批准当前签名的 Keychain ACL；
+     宿主 verifier PASS；充值后 doctor 余额门通过（adapter 按设计把 `/credits`
+     的 `swarm` 映射为 cognition）；一次真实付费 explanation 已完成并结算。
+     这三条旧条目保留为历史快照。
+137. **live 等待对单次轮询传输失败仍脆弱。** 本轮 `message.send` 成功后，一次
+     history 轮询在传输层失败即中止等待（比回复到达早 17 秒），调用落为
+     `COMPLETION_UNKNOWN`。`settle-unknown` 把损害收敛为「事后无消费收养」；
+     adapter 内轮询重试硬化仍是未完成工作。
+138. **结算范围目前只有 explanation。** 其他任务出现 `COMPLETION_UNKNOWN` 时
+     仍只能按 `--acknowledge-dangling` 重试路径处理（重试会再次消费）。
+139. **凭据启发式权衡已改变。** `jwtLike` 现在锚定 `eyJ` 前缀：不再改写
+     Continuum 自身的点分标识符（这曾破坏 requestSha 归因），代价是不再匹配
+     非 JWT 形态的三段点分 token；精确 Key 删除与凭据字段名遮蔽保持不变。
+140. **扣费仍是观测性陈述。** 平台 usage 端点在本轮窗口内没有返回可识别行；
+     `swarm 1354.29 → 1350.02` 的下降不能逐调用归因（LIMITATIONS 7 继续有效）。
+141. **独立审查仍未执行。** 本轮修复、结算工具、Broker 重装与全部验证仍由同一
+     执行主体完成；`independent_review: not_performed`。

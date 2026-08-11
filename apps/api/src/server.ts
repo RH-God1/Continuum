@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import {
   createServer,
   type IncomingMessage,
@@ -30,6 +29,7 @@ import {
   ContributionRecallClaimSchema,
   ExcludedContributionContextSchema,
   ImpactNodeSchema,
+  LineageDisputeIdSchema,
   MemoryScopePathSchema,
   MemoryTypeSchema,
   ObservedContributionIdSchema,
@@ -39,6 +39,7 @@ import {
   WorkspaceIdSchema,
   type AgencyRecord,
   type MemoryRecord,
+  type PersonalTrustLensContext,
   type PolicyDecision,
   type PrincipalBinding,
 } from '@continuum/contracts';
@@ -189,7 +190,7 @@ const ReviewBodySchema = z
   .object({
     memoryId: z.string(),
     expectedVersion: z.number().int().positive(),
-    action: z.enum(['APPROVE', 'REJECT']),
+    action: z.enum(['APPROVE', 'REJECT', 'RETRACT']),
     rationale: z.string().min(1).max(8_000).nullable().default(null),
     renderedContextSha256: Sha256DigestSchema,
   })
@@ -201,7 +202,7 @@ const ReviewPresentationBodySchema = ReviewBodySchema.omit({
 
 const AttentionPresentationBodySchema = z
   .object({
-    action: z.enum(['dismissed', 'snoozed', 'acted']),
+    action: z.enum(['viewed', 'dismissed', 'snoozed', 'acted']),
     snoozedUntil: CanonicalTimestampSchema.nullable().default(null),
   })
   .strict();
@@ -427,6 +428,14 @@ const ColophonPrepareBodySchema = z.discriminatedUnion('action', [
     .strict(),
   z
     .object({
+      action: z.literal('resolve_dispute'),
+      projectId: ColophonProjectIdSchema,
+      disputeId: LineageDisputeIdSchema,
+      resolution: z.string().min(1).max(8_000),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal('record_publication'),
       projectId: ColophonProjectIdSchema,
       artifactId: ColophonArtifactIdSchema,
@@ -518,6 +527,15 @@ const colophonSealSummary = (
     preparedAt: verification.prepared_at,
   });
 
+export interface TrustLensConfirmedExecutionGuard {
+  /**
+   * Proves the provider is running inside the one exact, consumed API
+   * confirmation window. A production provider must call this immediately
+   * before minting an egress approval.
+   */
+  assertConfirmed(context: PersonalTrustLensContext): void;
+}
+
 export interface ContinuumApiOptions {
   readonly databasePath: string;
   /** Pre-bootstrapped external authority-head anchor; required by main.ts. */
@@ -528,7 +546,7 @@ export interface ContinuumApiOptions {
   readonly webIndexPath: string | null;
   /** Platform Mind bound to the mind-seat principal for stub runs. */
   readonly mindId: string | null;
-  /** Where verified exports land; defaults to `exports/` beside the database. */
+  /** Where verified exports land. Omit to keep file-effect capabilities disabled. */
   readonly exportRoot?: string;
   readonly allowInMemory?: boolean;
   /** Opaque process-ownership token supplied by the desktop launcher. */
@@ -544,6 +562,7 @@ export interface ContinuumApiOptions {
    */
   readonly trustLensProviderFactory?: (
     store: ContinuumSQLiteStore,
+    confirmation: TrustLensConfirmedExecutionGuard,
   ) => PersonalTrustLensExplanationProvider;
 }
 
@@ -607,6 +626,38 @@ export const createContinuumApiServer = (
       ? {}
       : { journalAnchorPath: options.journalAnchorPath }),
   });
+  let operatorBinding =
+    options.defaultWorkspaceId === null
+      ? null
+      : store.getActiveWorkspaceOperatorBinding(options.defaultWorkspaceId);
+  if (
+    operatorBinding === null &&
+    options.allowInMemory === true &&
+    options.defaultWorkspaceId !== null
+  ) {
+    operatorBinding = store.recordWorkspaceOperatorBinding({
+      protocol: 'continuum.workspace-operator-binding.v1',
+      bindingId: `wob_${randomUUID()}`,
+      bindingVersion: 1,
+      workspaceId: options.defaultWorkspaceId,
+      operatorUserId: options.operatorUserId,
+      supersedesBindingId: null,
+      boundAt: new Date().toISOString(),
+      reason: 'ephemeral in-memory test server bootstrap',
+    });
+  }
+  if (
+    options.defaultWorkspaceId !== null &&
+    (operatorBinding === null ||
+      operatorBinding.operatorUserId !== options.operatorUserId)
+  ) {
+    store.close();
+    throw new Error(
+      operatorBinding === null
+        ? 'the configured Workspace has no independent operator binding; run workspace-operator bind before starting the API'
+        : 'CONTINUUM_OPERATOR_USER_ID does not match the active Workspace operator binding',
+    );
+  }
   const controller = new CaptureToMemoryController({
     store,
     extractor: {
@@ -616,14 +667,14 @@ export const createContinuumApiServer = (
     },
     controllerServiceId: CONTROLLER_SERVICE_ID,
   });
-  const exportRoot =
-    options.exportRoot ?? join(dirname(options.databasePath), 'exports');
+  const actionAdapters =
+    options.exportRoot === undefined
+      ? []
+      : [createContinuityBriefExporter(options.exportRoot)];
   const gate = new ProposalGate({
     store,
     controller,
-    adapters: new ActionAdapterRegistry([
-      createContinuityBriefExporter(exportRoot),
-    ]),
+    adapters: new ActionAdapterRegistry(actionAdapters),
   });
   const colophon = new ColophonController(store);
   const colophonSeal = new ColophonSealController(store);
@@ -635,6 +686,20 @@ export const createContinuumApiServer = (
     provider: new StubContinuationProvider(),
   });
   const trustLensLiveAvailable = options.trustLensProviderFactory !== undefined;
+  let activeTrustLensPayloadSha256: string | null = null;
+  const trustLensConfirmation: TrustLensConfirmedExecutionGuard = {
+    assertConfirmed(context): void {
+      if (
+        activeTrustLensPayloadSha256 === null ||
+        sha256CanonicalJson(context as never) !== activeTrustLensPayloadSha256
+      ) {
+        throw new HttpError(
+          409,
+          'Minds explanation provider is outside the exact consumed confirmation window',
+        );
+      }
+    },
+  };
   const unavailableTrustLensProvider: PersonalTrustLensExplanationProvider = {
     async explain(): Promise<never> {
       throw new HttpError(
@@ -647,7 +712,8 @@ export const createContinuumApiServer = (
     store,
     bazaar: options.bazaarClient ?? new PublicBazaarClient(),
     provider:
-      options.trustLensProviderFactory?.(store) ?? unavailableTrustLensProvider,
+      options.trustLensProviderFactory?.(store, trustLensConfirmation) ??
+      unavailableTrustLensProvider,
   });
   const bazaarSummaryCache = new Map<
     string,
@@ -898,6 +964,12 @@ export const createContinuumApiServer = (
           // a non-secret local operator id, and every write still travels
           // the gate with a server-rendered confirmation.
           operatorUserId: options.operatorUserId,
+          operatorBinding:
+            options.defaultWorkspaceId === null
+              ? null
+              : store.getActiveWorkspaceOperatorBinding(
+                  options.defaultWorkspaceId,
+                ),
           pushBudget: ATTENTION_PUSH_BUDGET,
           liveCallsFromApi: trustLensLiveAvailable
             ? 'Personal Trust Lens Ask Mind only; all other Cognition-spending entry points remain CLI-only'
@@ -980,7 +1052,23 @@ export const createContinuumApiServer = (
           return {
             status: 200,
             payload: {
-              memories: store.listMemories(workspaceId).map(withEvidence),
+              memories: store.listMemories(workspaceId).map((memory) =>
+                memory.status === 'active'
+                  ? {
+                      ...withEvidence(memory),
+                      reviewContextSha256: {
+                        RETRACT: reviewPresentationSha256(
+                          memory,
+                          'RETRACT',
+                          null,
+                        ),
+                      },
+                      reviewPresentation: {
+                        RETRACT: reviewPresentation(memory, 'RETRACT', null),
+                      },
+                    }
+                  : withEvidence(memory),
+              ),
             },
           };
         case '/binding': {
@@ -995,6 +1083,17 @@ export const createContinuumApiServer = (
           return {
             status: 200,
             payload: { binding, bindingCount: bindings.length },
+          };
+        }
+        case '/operator': {
+          const bindings = store.listWorkspaceOperatorBindings(workspaceId);
+          return {
+            status: 200,
+            payload: {
+              binding: bindings.at(-1) ?? null,
+              bindingCount: bindings.length,
+              independentOfMindsSeat: true,
+            },
           };
         }
         case '/pending':
@@ -1091,6 +1190,10 @@ export const createContinuumApiServer = (
                   state,
                   'compensate',
                 ),
+                cancelContextSha256: sha256CanonicalJson(
+                  actionExecutionPresentation(state, 'cancel'),
+                ),
+                cancelPresentation: actionExecutionPresentation(state, 'cancel'),
               })),
               unsettled: agencyDesk.unsettledActions(workspaceId),
             },
@@ -1434,6 +1537,14 @@ export const createContinuumApiServer = (
                 reason: parsed.reason,
               });
               break;
+            case 'resolve_dispute':
+              plan = colophon.prepareDisputeResolution({
+                ...base,
+                projectId: parsed.projectId,
+                disputeId: parsed.disputeId,
+                resolution: parsed.resolution,
+              });
+              break;
             case 'record_publication':
               plan = colophon.preparePublicationRecord({
                 ...base,
@@ -1617,7 +1728,7 @@ export const createContinuumApiServer = (
         if (!trustLensLiveAvailable) {
           throw new HttpError(
             503,
-            'Minds explanation is not configured; set the server-side credential and restart Continuum',
+            'Minds explanation is not configured; configure the native Broker and live identity settings, then restart Continuum',
           );
         }
         const parsed = TrustLensExecuteBodySchema.parse(await body());
@@ -1673,6 +1784,7 @@ export const createContinuumApiServer = (
         // replayable for another paid attempt.
         preparedTrustLens.delete(confirmationToken);
         trustLensSpendInFlight = true;
+        activeTrustLensPayloadSha256 = executionInput.payloadSha256;
         try {
           const result = await trustLens.explain(
             { ...executionInput, workspaceId },
@@ -1680,6 +1792,7 @@ export const createContinuumApiServer = (
           );
           return { status: 200, payload: result };
         } finally {
+          activeTrustLensPayloadSha256 = null;
           trustLensSpendInFlight = false;
         }
       }
@@ -2129,6 +2242,45 @@ export const createContinuumApiServer = (
             renderedContextSha256: confirmedHash,
           },
           settledAt: nowIso(),
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            receipt: execution.receipt,
+            result: execution.result,
+            action: store.getActionState(parsed.actionId),
+          },
+        };
+      }
+      case rest === '/actions/cancel': {
+        const parsed = ActionExecuteBodySchema.parse(await body());
+        const at = nowIso();
+        const state = store.getActionState(parsed.actionId);
+        if (state === null || state.workspaceId !== workspaceId) {
+          throw new HttpError(404, 'action not found');
+        }
+        const confirmedHash = requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          actionExecutionPresentation(state, 'cancel'),
+          'action cancellation',
+        );
+        const compiled = gate.compileActionCancellation({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          actionId: parsed.actionId,
+          principal: humanPrincipal(workspaceId),
+          at,
+        });
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: confirmedHash,
+          },
         });
         return {
           status: 200,

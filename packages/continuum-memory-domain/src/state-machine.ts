@@ -77,6 +77,9 @@ export const materializeProposal = (
     scopePath: candidate.scopePath,
     epistemicMode: candidate.epistemicMode,
     validFrom: input.createdAt,
+    ...(candidate.validUntil === undefined
+      ? {}
+      : { validUntil: candidate.validUntil }),
     supersedes: input.supersedes ?? [],
     version: 1,
     createdAt: input.createdAt,

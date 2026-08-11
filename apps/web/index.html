@@ -635,6 +635,11 @@
                   <label class="field">贡献<select id="colophon-dispute-contribution"></select></label>
                   <label class="field">理由<textarea id="colophon-dispute-reason" rows="4" maxlength="8000"></textarea></label>
                   <div class="row"><button id="colophon-dispute-button" class="c-btn" type="button" onclick="run(this, prepareColophonDispute)">准备争议记录</button></div>
+                  <div id="colophon-dispute-resolve" hidden>
+                    <p id="colophon-open-dispute" class="c-muted"></p>
+                    <label class="field">解决结论<textarea id="colophon-dispute-resolution" rows="4" maxlength="8000" placeholder="说明如何核查争议，以及为何可以恢复争议前状态。"></textarea></label>
+                    <div class="row"><button class="c-btn primary" type="button" onclick="run(this, prepareColophonDisputeResolution)">准备解决争议并恢复</button></div>
+                  </div>
                 </div>
                 <div class="colophon-work-card">
                   <h5>Record an external publication</h5>
@@ -904,6 +909,7 @@ let COLOPHON_SEAL_REPORT = null;
 let COLOPHON_SEAL_VERIFIED_INPUT = null;
 let DESK_CONFIRMATION = null;
 let PENDING_REVIEW_ITEMS = [];
+let ACTIVE_MEMORY_ITEMS = [];
 let ACTION_ITEMS = [];
 let REFRESH_GENERATION = 0;
 let REFRESH_CONTROLLER = null;
@@ -1493,7 +1499,9 @@ function colophonEventSummary(event) {
     case "contributed": return `${body.contribution.alias} returned “${body.outputArtifact.title}” as ${body.contribution.role}; evidence operator_attested.`;
     case "derived": return `${body.derivation.relation}: ${colophonShort(body.derivation.fromArtifactId)} → ${colophonShort(body.derivation.toArtifactId)}.`;
     case "approved": return `Creator selected artifact ${colophonShort(body.artifactId)}.`;
-    case "disputed": return `Open dispute on ${colophonShort(body.dispute.contributionId)}: ${body.dispute.reason}`;
+    case "disputed": return body.dispute.status === "resolved"
+      ? `Dispute ${colophonShort(body.dispute.disputeId)} resolved; resumed ${body.dispute.resumeState}: ${body.dispute.resolution}`
+      : `Open dispute on ${colophonShort(body.dispute.contributionId)}: ${body.dispute.reason}`;
     case "published": return `External publication observed at “${body.publicationReference}”; Continuum performed no publication.`;
     case "boundary_changed": return `${body.affectedMindIds.length} Mind boundary record(s) changed: ${body.reason}`;
     case "future_handoffs_paused": return "Only future handoffs paused; earlier lineage remains intact.";
@@ -1565,7 +1573,12 @@ function renderColophonControls() {
     (entry) => entry.contributionId,
     (entry) => `${entry.alias} · ${entry.role}`,
     "No observed contribution");
-  el("colophon-dispute-button").disabled = project.contributions.length === 0 || project.reviewRequired;
+  const openDispute = project.disputes.find((entry) => entry.status === "open") ?? null;
+  el("colophon-dispute-button").disabled = project.contributions.length === 0 || project.reviewRequired || openDispute !== null;
+  el("colophon-dispute-resolve").hidden = openDispute === null || project.reviewRequired;
+  el("colophon-open-dispute").textContent = openDispute === null
+    ? ""
+    : `Open ${colophonShort(openDispute.disputeId)} · ${openDispute.reason}`;
   el("colophon-boundary-button").disabled = project.reviewRequired;
   el("colophon-boundary-resolve").hidden = !project.reviewRequired;
   el("colophon-publication-button").disabled = project.state !== "approved" || !project.selectedArtifactId;
@@ -2203,6 +2216,17 @@ async function prepareColophonDispute() {
   });
 }
 
+async function prepareColophonDisputeResolution() {
+  const dispute = COLOPHON_PROJECT?.disputes.find((entry) => entry.status === "open");
+  if (!dispute) throw new Error("当前项目没有可解决的 open 争议");
+  await prepareColophonMutation({
+    action: "resolve_dispute",
+    projectId: COLOPHON_PROJECT.project.projectId,
+    disputeId: dispute.disputeId,
+    resolution: colophonRequired("colophon-dispute-resolution", "解决结论"),
+  });
+}
+
 async function prepareColophonPublication() {
   if (!COLOPHON_PROJECT?.selectedArtifactId) throw new Error("只能记录已经人类审批的 Artifact");
   await prepareColophonMutation({
@@ -2811,6 +2835,11 @@ const ACTION_CONFIRMATION_FIELDS = Object.freeze({
     endpoint: "GET /actions compensatePresentation", mutationPath: "/actions/compensate",
     capabilityId: "action.compensate", label: "撤销并复验", executeLabel: "确认执行撤销",
   },
+  cancel: {
+    presentationKey: "cancelPresentation", hashKey: "cancelContextSha256",
+    endpoint: "GET /actions cancelPresentation", mutationPath: "/actions/cancel",
+    capabilityId: "action.cancel", label: "取消尚未执行的动作", executeLabel: "确认取消动作",
+  },
 });
 
 async function prepareActionConfirmation(index, operation) {
@@ -2934,19 +2963,19 @@ function renderPlan(plan, actions) {
   const rows = ACTION_ITEMS.map((a, index) => {
     const runnable = a.state === "authorized" || a.state === "settled_failed";
     const unresolved = a.state === "completion_unknown" || a.state === "started";
-    const operation = runnable ? "execute"
-      : unresolved ? "reconcile"
-        : a.state === "settled_succeeded" ? "compensate" : null;
-    let button = "";
-    if (operation) {
+    const operations = a.state === "authorized" ? ["execute", "cancel"]
+      : a.state === "settled_failed" ? ["execute"]
+        : unresolved ? ["reconcile"]
+          : a.state === "settled_succeeded" ? ["compensate"] : [];
+    const button = operations.map((operation) => {
       const config = ACTION_CONFIRMATION_FIELDS[operation];
       const available = a[config.presentationKey] && a[config.hashKey];
-      button = available
+      return available
         ? `<button class="${operation === "compensate" ? "" : "primary"}" ` +
           `onclick="run(this, () => prepareActionConfirmation(${index},'${operation}'))">准备${esc(config.label)}确认</button>`
         : `<button disabled>无法${esc(config.label)}</button>` +
           `<span class="sub">此动作的操作专属确认展示缺失或无效；请刷新后重试。</span>`;
-    }
+    }).join(" ");
     return `<div class="row"><div><code>${esc(a.capabilityId)}</code> · 状态 <strong>${esc(a.state)}</strong> · ${a.verified ? "已独立读回复验" : "未取得复验证据"} ${button}</div>` +
       `<div class="sub">effectKey <code>${esc(a.effectKey)}</code> · 尝试 ${a.attemptNumber} 次 · 更新于 ${timeCell(a.updatedAt)}</div></div>`;
   });
@@ -2965,7 +2994,7 @@ const evidenceLine = (memory) => {
 function memoryReviewControl(memory, index, action) {
   const presentation = memory.reviewPresentation?.[action];
   const hash = memory.reviewContextSha256?.[action];
-  const label = action === "APPROVE" ? "批准 → 成为权威" : "拒绝";
+  const label = action === "APPROVE" ? "批准 → 成为权威" : action === "REJECT" ? "拒绝" : "撤回权威记忆";
   const className = action === "APPROVE" ? "primary" : "danger";
   return presentation && hash
     ? `<button class="${className}" onclick="run(this, () => prepareMemoryReview(${index},'${action}'))">准备${label}确认</button>`
@@ -3011,6 +3040,12 @@ function attentionCard(entry) {
     <div class="why"><b>为什么现在：</b>${esc(whyForCard(card))}</div>
     <div class="meta">TTL 至 ${timeCell(card.expiresAt)} · <code>${esc(card.cardId)}</code>${related ? " · 涉及 " + related : ""}${card.relatedSimulationId ? " · 模拟 <code>" + esc(card.relatedSimulationId) + "</code>" : ""}</div>
     <div class="row">
+      <div class="actionbox">
+        ${entry.viewedAt
+          ? `<span class="pill ok">已阅 · ${timeCell(entry.viewedAt)}</span>`
+          : `<button onclick="run(this, () => prepareAttentionAction('${card.cardId}','viewed',null))">准备确认已阅</button>`}
+        <span class="exp">只记录你确实看过；卡片仍保持 Active，不等于完成或驳回。</span>
+      </div>
       <div class="actionbox">
         <button onclick="run(this, () => prepareAttentionAction('${card.cardId}','acted',null))">准备已处理确认</button>
         <span class="exp">${actionExplainer("attention.dismiss", "标记你已在别处完成了这件事")}</span>
@@ -3076,14 +3111,19 @@ function renderSimulations(records) {
 
 function renderMemories(memories) {
   const authoritative = memories.filter((memory) => memory.status === "active");
+  ACTIVE_MEMORY_ITEMS = authoritative;
   el("memories").innerHTML = authoritative.length === 0
     ? '<p class="empty">还没有 Active 权威记忆。批准一条候选后它会出现在这里。</p>'
-    : authoritative.map((memory) => `<div class="card">
+    : authoritative.map((memory, index) => `<div class="card">
         <span class="pill ok">active · v${memory.version}</span>
         <span class="pill">${esc(memory.type)}</span>
         <div class="title" style="margin-top:6px">${esc(memory.subject)}</div>
         <div class="body">${esc(memory.canonicalClaim)}</div>
         <div class="meta">${evidenceLine(memory)} · 批准于 ${timeCell(memory.updatedAt)}</div>
+        <div class="row"><div class="actionbox">
+          ${memoryReviewControl(memory, index, "RETRACT")}
+          <span class="exp">${actionExplainer("memory.retract", "停止把这条 Active 记录当作当前权威；历史事件仍完整保留")}</span>
+        </div></div>
       </div>`).join("");
 }
 
@@ -3195,6 +3235,7 @@ async function prepareAttentionAction(cardId, action, snoozedUntil) {
     throw new Error("服务端展示对象与所选卡片不一致；写入已阻止");
   }
   const labels = {
+    viewed: "确认已阅",
     acted: "标记已处理",
     snoozed: "暂缓 4 小时",
     dismissed: "驳回卡片",
@@ -3202,7 +3243,7 @@ async function prepareAttentionAction(cardId, action, snoozedUntil) {
   const label = labels[exact.presentation.action] ?? exact.presentation.action;
   openDeskConfirmation({
     title: `审阅注意力卡片：${label}`,
-    capabilityId: "attention.dismiss",
+    capabilityId: exact.presentation.action === "viewed" ? "attention.view" : "attention.dismiss",
     operationLabel: label,
     presentation: exact.presentation,
     renderedContextSha256: exact.renderedContextSha256,
@@ -3229,12 +3270,12 @@ async function prepareSnoozeCard(cardId) {
   await prepareAttentionAction(cardId, "snoozed", until);
 }
 async function prepareMemoryReview(index, action) {
-  const memory = PENDING_REVIEW_ITEMS[index];
-  if (!memory) throw new Error("候选记忆列表已经变化，请刷新后重试");
+  const memory = action === "RETRACT" ? ACTIVE_MEMORY_ITEMS[index] : PENDING_REVIEW_ITEMS[index];
+  if (!memory) throw new Error("记忆列表已经变化，请刷新后重试");
   const exact = requireServerPresentation({
     presentation: memory.reviewPresentation?.[action],
     renderedContextSha256: memory.reviewContextSha256?.[action],
-  }, "GET /pending");
+  }, action === "RETRACT" ? "GET /memories" : "GET /pending");
   const presentation = exact.presentation;
   requireServerPresentationFields(presentation, "GET /pending", {
     protocol: "continuum.review-presentation.v1",
@@ -3244,9 +3285,9 @@ async function prepareMemoryReview(index, action) {
     rationale: null,
   });
   openDeskConfirmation({
-    title: action === "APPROVE" ? "审阅权威记忆批准" : "审阅候选记忆拒绝",
-    capabilityId: action === "APPROVE" ? "memory.review.approve" : "memory.review.reject",
-    operationLabel: action === "APPROVE" ? "批准为 Active 权威记忆" : "拒绝候选记忆",
+    title: action === "APPROVE" ? "审阅权威记忆批准" : action === "REJECT" ? "审阅候选记忆拒绝" : "撤回 Active 权威记忆",
+    capabilityId: action === "APPROVE" ? "memory.review.approve" : action === "REJECT" ? "memory.review.reject" : "memory.retract",
+    operationLabel: action === "APPROVE" ? "批准为 Active 权威记忆" : action === "REJECT" ? "拒绝候选记忆" : "撤回权威记忆（保留历史）",
     presentation,
     renderedContextSha256: exact.renderedContextSha256,
     mutationPath: "/review",
@@ -3257,9 +3298,9 @@ async function prepareMemoryReview(index, action) {
       rationale: null,
       renderedContextSha256: exact.renderedContextSha256,
     },
-    executeLabel: action === "APPROVE" ? "确认批准记忆" : "确认拒绝记忆",
+    executeLabel: action === "APPROVE" ? "确认批准记忆" : action === "REJECT" ? "确认拒绝记忆" : "确认撤回记忆",
     successMessage: (result) =>
-      `${action === "APPROVE" ? "批准" : "拒绝"}：${outcomeLabel(result.outcome)}`,
+      `${action === "APPROVE" ? "批准" : action === "REJECT" ? "拒绝" : "撤回"}：${outcomeLabel(result.outcome)}`,
     onSuccess: (result) => {
       showReceipt(presentation.memoryId,
         `<b>回执</b> ${esc(outcomeLabel(result.outcome))} · ` +

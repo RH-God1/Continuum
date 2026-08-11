@@ -395,12 +395,21 @@ describe('Continuum Colophon HTTP product path', () => {
       disclosurePayloadSha256: preview.disclosurePayloadSha256,
     });
     expect(attestation.body.presentation).toMatchObject({
-      providerBoundary: {
-        retention_status: 'provider_unknown',
-        propagation_status: 'unknown',
-        lease_enforcement: 'not_enforceable_externally',
-        continuumSentAnything: false,
-      },
+      protocol: 'continuum.colophon-confirmation-presentation.v1',
+      capabilityId: 'colophon.capsule.disclose',
+      events: [
+        {
+          body: {
+            kind: 'capsule_approved',
+            disclosureReceipt: {
+              retention_status: 'provider_unknown',
+              propagation_status: 'unknown',
+              lease_enforcement: 'not_enforceable_externally',
+              egress_mode: 'operator_mediated',
+            },
+          },
+        },
+      ],
     });
     expect((await executePrepared(base, attestation.body)).body.outcome).toBe(
       'confirmed_executed',
@@ -445,6 +454,44 @@ describe('Continuum Colophon HTTP product path', () => {
 
     const replay = await executePrepared(base, contribution.body);
     expect(replay.status).toBe(410);
+
+    const dispute = await post(base, ws('/colophon/prepare'), {
+      action: 'dispute_contribution',
+      projectId,
+      contributionId:
+        contributed.body.project.contributions[0].contributionId,
+      reason: 'Check the observed return against the manually disclosed input.',
+    });
+    expect(dispute.body).toMatchObject({
+      capabilityId: 'colophon.project.dispute',
+      eventKinds: ['disputed'],
+    });
+    const disputed = await executePrepared(base, dispute.body);
+    expect(disputed.body.project.state).toBe('disputed');
+    const openDispute = disputed.body.project.disputes[0];
+    expect(openDispute.status).toBe('open');
+
+    const resolution = await post(base, ws('/colophon/prepare'), {
+      action: 'resolve_dispute',
+      projectId,
+      disputeId: openDispute.disputeId,
+      resolution: 'The operator verified the exact source and closed the dispute.',
+    });
+    expect(resolution.body.capabilityId).toBe(
+      'colophon.project.dispute.resolve',
+    );
+    const resolved = await executePrepared(base, resolution.body);
+    expect(resolved.body.project).toMatchObject({
+      state: 'active',
+      disputes: [
+        {
+          disputeId: openDispute.disputeId,
+          status: 'resolved',
+          resumeState: 'active',
+          resolvedBy: OPERATOR,
+        },
+      ],
+    });
   });
 
   it('exposes every Colophon capability from the same generated manifest', async () => {
@@ -453,7 +500,7 @@ describe('Continuum Colophon HTTP product path', () => {
     const colophon = manifest.body.capabilities.filter((entry: any) =>
       entry.capabilityId.startsWith('colophon.'),
     );
-    expect(colophon).toHaveLength(10);
+    expect(colophon).toHaveLength(11);
     expect(
       colophon.every(
         (entry: any) =>
@@ -505,6 +552,16 @@ describe('Continuum Colophon HTTP product path', () => {
       databasePath,
       journalAnchorPath,
       allowJournalAnchorBootstrap: true,
+    });
+    bootstrap.recordWorkspaceOperatorBinding({
+      protocol: 'continuum.workspace-operator-binding.v1',
+      bindingId: `wob_${randomUUID()}`,
+      bindingVersion: 1,
+      workspaceId: WORKSPACE,
+      operatorUserId: OPERATOR,
+      supersedesBindingId: null,
+      boundAt: new Date().toISOString(),
+      reason: 'persistent API integration fixture operator',
     });
     bootstrap.close();
     const started = await startPersistent(databasePath, journalAnchorPath);
@@ -606,7 +663,8 @@ describe('Continuum Colophon HTTP product path', () => {
       externalEffectsPerformed: 0,
     });
     expect(prepared.body.presentation).toMatchObject({
-      overallResult: 'PASS',
+      protocol: 'continuum.colophon-seal-confirmation-presentation.v1',
+      verification: { report: { overall_result: 'PASS' } },
       storageBoundary: {
         fullPureDataBundleStored: true,
         trustStoreKeysStored: false,

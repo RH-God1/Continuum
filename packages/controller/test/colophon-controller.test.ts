@@ -215,6 +215,34 @@ describe('Colophon model-external Controller and Proposal Gate', () => {
     });
     execute(publication);
 
+    const dispute = colophon.prepareDispute({
+      requestId: requestId(),
+      workspaceId: WORKSPACE,
+      actorUserId: OWNER,
+      at: at(7),
+      projectId,
+      contributionId: afterContribution.contributions[0]!.contributionId,
+      reason: 'Verify the recorded contribution before relying on it again.',
+    });
+    execute(dispute);
+    const disputed = store.getColophonProject(WORKSPACE, projectId)!;
+    expect(disputed.state).toBe('disputed');
+    expect(disputed.disputes[0]).toMatchObject({ status: 'open' });
+
+    const resolution = colophon.prepareDisputeResolution({
+      requestId: requestId(),
+      workspaceId: WORKSPACE,
+      actorUserId: OWNER,
+      at: at(8),
+      projectId,
+      disputeId: disputed.disputes[0]!.disputeId,
+      resolution: 'The creator compared the source and closed the dispute.',
+    });
+    expect(resolution.capabilityId).toBe(
+      'colophon.project.dispute.resolve',
+    );
+    execute(resolution);
+
     const final = store.getColophonProject(WORKSPACE, projectId)!;
     expect(final.state).toBe('published');
     expect(final.publishedArtifactId).toBe(output.artifactId);
@@ -230,8 +258,15 @@ describe('Colophon model-external Controller and Proposal Gate', () => {
       'derived',
       'approved',
       'published',
+      'disputed',
+      'disputed',
     ]);
-    expect(store.listGateReceipts(WORKSPACE)).toHaveLength(5);
+    expect(final.disputes[0]).toMatchObject({
+      status: 'resolved',
+      resumeState: 'published',
+      resolvedBy: OWNER,
+    });
+    expect(store.listGateReceipts(WORKSPACE)).toHaveLength(7);
   });
 
   it('preserves prior lineage while boundary review pauses and resumes handoffs', () => {
@@ -426,6 +461,18 @@ describe('Colophon model-external Controller and Proposal Gate', () => {
     expect(() => execute(first, sha256CanonicalJson('forged screen'))).toThrow(
       /does not match the controller-rendered presentation/u,
     );
+    expect(store.status().colophonLineageEventCount).toBe(1);
+
+    const forgedPresentation = {
+      ...first,
+      presentation: { action: 'Approve a different project and artifact' },
+      presentationSha256: sha256CanonicalJson({
+        action: 'Approve a different project and artifact',
+      }),
+    };
+    expect(() =>
+      execute(forgedPresentation as unknown as ColophonMutationPlan),
+    ).toThrow(/controller-derived mutation presentation/u);
     expect(store.status().colophonLineageEventCount).toBe(1);
 
     const valid = execute(first);

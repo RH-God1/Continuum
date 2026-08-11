@@ -4,12 +4,12 @@
 
 ## `live/`
 
-- `continuum.sqlite`：Schema v7 权威事件数据库，包含窄范围真实合同证据；
+- `continuum.sqlite`：Schema v13 权威事件数据库；旧 v12 权威对已按原哈希归档，当前库只包含通过正常 Gate 恢复的有效状态和此后产生的审计证据；
 - `live-identity.json`：操作使用的非秘密身份记录；
 - SQLite 的 `-wal`／`-shm`（若运行时出现）是数据库协调文件，服务运行期间不得复制、
   删除或手工修改。
 
-真实凭据不得写入此目录。API Key 只允许存在于受信任的服务端秘密机制或环境变量。
+真实凭据不得写入此目录。Minds API Key 只能存在于 macOS Keychain，由已安装的固定操作 Secret Broker 在本机读取；不得进入环境变量、进程参数、前端、仓库、日志或测试夹具。
 
 备份前停止所有写入并确认没有打开数据库的进程；恢复时使用
 `BACKUP_MANIFEST.md` 的准确路径、哈希和步骤。数据库与仓库外 Journal Anchor 必须

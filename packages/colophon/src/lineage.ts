@@ -512,16 +512,55 @@ export const reduceColophonLineageEvent = (
     case 'disputed': {
       const actorId = requireHumanActor(event);
       const dispute = LineageDisputeSchema.parse(event.body.dispute);
-      if (
-        actorId !== dispute.raisedBy ||
-        contributionById(projection, dispute.contributionId) === null ||
-        projection.disputes.some((entry) => entry.disputeId === dispute.disputeId)
-      ) {
-        fail('dispute does not bind a unique observed contribution and human');
+      const existingIndex = projection.disputes.findIndex(
+        (entry) => entry.disputeId === dispute.disputeId,
+      );
+      if (dispute.status === 'open') {
+        if (
+          !['active', 'approved', 'published'].includes(projection.state) ||
+          projection.disputes.some((entry) => entry.status === 'open') ||
+          actorId !== dispute.raisedBy ||
+          contributionById(projection, dispute.contributionId) === null ||
+          existingIndex !== -1
+        ) {
+          fail(
+            'an open dispute requires a unique observed contribution, a human raiser, and no existing open dispute',
+          );
+        }
+        next.disputes.push(dispute);
+        next.state = 'disputed';
+        next.selectedArtifactId = projection.selectedArtifactId;
+        break;
       }
-      next.disputes.push(dispute);
-      next.state = 'disputed';
-      next.selectedArtifactId = projection.selectedArtifactId;
+      const existing =
+        existingIndex === -1
+          ? fail('a dispute resolution must name an existing open dispute')
+          : projection.disputes[existingIndex]!;
+      const expectedResumeState =
+        projection.publishedArtifactId !== null
+          ? 'published'
+          : projection.selectedArtifactId !== null
+            ? 'approved'
+            : 'active';
+      if (
+        projection.state !== 'disputed' ||
+        existing.status !== 'open' ||
+        dispute.resolvedBy !== actorId ||
+        dispute.resolvedAt !== event.occurredAt ||
+        dispute.resumeState !== expectedResumeState ||
+        dispute.projectId !== existing.projectId ||
+        dispute.workspaceId !== existing.workspaceId ||
+        dispute.contributionId !== existing.contributionId ||
+        dispute.raisedBy !== existing.raisedBy ||
+        dispute.reason !== existing.reason ||
+        dispute.raisedAt !== existing.raisedAt
+      ) {
+        fail(
+          'dispute resolution must preserve the open dispute and restore its exact pre-dispute state',
+        );
+      }
+      next.disputes[existingIndex] = dispute;
+      next.state = dispute.resumeState;
       break;
     }
     case 'published': {

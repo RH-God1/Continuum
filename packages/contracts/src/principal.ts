@@ -2,11 +2,13 @@ import { z } from 'zod';
 
 import {
   BoundedLabelSchema,
+  CanonicalTimestampSchema,
   PrincipalIdSchema,
   RuleIdSchema,
   RuleVersionSchema,
   ServiceIdSchema,
   UserIdSchema,
+  WorkspaceOperatorBindingIdSchema,
   WorkspaceIdSchema,
 } from './primitives.js';
 
@@ -62,5 +64,52 @@ export const PrincipalBindingSchema = z
     }
   });
 
+/**
+ * The human who owns confirmations for one Continuum Workspace.
+ *
+ * This authority is deliberately independent of any Minds seat. A remote
+ * seat may be replaced, disabled, or absent without changing who can approve
+ * an action. Corrections append a contiguous version that names the binding
+ * it supersedes; storage rejects updates and deletes.
+ */
+export const WorkspaceOperatorBindingSchema = z
+  .object({
+    protocol: z.literal('continuum.workspace-operator-binding.v1'),
+    bindingId: WorkspaceOperatorBindingIdSchema,
+    bindingVersion: z.number().int().positive().max(1_000_000),
+    workspaceId: WorkspaceIdSchema,
+    operatorUserId: UserIdSchema,
+    supersedesBindingId: WorkspaceOperatorBindingIdSchema.nullable(),
+    boundAt: CanonicalTimestampSchema,
+    reason: BoundedLabelSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.supersedesBindingId === value.bindingId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['supersedesBindingId'],
+        message: 'an operator binding cannot supersede itself',
+      });
+    }
+    if (value.bindingVersion === 1 && value.supersedesBindingId !== null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['supersedesBindingId'],
+        message: 'the first operator binding cannot supersede anything',
+      });
+    }
+    if (value.bindingVersion > 1 && value.supersedesBindingId === null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['supersedesBindingId'],
+        message: 'a corrected operator binding must name the version it supersedes',
+      });
+    }
+  });
+
 export type PrincipalKind = z.infer<typeof PrincipalKindSchema>;
 export type PrincipalBinding = z.infer<typeof PrincipalBindingSchema>;
+export type WorkspaceOperatorBinding = z.infer<
+  typeof WorkspaceOperatorBindingSchema
+>;

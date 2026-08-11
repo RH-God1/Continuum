@@ -25,7 +25,13 @@ export const LocalAuditSummarySchema = z
   .object({
     interactionId: z.string(),
     task: LocalMindsTaskSchema,
-    phase: z.enum(['STARTED', 'COMPLETED', 'FAILED', 'REJECTED']),
+    phase: z.enum([
+      'STARTED',
+      'COMPLETED',
+      'COMPLETION_UNKNOWN',
+      'FAILED',
+      'REJECTED',
+    ]),
     cognitionBalanceBefore: z.number().nullable(),
     occurredAt: CanonicalTimestampSchema,
   })
@@ -81,6 +87,9 @@ export interface CognitionUsageReport {
     readonly completedByTask: Readonly<Record<string, number>>;
     readonly failedCount: number;
     readonly danglingStartedIds: readonly string[];
+    /** Dispatched calls whose remote outcome is recorded as unknown and not
+     * yet settled to COMPLETED; a spend may exist without a reply record. */
+    readonly completionUnknownIds: readonly string[];
     readonly earliestBalanceBefore: number | null;
     readonly balanceNow: number;
   };
@@ -117,12 +126,20 @@ export const buildCognitionUsageReport = (input: {
   const completedByTask = Object.create(null) as Record<string, number>;
   let failedCount = 0;
   const startedWithoutOutcome = new Map<string, string>();
+  const completionUnknown = new Set<string>();
   for (const audit of audits) {
     if (audit.phase === 'STARTED') {
       startedWithoutOutcome.set(audit.interactionId, audit.interactionId);
+    } else if (audit.phase === 'COMPLETION_UNKNOWN') {
+      // Still not an outcome: the spend may exist without a reply record.
+      // Tracked separately from a bare STARTED so the operator can see which
+      // interactions are candidates for history settlement.
+      startedWithoutOutcome.delete(audit.interactionId);
+      completionUnknown.add(audit.interactionId);
     } else {
       startedWithoutOutcome.delete(audit.interactionId);
       if (audit.phase === 'COMPLETED') {
+        completionUnknown.delete(audit.interactionId);
         completedByTask[audit.task] = (completedByTask[audit.task] ?? 0) + 1;
       }
       if (audit.phase === 'FAILED') failedCount += 1;
@@ -166,6 +183,7 @@ export const buildCognitionUsageReport = (input: {
       completedByTask: Object.freeze(completedByTask),
       failedCount,
       danglingStartedIds: Object.freeze([...startedWithoutOutcome.keys()]),
+      completionUnknownIds: Object.freeze([...completionUnknown]),
       earliestBalanceBefore,
       balanceNow: input.balanceNow,
     },

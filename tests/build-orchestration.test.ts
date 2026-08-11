@@ -28,12 +28,25 @@ test('operator entry points build dependency artifacts before consuming them', (
     packageJson.scripts['worker:start'] ?? '',
     /--filter @continuum\/worker\.\.\./u,
   );
+  assert.match(
+    packageJson.scripts['build'] ?? '',
+    /node scripts\/build-desktop-app\.ts/u,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(packageJson.scripts),
+    /--if-present/u,
+    'workspace scripts must fail when a required lifecycle script disappears',
+  );
 });
 
 test('the root gate builds once before typecheck, tests, and frozen evidence', () => {
   const build = checkSource.indexOf("['pnpm', ['run', 'build']]");
-  const typecheck = checkSource.indexOf("'--if-present', 'typecheck'");
-  const packageTests = checkSource.indexOf("'--if-present', 'test'");
+  const typecheck = checkSource.indexOf(
+    "['pnpm', ['-r', '--workspace-concurrency=1', 'typecheck']]",
+  );
+  const packageTests = checkSource.indexOf(
+    "['pnpm', ['-r', '--workspace-concurrency=1', 'test']]",
+  );
   const rootTests = checkSource.indexOf("['node', ['--test', ...rootTests]]");
   const afterBuildArtifactGate = checkSource.indexOf("phase: 'after_build'");
 
@@ -50,4 +63,8 @@ test('the root gate builds once before typecheck, tests, and frozen evidence', (
     /\['pnpm', \['--filter'/u,
     'the root gate must discover workspace packages instead of maintaining a stale package list',
   );
+  assert.doesNotMatch(checkSource, /--if-present/u);
+  assert.match(checkSource, /verifyWorkspaceScriptContracts/u);
+  assert.match(checkSource, /verifyDesktopArtifacts/u);
+  assert.match(checkSource, /verifySecretBrokerBuildManifest/u);
 });

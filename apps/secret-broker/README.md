@@ -12,11 +12,12 @@ Broker 的 provider 和 operation，不能获取 Key、指定 URL/Header/HTTP �
   Keychain 读取、固定上游调用、响应降敏、Socket 与最小审计。
 - `native/KeychainACLManager.swift`：不读取秘密数据，只把指定 Keychain 项的可信读取
   应用切换到已安装 Broker；同一工具可把 ACL 恢复到明确指定的应用。
-- `src/channel.ts`：协议、有界启动重试、二次降敏与两项通用工具。
+- `src/channel.ts`：协议、有界启动重试、二次降敏与三项通用工具。
 - `src/cli.ts`：`minds` Shell 兼容入口的只读客户端；只把固定命令映射为
   Broker 已编译的 Minds GET operation，不读取 Keychain，也不接受任意进程。
-- `src/mcp-server.ts`：Codex/Claude 的 stdio MCP；只暴露
-  `keychain_api_status` 和 `keychain_api_call`。
+- `src/mcp-server.ts`：Codex/Claude 的 stdio MCP；暴露状态、只读调用和受
+  Continuum 短期授权约束的外部效果三项工具：`keychain_api_status`、
+  `keychain_api_call`、`keychain_api_execute`。
 - `scripts/build-secret-broker.ts`、`scripts/install-secret-broker.ts`：构建、签名、
   安装入口；`scripts/verify-secret-broker.ts` 是只读安全门。
 
@@ -29,8 +30,16 @@ Broker 的 provider 和 operation，不能获取 Key、指定 URL/Header/HTTP �
 - Socket 目录 `0700`、Socket `0600`；请求 32 KiB、响应 1 MiB、30 次/分钟、4 并发。
 - 日志只有 operation、outcome、HTTP status 与 `keyExposed=false`，不记录参数、请求体、
   响应体或异常 cause。
-- 本阶段不开放 POST、消息、Conversation 创建、Equip、付费调用或记忆出站。它们需要
-  后续独立的一次性、哈希绑定、限额授权票据，不能从“能使用 Key”推导出来。
+- 普通调用通道只能到达五项只读操作：`list|get|balance|usage|history`，以及
+  `conversation.get`。外部效果通道只编译了
+  `conversation.create`（`state_changing`）和 `message.send`（`metered`）；每次调用
+  必须携带由 Continuum 在持久 `STARTED`、Workspace/座席准入、预算和精确出站批准
+  都成立后生成的短期授权。授权同时绑定 interaction、Workspace、task、请求摘要、
+  出站载荷摘要、固定 operation 参数摘要、批准人和不超过十分钟的时间窗。只读通道
+  不能调用这两项，外部效果通道也不能借来执行 GET。
+- Broker 没有 Equip、Circle、账户权限、付款、充值、任意消息体或任意 URL 能力；
+  `keychain_api_execute` 也不是通用写入工具。是否允许某次 Cognition/记忆出站，仍由
+  Continuum 上层门禁决定，不能从“能使用 Key”推导出来。
 
 ## 新增 API provider
 
@@ -56,5 +65,10 @@ node scripts/verify-secret-broker.ts
 `~/Library/Application Support/ContinuumSecretBroker/client/cli.js`，并原子更新
 `~/.local/bin/continuum-minds` 与受限的 `with-minds-keychain` 兼容入口。后者只转发
 已登记的只读命令；`with-minds-keychain <任意进程>` 必须退出 64。
+
+Broker 二进制每次重建或重装后都必须重新核对 Keychain trusted-application ACL。
+如果 macOS 原生授权尚未把当前已安装 Broker 绑定到 `MINDS_BUILDER_API_KEY`，验证器
+必须报告 `KEYCHAIN_READ_ACL_MISSING`，所有网络调用以 `CREDENTIAL_UNAVAILABLE`
+失败关闭；不能用 Shell 读取 Key 或放宽 ACL 作为绕过。
 
 `independent_review: not_performed`

@@ -29,6 +29,37 @@ const fail = (message: string): never => {
   throw new Error(message);
 };
 
+interface ColophonSealPresentationSource {
+  readonly requestId: string;
+  readonly workspaceId: string;
+  readonly projectId: string;
+  readonly capabilityId: typeof COLOPHON_SEAL_IMPORT_CAPABILITY_ID;
+  readonly verification: z.infer<typeof StoredSealVerificationSchema>;
+  readonly projectSliceSha256: string;
+  readonly preparedAt: string;
+}
+
+export const colophonSealImportPresentation = (
+  source: ColophonSealPresentationSource,
+): Readonly<Record<string, JsonValue>> =>
+  cloneAndFreezeJson({
+    protocol: 'continuum.colophon-seal-confirmation-presentation.v1',
+    requestId: source.requestId,
+    workspaceId: source.workspaceId,
+    projectId: source.projectId,
+    capabilityId: source.capabilityId,
+    projectSliceSha256: source.projectSliceSha256,
+    preparedAt: source.preparedAt,
+    verification: source.verification,
+    storageBoundary: {
+      fullPureDataBundleStored: true,
+      trustStoreKeysStored: false,
+      signingPrivateKeysStored: false,
+      projectTruthUpgraded: false,
+      externalEffectsPerformed: false,
+    },
+  } as unknown as JsonValue) as unknown as Readonly<Record<string, JsonValue>>;
+
 export const ColophonSealImportPlanSchema = z
   .object({
     protocol: z.literal('continuum.colophon-seal-import-plan.experimental.v1'),
@@ -67,14 +98,18 @@ export const ColophonSealImportPlanSchema = z
         message: 'Seal verification crosses the deterministic plan boundary',
       });
     }
+    const authoritativePresentation = colophonSealImportPresentation(plan);
     if (
       sha256CanonicalJson(plan.presentation as unknown as JsonValue) !==
-      plan.presentationSha256
+        plan.presentationSha256 ||
+      sha256CanonicalJson(plan.presentation as unknown as JsonValue) !==
+        sha256CanonicalJson(authoritativePresentation)
     ) {
       context.addIssue({
         code: 'custom',
-        path: ['presentationSha256'],
-        message: 'Seal import presentation digest mismatch',
+        path: ['presentation'],
+        message:
+          'Seal import presentation does not match the controller-derived verification presentation',
       });
     }
   });
@@ -147,59 +182,23 @@ export class ColophonSealController {
     ) {
       fail(`Seal verification ${verification.verification_id} already exists`);
     }
-    const selected = verification.bundle.payload.claims.find(
-      (record) =>
-        record.claim_digest ===
-        verification.bundle.payload.selected_claim_digest,
-    )!;
-    const presentation = cloneAndFreezeJson({
-      action: 'Import experimentally verified Colophon Seal',
-      verificationId: verification.verification_id,
-      bundleId: verification.bundle.payload.bundle_id,
-      bundleDigest: verification.bundle_digest,
-      selectedClaimDigest:
-        verification.bundle.payload.selected_claim_digest,
-      selectedClaimType: selected.claim.claim_type,
-      overallResult: verification.report.overall_result,
-      requiredAssurance: verification.report.required_assurance,
-      achievedAssurance: verification.report.achieved_assurance,
-      evidenceLevel: verification.report.evidence_level,
-      nonEquivocation: verification.report.non_equivocation,
-      defectAssurance: verification.report.defect_assurance,
-      trustIndependence: verification.report.trust_independence,
-      independentCryptoReview:
-        verification.report.independent_crypto_review,
-      productionStatus: verification.report.production_status,
-      productionSecurityApproval:
-        verification.report.production_security_approval,
-      productionGates: verification.report.production_gates,
-      audience:
-        verification.verification_context.expected_audience,
-      purpose: verification.verification_context.expected_purpose,
-      verifiedAt: verification.verification_context.verified_at,
-      trustStoreId: verification.trust_store_id,
-      trustStoreDigest: verification.trust_store_digest,
-      nonClaims: verification.report.non_claims,
-      warnings: verification.report.warnings,
-      storageBoundary: {
-        fullPureDataBundleStored: true,
-        trustStoreKeysStored: false,
-        signingPrivateKeysStored: false,
-        projectTruthUpgraded: false,
-        externalEffectsPerformed: false,
-      },
-    } as unknown as JsonValue) as JsonValue;
-    return ColophonSealImportPlanSchema.parse({
+    const planWithoutPresentation = {
       protocol: 'continuum.colophon-seal-import-plan.experimental.v1',
       requestId,
       workspaceId,
       projectId,
       capabilityId: COLOPHON_SEAL_IMPORT_CAPABILITY_ID,
       verification,
-      presentation,
-      presentationSha256: sha256CanonicalJson(presentation),
       projectSliceSha256: colophonProjectSliceSha256(projectId, project),
       preparedAt,
+    } as const;
+    const presentation = colophonSealImportPresentation(
+      planWithoutPresentation,
+    );
+    return ColophonSealImportPlanSchema.parse({
+      ...planWithoutPresentation,
+      presentation,
+      presentationSha256: sha256CanonicalJson(presentation),
     });
   }
 }

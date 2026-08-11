@@ -89,3 +89,23 @@ test('verification snapshots are consistent copies and never mutate their source
     rmSync(fixtureRoot, { recursive: true, force: false });
   }
 });
+
+test('the live Minds doctor verifies a disposable pair instead of opening the source writable', () => {
+  const source = readFileSync(resolve(projectRoot, 'scripts/live-minds.ts'), 'utf8');
+  const doctorStart = source.indexOf('const doctor = async');
+  const doctorEnd = source.indexOf('\nconst doctorReport', doctorStart);
+  assert.notEqual(doctorStart, -1);
+  assert.notEqual(doctorEnd, -1);
+  const doctorSource = source.slice(doctorStart, doctorEnd);
+
+  assert.match(
+    doctorSource,
+    /createSQLiteVerificationSnapshot\(\{\s*projectRoot,\s*databasePath: config\.databasePath,\s*journalAnchorPath: config\.journalAnchorPath,\s*\}\)/u,
+  );
+  assert.match(
+    doctorSource,
+    /openStoreAt\(\s*verificationSnapshot\.databasePath,\s*verificationSnapshot\.journalAnchorPath,\s*\)/u,
+  );
+  assert.match(doctorSource, /verificationSnapshot\?\.cleanup\(\)/u);
+  assert.doesNotMatch(doctorSource, /\bopenStore\(\)/u);
+});

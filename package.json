@@ -9,22 +9,28 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "corepack pnpm -r --workspace-concurrency=1 --if-present build && node scripts/build-secret-broker.ts",
+    "build": "corepack pnpm -r --workspace-concurrency=1 build && node scripts/build-secret-broker.ts && node scripts/build-desktop-app.ts",
     "check": "node scripts/check.ts",
     "desktop:build": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/build-desktop-app.ts",
     "desktop:install": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/build-desktop-app.ts --install \"$HOME/Desktop\"",
     "docs:capabilities": "node scripts/generate-capability-docs.ts",
     "docs:capabilities:check": "node scripts/generate-capability-docs.ts --check",
+    "docs:file-registry": "node scripts/generate-file-registry.ts",
+    "docs:file-registry:check": "node scripts/generate-file-registry.ts --check",
     "worker:start": "corepack pnpm --filter @continuum/worker... --workspace-concurrency=1 build && node apps/worker/dist/src/bin.js",
     "smoke": "node scripts/operational-smoke.ts",
     "journal-anchor:bootstrap": "node scripts/journal-anchor.ts bootstrap --confirm-verified-recovery-baseline",
     "journal-anchor:verify": "node scripts/journal-anchor.ts verify",
+    "schema:migrate": "node scripts/schema-migrate.ts apply --confirm-verified-recovery-baseline",
+    "workspace-operator": "node scripts/workspace-operator.ts",
     "secret-broker:build": "corepack pnpm --filter @continuum/secret-broker build && node scripts/build-secret-broker.ts",
     "secret-broker:install": "node scripts/install-secret-broker.ts",
     "secret-broker:verify": "node scripts/verify-secret-broker.ts",
+    "recovery:verify": "node scripts/verify-recovery-assets.ts",
+    "recovery:verify:full": "node scripts/verify-recovery-assets.ts --full",
     "status:generate": "node scripts/generate-status.ts",
-    "test": "corepack pnpm run build && corepack pnpm -r --workspace-concurrency=1 --if-present test && node scripts/run-root-tests.ts",
-    "typecheck": "corepack pnpm run build && corepack pnpm -r --workspace-concurrency=1 --if-present typecheck",
+    "test": "corepack pnpm run build && corepack pnpm -r --workspace-concurrency=1 test && node scripts/run-root-tests.ts",
+    "typecheck": "corepack pnpm run build && corepack pnpm -r --workspace-concurrency=1 typecheck",
     "typecheck:tools": "tsc -p tsconfig.tools.json",
     "verify:boundary": "node scripts/verify-repository-boundary.ts",
     "verify:structure": "node scripts/verify-project-structure.ts"
@@ -32,6 +38,7 @@
   "devDependencies": {
     "@types/node": "24.13.3",
     "typescript": "5.9.3",
-    "vitest": "3.2.7"
+    "vitest": "3.2.7",
+    "zod": "4.4.3"
   }
 }

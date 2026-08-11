@@ -657,7 +657,7 @@ describe('agency journal storage', () => {
         impactEdges: [],
         ...reopen,
       }),
-    ).toThrow(/terminal status cannot be reopened/u);
+    ).toThrow(/cannot transition from withdrawn to active/u);
     expect(store.getAgencyRecord(WORKSPACE, record.intentId)?.status).toBe(
       'withdrawn',
     );
@@ -1057,7 +1057,7 @@ describe('a delegation bound that does not depend on settlement', () => {
       ...grantBundle,
     });
 
-    const reserve = (actionId: string, effectKey: string): void => {
+    const reserve = (actionId: string, effectKey: string): string => {
       const bundle = bundleFor(store, {
         capabilityId: 'action.request',
         input: { kind: 'action.execute', actionId } as JsonValue,
@@ -1095,12 +1095,13 @@ describe('a delegation bound that does not depend on settlement', () => {
           delegationGrantId: grantId,
         },
       );
+      return attempt.proposal.proposalId;
     };
 
     const firstAction = freshId('acn');
     const secondAction = freshId('acn');
     expect(store.delegationUsesByGrantId(WORKSPACE)[grantId]).toBeUndefined();
-    reserve(firstAction, `${EFFECT_KEY}:a`);
+    const firstProposalId = reserve(firstAction, `${EFFECT_KEY}:a`);
 
     /**
      * The same window seen from outside the transaction. The gate's policy
@@ -1110,6 +1111,12 @@ describe('a delegation bound that does not depend on settlement', () => {
      * store would then refuse at commit.
      */
     expect(store.delegationUsesByGrantId(WORKSPACE)[grantId]).toBe(1);
+    expect(
+      store.delegationUsesByGrantIdExcludingProposal(
+        WORKSPACE,
+        firstProposalId,
+      )[grantId],
+    ).toBeUndefined();
 
     // No settlement, therefore no receipt — exactly the concurrent window.
     expect(() => {

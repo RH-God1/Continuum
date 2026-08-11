@@ -22,6 +22,9 @@ importers:
       vitest:
         specifier: 3.2.7
         version: 3.2.7(@types/node@24.13.3)
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
 
   apps/api:
     dependencies:
@@ -46,6 +49,9 @@ importers:
       '@continuum/minds-adapter':
         specifier: workspace:*
         version: link:../../packages/minds-adapter
+      '@continuum/secret-broker':
+        specifier: workspace:*
+        version: link:../secret-broker
       '@continuum/storage-sqlite':
         specifier: workspace:*
         version: link:../../packages/storage-sqlite

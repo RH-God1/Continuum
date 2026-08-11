@@ -1,12 +1,17 @@
 # Continuum File Registry
 
-> current_task: CONTINUUM-FULL-AUDIT-REPAIR-20260810
+> current_task: CONTINUUM-MINDS-FULL-LANDING-20260811
 > generated: false
-> current_pre_mutation_backup: CONTINUUM-FULL-AUDIT-REPAIR-BASELINE-20260810-212011-71b0dc19
+> current_pre_mutation_backup: CONTINUUM-MINDS-LIVE-CONVERSATION-PRESPEND-20260811-212423-7ede7f34
 > severance_note: ADR-004（2026-08-06）全面切断——原以前身命名的内核包更名为 `packages/memory-kernel`；全部来源证据与对照验证器已整束外移出仓库（archive_id `SEV-BUNDLE-20260806`，绝对路径与校验见 `ARCHIVE_MANIFEST.md`），仓库工作树不再含任何前身名称文件，不参与任何验证或运行时。
 
 `backup_reference` 指向首次核心修改前逐文件验证的外部基线。该恢复点位于
 `/Users/r/Backups/Continuum`；生成目录和依赖不在备份范围内，可由锁文件重建。
+
+本文件是人类可读的职责总览；每一个 Git 已跟踪路径和未被忽略的正式
+工作树路径同时在 `docs/project-map/file-registry.json` 中精确登记。该投影由
+`scripts/generate-file-registry.ts` 生成，根门禁使用 `--check` 逐字节复验；
+因此本表保留细粒度历史与用途，机器投影负责防止新文件漏登。
 
 | path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
 |---|---|---|---|---|---|---|---|---|---|

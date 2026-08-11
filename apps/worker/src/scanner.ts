@@ -1,6 +1,7 @@
 import {
   AgencyDeskController,
   AttentionDeskController,
+  type CaptureToMemoryController,
   type ProposalGate,
 } from '@continuum/controller';
 import type { PrincipalBinding } from '@continuum/contracts';
@@ -26,6 +27,7 @@ export const MAX_SCANNER_INTERVAL_MS = 2_147_483_647;
 export interface ScannerOptions {
   readonly store: ContinuumSQLiteStore;
   readonly gate: ProposalGate;
+  readonly memoryController: CaptureToMemoryController;
   readonly workspaceIds: readonly string[];
   readonly operatorPrincipal: PrincipalBinding;
   /** Injected so tests and replays are deterministic. */
@@ -41,6 +43,8 @@ export interface ScanPassResult {
   readonly at: string;
   readonly emitted: number;
   readonly expired: readonly string[];
+  /** Approved time-bounded memories transitioned to expired this pass. */
+  readonly expiredMemories: readonly string[];
   readonly retired: readonly string[];
   readonly resurfaced: readonly string[];
   readonly skippedByEmissionCap: number;
@@ -63,6 +67,7 @@ export interface ScanPassResult {
 export class ContinuumScanner {
   readonly #store: ContinuumSQLiteStore;
   readonly #attention: AttentionDeskController;
+  readonly #memoryController: CaptureToMemoryController;
   readonly #agency: AgencyDeskController;
   readonly #workspaceIds: readonly string[];
   readonly #operator: PrincipalBinding;
@@ -77,6 +82,7 @@ export class ContinuumScanner {
       store: options.store,
       gate: options.gate,
     });
+    this.#memoryController = options.memoryController;
     this.#agency = new AgencyDeskController({
       store: options.store,
       gate: options.gate,
@@ -140,9 +146,24 @@ export class ContinuumScanner {
     let retired: readonly string[] = [];
     let resurfaced: readonly string[] = [];
     let skippedByEmissionCap = 0;
+    let expiredMemories: readonly string[] = [];
 
-    // The attention sweep is the only part of a pass that writes, and it
-    // writes exclusively through the gate under a registered rule.
+    if (!this.#stopped) {
+      try {
+        expiredMemories = this.#memoryController
+          .expireMemories(workspaceId, at)
+          .map((memory) => memory.memoryId);
+      } catch (error) {
+        errors.push(
+          `memory expiry scan failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    // Attention derivation writes exclusively through the gate under a
+    // registered rule. The preceding expiry pass is the one other writer:
+    // a deterministic controller transition driven by an explicit validity
+    // boundary already stored on a human-approved memory.
     if (!this.#stopped) {
       try {
         const sweep = this.#attention.sweep(workspaceId, at);
@@ -201,6 +222,7 @@ export class ContinuumScanner {
       at,
       emitted,
       expired,
+      expiredMemories,
       retired,
       resurfaced,
       skippedByEmissionCap,

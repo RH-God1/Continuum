@@ -48,6 +48,8 @@ export interface RankedAttentionItem {
   readonly rankScore: number;
   readonly pushed: boolean;
   readonly rankingRuleset: string;
+  /** Last explicit human-view event; null means no view has been recorded. */
+  readonly viewedAt: string | null;
 }
 
 export interface AttentionSweepResult {
@@ -183,7 +185,8 @@ export class AttentionDeskController {
         skippedHandledDedupe += 1;
         continue;
       }
-      if (remainingAllowance <= 0) {
+      const isEffectNotice = seed.kind === 'effect_notice';
+      if (!isEffectNotice && remainingAllowance <= 0) {
         // Deferred, not refused: no gate call, no receipt, no row.
         skippedByEmissionCap += 1;
         continue;
@@ -221,7 +224,7 @@ export class AttentionDeskController {
       if (execution.receipt.outcome === 'executed') {
         emitted.push(card);
         openKeys.add(seed.dedupeKey);
-        remainingAllowance -= 1;
+        if (!isEffectNotice) remainingAllowance -= 1;
       } else if (
         execution.receipt.outcome === 'failed' &&
         (execution.receipt.detail ?? '').includes('daily rate limit')
@@ -258,6 +261,12 @@ export class AttentionDeskController {
       workspaceId,
       new Date(nowMs - DISMISSAL_FEEDBACK_WINDOW_MS).toISOString(),
     );
+    const viewedAtByCard = new Map<string, string>();
+    for (const event of this.#store.listAttentionEvents(workspaceId)) {
+      if (event.kind === 'viewed') {
+        viewedAtByCard.set(event.cardId, event.occurredAt);
+      }
+    }
     const live = this.#store
       .listAttentionItems(workspaceId, { states: ['active'] })
       .filter((item) => item.card.expiresAt > now);
@@ -291,6 +300,7 @@ export class AttentionDeskController {
         ...entry,
         pushed: index < ATTENTION_PUSH_BUDGET,
         rankingRuleset: ATTENTION_RANKING_RULESET,
+        viewedAt: viewedAtByCard.get(entry.item.card.cardId) ?? null,
       })),
     );
   }
@@ -300,7 +310,7 @@ export class AttentionDeskController {
     readonly requestId: string;
     readonly workspaceId: string;
     readonly cardId: string;
-    readonly action: 'dismissed' | 'snoozed' | 'acted';
+    readonly action: 'viewed' | 'dismissed' | 'snoozed' | 'acted';
     readonly snoozedUntil: string | null;
     readonly principal: PrincipalBinding;
     readonly at: string;

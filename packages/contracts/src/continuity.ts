@@ -233,6 +233,19 @@ export const AttentionLifecycleEventSchema = z
     if (value.kind === 'expired' && value.actorPrincipalId !== null) {
       issue('expiry is a system transition without an acting principal');
     }
+    if (value.kind !== 'expired' && value.actorPrincipalId === null) {
+      issue('every non-expiry attention event names its acting principal');
+    }
+    const gateBorn = new Set([
+      'emitted',
+      'viewed',
+      'dismissed',
+      'snoozed',
+      'acted',
+    ]).has(value.kind);
+    if (gateBorn !== (value.proposalId !== null)) {
+      issue('gate-born attention events require a proposal; maintenance events forbid one');
+    }
     if (value.card !== null) {
       if (value.card.cardId !== value.cardId) {
         issue('emitted card payload does not match the event cardId');

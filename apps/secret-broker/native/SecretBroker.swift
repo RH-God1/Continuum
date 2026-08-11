@@ -1,4 +1,5 @@
 import Darwin
+import CryptoKit
 import Foundation
 import Security
 
@@ -13,7 +14,15 @@ private let concurrentLimit = 4
 private let clientReadLimit = 32
 private let sanitizationDepthLimit = 128
 private let sanitizationNodeLimit = 65_536
-private let allowedActions: Set<String> = ["channel.status", "channel.call"]
+private let allowedActions: Set<String> = [
+    "channel.status",
+    "channel.call",
+    "channel.execute",
+]
+private let executionAuthorizationProtocol = "continuum.minds-broker-execution.v1"
+private let maximumExecutionApprovalSeconds: TimeInterval = 10 * 60
+private let maximumFutureClockSkewSeconds: TimeInterval = 60
+private let maximumMessageUTF8Bytes = 24 * 1024
 
 private enum HTTPMethod: String {
     case get = "GET"
@@ -61,6 +70,7 @@ private enum PreparedTarget {
 private struct PreparedCall {
     let call: ResolvedCall
     let target: PreparedTarget
+    let body: [String: Any]?
 }
 
 private let mindsOperations = [
@@ -69,6 +79,9 @@ private let mindsOperations = [
     OperationDefinition(id: "balance", method: .get, effect: .readOnly),
     OperationDefinition(id: "usage", method: .get, effect: .readOnly),
     OperationDefinition(id: "history", method: .get, effect: .readOnly),
+    OperationDefinition(id: "conversation.get", method: .get, effect: .readOnly),
+    OperationDefinition(id: "conversation.create", method: .post, effect: .stateChanging),
+    OperationDefinition(id: "message.send", method: .post, effect: .metered),
 ]
 
 private let providerList = [
@@ -214,8 +227,14 @@ private let sensitiveField = try! NSRegularExpression(
     pattern: "(?:authorization|api[_-]?key|token|secret|password|cookie|credential)",
     options: [.caseInsensitive]
 )
+// Anchored to the base64url JSON-header prefix every real JWT starts with
+// ("eyJ" = "{\""). The earlier three-dotted-segments shape also matched plain
+// dotted identifiers (e.g. Trust Lens evidence ids) and corrupted faithfully
+// returned history content, breaking request-hash attribution and history
+// recovery. Exact-Key removal stays the primary guarantee; this heuristic
+// only has to catch token-shaped strings. Mirrors channel.ts `jwtLike`.
 private let jwtLike = try! NSRegularExpression(
-    pattern: "\\b[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b"
+    pattern: "\\beyJ[A-Za-z0-9_-]{7,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b"
 )
 
 private func matches(_ expression: NSRegularExpression, _ value: String) -> Bool {
@@ -398,12 +417,101 @@ private func validISO8601(_ value: Any?) -> String? {
     return ISO8601DateFormatter().date(from: value) == nil ? nil : value
 }
 
+private func validContinuumAlias(_ value: Any?) -> String? {
+    validOpaque(
+        value,
+        maximum: 96,
+        pattern: "^ctm-[0-9a-f]{20}-(capture|conversation|creation|explanation|followup|probe)$"
+    )
+}
+
+private func validPrefixedUUID(_ value: Any?, prefix: String) -> String? {
+    guard let value = value as? String, value.hasPrefix(prefix) else { return nil }
+    let suffix = String(value.dropFirst(prefix.count))
+    return UUID(uuidString: suffix) == nil ? nil : value
+}
+
+private func validSha256(_ value: Any?) -> String? {
+    validOpaque(value, minimum: 71, maximum: 71, pattern: "^sha256:[0-9a-f]{64}$")
+}
+
+private func canonicalArgumentsSha256(_ arguments: [String: Any]) throws -> String {
+    guard JSONSerialization.isValidJSONObject(arguments) else {
+        throw BrokerError.blocked("INVALID_EXECUTION_ARGUMENTS")
+    }
+    let data = try JSONSerialization.data(
+        withJSONObject: arguments,
+        options: [.sortedKeys, .withoutEscapingSlashes]
+    )
+    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    return "sha256:\(digest)"
+}
+
+private func parseApprovalTimestamp(_ value: Any?) -> Date? {
+    guard let text = value as? String, text.count <= 32 else { return nil }
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter.date(from: text)
+}
+
+private func validateExecutionAuthorization(
+    _ raw: Any?,
+    arguments: [String: Any],
+    now: Date = Date()
+) throws {
+    let actualArgumentsSha256: String
+    do {
+        actualArgumentsSha256 = try canonicalArgumentsSha256(arguments)
+    } catch {
+        throw BrokerError.blocked("INVALID_EXECUTION_AUTHORIZATION")
+    }
+    guard
+        let authorization = raw as? [String: Any],
+        exactKeys(
+            authorization,
+            [
+                "protocol",
+                "interactionId",
+                "workspaceId",
+                "task",
+                "requestSha256",
+                "egressPayloadSha256",
+                "argumentsSha256",
+                "approvedBy",
+                "approvedAt",
+                "expiresAt",
+            ]
+        ),
+        authorization["protocol"] as? String == executionAuthorizationProtocol,
+        validPrefixedUUID(authorization["interactionId"], prefix: "min_") != nil,
+        validPrefixedUUID(authorization["workspaceId"], prefix: "wsp_") != nil,
+        let task = authorization["task"] as? String,
+        ["capture", "conversation", "creation", "explanation", "followup", "probe"].contains(task),
+        validSha256(authorization["requestSha256"]) != nil,
+        validSha256(authorization["egressPayloadSha256"]) != nil,
+        let argumentsSha256 = validSha256(authorization["argumentsSha256"]),
+        validPrefixedUUID(authorization["approvedBy"], prefix: "usr_") != nil,
+        let approvedAt = parseApprovalTimestamp(authorization["approvedAt"]),
+        let expiresAt = parseApprovalTimestamp(authorization["expiresAt"]),
+        expiresAt > now,
+        approvedAt <= now.addingTimeInterval(maximumFutureClockSkewSeconds),
+        expiresAt > approvedAt,
+        expiresAt.timeIntervalSince(approvedAt) <= maximumExecutionApprovalSeconds,
+        argumentsSha256 == actualArgumentsSha256
+    else {
+        throw BrokerError.blocked("INVALID_EXECUTION_AUTHORIZATION")
+    }
+}
+
 private func encodedPathSegment(_ value: String) -> String {
     value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
 }
 
-private func resolveCall(_ parameters: [String: Any]) throws -> ResolvedCall {
-    guard exactKeys(parameters, ["providerId", "operationId", "arguments"]) else {
+private func resolveCall(action: String, parameters: [String: Any]) throws -> ResolvedCall {
+    let expectedKeys: Set<String> = action == "channel.execute"
+        ? ["providerId", "operationId", "arguments", "authorization"]
+        : ["providerId", "operationId", "arguments"]
+    guard exactKeys(parameters, expectedKeys) else {
         throw BrokerError.blocked("INVALID_CALL_SHAPE")
     }
     guard
@@ -419,8 +527,20 @@ private func resolveCall(_ parameters: [String: Any]) throws -> ResolvedCall {
     guard let operation = provider.operations[operationId] else {
         throw BrokerError.blocked("OPERATION_NOT_ALLOWED")
     }
-    guard operation.effect == .readOnly else {
-        throw BrokerError.blocked("EFFECT_NOT_AUTONOMOUS")
+    if action == "channel.call" {
+        guard operation.effect == .readOnly else {
+            throw BrokerError.blocked("EFFECT_NOT_READ_ONLY")
+        }
+    } else if action == "channel.execute" {
+        guard operation.effect != .readOnly else {
+            throw BrokerError.blocked("EFFECT_NOT_EXTERNAL")
+        }
+        try validateExecutionAuthorization(
+            parameters["authorization"],
+            arguments: arguments
+        )
+    } else {
+        throw BrokerError.blocked("ACTION_NOT_ALLOWED")
     }
     return ResolvedCall(provider: provider, operation: operation, arguments: arguments)
 }
@@ -468,7 +588,7 @@ private func prepareMindsCall(_ call: ResolvedCall) throws -> PreparedCall {
     switch call.operation.id {
     case "list":
         guard arguments.isEmpty else { throw BrokerError.blocked("UNEXPECTED_ARGUMENTS") }
-        return PreparedCall(call: call, target: .mindsList)
+        return PreparedCall(call: call, target: .mindsList, body: nil)
     case "get":
         guard
             exactKeys(arguments, ["mindId"]),
@@ -480,7 +600,8 @@ private func prepareMindsCall(_ call: ResolvedCall) throws -> PreparedCall {
             call: call,
             target: .url(
                 try makeURL(provider: call.provider, path: "/v1/minds/\(encodedPathSegment(id))")
-            )
+            ),
+            body: nil
         )
     case "balance":
         guard
@@ -496,7 +617,8 @@ private func prepareMindsCall(_ call: ResolvedCall) throws -> PreparedCall {
                     provider: call.provider,
                     path: "/v1/minds/\(encodedPathSegment(id))/credits"
                 )
-            )
+            ),
+            body: nil
         )
     case "usage":
         guard
@@ -536,7 +658,8 @@ private func prepareMindsCall(_ call: ResolvedCall) throws -> PreparedCall {
                     path: "/v1/minds/\(encodedPathSegment(id))/cognition/usage",
                     query: query
                 )
-            )
+            ),
+            body: nil
         )
     case "history":
         guard
@@ -550,7 +673,7 @@ private func prepareMindsCall(_ call: ResolvedCall) throws -> PreparedCall {
             throw BrokerError.blocked("INVALID_HISTORY_ARGUMENTS")
         }
         let limit = arguments["limit"] as? Int ?? 50
-        guard limit >= 1, limit <= 50 else { throw BrokerError.blocked("INVALID_LIMIT") }
+        guard limit >= 1, limit <= 200 else { throw BrokerError.blocked("INVALID_LIMIT") }
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         if let after = arguments["after"] {
             guard let value = validOpaque(after, maximum: 256, pattern: "^[A-Za-z0-9._:=+-]+$") else {
@@ -566,7 +689,57 @@ private func prepareMindsCall(_ call: ResolvedCall) throws -> PreparedCall {
                     path: "/v1/messaging/histories/\(encodedPathSegment(alias))",
                     query: query
                 )
-            )
+            ),
+            body: nil
+        )
+    case "conversation.get":
+        guard
+            exactKeys(arguments, ["alias"]),
+            let alias = validContinuumAlias(arguments["alias"])
+        else {
+            throw BrokerError.blocked("INVALID_CONVERSATION_ARGUMENTS")
+        }
+        return PreparedCall(
+            call: call,
+            target: .url(
+                try makeURL(
+                    provider: call.provider,
+                    path: "/v1/messaging/conversations/\(encodedPathSegment(alias))"
+                )
+            ),
+            body: nil
+        )
+    case "conversation.create":
+        guard
+            exactKeys(arguments, ["alias", "mindId"]),
+            let alias = validContinuumAlias(arguments["alias"]),
+            let mindId = validUUID(arguments["mindId"])
+        else {
+            throw BrokerError.blocked("INVALID_CONVERSATION_ARGUMENTS")
+        }
+        return PreparedCall(
+            call: call,
+            target: .url(
+                try makeURL(provider: call.provider, path: "/v1/messaging/conversation")
+            ),
+            body: ["alias": alias, "mindId": mindId]
+        )
+    case "message.send":
+        guard
+            exactKeys(arguments, ["alias", "messageText"]),
+            let alias = validContinuumAlias(arguments["alias"]),
+            let messageText = arguments["messageText"] as? String,
+            !messageText.isEmpty,
+            Data(messageText.utf8).count <= maximumMessageUTF8Bytes
+        else {
+            throw BrokerError.blocked("INVALID_MESSAGE_ARGUMENTS")
+        }
+        return PreparedCall(
+            call: call,
+            target: .url(
+                try makeURL(provider: call.provider, path: "/v1/messaging/message")
+            ),
+            body: ["alias": alias, "messageText": messageText]
         )
     default:
         throw BrokerError.blocked("OPERATION_NOT_ALLOWED")
@@ -602,6 +775,18 @@ private func requestFor(_ prepared: PreparedCall, secret: String) throws -> URLR
     request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.setValue("ContinuumSecretChannel/0.2", forHTTPHeaderField: "User-Agent")
+    if let body = prepared.body {
+        guard call.operation.method == .post, JSONSerialization.isValidJSONObject(body) else {
+            throw BrokerError.failed("REQUEST_BODY_CONTRACT")
+        }
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: body,
+            options: [.sortedKeys, .withoutEscapingSlashes]
+        )
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    } else if call.operation.method == .post {
+        throw BrokerError.failed("REQUEST_BODY_MISSING")
+    }
     applyAuthorization(call.provider.authorization, secret: secret, to: &request)
     return request
 }
@@ -814,7 +999,10 @@ private func handle(
                 errorCode: nil
             )
         } else {
-            let call = try resolveCall(parsed.parameters)
+            let call = try resolveCall(
+                action: action,
+                parameters: parsed.parameters
+            )
             let prepared = try prepareCall(call)
             auditOperation = "\(call.provider.id).\(call.operation.id)"
             keychainAccessed = true
@@ -1147,18 +1335,120 @@ private func selfTest() -> Int32 {
     guard dictionary["authorization"] as? String == "[REDACTED_CREDENTIAL_FIELD]" else { return 1 }
     guard String(describing: dictionary).contains(sentinel) == false else { return 1 }
     guard dictionary["safe"] as? String == "ok" else { return 1 }
-    guard providers.count == 1, providers["minds"]?.operations.count == 5 else { return 1 }
+    guard providers.count == 1, providers["minds"]?.operations.count == 8 else { return 1 }
 
     let validParameters: [String: Any] = [
         "providerId": "minds",
         "operationId": "get",
         "arguments": ["mindId": "00000000-0000-0000-0000-000000000000"],
     ]
-    guard let call = try? resolveCall(validParameters) else { return 1 }
+    guard let call = try? resolveCall(action: "channel.call", parameters: validParameters) else {
+        return 1
+    }
     guard let prepared = try? prepareCall(call) else { return 1 }
     guard let request = try? requestFor(prepared, secret: sentinel) else { return 1 }
     guard request.httpMethod == "GET", request.url?.host == "api.build.hellominds.ai" else { return 1 }
     guard request.value(forHTTPHeaderField: "X-Api-Key") == sentinel else { return 1 }
+
+    let executionArguments: [String: Any] = [
+        "alias": "ctm-00000000000000000000-probe",
+        "messageText": "Broker self-test payload",
+    ]
+    // Cross-runtime vector generated by memory-kernel's canonical JSON. This
+    // prevents JavaScript and Foundation from silently disagreeing once a
+    // real conversation contains Unicode, a slash, a newline, or U+2028.
+    let unicodeExecutionArguments: [String: Any] = [
+        "alias": "ctm-00000000000000000000-explanation",
+        "messageText": "中文对话 / line\nemoji 😀 and U+2028 \u{2028}",
+    ]
+    guard
+        (try? canonicalArgumentsSha256(unicodeExecutionArguments))
+            == "sha256:3ee0fa8eabf5fd945e4cebb44d88a397d9e93e9063b023a8da675d9613b86096"
+    else { return 1 }
+    let now = Date()
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    guard let argumentsSha256 = try? canonicalArgumentsSha256(executionArguments) else { return 1 }
+    let executionAuthorization: [String: Any] = [
+        "protocol": executionAuthorizationProtocol,
+        "interactionId": "min_00000000-0000-0000-0000-000000000000",
+        "workspaceId": "wsp_00000000-0000-0000-0000-000000000000",
+        "task": "probe",
+        "requestSha256": "sha256:" + String(repeating: "1", count: 64),
+        "egressPayloadSha256": "sha256:" + String(repeating: "2", count: 64),
+        "argumentsSha256": argumentsSha256,
+        "approvedBy": "usr_00000000-0000-0000-0000-000000000000",
+        "approvedAt": formatter.string(from: now),
+        "expiresAt": formatter.string(from: now.addingTimeInterval(300)),
+    ]
+    let executionParameters: [String: Any] = [
+        "providerId": "minds",
+        "operationId": "message.send",
+        "arguments": executionArguments,
+        "authorization": executionAuthorization,
+    ]
+    guard
+        let executionCall = try? resolveCall(
+            action: "channel.execute",
+            parameters: executionParameters
+        ),
+        let executionPrepared = try? prepareCall(executionCall),
+        let executionRequest = try? requestFor(executionPrepared, secret: sentinel),
+        executionRequest.httpMethod == "POST",
+        executionRequest.url?.path == "/v1/messaging/message",
+        executionRequest.value(forHTTPHeaderField: "Content-Type") == "application/json",
+        let executionBody = executionRequest.httpBody,
+        let executionJSON = try? JSONSerialization.jsonObject(with: executionBody) as? [String: String],
+        executionJSON == [
+            "alias": "ctm-00000000000000000000-probe",
+            "messageText": "Broker self-test payload",
+        ]
+    else {
+        return 1
+    }
+
+    do {
+        _ = try resolveCall(action: "channel.call", parameters: [
+            "providerId": "minds",
+            "operationId": "message.send",
+            "arguments": executionArguments,
+        ])
+        return 1
+    } catch BrokerError.blocked(let code) where code == "EFFECT_NOT_READ_ONLY" {
+        // Expected: the read-only lane cannot reach an external-effect operation.
+    } catch {
+        return 1
+    }
+
+    do {
+        _ = try resolveCall(action: "channel.execute", parameters: [
+            "providerId": "minds",
+            "operationId": "get",
+            "arguments": ["mindId": "00000000-0000-0000-0000-000000000000"],
+            "authorization": executionAuthorization,
+        ])
+        return 1
+    } catch BrokerError.blocked(let code) where code == "EFFECT_NOT_EXTERNAL" {
+        // Expected: the external-effect lane cannot be used for ordinary reads.
+    } catch {
+        return 1
+    }
+
+    do {
+        var tamperedAuthorization = executionAuthorization
+        tamperedAuthorization["argumentsSha256"] = "sha256:" + String(repeating: "f", count: 64)
+        _ = try resolveCall(action: "channel.execute", parameters: [
+            "providerId": "minds",
+            "operationId": "message.send",
+            "arguments": executionArguments,
+            "authorization": tamperedAuthorization,
+        ])
+        return 1
+    } catch BrokerError.blocked(let code) where code == "INVALID_EXECUTION_AUTHORIZATION" {
+        // Expected: the approval is bound to the exact fixed-operation arguments.
+    } catch {
+        return 1
+    }
 
     var sockets = [Int32](repeating: -1, count: 2)
     guard socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets) == 0 else { return 1 }
@@ -1189,7 +1479,7 @@ private func selfTest() -> Int32 {
         ],
     ]
     do {
-        let malicious = try resolveCall(maliciousParameters)
+        let malicious = try resolveCall(action: "channel.call", parameters: maliciousParameters)
         _ = try prepareCall(malicious)
         return 1
     } catch BrokerError.blocked {
@@ -1199,7 +1489,7 @@ private func selfTest() -> Int32 {
     }
 
     do {
-        _ = try resolveCall([
+        _ = try resolveCall(action: "channel.call", parameters: [
             "providerId": "unknown",
             "operationId": "get",
             "arguments": [:],
@@ -1211,7 +1501,7 @@ private func selfTest() -> Int32 {
         return 1
     }
 
-    print("{\"outcome\":\"self_test_passed\",\"providers\":1,\"operations\":5,\"keyValuesRead\":0,\"keyExposed\":false,\"networkCalls\":0}")
+    print("{\"outcome\":\"self_test_passed\",\"providers\":1,\"operations\":8,\"keyValuesRead\":0,\"keyExposed\":false,\"networkCalls\":0}")
     return 0
 }
 

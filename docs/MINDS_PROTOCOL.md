@@ -1,8 +1,8 @@
 # Continuum Minds Protocol
 
-> status: LIVE_CONTRACT_VERIFIED_ONCE; CURRENT_REMEDIATION_OFFLINE_VERIFIED
-> reviewed_at: 2026-08-06
-> transport: 第一方 `packages/minds-adapter/src/http-client.ts`（ADR-003）
+> status: HISTORICAL_LIVE_CONTRACT_VERIFIED; CURRENT_BROKER_PATH_OFFLINE_VERIFIED_HOST_ACL_BLOCKED
+> reviewed_at: 2026-08-11
+> transport: 第一方 Adapter + 原生固定操作 Secret Broker（ADR-003、ADR-007）
 
 ## 1. 权威边界
 
@@ -24,6 +24,9 @@ Controller 必须验证输出、绑定来源、生成 Continuum ID、经过 Prin
 
 第一方传输固定服务地址 `https://api.build.hellominds.ai`，调用者不能传入任意
 上游 URL。依赖树不包含厂商 SDK；实现基于公开线协议事实并由本地合同测试约束。
+当前真实入口使用 `BrokerMindsClient`：Node/Agent 只选择编译期 operation，原生
+Broker 才从 Keychain 读 Key、构造固定 URL／方法／Header 并发送请求。旧的环境 Key
+别名会在 CLI/API 启动时删除，不能作为备用凭据路径。
 
 ## 2. Alias 与任务隔离
 
@@ -103,9 +106,10 @@ POST 的连接级异常一律不重试——远端可能已接收消息，重试
 - caller AbortSignal 贯穿会话建立与发送；
 - 本地只能证明介绍消息与审计，不能证明远端 tenet 永久有效。
 
-## 6. 唯一 Live 入口
+## 6. Live 入口与凭据边界
 
-`scripts/live-minds.ts` 是仓库唯一真实 Minds 操作面。当前主要命令：
+`scripts/live-minds.ts` 是完整操作者 Minds 操作面；本地 Web/API 只增加 Personal
+Trust Lens 的单一 `explanation` 路径，不开放其余付费能力。CLI 当前主要命令：
 
 - `doctor`：只读 Mind、余额、本地库／锚点和悬空审计预检，零 Cognition；
 - `introduce`：有审计和持久上限的单次引荐；
@@ -116,20 +120,28 @@ POST 的连接级异常一律不重试——远端可能已接收消息，重试
 - `reconcile`：平台只读 usage／credits 与本地账本对照；
 - `displacement-probe`：真实原生记忆探针，产生消耗。
 
-环境至少包含：
+本地身份与门禁环境至少包含：
 
 ```text
-MINDS_BUILDER_API_KEY
 CONTINUUM_MIND_ID
 CONTINUUM_DB_PATH
 CONTINUUM_JOURNAL_ANCHOR_PATH
 CONTINUUM_OPERATOR_USER_ID
 ```
 
-Key 只允许在服务端秘密机制或环境变量中配置，不得放进 Web、Git、日志、回执、
-测试夹具或聊天。所有消耗命令要求 `--consent-cognition-spend`；Grounded Memory
-出站还必须先打印 ID／字节数／精确 payloadSha256，再以
+Key 只存在于 macOS Keychain，并且当前已安装 Broker 必须是该条目的唯一受信
+读取应用；它不得进入 API/CLI 环境、Web、Git、日志、回执、测试夹具或聊天。
+`CONTINUUM_SECRET_BROKER_SOCKET` 可覆盖默认 Socket，但必须是绝对路径。所有消耗
+命令要求 `--consent-cognition-spend`；Grounded Memory 出站还必须先打印
+ID／字节数／精确 payloadSha256，再以
 `--consent-memory-egress` 绑定该摘要。悬空 STARTED 必须由操作员逐条确认后才能重试。
+
+API 的 Trust Lens 路径还要求 prepare 产生的单次 token、payload SHA-256 与展示
+SHA-256；服务端在任何 Provider 调用前消费 token，只在该精确 context 的执行期间
+开放授权窗口。Adapter 在持久 STARTED 之后把 interaction、Workspace、task、请求
+摘要、出站摘要、固定参数摘要、操作者和不超过十分钟的时窗写入 Broker 授权。
+Broker 对 `conversation.create` 和 `message.send` 再次校验；GET 与外部效果不能互借
+通道。
 
 错误输出只包含稳定 code、status 和固定补救提示，不打印 error cause、堆栈、Prompt、
 回复或账户对象。
@@ -159,8 +171,12 @@ doctor
 6. 环境 Key 尾随换行会破坏 Header；客户端构造会 trim 且永不回显完整值。
 
 历史证据的范围只是单 Mind、单 Workspace、单记忆、单人操作。它不能证明当前平台
-状态、生产规模或本轮修复后的路径已经 live 再验证。本轮审计没有访问真实 Minds，
-没有发送消息或消耗 Cognition。
+状态、生产规模或本轮修复后的 Broker 路径已经 live 再验证。2026-08-11 的当前修复
+已经完成 Broker 固定 GET/POST、短期授权、Adapter/API 接线及离线合同回归，但已安装
+Broker 的新签名尚未获得 `MINDS_BUILDER_API_KEY` 当前 Keychain ACL；doctor 在读 Key
+前失败关闭。当前生产 API 已对官方公共 Bazaar 完成真实、无凭据的 search／inspect
+GET，但没有通过 Broker 访问需凭据的 Builder/Mind 会话，没有发送消息、没有消耗
+Cognition，也不能把本地模拟或公共目录读取描述为平台对话。
 
 ## 8. 当前本地证据与限制
 
@@ -173,7 +189,10 @@ doctor
   做非权威观测。
 - Skills／Apps equip、Circles、附件和其他账户管理面不在当前 Adapter 范围；未经用户
   明确授权不得操作。
-- 修复后的第二次真实 capture／recall／continue／introduce 验证、真实 401／429、
-  长 SSE 中断和长期协议漂移均未执行。
+- 当前 Broker 版本的真实 capture／recall／continue／introduce／Trust Lens 验证、
+  真实 401／429、长 SSE 中断和长期协议漂移均未执行；必须先由所有者在已解锁的
+  macOS 原生 Keychain 界面把 ACL 绑定到当前 Broker，再通过只读 doctor 检查余额。
+- 已知最近余额记录低于默认 Cognition floor 1；除非实时只读检查证明余额已变化，
+  付费消息必须在本地门禁停止。充值、付款、Circle/权限变化不在本任务授权内。
 
 `independent_review: not_performed`

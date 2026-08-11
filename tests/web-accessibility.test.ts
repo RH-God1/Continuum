@@ -4,7 +4,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Script } from 'node:vm';
 
+import { CAPABILITY_REGISTRY } from '../packages/controller/src/capabilities.ts';
+
 const html = readFileSync(resolve('apps/web/index.html'), 'utf8');
+
+test('every capability literal in the shipped web client exists in the canonical registry', () => {
+  const registered = new Set<string>(
+    CAPABILITY_REGISTRY.map((definition) => definition.capabilityId),
+  );
+  const literals = [
+    ...html.matchAll(
+      /["']((?:memory|conflict|source|recall|simulation|attention|colophon|agency|action|export)\.[a-z][a-z.-]+)["']/gu,
+    ),
+  ].map((match) => match[1] as string);
+  assert.ok(literals.length > 0, 'web capability inventory is empty');
+  for (const capabilityId of new Set(literals)) {
+    assert.equal(
+      registered.has(capabilityId),
+      true,
+      `web client references unknown capability ${capabilityId}`,
+    );
+  }
+});
 
 test('the Continuity Desk gives standalone selects accessible names', () => {
   assert.match(

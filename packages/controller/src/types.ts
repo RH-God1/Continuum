@@ -56,7 +56,7 @@ export const ReviewMemoryInputSchema = z
     requestId: RequestIdSchema,
     memoryId: MemoryIdSchema,
     expectedVersion: z.number().int().positive(),
-    action: z.enum(['APPROVE', 'REJECT']),
+    action: z.enum(['APPROVE', 'REJECT', 'RETRACT']),
     decidedBy: UserIdSchema,
     decidedAt: CanonicalTimestampSchema,
     rationale: NullableRationaleSchema,

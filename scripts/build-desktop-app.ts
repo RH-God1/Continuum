@@ -33,9 +33,14 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import {
+  DESKTOP_PROJECT_ROOT_PLACEHOLDER,
+  renderDesktopLauncher,
+} from './lib/desktop-artifact.ts';
+
 const BUNDLE_IDENTIFIER = 'app.continuum.desktop-launcher';
 const BUNDLE_NAME = 'Continuum.app';
-const PLACEHOLDER = '__CONTINUUM_PROJECT_ROOT__';
+const PLACEHOLDER = DESKTOP_PROJECT_ROOT_PLACEHOLDER;
 
 const scriptRepoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,10 +68,6 @@ const fail: (problem: string, extra?: Record<string, unknown>) => never = (
   );
   process.exit(1);
 };
-
-/** One shell word, safe even when the canonical path contains quotes or `$`. */
-const shellSingleQuote = (value: string): string =>
-  `'${value.replaceAll("'", "'\\''")}'`;
 
 const INFO_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -416,7 +417,7 @@ try {
   writeFileSync(join(preparedBundle, 'Contents/PkgInfo'), 'APPL????');
   writeFileSync(
     executablePath,
-    template.split(PLACEHOLDER).join(shellSingleQuote(projectRoot)),
+    renderDesktopLauncher(template, projectRoot),
   );
   chmodSync(executablePath, 0o755);
 } catch (error) {

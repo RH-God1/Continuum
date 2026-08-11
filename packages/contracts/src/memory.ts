@@ -68,6 +68,9 @@ export const MemoryCandidateSchema = z
     endOffset: z.number().int().positive(),
     offsetUnit: z.literal('utf16_code_unit'),
     rationale: NullableRationaleSchema,
+    /** Optional business-validity boundary; the resident worker expires an
+     * approved record when this instant is reached. */
+    validUntil: CanonicalTimestampSchema.optional(),
     modelConfidence: z.number().min(0).max(1).optional(),
   })
   .strict()

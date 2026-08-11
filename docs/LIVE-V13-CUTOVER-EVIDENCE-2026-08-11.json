@@ -1,0 +1,120 @@
+{
+  "protocol": "continuum.live-cutover-evidence.v1",
+  "taskId": "CONTINUUM-MINDS-FULL-LANDING-20260811",
+  "completedAt": "2026-08-11T10:58:01Z",
+  "archive": {
+    "archiveId": "CONTINUUM-LIVE-V12-RETIREMENT-20260811-0960e0e6",
+    "databasePath": "/Users/r/Documents/ChatGPT/香港黑马/archive/2026-08-11-live-v12-retirement/data/live/continuum.sqlite",
+    "databaseSha256": "0960e0e643a17143ae9f791f4d842149377294c484258b50bfc883ef54043842",
+    "databaseBytes": 573440,
+    "databaseSchemaVersion": 12,
+    "anchorPath": "/Users/r/Backups/Continuum/journal-anchors/archive/2026-08-11-live-v12-retirement/continuum-live-anchor.sqlite",
+    "anchorSha256": "bb68465950650157752f7ebce794f361e6daa0ad54ce923ea183b848c2c37c5e",
+    "anchorBytes": 20480,
+    "verification": "both post-move hashes equal pre-move hashes; both SQLite integrity checks returned ok"
+  },
+  "activePair": {
+    "databasePath": "/Users/r/Documents/ChatGPT/香港黑马/data/live/continuum.sqlite",
+    "databaseSha256AfterCutover": "09e76adda1de30c847a94040d1cc32fb4df27c1656b8ff5143f722f7cdc8e863",
+    "databaseBytesAfterCutover": 552960,
+    "databaseSchemaVersion": 13,
+    "anchorPath": "/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite",
+    "anchorSha256AfterCutover": "d25b3b4fe1c85e621a92223786cae805d3be52c5ad3e2dd60a768717fe9685d1",
+    "anchorBytesAfterCutover": 40960,
+    "authorityIntegrity": "verified",
+    "journalTailAnchor": "verified",
+    "journalAnchorCoverage": "all_authority_journals",
+    "issues": []
+  },
+  "restoration": {
+    "method": "normal ProposalGate note capture followed by normal ProposalGate APPROVE review; both required exact rendered-context confirmation",
+    "captureVerdict": "CONFIRM_REQUIRED",
+    "captureOutcome": "confirmed_executed",
+    "reviewVerdict": "CONFIRM_REQUIRED",
+    "reviewOutcome": "confirmed_executed",
+    "restoredMemoryId": "mem_b398a470-f3db-46af-8a51-ff923c6b098a",
+    "restoredClaim": "我们决定Continuum的权威记忆只能由人工审批产生。",
+    "restoredStatus": "active",
+    "restoredEpistemicMode": "human_approved",
+    "restoredVersion": 4
+  },
+  "authorityBindings": {
+    "workspaceId": "wsp_995fae4a-bc84-4210-a429-98c64e5487db",
+    "operatorUserId": "usr_cb98da89-2c2e-40d2-8b6a-b60e2b3629e7",
+    "operatorBindingId": "wob_8afaf6da-8fde-4b48-90c5-2fc67e2bd22c",
+    "mindId": "e1b5463e-f36b-1410-8466-00039ce7df11",
+    "mindsBindingId": "mpb_4d63c3be-fdcf-4153-8ada-ef65fce4f341",
+    "permittedOutboundTasks": [
+      "capture",
+      "conversation",
+      "creation",
+      "explanation",
+      "followup",
+      "probe"
+    ],
+    "taskScopeAuthority": "owner request in CONTINUUM-MINDS-FULL-LANDING-20260811"
+  },
+  "postCutoverChecks": {
+    "sqliteIntegrityCheck": "ok",
+    "journalAnchorVerifier": "verified",
+    "repositoryBoundary": "passed",
+    "activeMemoryCount": 1,
+    "workspaceOperatorBindingCount": 1,
+    "mindsPrincipalBindingCount": 1,
+    "eventCount": 5,
+    "gateReceiptCount": 2,
+    "networkCalls": 0,
+    "credentialValuesReadByAgent": 0
+  },
+  "finalVerification": {
+    "verifiedAt": "2026-08-11T12:33:39Z",
+    "databaseSha256": "7ede7f34651fd55179c78eff69b913761eb1b441310b3829823bd2a39b6c76fc",
+    "databaseBytes": 581632,
+    "databaseSchemaVersion": 13,
+    "databasePermissions": "0600",
+    "sqliteQuickCheck": "ok",
+    "anchorSha256": "b7502c07f50028fe307b3820a111a661970bc7aebffa3020e4c453e4b0c3fb38",
+    "anchorBytes": 73728,
+    "anchorPermissions": "0600",
+    "anchorPayloadVersion": 4,
+    "anchorCheckpointCount": 13,
+    "journalAnchorVerifier": "verified",
+    "authorityIntegrity": "verified",
+    "journalAnchorCoverage": "all_authority_journals",
+    "activeMemoryCount": 1,
+    "sourceEventCount": 1,
+    "memoryEventCount": 5,
+    "gateReceiptCount": 6,
+    "simulationCount": 2,
+    "attentionEventCount": 2,
+    "mindsAuditCount": 4,
+    "trustLensExplanationCount": 0,
+    "workspaceOperatorBindingCount": 1,
+    "mindsPrincipalBindingCount": 1,
+    "publicBazaarReadOnlyAccess": "verified through the production API with current search and candidate inspection data",
+    "latestMindsExecutionAudit": {
+      "phases": [
+        "STARTED",
+        "FAILED"
+      ],
+      "task": "explanation",
+      "errorCode": "BROKER_UNAVAILABLE",
+      "replyFingerprint": null
+    },
+    "remoteMindsExplanationCompleted": false,
+    "remoteMindsMessageSent": false,
+    "credentialValuesReadByAgent": 0,
+    "hostBrokerInstallation": {
+      "transactionId": "a7da3c85-7ce1-4083-9aac-dfb2dfb9ec89",
+      "buildManifestVerified": true,
+      "binarySignaturesVerified": true,
+      "launchAgentLoaded": false,
+      "brokerProcessRunning": false,
+      "brokerSocketPresent": false,
+      "liveDoctorOutcome": "BROKER_UNAVAILABLE",
+      "readOnlyDoctorSourceHashesUnchanged": true,
+      "keychainAclChanged": false
+    },
+    "blocker": "The re-signed native Broker does not yet have the current MINDS_BUILDER_API_KEY Keychain read ACL. The Mac was unlocked and the exact set-trusted-app operation was invoked, but macOS required native owner approval through SecurityAgent. Computer Use is prohibited from operating that protected window; after a bounded wait the operation was interrupted without changing the ACL. The Broker remained fail-closed and no spend-capable provider request was sent."
+  }
+}

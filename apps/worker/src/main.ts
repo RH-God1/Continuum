@@ -1,7 +1,11 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
-import type { PrincipalBinding } from '@continuum/contracts';
+import {
+  UserIdSchema,
+  WorkspaceIdSchema,
+  type PrincipalBinding,
+} from '@continuum/contracts';
 import {
   ActionAdapterRegistry,
   CaptureToMemoryController,
@@ -91,15 +95,19 @@ export const readWorkerConfig = (
     fail('CONTINUUM_WORKSPACE_ID is required (comma-separated for several)');
   }
   const malformed = configuredWorkspaceIds.filter(
-    (entry) => !/^wsp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(entry),
+    (entry) => !WorkspaceIdSchema.safeParse(entry).success,
   );
   if (malformed.length > 0) {
     fail(`CONTINUUM_WORKSPACE_ID must be wsp_ identities: ${malformed.join(', ')}`);
   }
   const workspaceIds = [...new Set(configuredWorkspaceIds)];
   const operatorUserId = env['CONTINUUM_OPERATOR_USER_ID'] ?? '';
-  if (!/^usr_[0-9a-f-]{36}$/u.test(operatorUserId)) {
+  if (!UserIdSchema.safeParse(operatorUserId).success) {
     fail('CONTINUUM_OPERATOR_USER_ID must be a usr_ identity');
+  }
+  const exportRoot = env['CONTINUUM_EXPORT_ROOT'] ?? null;
+  if (exportRoot !== null && !isAbsolute(exportRoot)) {
+    fail('CONTINUUM_EXPORT_ROOT must be absolute when configured');
   }
   const rawInterval = env['CONTINUUM_WORKER_INTERVAL_MS'];
   const intervalMs = rawInterval === undefined ? 300_000 : Number(rawInterval);
@@ -122,7 +130,7 @@ export const readWorkerConfig = (
     journalAnchorPath: anchor,
     workspaceIds,
     operatorUserId,
-    exportRoot: env['CONTINUUM_EXPORT_ROOT'] ?? null,
+    exportRoot,
     intervalMs,
     maxPasses,
   };
@@ -154,6 +162,20 @@ export const startWorker = (
     throw new Error(
       `refusing to run: the store opened ${status.mode} with ${String(status.issues.length)} integrity issue(s)`,
     );
+  }
+  for (const workspaceId of config.workspaceIds) {
+    const binding = store.getActiveWorkspaceOperatorBinding(workspaceId);
+    if (
+      binding === null ||
+      binding.operatorUserId !== config.operatorUserId
+    ) {
+      store.close();
+      throw new Error(
+        binding === null
+          ? `refusing to run: Workspace ${workspaceId} has no independent operator binding`
+          : `refusing to run: configured operator does not match Workspace ${workspaceId}`,
+      );
+    }
   }
   const controller = new CaptureToMemoryController({
     store,
@@ -191,6 +213,7 @@ export const startWorker = (
   const scanner = new ContinuumScanner({
     store,
     gate,
+    memoryController: controller,
     workspaceIds: config.workspaceIds,
     operatorPrincipal,
     clock: () => new Date().toISOString(),

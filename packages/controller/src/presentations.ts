@@ -18,7 +18,7 @@ const presentation = (
 ): ConfirmationPresentation =>
   cloneAndFreezeJson(value as unknown as JsonValue) as ConfirmationPresentation;
 
-export type ReviewAction = 'APPROVE' | 'REJECT';
+export type ReviewAction = 'APPROVE' | 'REJECT' | 'RETRACT';
 
 export const reviewPresentation = (
   memory: MemoryRecord,
@@ -101,7 +101,7 @@ export interface ActionPresentationState {
 
 export const actionExecutionPresentation = (
   state: ActionPresentationState,
-  operation: 'execute' | 'reconcile' | 'compensate',
+  operation: 'execute' | 'reconcile' | 'compensate' | 'cancel',
 ): ConfirmationPresentation =>
   presentation({
     protocol: 'continuum.action-operation-presentation.v1',
@@ -117,7 +117,7 @@ export const actionExecutionPresentation = (
 export const attentionActionPresentation = (
   card: AttentionCard,
   action: {
-    readonly action: 'dismissed' | 'snoozed' | 'acted';
+    readonly action: 'viewed' | 'dismissed' | 'snoozed' | 'acted';
     readonly snoozedUntil: string | null;
   },
 ): ConfirmationPresentation =>

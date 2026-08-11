@@ -66,6 +66,7 @@ import {
   buildAgencyDeclarationPlan,
   derivedEdgesForRecord,
 } from './agency-declarations.js';
+import { assertCorrectedRefExists } from './agency-desk.js';
 import { CAPABILITY_REGISTRY, findCapability } from './capabilities.js';
 import {
   attentionRuleAllowsCardKind,
@@ -75,12 +76,14 @@ import {
 import { CaptureToMemoryController } from './capture-controller.js';
 import {
   COLOPHON_CAPABILITY_IDS,
+  colophonMutationPresentation,
   colophonProjectSliceSha256,
   parseColophonMutationPlan,
   type ColophonMutationPlan,
 } from './colophon-controller.js';
 import {
   COLOPHON_SEAL_IMPORT_CAPABILITY_ID,
+  colophonSealImportPresentation,
   parseColophonSealImportPlan,
   type ColophonSealImportPlan,
 } from './colophon-seal-controller.js';
@@ -119,6 +122,12 @@ interface GatePersistenceContext {
   readonly effectStatus: 'not_started' | 'unknown';
   readonly recovery: GatePersistenceRecovery;
 }
+
+const NO_EFFECT_PERSISTENCE: GatePersistenceContext = Object.freeze({
+  actionId: null,
+  effectStatus: 'not_started',
+  recovery: 'retry_after_storage_recovers',
+});
 
 /**
  * A gate result is not a receipt until the authoritative store accepts it.
@@ -187,6 +196,7 @@ const ADAPTER_BACKED_CAPABILITIES = ADAPTER_BACKED_CAPABILITY_IDS;
 /** Operations ON an action, as opposed to the action's own capability. */
 const COMPENSATION_CAPABILITY = 'action.compensate';
 const RECONCILE_CAPABILITY = 'action.reconcile';
+const CANCEL_CAPABILITY = 'action.cancel';
 const COLOPHON_CAPABILITIES: ReadonlySet<string> = new Set(
   COLOPHON_CAPABILITY_IDS,
 );
@@ -238,7 +248,7 @@ export const GateReviewRequestSchema = z
     workspaceId: WorkspaceIdSchema,
     memoryId: MemoryIdSchema,
     expectedVersion: z.number().int().positive(),
-    action: z.enum(['APPROVE', 'REJECT']),
+    action: z.enum(['APPROVE', 'REJECT', 'RETRACT']),
     rationale: NullableRationaleSchema,
     principal: PrincipalBindingSchema,
     at: CanonicalTimestampSchema,
@@ -368,6 +378,7 @@ export const GateAttentionEmissionRequestSchema = z
   });
 
 export const AttentionActionKindSchema = z.enum([
+  'viewed',
   'dismissed',
   'snoozed',
   'acted',
@@ -443,8 +454,13 @@ type ReceiptFactory = (
 
 type FinishFactory = (
   built: ExecutionReceipt,
+  result: unknown,
+  persistenceContext: GatePersistenceContext,
+) => GateExecution;
+
+type BeforeEffectFinishFactory = (
+  built: ExecutionReceipt,
   result?: unknown,
-  persistenceContext?: GatePersistenceContext,
 ) => GateExecution;
 
 /** Either a terminal (already-receipted) outcome or a verified go-ahead. */
@@ -459,6 +475,7 @@ type GatePreflight =
       readonly confirmation: GateConfirmation | null;
       readonly receipt: ReceiptFactory;
       readonly finish: FinishFactory;
+      readonly finishBeforeEffect: BeforeEffectFinishFactory;
     };
 
 export const GateAgencyDeclarationRequestSchema = z
@@ -566,6 +583,7 @@ export class ProposalGate {
    */
   #storedInputs(
     proposal: {
+      readonly proposalId: string;
       readonly workspaceId: string;
       readonly capabilityId: string;
       readonly principal: PrincipalBinding;
@@ -596,7 +614,10 @@ export class ProposalGate {
     const usesByGrantId =
       proposal.principal.kind === 'human'
         ? {}
-        : this.#store.delegationUsesByGrantId(proposal.workspaceId);
+        : this.#store.delegationUsesByGrantIdExcludingProposal(
+            proposal.workspaceId,
+            proposal.proposalId,
+          );
     const delegation = resolveDelegation(grants, {
       principalId: proposal.principal.principalId,
       principalKind: proposal.principal.kind,
@@ -653,15 +674,16 @@ export class ProposalGate {
   }
 
   /**
-   * The workspace's registered operator, from the persisted seat binding.
-   * Null when no seat has ever been bound — in which case a non-human
+   * The Workspace's registered human operator, from the independent local
+   * authority chain. Null when no operator has ever been bound — in which case a non-human
    * principal has nobody to confirm on behalf of, and the gate says so
    * rather than accepting an unverifiable id.
    */
   #registeredOperator(workspaceId: string): string | null {
-    const bindings = this.#store.listMindsPrincipalBindings(workspaceId);
-    const latest = bindings.at(-1);
-    return latest?.operatorUserId ?? null;
+    return (
+      this.#store.getActiveWorkspaceOperatorBinding(workspaceId)
+        ?.operatorUserId ?? null
+    );
   }
 
   /**
@@ -694,7 +716,9 @@ export class ProposalGate {
       capabilityId:
         request.action === 'APPROVE'
           ? 'memory.review.approve'
-          : 'memory.review.reject',
+          : request.action === 'REJECT'
+            ? 'memory.review.reject'
+            : 'memory.retract',
       input,
       evidenceMemoryIds: [request.memoryId],
       evidence,
@@ -877,7 +901,10 @@ export class ProposalGate {
     }) as JsonValue;
     return this.#compile({
       request,
-      capabilityId: 'attention.emit',
+      capabilityId:
+        request.card.kind === 'effect_notice'
+          ? 'attention.effectnotice.emit'
+          : 'attention.emit',
       input,
       evidenceMemoryIds: request.card.relatedMemoryIds,
       evidence: { sourceIds: evidence.sourceIds, taint: attentionTaint },
@@ -898,7 +925,7 @@ export class ProposalGate {
       item.card.relatedMemoryIds,
     );
     const input = cloneAndFreezeJson({
-      kind: 'attention.dismiss',
+      kind: request.action === 'viewed' ? 'attention.view' : 'attention.dismiss',
       requestId: request.requestId,
       cardId: request.cardId,
       action: request.action,
@@ -906,7 +933,8 @@ export class ProposalGate {
     }) as JsonValue;
     return this.#compile({
       request,
-      capabilityId: 'attention.dismiss',
+      capabilityId:
+        request.action === 'viewed' ? 'attention.view' : 'attention.dismiss',
       input,
       evidenceMemoryIds: item.card.relatedMemoryIds,
       evidence,
@@ -925,6 +953,13 @@ export class ProposalGate {
     const request = GateAgencyDeclarationRequestSchema.parse(rawRequest);
     if (request.record.workspaceId !== request.workspaceId) {
       fail('agency declaration crosses the workspace boundary');
+    }
+    if (request.record.protocol === 'continuum.repair-proposal.v1') {
+      assertCorrectedRefExists(
+        this.#store,
+        request.workspaceId,
+        request.record.correctedRef,
+      );
     }
     const evidenceMemoryIds = agencyEvidenceMemoryIds(request.record);
     const evidence = this.#continuationEvidence(
@@ -1027,6 +1062,40 @@ export class ProposalGate {
     });
   }
 
+  /** Cancel an authorized action before any adapter attempt starts. */
+  compileActionCancellation(
+    rawRequest: GateActionExecutionRequest,
+  ): CompiledProposal {
+    const request = GateActionExecutionRequestSchema.parse(rawRequest);
+    const state =
+      this.#store.getActionState(request.actionId) ??
+      fail(`action ${request.actionId} has not been requested`);
+    if (state.workspaceId !== request.workspaceId) {
+      fail('action cancellation crosses the workspace boundary');
+    }
+    if (state.state !== 'authorized') {
+      fail(
+        `action ${request.actionId} is ${state.state}; only an authorized action can be cancelled`,
+      );
+    }
+    const input = cloneAndFreezeJson({
+      kind: 'action.cancel',
+      requestId: request.requestId,
+      actionId: request.actionId,
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber: Math.max(state.attemptNumber, 1),
+      scopePath: storedScopePath(state.request),
+    } as unknown as JsonValue) as JsonValue;
+    return this.#compile({
+      request,
+      capabilityId: CANCEL_CAPABILITY,
+      input,
+      evidenceMemoryIds: [],
+      evidence: { sourceIds: [], taint: combineTaint([]) },
+    });
+  }
+
   /**
    * Reconciling an unresolved action. Compiled like any other proposal so
    * the recovery path is as gated and as auditable as the effect it is
@@ -1065,7 +1134,7 @@ export class ProposalGate {
       actionId: request.actionId,
       capabilityId: state.capabilityId,
       effectKey: state.effectKey,
-      attemptNumber: state.attemptNumber,
+      attemptNumber: Math.max(state.attemptNumber, 1),
       scopePath: storedScopePath(state.request),
     } as unknown as JsonValue) as JsonValue;
     return this.#compile({
@@ -1317,12 +1386,8 @@ export class ProposalGate {
      */
     const finish = (
       built: ExecutionReceipt,
-      result: unknown = null,
-      persistenceContext: GatePersistenceContext = {
-        actionId: null,
-        effectStatus: 'not_started',
-        recovery: 'retry_after_storage_recovers',
-      },
+      result: unknown,
+      persistenceContext: GatePersistenceContext,
     ): GateExecution => {
       try {
         this.#store.appendGateReceipt({
@@ -1341,6 +1406,10 @@ export class ProposalGate {
       }
       return { receipt: built, result };
     };
+    const finishBeforeEffect: BeforeEffectFinishFactory = (
+      built,
+      result = null,
+    ) => finish(built, result, NO_EFFECT_PERSISTENCE);
 
     const isSimulationDispatch =
       proposal.capabilityId === 'simulation.continue';
@@ -1352,6 +1421,8 @@ export class ProposalGate {
             'void_stale',
             'the constraints, delegation, or policy governing this proposal changed after the decision; re-derive against current authority',
           ),
+          null,
+          NO_EFFECT_PERSISTENCE,
         ),
       };
     }
@@ -1359,12 +1430,14 @@ export class ProposalGate {
       return {
         terminal: finish(
           receipt('rejected_forbidden', decision.reasons.at(-1) ?? null),
+          null,
+          NO_EFFECT_PERSISTENCE,
         ),
       };
     }
     if (decision.verdict === 'SIMULATION_ONLY' && !isSimulationDispatch) {
       return {
-        terminal: finish(
+        terminal: finishBeforeEffect(
           receipt(
             'simulated',
             'verdict permits simulation space only; no simulation dispatch exists for this capability yet',
@@ -1374,7 +1447,7 @@ export class ProposalGate {
     }
     if (now > decision.expiresAt) {
       return {
-        terminal: finish(
+        terminal: finishBeforeEffect(
           receipt(
             'void_expired',
             `decision expired at ${decision.expiresAt}; re-derive the proposal`,
@@ -1386,7 +1459,7 @@ export class ProposalGate {
       this.#sliceForProposal(proposal, executionInput) !== proposal.sliceSha256
     ) {
       return {
-        terminal: finish(
+        terminal: finishBeforeEffect(
           receipt(
             'void_stale',
             'the state slice this proposal reasoned over has advanced; re-derive against the current projection',
@@ -1471,6 +1544,7 @@ export class ProposalGate {
       confirmation,
       receipt,
       finish,
+      finishBeforeEffect,
     };
   }
 
@@ -1495,11 +1569,11 @@ export class ProposalGate {
       executionInput,
       confirmation,
       receipt,
-      finish,
+      finishBeforeEffect,
     } = preflight;
 
     if (ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `capability ${proposal.capabilityId} performs a real effect and must run through executeAction()`,
@@ -1513,7 +1587,7 @@ export class ProposalGate {
         input: executionInput,
         now,
         receipt,
-        finish,
+        finish: finishBeforeEffect,
         completedAudit: options.continuation?.completedAudit ?? null,
       });
     }
@@ -1527,7 +1601,7 @@ export class ProposalGate {
         input: executionInput,
         confirmation,
         receipt,
-        finish,
+        finish: finishBeforeEffect,
       });
     }
     if (proposal.capabilityId === 'action.request') {
@@ -1537,7 +1611,17 @@ export class ProposalGate {
         input: executionInput,
         now,
         receipt,
-        finish,
+        finish: finishBeforeEffect,
+      });
+    }
+    if (proposal.capabilityId === CANCEL_CAPABILITY) {
+      return this.#dispatchActionCancellation({
+        proposal,
+        decision,
+        input: executionInput,
+        now,
+        receipt,
+        finish: finishBeforeEffect,
       });
     }
     if (
@@ -1550,12 +1634,14 @@ export class ProposalGate {
         input: executionInput,
         confirmation,
         receipt,
-        finish,
+        finish: finishBeforeEffect,
       });
     }
     if (
       proposal.capabilityId === 'attention.emit' ||
-      proposal.capabilityId === 'attention.dismiss'
+      proposal.capabilityId === 'attention.effectnotice.emit' ||
+      proposal.capabilityId === 'attention.dismiss' ||
+      proposal.capabilityId === 'attention.view'
     ) {
       return this.#dispatchAttention({
         proposal,
@@ -1564,7 +1650,7 @@ export class ProposalGate {
         now,
         confirmation,
         receipt,
-        finish,
+        finish: finishBeforeEffect,
       });
     }
     if (proposal.capabilityId === COLOPHON_SEAL_IMPORT_CAPABILITY_ID) {
@@ -1574,7 +1660,7 @@ export class ProposalGate {
         input: executionInput,
         confirmation,
         receipt,
-        finish,
+        finish: finishBeforeEffect,
       });
     }
     if (COLOPHON_CAPABILITIES.has(proposal.capabilityId)) {
@@ -1584,7 +1670,7 @@ export class ProposalGate {
         input: executionInput,
         confirmation,
         receipt,
-        finish,
+        finish: finishBeforeEffect,
       });
     }
 
@@ -1606,7 +1692,7 @@ export class ProposalGate {
       });
       return { receipt: committed.receipt, result: committed.result };
     } catch (error) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           error instanceof Error ? error.message.slice(0, 1_024) : 'dispatch failed',
@@ -1646,14 +1732,21 @@ export class ProposalGate {
   ): Promise<GateExecution> {
     const preflight = this.#preflight(compiled, rawDecision, options);
     if (preflight.terminal !== null) return preflight.terminal;
-    const { proposal, decision, now, executionInput, receipt, finish } =
-      preflight;
+    const {
+      proposal,
+      decision,
+      now,
+      executionInput,
+      receipt,
+      finish,
+      finishBeforeEffect,
+    } = preflight;
     const settledAt = CanonicalTimestampSchema.parse(options.settledAt ?? now);
     const record = executionInput as Record<string, unknown>;
     const actionId = record['actionId'] as string;
 
     if (!ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId)) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `capability ${proposal.capabilityId} is not an adapter-backed effect and must run through execute()`,
@@ -1661,17 +1754,19 @@ export class ProposalGate {
       );
     }
     if (typeof actionId !== 'string' || actionId.length === 0) {
-      return finish(
+      return finishBeforeEffect(
         receipt('failed', 'action execution input names no action'),
       );
     }
     const state = this.#store.getActionState(actionId);
     if (state === null) {
-      return finish(receipt('failed', `action ${actionId} is not authorized`));
+      return finishBeforeEffect(
+        receipt('failed', `action ${actionId} is not authorized`),
+      );
     }
     const adapter = this.#adapters?.find(state.capabilityId) ?? null;
     if (adapter === null) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `capability ${state.capabilityId} has no registered execution adapter`,
@@ -1732,7 +1827,7 @@ export class ProposalGate {
         delegationGrantId: decision.policyContext?.delegationGrantId ?? null,
       });
     } catch (error) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `attempt refused before any effect ran: ${errorDetail(error)}`,
@@ -1898,8 +1993,15 @@ export class ProposalGate {
   ): Promise<GateExecution> {
     const preflight = this.#preflight(compiled, rawDecision, options);
     if (preflight.terminal !== null) return preflight.terminal;
-    const { proposal, decision, now, executionInput, receipt, finish } =
-      preflight;
+    const {
+      proposal,
+      decision,
+      now,
+      executionInput,
+      receipt,
+      finish,
+      finishBeforeEffect,
+    } = preflight;
     const settledAt = CanonicalTimestampSchema.parse(options.settledAt ?? now);
     const record = executionInput as Record<string, unknown>;
     const actionId = record['actionId'];
@@ -1907,7 +2009,7 @@ export class ProposalGate {
     // capability carries no actionId, and reading it blind throws out of
     // the async gate with no receipt at all.
     if (proposal.capabilityId !== RECONCILE_CAPABILITY) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `capability ${proposal.capabilityId} is not a reconciliation and must run through its own path`,
@@ -1915,14 +2017,16 @@ export class ProposalGate {
       );
     }
     if (typeof actionId !== 'string' || actionId.length === 0) {
-      return finish(
+      return finishBeforeEffect(
         receipt('failed', 'reconciliation input names no action'),
       );
     }
 
     const state = this.#store.getActionState(actionId);
     if (state === null) {
-      return finish(receipt('failed', `action ${actionId} does not exist`));
+      return finishBeforeEffect(
+        receipt('failed', `action ${actionId} does not exist`),
+      );
     }
     /**
      * `compensation_started` belongs here too. A single transient
@@ -1940,7 +2044,7 @@ export class ProposalGate {
       'compensation_started',
     ]);
     if (!RECONCILABLE_STATES.has(state.state)) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `action ${actionId} is ${state.state}; only an unresolved action can be reconciled`,
@@ -1950,7 +2054,7 @@ export class ProposalGate {
     const reconcilingCompensation = state.state === 'compensation_started';
     const adapter = this.#adapters?.find(state.capabilityId) ?? null;
     if (adapter === null) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `capability ${state.capabilityId} has no registered execution adapter`,
@@ -1979,7 +2083,7 @@ export class ProposalGate {
             settledAt,
           );
     } catch (error) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `expected outcome or provenance unavailable: ${errorDetail(error)}`,
@@ -1992,7 +2096,7 @@ export class ProposalGate {
       options.adapterTimeoutMs ?? ADAPTER_TIMEOUT_MS,
     );
     if (verified === null) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           'the verify path still cannot run; the action stays unresolved for a later reconciliation',
@@ -2006,7 +2110,7 @@ export class ProposalGate {
       workspaceId: proposal.workspaceId,
       capabilityId: state.capabilityId,
       effectKey: state.effectKey,
-      attemptNumber: state.attemptNumber,
+      attemptNumber: Math.max(state.attemptNumber, 1),
       request: null,
       adapterId: adapter.adapterId,
       proposalId: proposal.proposalId,
@@ -2156,13 +2260,20 @@ export class ProposalGate {
   ): Promise<GateExecution> {
     const preflight = this.#preflight(compiled, rawDecision, options);
     if (preflight.terminal !== null) return preflight.terminal;
-    const { proposal, decision, now, executionInput, receipt, finish } =
-      preflight;
+    const {
+      proposal,
+      decision,
+      now,
+      executionInput,
+      receipt,
+      finish,
+      finishBeforeEffect,
+    } = preflight;
     const settledAt = CanonicalTimestampSchema.parse(options.settledAt ?? now);
     const record = executionInput as Record<string, unknown>;
     const actionId = record['actionId'];
     if (proposal.capabilityId !== COMPENSATION_CAPABILITY) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `capability ${proposal.capabilityId} is not a compensation and must run through its own path`,
@@ -2170,14 +2281,18 @@ export class ProposalGate {
       );
     }
     if (typeof actionId !== 'string' || actionId.length === 0) {
-      return finish(receipt('failed', 'compensation input names no action'));
+      return finishBeforeEffect(
+        receipt('failed', 'compensation input names no action'),
+      );
     }
     const state = this.#store.getActionState(actionId);
     if (state === null || state.workspaceId !== proposal.workspaceId) {
-      return finish(receipt('failed', `action ${actionId} does not exist here`));
+      return finishBeforeEffect(
+        receipt('failed', `action ${actionId} does not exist here`),
+      );
     }
     if (state.state !== 'settled_succeeded') {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `action ${actionId} is ${state.state}; only a verified success can be compensated`,
@@ -2186,7 +2301,7 @@ export class ProposalGate {
     }
     const adapter = this.#adapters?.find(state.capabilityId) ?? null;
     if (adapter?.compensate === undefined) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `capability ${state.capabilityId} has no compensation path`,
@@ -2232,7 +2347,7 @@ export class ProposalGate {
         delegationGrantId: decision.policyContext?.delegationGrantId ?? null,
       });
     } catch (error) {
-      return finish(
+      return finishBeforeEffect(
         receipt(
           'failed',
           `compensation marker could not be recorded, so nothing was attempted: ${errorDetail(error)}`,
@@ -2456,7 +2571,7 @@ export class ProposalGate {
     readonly input: JsonValue;
     readonly confirmation: GateConfirmation | null;
     readonly receipt: ReceiptFactory;
-    readonly finish: FinishFactory;
+    readonly finish: BeforeEffectFinishFactory;
   }): GateExecution {
     const record = parts.input as Record<string, unknown>;
     const declaration = AgencyRecordSchema.parse(record['record']);
@@ -2511,7 +2626,7 @@ export class ProposalGate {
     readonly input: JsonValue;
     readonly confirmation: GateConfirmation | null;
     readonly receipt: ReceiptFactory;
-    readonly finish: FinishFactory;
+    readonly finish: BeforeEffectFinishFactory;
   }): GateExecution {
     try {
       const plan = parseColophonMutationPlan(parts.input);
@@ -2549,7 +2664,7 @@ export class ProposalGate {
     readonly input: JsonValue;
     readonly confirmation: GateConfirmation | null;
     readonly receipt: ReceiptFactory;
-    readonly finish: FinishFactory;
+    readonly finish: BeforeEffectFinishFactory;
   }): GateExecution {
     try {
       const plan = parseColophonSealImportPlan(parts.input);
@@ -2589,7 +2704,7 @@ export class ProposalGate {
     readonly input: JsonValue;
     readonly now: string;
     readonly receipt: ReceiptFactory;
-    readonly finish: FinishFactory;
+    readonly finish: BeforeEffectFinishFactory;
   }): GateExecution {
     const record = parts.input as Record<string, unknown>;
     const actionId = record['actionId'] as string;
@@ -2689,6 +2804,74 @@ export class ProposalGate {
         executionInput: parts.input,
       });
       return { receipt: built, result: { actionId, effectKey } };
+    } catch (error) {
+      return parts.finish(parts.receipt('failed', errorDetail(error)));
+    }
+  }
+
+  /** Close a reserved effect key without ever invoking its adapter. */
+  #dispatchActionCancellation(parts: {
+    readonly proposal: ProposalEnvelope;
+    readonly decision: PolicyDecision;
+    readonly input: JsonValue;
+    readonly now: string;
+    readonly receipt: ReceiptFactory;
+    readonly finish: BeforeEffectFinishFactory;
+  }): GateExecution {
+    const record = parts.input as Record<string, unknown>;
+    const actionId = record['actionId'] as string;
+    const state = this.#store.getActionState(actionId);
+    if (
+      state === null ||
+      state.workspaceId !== parts.proposal.workspaceId ||
+      state.state !== 'authorized'
+    ) {
+      return parts.finish(
+        parts.receipt(
+          'failed',
+          `action ${actionId} is absent, cross-workspace, or no longer authorized`,
+        ),
+      );
+    }
+    const cancelled: ActionEvent = {
+      protocol: 'continuum.action-event.v1',
+      actionEventId: deterministicId('ace', 'continuum.action-event.v1', [
+        parts.proposal.proposalId,
+        'cancelled',
+      ]),
+      actionId,
+      workspaceId: parts.proposal.workspaceId,
+      kind: 'cancelled',
+      capabilityId: state.capabilityId,
+      effectKey: state.effectKey,
+      attemptNumber: Math.max(state.attemptNumber, 1),
+      request: null,
+      settlement: null,
+      adapterId: null,
+      proposalId: parts.proposal.proposalId,
+      actorPrincipalId: parts.proposal.principal.principalId,
+      occurredAt: parts.now,
+    };
+    const built = parts.receipt(
+      parts.decision.verdict === 'CONFIRM_REQUIRED'
+        ? 'confirmed_executed'
+        : 'executed',
+      `action ${actionId} cancelled before execution`,
+    );
+    try {
+      this.#store.commitActionTransition({
+        events: [cancelled],
+        observation: null,
+        impactEdges: [],
+        proposal: parts.proposal,
+        decision: parts.decision,
+        receipt: built,
+        executionInput: parts.input,
+      });
+      return {
+        receipt: built,
+        result: { actionId, state: 'cancelled', effectKey: state.effectKey },
+      };
     } catch (error) {
       return parts.finish(parts.receipt('failed', errorDetail(error)));
     }
@@ -2794,7 +2977,10 @@ export class ProposalGate {
       [proposal.proposalId],
     );
     let event: AttentionLifecycleEvent;
-    if (proposal.capabilityId === 'attention.emit') {
+    if (
+      proposal.capabilityId === 'attention.emit' ||
+      proposal.capabilityId === 'attention.effectnotice.emit'
+    ) {
       const card = AttentionCardSchema.parse(record['card']);
       event = {
         protocol: 'continuum.attention-event.v1',
@@ -2809,7 +2995,11 @@ export class ProposalGate {
         occurredAt: now,
       };
     } else {
-      const action = record['action'] as 'dismissed' | 'snoozed' | 'acted';
+      const action = record['action'] as
+        | 'viewed'
+        | 'dismissed'
+        | 'snoozed'
+        | 'acted';
       event = {
         protocol: 'continuum.attention-event.v1',
         attentionEventId,
@@ -2950,7 +3140,8 @@ export class ProposalGate {
     const record = input as Record<string, unknown>;
     if (
       proposal.capabilityId === 'memory.review.approve' ||
-      proposal.capabilityId === 'memory.review.reject'
+      proposal.capabilityId === 'memory.review.reject' ||
+      proposal.capabilityId === 'memory.retract'
     ) {
       if (confirmation === null) {
         throw new Error('memory review dispatch requires confirmation');
@@ -2959,7 +3150,7 @@ export class ProposalGate {
         requestId: record['requestId'] as string,
         memoryId: record['memoryId'] as string,
         expectedVersion: record['expectedVersion'] as number,
-        action: record['action'] as 'APPROVE' | 'REJECT',
+        action: record['action'] as 'APPROVE' | 'REJECT' | 'RETRACT',
         decidedBy: confirmation.confirmedBy,
         decidedAt: confirmation.confirmedAt,
         rationale: record['rationale'] as string | null,
@@ -3062,14 +3253,15 @@ export class ProposalGate {
     const record = input as Record<string, unknown>;
     if (
       proposal.capabilityId === 'memory.review.approve' ||
-      proposal.capabilityId === 'memory.review.reject'
+      proposal.capabilityId === 'memory.review.reject' ||
+      proposal.capabilityId === 'memory.retract'
     ) {
       const memory =
         this.#store.getMemory(MemoryIdSchema.parse(record['memoryId'])) ??
         fail('review presentation names an absent memory');
       return reviewPresentation(
         memory,
-        record['action'] as 'APPROVE' | 'REJECT',
+        record['action'] as 'APPROVE' | 'REJECT' | 'RETRACT',
         record['rationale'] as string | null,
       );
     }
@@ -3134,7 +3326,8 @@ export class ProposalGate {
     if (
       ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId) ||
       proposal.capabilityId === RECONCILE_CAPABILITY ||
-      proposal.capabilityId === COMPENSATION_CAPABILITY
+      proposal.capabilityId === COMPENSATION_CAPABILITY ||
+      proposal.capabilityId === CANCEL_CAPABILITY
     ) {
       const state =
         this.#store.getActionState(record['actionId'] as string) ??
@@ -3144,24 +3337,23 @@ export class ProposalGate {
           ? 'reconcile'
           : proposal.capabilityId === COMPENSATION_CAPABILITY
             ? 'compensate'
-            : 'execute';
+            : proposal.capabilityId === CANCEL_CAPABILITY
+              ? 'cancel'
+              : 'execute';
       return actionExecutionPresentation(state, operation);
     }
     if (
       COLOPHON_CAPABILITIES.has(proposal.capabilityId) ||
       proposal.capabilityId === COLOPHON_SEAL_IMPORT_CAPABILITY_ID
     ) {
-      const planPresentation = record['presentation'];
-      if (
-        planPresentation === null ||
-        typeof planPresentation !== 'object' ||
-        Array.isArray(planPresentation)
-      ) {
-        return fail('Colophon plan has no confirmation presentation');
+      if (proposal.capabilityId === COLOPHON_SEAL_IMPORT_CAPABILITY_ID) {
+        return colophonSealImportPresentation(
+          parseColophonSealImportPlan(record),
+        );
       }
-      return cloneAndFreezeJson(
-        planPresentation as JsonValue,
-      ) as ConfirmationPresentation;
+      return colophonMutationPresentation(
+        parseColophonMutationPlan(record),
+      );
     }
     return fail(
       `capability ${proposal.capabilityId} requires a presentation but has no controller renderer`,
@@ -3208,7 +3400,10 @@ export class ProposalGate {
         record['scopePath'] as string,
       );
     }
-    if (proposal.capabilityId === 'attention.emit') {
+    if (
+      proposal.capabilityId === 'attention.emit' ||
+      proposal.capabilityId === 'attention.effectnotice.emit'
+    ) {
       const card = record['card'] as AttentionCard;
       // The emission's slice: whether an open card already occupies the
       // dedupe key, plus the referenced memory records. Reviewing a related
@@ -3225,7 +3420,10 @@ export class ProposalGate {
         } as unknown as JsonValue) as JsonValue,
       );
     }
-    if (proposal.capabilityId === 'attention.dismiss') {
+    if (
+      proposal.capabilityId === 'attention.dismiss' ||
+      proposal.capabilityId === 'attention.view'
+    ) {
       const item = this.#store.getAttentionItem(record['cardId'] as string);
       return sha256CanonicalJson(
         cloneAndFreezeJson(
@@ -3276,7 +3474,8 @@ export class ProposalGate {
     if (
       ADAPTER_BACKED_CAPABILITIES.has(proposal.capabilityId) ||
       proposal.capabilityId === COMPENSATION_CAPABILITY ||
-      proposal.capabilityId === RECONCILE_CAPABILITY
+      proposal.capabilityId === RECONCILE_CAPABILITY ||
+      proposal.capabilityId === CANCEL_CAPABILITY
     ) {
       const state = this.#store.getActionState(record['actionId'] as string);
       return sha256CanonicalJson(
@@ -3464,7 +3663,10 @@ export class ProposalGate {
         ? 'external_untrusted'
         : 'user_authored';
     }
-    if (proposal.capabilityId === 'attention.emit') {
+    if (
+      proposal.capabilityId === 'attention.emit' ||
+      proposal.capabilityId === 'attention.effectnotice.emit'
+    ) {
       const card = (input as Record<string, unknown>)['card'] as AttentionCard;
       return combineTaint([
         sourceTaint,

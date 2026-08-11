@@ -55,6 +55,7 @@ const parseVitestSummary = (summary: string): TestDispositionCounts | null => {
 
 export const parseStatusTranscript = (
   transcript: string,
+  expectedPackageSuiteCount: number,
 ): StatusTranscriptCounts => {
   const packageSuites: TestDispositionCounts[] = [];
   let everySuiteTotalMatches = true;
@@ -90,6 +91,7 @@ export const parseStatusTranscript = (
       rootComplete &&
       everySuiteTotalMatches &&
       vitestFileSummaryCount > 0 &&
-      packageSuites.length === vitestFileSummaryCount,
+      packageSuites.length === vitestFileSummaryCount &&
+      packageSuites.length === expectedPackageSuiteCount,
   };
 };

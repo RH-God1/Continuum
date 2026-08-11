@@ -8,9 +8,9 @@
  *                 AND --consent-memory-egress (after reviewing the printed
  *                 egress manifest, which names the exact payload hash).
  *
- * Environment (see resolveLiveEnvironment): MINDS_BUILDER_API_KEY,
- * CONTINUUM_MIND_ID, CONTINUUM_DB_PATH, CONTINUUM_JOURNAL_ANCHOR_PATH,
- * CONTINUUM_OPERATOR_USER_ID,
+ * Environment (see resolveLiveEnvironment): CONTINUUM_MIND_ID,
+ * CONTINUUM_DB_PATH, CONTINUUM_JOURNAL_ANCHOR_PATH,
+ * CONTINUUM_OPERATOR_USER_ID, optional CONTINUUM_SECRET_BROKER_SOCKET,
  * CONTINUUM_MIN_COGNITION_FLOOR (>0), CONTINUUM_MAX_LIVE_CALLS_PER_DAY.
  *
  * This script is intentionally NOT part of `pnpm check`: it is the only file
@@ -23,11 +23,28 @@ import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { BrokerTransportErrorInput } from '../packages/minds-adapter/src/broker-invoker.ts';
+import { createSQLiteVerificationSnapshot } from './lib/sqlite-verification-snapshot.ts';
+import {
+  SettlementRefusedError,
+  planUnknownExplanationSettlement,
+  type SettlementStore,
+} from './lib/settle-unknown-explanation.ts';
+
+// A legacy shell may still export one of these names. This process neither
+// reads nor retains either value: only the separately installed native Broker
+// may access the Keychain credential.
+delete process.env['MINDS_BUILDER_API_KEY'];
+delete process.env['BUILDER_API_KEY'];
+
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = (packageName: string): string =>
   resolve(projectRoot, 'packages', packageName, 'dist/src/index.js');
 
 const adapterModule = await import(dist('minds-adapter'));
+const brokerChannelModule = await import(
+  resolve(projectRoot, 'apps/secret-broker/dist/src/channel.js')
+);
 const storageModule = await import(dist('storage-sqlite'));
 const controllerModule = await import(dist('controller'));
 const kernelModule = await import(dist('memory-kernel'));
@@ -36,12 +53,15 @@ const reconciliationModule = await import(dist('reconciliation'));
 const contractsModule = await import(dist('contracts'));
 
 const {
+  BrokerMindsClient,
+  MindsApiError,
   MindsRuntimeControl,
   VerifiableMindsAdapter,
   conversationAlias,
+  createMindsBrokerInvoker,
   createMindsEgressApproval,
-  createMindsClientFromEnvironment,
 } = adapterModule;
+const { DEFAULT_BROKER_SOCKET, callBroker } = brokerChannelModule;
 const { ContinuumSQLiteStore } = storageModule;
 const {
   AttentionDeskController,
@@ -57,10 +77,10 @@ const {
   STUB_PRINCIPAL_SERVICE_ID,
   StubContinuationProvider,
   attentionActionPresentation,
-  buildEgressManifest,
   buildExactEgressManifest,
   resolveLiveEnvironment,
   runLivePreflight,
+  StoreBackedMindsAdmission,
   sendAuditedOperatorMessage,
 } = controllerModule;
 const { CONTINUUM_POLICY_VERSION, CONTINUUM_PROTOCOL_VERSION } =
@@ -72,6 +92,24 @@ const {
   buildCorrectionBrief,
   buildReconciliationObservation,
 } = reconciliationModule;
+
+const brokerSocketPath =
+  process.env['CONTINUUM_SECRET_BROKER_SOCKET'] ?? DEFAULT_BROKER_SOCKET;
+
+/**
+ * The only live transport constructor in this script. It can select a fixed
+ * operation and pass its validated arguments, but cannot supply an origin,
+ * path, method, header, Keychain service, or credential.
+ */
+const createBrokerMindsClient = () =>
+  new BrokerMindsClient({
+    invoke: createMindsBrokerInvoker({
+      callBroker,
+      socketPath: brokerSocketPath,
+      createError: (input: BrokerTransportErrorInput) =>
+        new MindsApiError(input),
+    }),
+  });
 
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
@@ -129,14 +167,27 @@ if (!resolved.ok) {
   process.exit(EXIT_BLOCKED);
 }
 const config = resolved.config;
-const openStore = () =>
+const openStoreAt = (databasePath: string, journalAnchorPath: string) =>
   ContinuumSQLiteStore.open({
-    databasePath: config.databasePath,
-    journalAnchorPath: config.journalAnchorPath,
+    databasePath,
+    journalAnchorPath,
   });
+const openStore = () =>
+  openStoreAt(config.databasePath, config.journalAnchorPath);
 
 const buildAdapter = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
-  const client = createMindsClientFromEnvironment(process.env);
+  const client = createBrokerMindsClient();
+  const admission = new StoreBackedMindsAdmission({
+    store,
+    config,
+    windowStartIso,
+    acknowledgedInteractionIds: acknowledgedDangling,
+    cognitionSpendApproved: () => hasFlag('--consent-cognition-spend'),
+    personalMemoryEgressApproved: () => hasFlag('--consent-memory-egress'),
+    observeManifest: (
+      manifest: ReturnType<typeof buildExactEgressManifest>,
+    ) => output({ egressManifest: manifest }),
+  });
   return {
     client,
     adapter: new VerifiableMindsAdapter({
@@ -152,14 +203,30 @@ const buildAdapter = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
       // minimax-m3 reply latency was observed at ~90-155s live; 180s cut it
       // close, so the wait runs near the adapter's 300s ceiling.
       timeoutMs: 280_000,
+      admission,
     }),
   };
 };
 
 const doctor = async (): Promise<number> => {
-  const store = openStore();
   const healthRequestId = `health_${randomUUID()}`;
+  let verificationSnapshot:
+    | Awaited<ReturnType<typeof createSQLiteVerificationSnapshot>>
+    | undefined;
+  let store: ReturnType<typeof openStoreAt> | undefined;
   try {
+    // A normal store open verifies the Anchor but also rebuilds derived
+    // projections. Doctor is a read-only probe, so perform that validation
+    // and any projection work only on an internally managed consistent copy.
+    verificationSnapshot = await createSQLiteVerificationSnapshot({
+      projectRoot,
+      databasePath: config.databasePath,
+      journalAnchorPath: config.journalAnchorPath,
+    });
+    store = openStoreAt(
+      verificationSnapshot.databasePath,
+      verificationSnapshot.journalAnchorPath,
+    );
     const status = store.status();
     const preflight = runLivePreflight(
       store,
@@ -167,7 +234,7 @@ const doctor = async (): Promise<number> => {
       windowStartIso(),
       acknowledgedDangling(),
     );
-    const client = createMindsClientFromEnvironment(process.env);
+    const client = createBrokerMindsClient();
     const minds = await client.listMinds();
     const mind = await client.getMind(config.mindId);
     const balance = await client.getCognitionBalance(config.mindId);
@@ -185,7 +252,7 @@ const doctor = async (): Promise<number> => {
     const shaped = error as { code?: unknown; status?: unknown };
     output({
       provider: 'mind',
-      auth: 'present',
+      auth: 'native_broker_keychain_opaque',
       requestId: healthRequestId,
       httpStatus: typeof shaped.status === 'number' ? shaped.status : null,
       mindsErrorCode:
@@ -193,7 +260,8 @@ const doctor = async (): Promise<number> => {
     });
     return EXIT_FAILED;
   } finally {
-    store.close();
+    store?.close();
+    verificationSnapshot?.cleanup();
   }
 };
 
@@ -245,7 +313,7 @@ const doctorReport = (
                       : null;
     output({
       provider: 'mind',
-      auth: 'present',
+      auth: 'native_broker_keychain_opaque',
       requestId: healthRequestId,
       mindId: config.mindId,
       httpStatus: 200,
@@ -400,21 +468,9 @@ const recallOnce = async (): Promise<number> => {
         }),
       }),
     );
-    const consentingProvider = {
-      async answer(context: Parameters<typeof buildEgressManifest>[0]) {
-        const manifest = buildEgressManifest(context);
-        output({ egressManifest: manifest });
-        if (!hasFlag('--consent-memory-egress')) {
-          throw new ConsentRequiredError(
-            'the manifest above lists the verified memory content that would leave this machine; re-run with --consent-memory-egress to approve exactly this payload hash',
-          );
-        }
-        return realAnswerer.answer(context);
-      },
-    };
     const controller = new GroundedRecallController({
       store,
-      provider: consentingProvider,
+      provider: realAnswerer,
       contextByteBudget: 900_000,
     });
     const before = await client.getCognitionBalance(config.mindId);
@@ -498,13 +554,22 @@ const introduce = async (): Promise<number> => {
     output({ introductionToSend: INTRODUCTION_TEXT });
     const gate = spendGate(store);
     if (gate !== null) return gate;
-    const client = createMindsClientFromEnvironment(process.env);
+    const client = createBrokerMindsClient();
+    const approval = createMindsEgressApproval({
+      workspaceId,
+      task: 'followup',
+      privateInput: INTRODUCTION_TEXT,
+      approvedBy: config.operatorUserId,
+      approvedAt: nowIso(),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
+    });
     const result = await sendAuditedOperatorMessage({
       store,
       client,
       mindId: config.mindId,
       workspaceId,
       messageText: INTRODUCTION_TEXT,
+      egressApproval: approval,
       minimumCognitionBalance: config.minimumCognitionBalance,
       timeoutMs: 180_000,
       interactionIdFactory: () => `min_${randomUUID()}`,
@@ -999,7 +1064,7 @@ const reconcile = async (): Promise<number> => {
   }
   const store = openStore();
   try {
-    const client = createMindsClientFromEnvironment(process.env);
+    const client = createBrokerMindsClient();
     const windowStart = windowStartIso();
     const windowEnd = nowIso();
     const balance = await client.getCognitionBalance(config.mindId);
@@ -1023,7 +1088,12 @@ const reconcile = async (): Promise<number> => {
       .map((record) => ({
         interactionId: String(record['interactionId']),
         task: String(record['task']),
-        phase: record['phase'] as 'STARTED' | 'COMPLETED' | 'FAILED' | 'REJECTED',
+        phase: record['phase'] as
+          | 'STARTED'
+          | 'COMPLETED'
+          | 'COMPLETION_UNKNOWN'
+          | 'FAILED'
+          | 'REJECTED',
         cognitionBalanceBefore:
           typeof record['cognitionBalanceBefore'] === 'number'
             ? record['cognitionBalanceBefore']
@@ -1448,6 +1518,99 @@ const review = (): number => {
   }
 };
 
+/**
+ * Settle one COMPLETION_UNKNOWN explanation interaction from the already-paid
+ * reply in Minds history. Read-only against Minds (one history GET); locally
+ * appends the COMPLETED audit fused with the explanation record after an
+ * exact two-step confirmation. Never sends a message, never spends Cognition.
+ */
+const settleUnknown = async (): Promise<number> => {
+  const workspaceId = argumentValue('--workspace');
+  const interactionId = argumentValue('--interaction');
+  const requestId = argumentValue('--request');
+  if (
+    workspaceId === undefined ||
+    interactionId === undefined ||
+    requestId === undefined
+  ) {
+    output({
+      outcome: 'usage',
+      usage:
+        'live-minds.ts settle-unknown --workspace <wsp_uuid> --interaction <min_uuid> --request <req_uuid> [--confirm-presentation <sha256:...>]',
+    });
+    return EXIT_BLOCKED;
+  }
+  const store = openStore();
+  try {
+    const auditAlias = (
+      store.listMindsAuditRecords(workspaceId) as readonly {
+        interactionId?: unknown;
+        phase?: unknown;
+        alias?: unknown;
+      }[]
+    ).find(
+      (record) =>
+        record.interactionId === interactionId && record.phase === 'STARTED',
+    )?.alias;
+    if (typeof auditAlias !== 'string') {
+      output({ outcome: 'not_found', interactionId });
+      return EXIT_BLOCKED;
+    }
+    const client = createBrokerMindsClient();
+    const history = await client.getHistory(auditAlias, { limit: 50 });
+    const plan = planUnknownExplanationSettlement({
+      store: store as unknown as SettlementStore,
+      history,
+      mindId: config.mindId,
+      workspaceId,
+      interactionId,
+      requestId,
+      operatorUserId: config.operatorUserId,
+      settledAt: nowIso(),
+    });
+    if (plan.disposition === 'already_settled') {
+      output({ outcome: 'already_settled', interactionId, requestId });
+      return EXIT_OK;
+    }
+    if (
+      argumentValue('--confirm-presentation') !== plan.presentationSha256
+    ) {
+      output({
+        outcome: 'confirmation_required',
+        presentation: plan.presentation,
+        presentationSha256: plan.presentationSha256,
+        remediation:
+          'Review the complete settlement presentation, then repeat the same command with --confirm-presentation set to this exact digest.',
+      });
+      return EXIT_CONSENT_REQUIRED;
+    }
+    const committed = store.commitPersonalTrustLensExplanation(
+      plan.commitInput,
+    );
+    const danglingAfter = (
+      store.listDanglingMindsInteractions() as readonly unknown[]
+    ).length;
+    output({
+      outcome: committed.disposition,
+      interactionId,
+      requestId,
+      replyFingerprint: plan.commitInput.audit.replyFingerprint,
+      danglingInteractionsRemaining: danglingAfter,
+      note: 'settled from the already-paid reply via read-only history; no message sent, no Cognition spent',
+    });
+    return EXIT_OK;
+  } catch (error) {
+    if (error instanceof SettlementRefusedError) {
+      output({ outcome: 'refused', code: error.code, detail: error.message });
+      return EXIT_BLOCKED;
+    }
+    output(renderFailure(error));
+    return EXIT_FAILED;
+  } finally {
+    store.close();
+  }
+};
+
 const subcommand = process.argv[2];
 let exitCode: number;
 switch (subcommand) {
@@ -1493,12 +1656,15 @@ switch (subcommand) {
   case 'recall-once':
     exitCode = await recallOnce();
     break;
+  case 'settle-unknown':
+    exitCode = await settleUnknown();
+    break;
   default:
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts <doctor|introduce|binding|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act|promote|reconcile|displacement-probe> [options]',
-      note: 'doctor/binding/pending/review/simulations/attention/attention-act/promote and continue-work --stub are network-free or local; reconcile issues read-only GETs; introduce, the -once subcommands, live continue-work, and displacement-probe require explicit consent flags and are the only Cognition-spending entry points in this repository',
+        'live-minds.ts <doctor|introduce|binding|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act|promote|reconcile|displacement-probe|settle-unknown> [options]',
+      note: 'doctor/binding/pending/review/simulations/attention/attention-act/promote and continue-work --stub are network-free or local; reconcile and settle-unknown issue read-only GETs and never spend; introduce, the -once subcommands, live continue-work, and displacement-probe require explicit consent flags and are the only Cognition-spending entry points in this repository',
     });
     exitCode = EXIT_BLOCKED;
 }

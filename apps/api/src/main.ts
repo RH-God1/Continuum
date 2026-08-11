@@ -6,19 +6,30 @@ import {
   UserIdSchema,
   WorkspaceIdSchema,
 } from '@continuum/contracts';
+import { resolveLiveEnvironment } from '@continuum/controller';
 import { z } from 'zod';
 
+import { createBrokerTrustLensProviderFactory } from './live-trust-lens.js';
 import { createContinuumApiServer } from './server.js';
+import { scrubUnusedMindsCredentials } from './runtime-security.js';
 
 /**
  * Operator entry: `node apps/api/dist/src/main.js`. Reads the same
- * environment names the local desk uses. This entry point deliberately never
- * constructs a spend-capable Minds transport: inheriting a credential from a
- * parent shell must not silently widen a loopback UI into a paid surface.
+ * environment names the local desk uses. The one spend-capable browser path
+ * (Personal Trust Lens explanation) is wired only through the native
+ * Keychain Broker and the server's consumed two-step confirmation. Inheriting
+ * a credential from a parent shell must never widen this process.
  */
 const databasePath = process.env['CONTINUUM_DB_PATH'];
 const journalAnchorPath = process.env['CONTINUUM_JOURNAL_ANCHOR_PATH'];
 const operatorUserId = process.env['CONTINUUM_OPERATOR_USER_ID'];
+const exportRoot = process.env['CONTINUUM_EXPORT_ROOT'];
+
+// This entry never consumes a Builder credential. Remove inherited legacy
+// values before validation, logging, child creation, or long-lived service
+// startup so an exported parent-shell secret cannot remain readable through
+// the API process environment.
+scrubUnusedMindsCredentials();
 if (
   databasePath === undefined ||
   journalAnchorPath === undefined ||
@@ -37,6 +48,10 @@ if (
         'CONTINUUM_MIND_ID',
         'CONTINUUM_API_PORT',
         'CONTINUUM_DESKTOP_INSTANCE_TOKEN',
+        'CONTINUUM_EXPORT_ROOT',
+        'CONTINUUM_SECRET_BROKER_SOCKET',
+        'CONTINUUM_MIN_COGNITION_FLOOR',
+        'CONTINUUM_MAX_LIVE_CALLS_PER_DAY',
       ],
     }),
   );
@@ -80,6 +95,13 @@ if (!isAbsolute(journalAnchorPath)) {
     journalAnchorPath,
   );
 }
+if (exportRoot !== undefined && !isAbsolute(exportRoot)) {
+  refuseConfigured(
+    'CONTINUUM_EXPORT_ROOT must be absolute when configured',
+    'an absolute directory for explicitly enabled file exports',
+    exportRoot,
+  );
+}
 if (!UserIdSchema.safeParse(operatorUserId).success) {
   refuseConfigured(
     'CONTINUUM_OPERATOR_USER_ID is not a valid user identity',
@@ -108,6 +130,28 @@ if (mindId !== null && !z.string().uuid().safeParse(mindId).success) {
     'a bare UUID (no prefix), for example 11111111-1111-4111-8111-111111111111',
     mindId,
   );
+}
+
+const brokerSocketPath = process.env['CONTINUUM_SECRET_BROKER_SOCKET'];
+if (brokerSocketPath !== undefined && !isAbsolute(brokerSocketPath)) {
+  refuseConfigured(
+    'CONTINUUM_SECRET_BROKER_SOCKET must be absolute when configured',
+    'an absolute path to the installed native Broker Unix Socket',
+    brokerSocketPath,
+  );
+}
+
+const liveEnvironment =
+  mindId === null ? null : resolveLiveEnvironment(process.env);
+if (liveEnvironment !== null && !liveEnvironment.ok) {
+  console.error(
+    JSON.stringify({
+      outcome: 'not_configured',
+      error: 'live Minds environment is invalid',
+      problems: liveEnvironment.problems,
+    }),
+  );
+  process.exit(2);
 }
 
 const webIndexPath = resolve(
@@ -166,7 +210,16 @@ const api = createContinuumApiServer({
   defaultWorkspaceId: workspaceId,
   mindId,
   webIndexPath,
+  ...(exportRoot === undefined ? {} : { exportRoot }),
   ...(desktopInstanceToken === null ? {} : { desktopInstanceToken }),
+  ...(liveEnvironment === null || !liveEnvironment.ok
+    ? {}
+    : {
+        trustLensProviderFactory: createBrokerTrustLensProviderFactory({
+          config: liveEnvironment.config,
+          ...(brokerSocketPath === undefined ? {} : { socketPath: brokerSocketPath }),
+        }),
+      }),
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },
@@ -180,7 +233,7 @@ api
         outcome: 'listening',
         url: `http://127.0.0.1:${String(boundPort)}/`,
         note:
-          'loopback-only; public Bazaar inspection is available; Cognition-spending entry points remain outside the API',
+          'loopback-only; public Bazaar inspection is available; only the confirmed Personal Trust Lens path can request Cognition through the native Broker',
       }),
     );
     // The desktop launcher (and Ctrl-C) stop this surface with a signal; the

@@ -57,6 +57,7 @@ export const COLOPHON_CAPABILITY_IDS = [
   'colophon.contribution.record',
   'colophon.project.approve',
   'colophon.project.dispute',
+  'colophon.project.dispute.resolve',
   'colophon.project.publish',
   'colophon.boundary.change',
   'colophon.boundary.resolve',
@@ -67,6 +68,36 @@ export const ColophonCapabilityIdSchema = z.enum(COLOPHON_CAPABILITY_IDS);
 export type ColophonCapabilityId = z.infer<
   typeof ColophonCapabilityIdSchema
 >;
+
+interface ColophonPresentationSource {
+  readonly requestId: string;
+  readonly workspaceId: string;
+  readonly projectId: string;
+  readonly capabilityId: ColophonCapabilityId;
+  readonly events: readonly ColophonLineageEventDraft[];
+  readonly projectSliceSha256: string;
+  readonly preparedAt: string;
+}
+
+/**
+ * The exact Colophon confirmation surface is derived only from the mutation
+ * that will be committed and the authority slice it was prepared against.
+ * A wire caller may carry a cached copy, but cannot author the copy or bless
+ * a different screen by changing its digest alongside it.
+ */
+export const colophonMutationPresentation = (
+  source: ColophonPresentationSource,
+): Readonly<Record<string, JsonValue>> =>
+  cloneAndFreezeJson({
+    protocol: 'continuum.colophon-confirmation-presentation.v1',
+    requestId: source.requestId,
+    workspaceId: source.workspaceId,
+    projectId: source.projectId,
+    capabilityId: source.capabilityId,
+    projectSliceSha256: source.projectSliceSha256,
+    preparedAt: source.preparedAt,
+    events: source.events,
+  } as unknown as JsonValue) as unknown as Readonly<Record<string, JsonValue>>;
 
 const ColophonMutationPlanSchema = z
   .object({
@@ -105,11 +136,17 @@ const ColophonMutationPlanSchema = z
     const presentation = cloneAndFreezeJson(
       value.presentation as unknown as JsonValue,
     ) as JsonValue;
-    if (sha256CanonicalJson(presentation) !== value.presentationSha256) {
+    const authoritativePresentation = colophonMutationPresentation(value);
+    if (
+      sha256CanonicalJson(presentation) !== value.presentationSha256 ||
+      sha256CanonicalJson(presentation) !==
+        sha256CanonicalJson(authoritativePresentation)
+    ) {
       context.addIssue({
         code: 'custom',
-        path: ['presentationSha256'],
-        message: 'Colophon plan presentation digest mismatch',
+        path: ['presentation'],
+        message:
+          'Colophon plan presentation does not match the controller-derived mutation presentation',
       });
     }
   });
@@ -177,7 +214,7 @@ const frozenPlan = (input: {
   projectSliceSha256: string;
   preparedAt: string;
 }): ColophonMutationPlan => {
-  const presentation = cloneAndFreezeJson(input.presentation) as JsonValue;
+  const presentation = colophonMutationPresentation(input);
   return ColophonMutationPlanSchema.parse({
     protocol: 'continuum.colophon-mutation-plan.v1',
     requestId: RequestIdSchema.parse(input.requestId),
@@ -784,6 +821,67 @@ export class ColophonController {
         action: 'Raise lineage dispute without rewriting history',
         contribution,
         dispute,
+      },
+      preparedAt: request.at,
+    });
+  }
+
+  prepareDisputeResolution(
+    raw: RequestBase & {
+      readonly projectId: string;
+      readonly disputeId: string;
+      readonly resolution: string;
+    },
+  ): ColophonMutationPlan {
+    const request = this.#base(raw);
+    const project = this.#project(request.workspaceId, raw.projectId);
+    const openDispute =
+      project.disputes.find(
+        (entry) =>
+          entry.disputeId === raw.disputeId && entry.status === 'open',
+      ) ?? fail(`open dispute ${raw.disputeId} does not exist`);
+    if (project.state !== 'disputed') {
+      fail('a dispute can be resolved only while the project is disputed');
+    }
+    const resumeState =
+      project.publishedArtifactId !== null
+        ? 'published'
+        : project.selectedArtifactId !== null
+          ? 'approved'
+          : 'active';
+    const proposalId = proposalIdFor(request.workspaceId, request.requestId);
+    const resolvedDispute = {
+      ...openDispute,
+      status: 'resolved' as const,
+      resolvedBy: request.actorUserId,
+      resolution: BoundedTextSchema.parse(raw.resolution),
+      resumeState,
+      resolvedAt: request.at,
+    };
+    const event = ColophonLineageEventDraftSchema.parse({
+      protocol: 'continuum.colophon-lineage-event.v1',
+      eventId: idForEvent(proposalId, 'disputed'),
+      workspaceId: request.workspaceId,
+      projectId: project.project.projectId,
+      proposalId,
+      actor: { kind: 'human', principalId: request.actorUserId },
+      body: { kind: 'disputed', dispute: resolvedDispute },
+      occurredAt: request.at,
+    });
+    return frozenPlan({
+      ...request,
+      projectId: project.project.projectId,
+      capabilityId: 'colophon.project.dispute.resolve',
+      events: [event],
+      projectSliceSha256: colophonProjectSliceSha256(
+        project.project.projectId,
+        project,
+      ),
+      presentation: {
+        action: 'Resolve lineage dispute without rewriting its history',
+        openDispute,
+        resolvedDispute,
+        resumeState,
       },
       preparedAt: request.at,
     });

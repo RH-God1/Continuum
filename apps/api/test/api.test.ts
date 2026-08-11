@@ -404,6 +404,23 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(attention.pushed.length).toBeLessThanOrEqual(7);
 
     const card = attention.pushed[0].item.card;
+    const viewPlan = await post(
+      ws(`/attention/${card.cardId}/presentation`),
+      { action: 'viewed', snoozedUntil: null },
+    );
+    const viewed = await post(ws(`/attention/${card.cardId}`), {
+      action: 'viewed',
+      snoozedUntil: null,
+      renderedContextSha256: viewPlan.renderedContextSha256,
+    });
+    expect(viewed.outcome).toBe('executed');
+    const afterView = await get(ws('/attention'));
+    expect(
+      afterView.pushed.find(
+        (entry: any) => entry.item.card.cardId === card.cardId,
+      ).viewedAt,
+    ).toMatch(/^\d{4}-\d{2}-\d{2}T/u);
+
     const attentionPlan = await post(
       ws(`/attention/${card.cardId}/presentation`),
       {
@@ -429,6 +446,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(capabilities).toContain('simulation.promote');
     expect(capabilities).toContain('memory.review.approve');
     expect(capabilities).toContain('attention.emit');
+    expect(capabilities).toContain('attention.view');
     expect(capabilities).toContain('attention.dismiss');
     const status = await get('/api/status');
     expect(status.store.gateReceiptCount).toBe(receipts.receipts.length);
@@ -522,5 +540,51 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(bad.status).toBe(400);
     const missing = await fetch(`${base}/api/nothing`);
     expect(missing.status).toBe(404);
+  });
+
+  it('retracts active authority through the same server-rendered confirmation gate', async () => {
+    const before = await get(ws('/memories'));
+    const active = before.memories.find(
+      (entry: any) => entry.status === 'active',
+    );
+    expect(active.reviewPresentation.RETRACT.action).toBe('RETRACT');
+    expect(active.reviewContextSha256.RETRACT).toMatch(
+      /^sha256:[0-9a-f]{64}$/u,
+    );
+
+    const forged = await fetch(`${base}${ws('/review')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base },
+      body: JSON.stringify({
+        memoryId: active.memoryId,
+        expectedVersion: active.version,
+        action: 'RETRACT',
+        rationale: null,
+        renderedContextSha256: `sha256:${'0'.repeat(64)}`,
+      }),
+    });
+    expect(forged.status).toBe(409);
+
+    const result = await post(ws('/review'), {
+      memoryId: active.memoryId,
+      expectedVersion: active.version,
+      action: 'RETRACT',
+      rationale: null,
+      renderedContextSha256: active.reviewContextSha256.RETRACT,
+    });
+    expect(result).toMatchObject({
+      outcome: 'confirmed_executed',
+      verdict: 'CONFIRM_REQUIRED',
+      memory: { status: 'retracted', version: active.version + 1 },
+    });
+
+    const after = await get(ws('/memories'));
+    expect(
+      after.memories.find((entry: any) => entry.memoryId === active.memoryId),
+    ).toMatchObject({ status: 'retracted' });
+    const receipts = await get(ws('/receipts'));
+    expect(
+      receipts.receipts.at(-1).proposal.capabilityId,
+    ).toBe('memory.retract');
   });
 });

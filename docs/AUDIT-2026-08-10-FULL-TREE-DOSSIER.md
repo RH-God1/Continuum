@@ -10,6 +10,13 @@ A concurrent session was actively editing this tree while the audit ran (see *Pr
 so each entry must be re-checked against current bytes before it is fixed — at least one finding
 (export symlink escape) was already repaired by that session mid-audit.
 
+> **Remediation notice (2026-08-11).** The findings and line numbers below remain the
+> historical hand-off against the recorded bytes. Subsequent repair tasks addressed
+> them and the current root gate passes 358 formal paths and 783 tests; current
+> evidence is recorded in `docs/TEST_REPORT.md` §14 and `docs/STATUS.md`. Do not read
+> the original count as a current open-defect count. No independent re-audit has been
+> performed.
+
 ## Summary
 
 | severity | count |
@@ -2730,8 +2737,8 @@ A future change adds a top-level directory, or pastes the predecessor repository
 S=/private/tmp/claude-501/-Users-r-Claude/0ba6a1b9-09a0-44f3-b2a6-f1ef0cf7ee6b/scratchpad/audit2/worker-broker-scripts
 mkdir -p $S/bnd/{apps/x,packages/y,scripts,tests,docs,archive,tools} && cd $S/bnd && git init -q .
 ln -s /etc/hosts apps/x/linked.ts; ln -s /etc/hosts tools/linked.ts; ln -s /etc/hosts archive/linked.ts
-printf 'const p = "personal-brain-platform-architecture";\n' > apps/x/leak.ts
-printf 'const p = "/Users/x/Desktop/第二大脑/personal-brain-platform-architecture";\n' > scripts/leak.ts
+printf 'const p = "<forbidden-external-checkout-marker>";\n' > apps/x/leak.ts
+printf 'const p = "/Users/x/<forbidden-external-checkout-marker>";\n' > scripts/leak.ts
 printf 'const x = "<severed-name>";\n' > scripts/severed.ts
 printf 'import { predecessor } from "./x";\n' > tools/severed.ts
 node -e "const m=await import('/Users/r/Documents/ChatGPT/香港黑马/scripts/lib/repository-boundary.ts');console.log(JSON.stringify(m.auditRepositoryBoundary(process.argv[1]),null,2));" $S/bnd

@@ -1,7 +1,7 @@
 # Continuum Architecture
 
-> status: COLOPHON_MVP_LOCAL_OPERABLE + COLOPHON_SEAL_EXPERIMENTAL_LOCAL_OPERABLE_NOT_PRODUCTION + VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE
-> updated: 2026-08-10
+> status: COLOPHON_MVP_LOCAL_OPERABLE + COLOPHON_SEAL_EXPERIMENTAL_LOCAL_OPERABLE_NOT_PRODUCTION + VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE + MINDS_BROKER_PATH_OFFLINE_VERIFIED_HOST_ACL_BLOCKED
+> updated: 2026-08-11
 
 ## 1. 产品边界
 
@@ -34,13 +34,13 @@ Counterparty Signature、Independent Transparency Receipt 或生产 Seal。
 | `packages/colophon` | REQUIRED | UNIT_VERIFIED | Artifact/Capsule/Context 摘要、私有上下文单调收窄、谱系状态机、重放与 recall 分类；无网络/Key/SQLite |
 | `packages/colophon-seal` | REQUIRED_EXPERIMENTAL | LOCAL_OPERABLE_NOT_PRODUCTION | 实验 Canonical Claim、域分离 Commitment、Ed25519 证据、角色策略、Merkle/Checkpoint、签名 Receipt/Status、纯数据 Bundle 与逐属性 Verifier；无网络/SQLite/私钥持久化 |
 | `packages/continuum-memory-domain` | REQUIRED | UNIT_VERIFIED | 证据绑定、状态机、冲突候选、召回防火墙、诚实和入选规则 |
-| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v12 记忆/Colophon 权威、Seal 验证观察、审计／回执、Personal Trust Lens explanation、Workspace-scoped agency 投影、事务、重放、完整性和 Anchor 绑定准入 |
-| `packages/minds-adapter` | FOUNDATIONAL | CONTRACT_VERIFIED | 第一方 HTTP Transport、Alias、隐私出站、预算、回复恢复与严格输出验证 |
+| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v13 记忆/Colophon 权威、Seal 验证观察、独立 Workspace 操作者绑定、审计／回执、Personal Trust Lens explanation、Workspace-scoped agency 投影、事务、重放、完整性和 Anchor 绑定准入 |
+| `packages/minds-adapter` | FOUNDATIONAL | CONTRACT_VERIFIED | 第一方 HTTP/Broker Transport、Alias、隐私出站、持久准入、固定操作短期授权、预算、回复恢复与严格输出验证 |
 | `packages/bazaar-trust-lens` | BENEFICIAL | LOCAL_OPERABLE_READONLY_CATALOG_VERIFIED | 公开 Bazaar 的只读候选能力尽调、证据分层、独立报告与本地 delta；不进入记忆权威或 Equip 路径 |
 | `packages/controller` | REQUIRED | INTEGRATED | Capture、审阅／裁决、Grounded Recall、Colophon/Seal 模型外计划与 human-only Gate、Continue Work、Attention、Promotion、Live Gates，以及选择性上下文的 Personal Trust Lens 编排／重放 |
 | `packages/agency` | REQUIRED | UNIT_VERIFIED | 确定性智能体引擎：约束图、上下文编译、计划推导、授权解析、影响传播、双向可靠性 |
 | `packages/reconciliation` | FOUNDATIONAL | UNIT_VERIFIED | 用量对账与原生记忆置换观测的本地半环 |
-| `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；Colophon preview/prepare/execute 零 Minds；Seal verify 只读、导入经精确确认且列表不返回 Bundle/Trust Key；公开 Trust Lens 永远可用，服务端凭据齐备时仅增加一个两步精确确认的 `explanation` 消耗接口；信号驱动优雅停机 |
+| `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；Colophon preview/prepare/execute 零 Minds；Seal verify 只读、导入经精确确认且列表不返回 Bundle/Trust Key；公开 Trust Lens 永远可用，Broker/身份/预算齐备时仅增加一个两步精确确认的 `explanation` 消耗接口；API 进程不持有 Key；信号驱动优雅停机 |
 | `apps/web` | REQUIRED | LOCAL_OPERABLE | Creator Colophon Page + Seal Laboratory + Continuity Desk；真实本地 API、精确确认、Provider unknown、实验 Profile 与法律 claim 边界持续可见 |
 | `apps/colophon-verifier` | REQUIRED_EXPERIMENTAL | LOCAL_OPERABLE_NOT_INDEPENDENT_IMPLEMENTATION | 无网络/私钥/SQLite 的分离 CLI，精确 canonical file + 外部 Trust Store；复用同一核心，只提供进程边界 |
 | `apps/desktop` | REQUIRED（桌面落地目标） | LOCAL_OPERABLE | `Continuum.app` 薄壳启动器：读取非秘密身份记录，启动/打开/停止本地面；不读秘密、不复制数据 |
@@ -281,8 +281,9 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
 Workspace Head Vector、摘要和只追加 Checkpoint。首次 bootstrap 必须显式声明已经有
 验证过的恢复基线；以后缺锚、实例不匹配、Head 倒退或向量不符都失败关闭。
 
-当前 v2 Anchor 载荷覆盖全部已登记的 authority journals；v1 Anchor 仍按较窄的
-Memory Journal 范围如实上报，不能被描述成全覆盖。该设计不抵抗能同时替换主库与
+当前 v4 Anchor 载荷覆盖 Schema v13 的全部已登记 authority journals，包括独立
+Workspace 操作者绑定；v1—v3 Anchor 按各自较窄范围如实上报，不能被描述成当前
+全覆盖。该设计不抵抗能同时替换主库与
 Anchor 的管理员，也不是远程 WORM。跨设备恢复依赖 `BACKUP_MANIFEST.md` 中的验证
 快照。
 
@@ -303,28 +304,31 @@ prepare 和 execute。preview 不写权威；prepare 的计划只驻留有界内
 必须重做；execute 重验 Workspace、展示摘要、TTL 和最新 project slice。该路径没有
 Minds Transport、自动 Circle、发布、Equip 或 Cognition 消耗。
 
-API main 只从服务端环境读取 Minds Key，永不把值返回给 Web。环境不完整时，公开
-Bazaar search/inspect/prepare 继续运行，`/trust-lens/explain` 返回 503；环境完整时，
-它是 API 唯一的真实 Minds 调用路由，并要求 prepare 生成的 payload SHA-256 与
-presentation SHA-256 都原样回显。其他付费入口仍只存在于 `scripts/live-minds.ts`。
+API main 主动删除继承的旧 Minds Key 环境变量，真实调用只能经原生 Secret Broker；
+环境不完整时，公开 Bazaar search/inspect/prepare 继续运行，
+`/trust-lens/explain` 返回 503。环境完整时，它是 API 唯一的真实 Minds 调用路由，
+并要求 prepare 生成的一次性 token、payload SHA-256 与 presentation SHA-256 全部
+匹配；token 在 Provider 交互前消费，执行期 guard 还会把实际 context 重新绑定到同一
+payload。其他付费入口仍只存在于 `scripts/live-minds.ts`。
 
-远端回复与本地事务之间崩溃可能留下 STARTED-only。默认 preflight 阻止盲重试；检查
-持久审计与 Minds 历史后，可以在重启时用
-`CONTINUUM_ACKNOWLEDGE_DANGLING=min_<uuid>[,...]` 精确确认旧 interaction，从而恢复
-运行。该确认不删除或伪造 completion，也不能预先放行未来调用。
+远端回复与本地事务之间崩溃可能留下 STARTED-only。默认 preflight 阻止盲重试；
+浏览器路径没有环境变量重试绕过。操作者必须用 CLI 检查持久审计与 Minds 历史，再对
+精确旧 interaction 执行恢复流程；该确认不删除或伪造 completion，也不能预先放行
+未来调用。
 
 桌面启动器 `Continuum.app` 不读取秘密，因此默认只启动上述无消耗公开面并打开
 浏览器；拒绝停止端口上非 Continuum API 的进程；Store 完整性非 verified 时
 先警告再打开。Transport 对幂等 GET 允许单次有界连接级重试；POST 一律不做
 连接级重试（重置后的重试可能重复发送与重复计费）。
 
-Codex／Claude Code 的凭据边界由 ADR-007 的独立本机 Broker 承担，不复用桌面 API
-进程的环境变量。Keychain 只授权签名 Broker；Agent/MCP 只经 `0600` Unix Socket
-选择编译期 provider/operation，Broker 依固定 origin、认证和参数模板读 Key 并调用 API。
-MCP annotation 只是提示，安全执行边界是 Keychain ACL、操作 allowlist、固定 URL 模板、
-拒绝重定向和响应降敏。该读取面与 Personal Trust Lens 的付费 explanation 路径没有
-隐式授权关系。Shell `minds` 兼容入口复用同一无 Key channel，只开放已登记的只读
-operation；旧的 `with-minds-keychain <任意进程>` 注入模型保持禁止。
+Codex／Claude Code、CLI 与本地 API 共用 ADR-007 的独立本机 Broker，不复用进程环境
+Key。Keychain 只授权签名 Broker；调用方只经 `0600` Unix Socket 选择编译期
+provider/operation。六项 GET 只能走 read lane；`conversation.create` 与
+`message.send` 只能走 external-effect lane，并要求 Adapter 在持久 STARTED 与完整
+准入后生成的短期、参数摘要绑定票据。MCP annotation 只是提示，安全执行边界是
+Keychain ACL、双 lane、票据、固定 URL/body 模板、拒绝重定向和响应降敏。Shell
+`minds` 兼容入口仍只开放已登记的只读 operation；旧的
+`with-minds-keychain <任意进程>` 注入模型保持禁止。
 
 ## 7. 启动与恢复顺序
 

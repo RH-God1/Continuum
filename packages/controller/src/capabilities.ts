@@ -73,12 +73,17 @@ export const deriveCapabilityRiskLevel = (
       ? 'medium'
       : 'low';
 
-const FIFTEEN_MINUTES_MS = 15 * 60 * 1_000;
+/**
+ * One confirmation decision window across gate-dispatched and dedicated
+ * Minds flows. Exported so the adapter admission boundary cannot drift from
+ * the registry that describes the owner's decision.
+ */
+export const DEFAULT_DECISION_TTL_MS = 15 * 60 * 1_000;
 
 const obligations = (
   overrides: Partial<PolicyObligations> = {},
 ): PolicyObligations => ({
-  decisionTtlMs: FIFTEEN_MINUTES_MS,
+  decisionTtlMs: DEFAULT_DECISION_TTL_MS,
   rateLimitPerDay: null,
   notifyOwner: false,
   requireRenderedContextHash: false,
@@ -133,6 +138,29 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     idempotencyRule:
       '提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废。门本身没有 requestId 重放分支：重复提交会产生第二份回执，由 expectedVersion 与 CAS 切片阻止重复生效',
     failureRecovery: '同审阅批准：失败零权威事件，仅失败回执',
+  },
+  {
+    capabilityId: 'memory.retract',
+    title: '撤回权威记忆',
+    summary: '由 Workspace 所有者把 Active 权威记忆置为 retracted 终态。',
+    effectDomain: 'memory_authority',
+    reversibility: 'compensable',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+    inputContract:
+      'ProposalGate.compileReview — { memoryId, expectedVersion, action: "RETRACT", rationale }',
+    outputContract: 'ExecutionReceipt + 更新后的 MemoryRecord（retracted）',
+    prerequisiteState:
+      '记忆处于 active；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要',
+    expectedEvents: ['memory_events：MEMORY_RETRACTED', 'gate_receipts：confirmed_executed'],
+    idempotencyRule:
+      '提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废；同一 requestId 的控制器操作可安全重放',
+    failureRecovery:
+      '撤回事件与成功回执同事务；失败只追加失败回执，原 Active 记忆保持不变',
   },
   {
     capabilityId: 'conflict.resolve',
@@ -199,7 +227,10 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     requiredApprover: 'owner_human',
     allowedPrincipals: ['human'],
     taintSensitive: true,
-    taintCap: 'SIMULATION_ONLY',
+    // Recall is a real egress, not a simulation. External-derived memories
+    // may leave only after the independent Workspace operator approves the
+    // exact current egress manifest; adapter-level admission enforces it.
+    taintCap: 'CONFIRM_REQUIRED',
     /**
      * No notifyOwner here, deliberately. The obligation is discharged by an
      * attention rule that derives notices from gate receipts, and a
@@ -308,7 +339,9 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     // External-untrusted evidence therefore cannot be auto-emitted.
     taintSensitive: true,
     taintCap: 'SIMULATION_ONLY',
-    obligations: obligations({ rateLimitPerDay: 7, notifyOwner: true }),
+    // The card is itself the notice. Marking it notifyOwner created a
+    // recursive obligation that the derivation layer then had to suppress.
+    obligations: obligations({ rateLimitPerDay: 7, notifyOwner: false }),
     dispatch: 'gate',
     inputContract:
       'AttentionDeskController.sweep — 注册规则（ruleId@version）确定性派生的 AttentionCard',
@@ -322,6 +355,29 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     ],
     idempotencyRule: '开放去重键抑制重复发射；handled 卡不重复发射',
     failureRecovery: '被拒发射只留拒绝回执；下一次 sweep 从当前状态重新推导',
+  },
+  {
+    capabilityId: 'attention.effectnotice.emit',
+    title: '发出不可过期的效果告知',
+    summary:
+      '把已成功回执中的 notifyOwner 义务变成可查询的 AttentionItem；这是责任记录，不与一般建议卡竞争每日发射预算。',
+    effectDomain: 'attention',
+    reversibility: 'reversible',
+    requiredApprover: 'none',
+    allowedPrincipals: ['worker'],
+    taintSensitive: true,
+    taintCap: 'SIMULATION_ONLY',
+    obligations: obligations({ notifyOwner: false }),
+    dispatch: 'gate',
+    inputContract:
+      'AttentionDeskController.sweep — attention.effect-notice 规则从尚未处理的成功 Gate 回执确定性派生的 effect_notice',
+    outputContract: 'attention_items 投影中的效果告知 + Gate 回执',
+    prerequisiteState:
+      '源回执声明 notifyOwner，结果为成功，且稳定去重键未被打开或处理',
+    expectedEvents: ['attention_events：emitted', 'gate_receipts'],
+    idempotencyRule: '每个源 Proposal 的 effect_notice 去重键唯一',
+    failureRecovery:
+      '不会因时间窗口或一般卡预算丢失；后续 sweep 继续派生，直到成功落库或已处理',
   },
   {
     capabilityId: 'attention.dismiss',
@@ -344,6 +400,28 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     expectedEvents: ['attention_events：dismissed/snoozed/acted', 'gate_receipts'],
     idempotencyRule: '终态卡片拒绝再次操作；门没有 requestId 重放分支',
     failureRecovery: '失败不改变卡片状态；重新读取卡片后重试',
+  },
+  {
+    capabilityId: 'attention.view',
+    title: '确认已查看注意力卡片',
+    summary:
+      '记录人类确实查看过仍处于 Active 的卡片；不关闭、不延后，也不提升卡片内容的权威。',
+    effectDomain: 'attention',
+    reversibility: 'reversible',
+    requiredApprover: 'none',
+    allowedPrincipals: ['human'],
+    taintSensitive: false,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations(),
+    dispatch: 'gate',
+    inputContract:
+      'AttentionDeskController.act — { cardId, action: viewed, snoozedUntil: null }',
+    outputContract: 'attention_events：viewed；卡片保持 active',
+    prerequisiteState: '卡片存在并处于 active',
+    expectedEvents: ['attention_events：viewed', 'gate_receipts：executed'],
+    idempotencyRule:
+      '每次显式查看均可追加独立事件；网页在首次记录后显示已阅而不重复提示',
+    failureRecovery: '事件与回执同事务；失败时不声称已阅',
   },
   {
     capabilityId: 'colophon.project.create',
@@ -457,6 +535,32 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     expectedEvents: ['colophon_lineage_events：disputed', 'gate_receipts：confirmed_executed'],
     idempotencyRule: '争议身份唯一；纠正继续使用新事件表达',
     failureRecovery: '失败不改变项目；既有历史始终保留',
+  },
+  {
+    capabilityId: 'colophon.project.dispute.resolve',
+    title: '解决谱系争议',
+    summary:
+      '追加同一争议的 resolved 视图，保留 open 事件，并恢复提出争议前的 active／approved／published 状态。',
+    effectDomain: 'lineage_authority',
+    reversibility: 'compensable',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+    inputContract:
+      'ProposalGate.compileColophonMutation — disputed event carrying the resolved view of an existing open dispute',
+    outputContract:
+      'resolved LineageDispute projection + restored pre-dispute project state + ExecutionReceipt',
+    prerequisiteState:
+      '项目处于 disputed；disputeId 精确指向唯一 open 争议；解决者是独立 Workspace 操作员',
+    expectedEvents: [
+      'colophon_lineage_events：disputed(status=resolved)',
+      'gate_receipts：confirmed_executed',
+    ],
+    idempotencyRule: 'resolved 争议不能再次解决；同一 disputeId 只有一个当前投影视图',
+    failureRecovery: '失败保持 disputed；open 事件和既有谱系不被改写',
   },
   {
     capabilityId: 'colophon.project.publish',
@@ -643,6 +747,29 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     idempotencyRule:
       '同 effectKey 的进行中动作阻止重复请求——这是真正的幂等边界；门本身没有 requestId 重放分支',
     failureRecovery: '请求与授权同事务；失败零动作状态',
+  },
+  {
+    capabilityId: 'action.cancel',
+    title: '取消尚未执行的真实动作',
+    summary:
+      '释放一个仍处于 authorized 的动作与 effectKey；不会调用适配器，也不会伪装成补偿。',
+    effectDomain: 'agency_authority',
+    reversibility: 'reversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'gate',
+    inputContract: 'ProposalGate.compileActionCancellation — { actionId }',
+    outputContract: 'ExecutionReceipt + action_state（cancelled）',
+    prerequisiteState:
+      '动作处于 authorized，尚未写入 started；确认哈希绑定服务端渲染的完整动作请求与当前状态',
+    expectedEvents: ['action_events：cancelled', 'gate_receipts：confirmed_executed'],
+    idempotencyRule:
+      'cancelled 为终态；状态切片与 SQLite 转移约束阻止重复取消或取消已开始动作',
+    failureRecovery:
+      '取消事件与回执同事务；失败时动作保持 authorized，effectKey 继续被占用',
   },
   {
     capabilityId: 'action.reconcile',

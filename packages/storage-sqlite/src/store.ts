@@ -45,6 +45,7 @@ import {
   PolicyDecisionSchema,
   PersonalTrustLensExplanationRecordSchema,
   PrincipalIdSchema,
+  ProposalIdSchema,
   ProposalEnvelopeSchema,
   RequestIdSchema,
   ServiceIdSchema,
@@ -53,9 +54,12 @@ import {
   SourceEventIdSchema,
   SourceEventSchema,
   UserIdSchema,
+  WorkspaceOperatorBindingSchema,
   WorkspaceIdSchema,
+  agencyInitialStatus,
   agencyRecordKind,
   agencyRecordStatus,
+  agencyStatusTransitionAllowed,
   type ActionEvent,
   type AgencyEvent,
   type AgencyRecord,
@@ -79,6 +83,7 @@ import {
   type ProposalEnvelope,
   type SimulationRecord,
   type SourceEvent,
+  type WorkspaceOperatorBinding,
 } from '@continuum/contracts';
 import {
   assertColophonLineageEventIntegrity,
@@ -122,6 +127,7 @@ import {
   CONTINUUM_SQLITE_APPLICATION_ID,
   CONTINUUM_SQLITE_SCHEMA,
   CONTINUUM_SQLITE_SCHEMA_VERSION,
+  CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK,
   CONTINUUM_SQLITE_V3_TO_V4,
   CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION,
 } from './schema.js';
@@ -273,6 +279,25 @@ const ATTENTION_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   expired: new Set(['active', 'snoozed']),
 };
 
+const authorizingCapabilityForAttention = (
+  event: AttentionLifecycleEvent,
+): string | null => {
+  if (event.kind === 'emitted') {
+    return event.card?.kind === 'effect_notice'
+      ? 'attention.effectnotice.emit'
+      : 'attention.emit';
+  }
+  if (event.kind === 'viewed') return 'attention.view';
+  if (
+    event.kind === 'dismissed' ||
+    event.kind === 'snoozed' ||
+    event.kind === 'acted'
+  ) {
+    return 'attention.dismiss';
+  }
+  return null;
+};
+
 const attentionEventFromRow = (row: SQLiteRow): AttentionLifecycleEvent =>
   AttentionLifecycleEventSchema.parse(
     jsonObject(rowString(row, 'payload_json'), 'attention event'),
@@ -327,8 +352,8 @@ const V2_AUXILIARY_JOURNALS: readonly (readonly [string, string, string])[] =
   ] as const);
 
 /**
- * Anchor payload v3 covers every append-only primary authority table that
- * can advance independently of memory_events. The exact last row is hashed
+ * Anchor payload v3 covers every append-only primary authority table through
+ * schema v12 that can advance independently of memory_events. The exact last row is hashed
  * rather than naming one hand-selected digest column; this binds journals
  * such as delegation_uses that predate per-row digest storage, and prevents
  * a newly added indexed field from silently falling outside the Anchor.
@@ -354,6 +379,13 @@ const V3_AUTHORITY_JOURNALS: readonly (readonly [string, string])[] =
     ['colophon_seal_verifications', 'verification_sequence'],
   ] as const);
 
+/** Schema-v13 anchor payload: v3 plus independent Workspace ownership. */
+const V4_AUTHORITY_JOURNALS: readonly (readonly [string, string])[] =
+  Object.freeze([
+    ...V3_AUTHORITY_JOURNALS,
+    ['workspace_operator_bindings', 'binding_sequence'] as const,
+  ]);
+
 /**
  * Tables whose rows are authoritative or append-only security evidence.
  * Their writes must originate from a narrow store-controlled section and
@@ -371,6 +403,7 @@ const AUTHORITY_WRITE_TABLES = new Set([
   'delegation_uses',
   'attention_events',
   'minds_principal_bindings',
+  'workspace_operator_bindings',
   'continuum_instance',
   'journal_anchor_bindings',
   'agency_events',
@@ -385,9 +418,9 @@ const AUTHORITY_WRITE_TABLES = new Set([
 
 /** One human-gated capability authorises each Colophon lineage transition. */
 const authorizingCapabilityForColophon = (
-  eventKind: ColophonLineageEvent['body']['kind'],
+  body: ColophonLineageEvent['body'],
 ): string => {
-  switch (eventKind) {
+  switch (body.kind) {
     case 'created':
       return 'colophon.project.create';
     case 'capsule_approved':
@@ -398,7 +431,9 @@ const authorizingCapabilityForColophon = (
     case 'approved':
       return 'colophon.project.approve';
     case 'disputed':
-      return 'colophon.project.dispute';
+      return body.dispute.status === 'resolved'
+        ? 'colophon.project.dispute.resolve'
+        : 'colophon.project.dispute';
     case 'published':
       return 'colophon.project.publish';
     case 'boundary_changed':
@@ -434,7 +469,7 @@ const AUTHORIZING_CAPABILITY_BY_STAGE: Readonly<
 > = {
   requested: 'action.request',
   authorized: 'action.request',
-  cancelled: 'action.request',
+  cancelled: 'action.cancel',
   compensation_settled: 'action.compensate',
   reconciling: 'action.reconcile',
   // null = the action's own capability authorizes this stage.
@@ -877,6 +912,7 @@ export interface StoreStatus {
   readonly simulationCount: number;
   readonly attentionEventCount: number;
   readonly mindsPrincipalBindingCount: number;
+  readonly workspaceOperatorBindingCount: number;
   readonly agencyEventCount: number;
   readonly actionEventCount: number;
   readonly outcomeObservationCount: number;
@@ -902,6 +938,7 @@ export interface StoreStatus {
     | 'not_configured'
     | 'memory_journal_only'
     | 'registered_authority_journals_v2'
+    | 'registered_authority_journals_v3'
     | 'all_authority_journals';
 }
 
@@ -925,7 +962,9 @@ export interface RawAuthorityRow {
   readonly digest: string;
 }
 
-const MIGRATABLE_SCHEMA_VERSIONS = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+const MIGRATABLE_SCHEMA_VERSIONS = new Set([
+  2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+]);
 
 type V3MigrationShape =
   | 'released_v3'
@@ -1354,6 +1393,7 @@ export class ContinuumSQLiteStore {
     | 'not_configured'
     | 'memory_journal_only'
     | 'registered_authority_journals_v2'
+    | 'registered_authority_journals_v3'
     | 'all_authority_journals' = 'not_configured';
   #transactionDepth = 0;
   #authorityWritePermitDepth = 0;
@@ -1723,6 +1763,9 @@ export class ContinuumSQLiteStore {
       this.#withAuthorityWritePermit(() =>
         this.#database.exec(CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION),
       );
+      this.#database.exec(CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK);
+    } else if (userVersion >= 9 && userVersion <= 12) {
+      this.#database.exec(CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK);
     }
     this.#database.exec(CONTINUUM_SQLITE_SCHEMA);
     if (userVersion !== CONTINUUM_SQLITE_SCHEMA_VERSION) {
@@ -2027,7 +2070,9 @@ export class ContinuumSQLiteStore {
         !isV1 &&
         (Object.keys(rawPayload as Record<string, unknown>).sort().join(',') !==
           'heads,journals,version' ||
-          (payloadVersion !== 2 && payloadVersion !== 3))
+          (payloadVersion !== 2 &&
+            payloadVersion !== 3 &&
+            payloadVersion !== 4))
       ) {
         return fail('journal anchor payload version or shape is unsupported');
       }
@@ -2051,14 +2096,18 @@ export class ContinuumSQLiteStore {
           ? 'memory_journal_only'
           : payloadVersion === 2
             ? 'registered_authority_journals_v2'
-            : 'all_authority_journals';
+            : payloadVersion === 3
+              ? 'registered_authority_journals_v3'
+              : 'all_authority_journals';
       const currentHeads = this.#currentJournalAnchorHeads();
       const currentPayload: JsonValue =
         payloadVersion === 1
           ? (currentHeads as unknown as JsonValue)
           : payloadVersion === 2
             ? this.#journalAnchorPayloadV2(currentHeads)
-            : this.#journalAnchorPayloadV3(currentHeads);
+            : payloadVersion === 3
+              ? this.#journalAnchorPayloadV3(currentHeads)
+              : this.#journalAnchorPayloadV4(currentHeads);
       const currentDigest = sha256CanonicalJson(currentPayload);
       if (currentDigest !== storedDigest) {
         issues.push(
@@ -2181,7 +2230,9 @@ export class ContinuumSQLiteStore {
     );
   }
 
-  #v3AuthorityJournalHeads(): readonly {
+  #authorityJournalHeads(
+    journals: readonly (readonly [string, string])[],
+  ): readonly {
     readonly journal: string;
     readonly rows: number;
     readonly tailDigest: string;
@@ -2191,7 +2242,7 @@ export class ContinuumSQLiteStore {
       rows: number;
       tailDigest: string;
     }[] = [];
-    for (const [table, sequenceColumn] of V3_AUTHORITY_JOURNALS) {
+    for (const [table, sequenceColumn] of journals) {
       const count = rowNumber(
         this.#database
           .prepare(`SELECT COUNT(*) AS row_count FROM ${table}`)
@@ -2267,7 +2318,15 @@ export class ContinuumSQLiteStore {
     return {
       version: 3,
       heads,
-      journals: this.#v3AuthorityJournalHeads(),
+      journals: this.#authorityJournalHeads(V3_AUTHORITY_JOURNALS),
+    } as unknown as JsonValue;
+  }
+
+  #journalAnchorPayloadV4(heads: readonly JournalAnchorHead[]): JsonValue {
+    return {
+      version: 4,
+      heads,
+      journals: this.#authorityJournalHeads(V4_AUTHORITY_JOURNALS),
     } as unknown as JsonValue;
   }
 
@@ -2320,7 +2379,9 @@ export class ContinuumSQLiteStore {
         ? (heads as unknown as JsonValue)
         : this.#journalAnchorCoverage === 'registered_authority_journals_v2'
           ? this.#journalAnchorPayloadV2(heads)
-          : this.#journalAnchorPayloadV3(heads);
+          : this.#journalAnchorCoverage === 'registered_authority_journals_v3'
+            ? this.#journalAnchorPayloadV3(heads)
+            : this.#journalAnchorPayloadV4(heads);
     const headsDigest = sha256CanonicalJson(payload);
     const latest = this.#database
       .prepare(
@@ -2350,6 +2411,11 @@ export class ContinuumSQLiteStore {
   }
 
   #syncJournalAnchorInTransaction(): void {
+    // Migration rehearsal runs against an isolated serialized in-memory copy.
+    // It verifies authority and projection behaviour but cannot attach the
+    // real external Anchor; refusing every projection transaction here made
+    // the documented migration path unreachable for any anchor-bound DB.
+    if (this.#migrationRehearsal) return;
     if (this.#journalAnchorPath === null) {
       const bindingCount = rowNumber(
         this.#database
@@ -3277,6 +3343,73 @@ export class ContinuumSQLiteStore {
           bindingId: record.bindingId,
         });
       }
+      const operatorBindingTablePresent =
+        this.#database
+          .prepare(
+            `SELECT 1 AS present FROM sqlite_schema
+             WHERE type = 'table' AND name = 'workspace_operator_bindings'`,
+          )
+          .get() !== undefined;
+      if (operatorBindingTablePresent) {
+      const operatorBindingRows = this.#database
+        .prepare(
+          `SELECT binding_sequence, binding_id, workspace_id,
+                  operator_user_id, binding_version, record_json,
+                  record_digest, created_at
+           FROM workspace_operator_bindings ORDER BY binding_sequence`,
+        )
+        .all() as SQLiteRow[];
+      let expectedOperatorBindingSequence = 1;
+      const latestOperatorBindingByWorkspace = new Map<
+        string,
+        { readonly version: number; readonly bindingId: string }
+      >();
+      for (const row of operatorBindingRows) {
+        const sequence = rowNumber(row, 'binding_sequence');
+        if (sequence !== expectedOperatorBindingSequence) {
+          fail(
+            `workspace operator binding sequence gap at ${String(expectedOperatorBindingSequence)}`,
+          );
+        }
+        expectedOperatorBindingSequence += 1;
+        const recordJson = jsonObject(
+          rowString(row, 'record_json'),
+          `workspace operator binding ${String(sequence)}`,
+        );
+        if (
+          sha256CanonicalJson(recordJson) !== rowString(row, 'record_digest')
+        ) {
+          fail(`workspace operator binding ${String(sequence)} digest mismatch`);
+        }
+        const record = WorkspaceOperatorBindingSchema.parse(recordJson);
+        if (
+          rowString(row, 'binding_id') !== record.bindingId ||
+          rowString(row, 'workspace_id') !== record.workspaceId ||
+          rowString(row, 'operator_user_id') !== record.operatorUserId ||
+          rowNumber(row, 'binding_version') !== record.bindingVersion ||
+          rowString(row, 'created_at') !== record.boundAt
+        ) {
+          fail(`workspace operator binding ${String(sequence)} index mismatch`);
+        }
+        const previous =
+          latestOperatorBindingByWorkspace.get(record.workspaceId) ?? null;
+        const expectedVersion = previous === null ? 1 : previous.version + 1;
+        const expectedSupersedes =
+          previous === null ? null : previous.bindingId;
+        if (
+          record.bindingVersion !== expectedVersion ||
+          record.supersedesBindingId !== expectedSupersedes
+        ) {
+          fail(
+            `workspace operator binding ${String(sequence)} breaks its Workspace supersession chain`,
+          );
+        }
+        latestOperatorBindingByWorkspace.set(record.workspaceId, {
+          version: record.bindingVersion,
+          bindingId: record.bindingId,
+        });
+      }
+      }
       const creationCompletions = this.#database
         .prepare(
           `SELECT interaction_id FROM mind_audit_events
@@ -3351,23 +3484,18 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`attention event ${String(sequence)} index mismatch`);
         }
-        // An emission claims it travelled the gate; the receipt must exist.
-        if (event.kind === 'emitted') {
-          if (event.proposalId === null) {
-            fail(
-              `attention emission ${event.attentionEventId} carries no proposal id`,
-            );
-          }
+        const attentionCapability = authorizingCapabilityForAttention(event);
+        if (attentionCapability !== null) {
           const pairedReceipt = this.#database
             .prepare(
               `SELECT 1 AS found FROM gate_receipts
-               WHERE proposal_id = ? AND capability_id = 'attention.emit'
+               WHERE proposal_id = ? AND capability_id = ?
                  AND outcome IN ('executed', 'confirmed_executed')`,
             )
-            .get(event.proposalId);
+            .get(event.proposalId, attentionCapability);
           if (pairedReceipt === undefined) {
             fail(
-              `attention emission ${event.attentionEventId} lacks its gate receipt`,
+              `attention event ${event.attentionEventId} lacks its ${attentionCapability} gate receipt`,
             );
           }
         }
@@ -3461,6 +3589,12 @@ export class ContinuumSQLiteStore {
           if (agencySnapshots.has(recordKey)) {
             fail(`agency record ${event.recordId} declared twice`);
           }
+          const initialStatus = agencyInitialStatus(event.record);
+          if (agencyRecordStatus(event.record) !== initialStatus) {
+            fail(
+              `agency record ${event.recordId} was declared in ${agencyRecordStatus(event.record)} instead of ${initialStatus}`,
+            );
+          }
         } else {
           const previous =
             agencySnapshots.get(recordKey) ??
@@ -3472,6 +3606,41 @@ export class ContinuumSQLiteStore {
             fail(
               `agency record ${event.recordId} update rewrites immutable identity`,
             );
+          }
+          if (!agencyStatusTransitionAllowed(previous.record, event.record)) {
+            fail(
+              `agency record ${event.recordId} illegally transitions from ${agencyRecordStatus(previous.record)} to ${agencyRecordStatus(event.record)}`,
+            );
+          }
+        }
+        if (
+          event.record.protocol === 'continuum.plan-task.v1' &&
+          event.record.status === 'done_verified'
+        ) {
+          const evidence =
+            event.record.completionEvidence ??
+            fail(`done_verified task ${event.recordId} has no evidence`);
+          for (const observationId of evidence.observationIds) {
+            const observation =
+              (this.#database
+              .prepare(
+                `SELECT action_id, workspace_id, matches_expected
+                 FROM outcome_observations WHERE observation_id = ?`,
+              )
+              .get(observationId) as SQLiteRow | undefined) ??
+              fail(
+                `done_verified task ${event.recordId} names an absent observation ${observationId}`,
+              );
+            if (
+              rowString(observation, 'workspace_id') !== event.workspaceId ||
+              rowNumber(observation, 'matches_expected') !== 1 ||
+              (evidence.actionIds.length > 0 &&
+                !evidence.actionIds.includes(rowString(observation, 'action_id')))
+            ) {
+              fail(
+                `done_verified task ${event.recordId} has invalid completion observation ${observationId}`,
+              );
+            }
           }
         }
         agencySnapshots.set(recordKey, {
@@ -3920,7 +4089,7 @@ export class ContinuumSQLiteStore {
             event.proposalId,
           );
           const capabilityId = authorizingCapabilityForColophon(
-            event.body.kind,
+            event.body,
           );
           const priorBatch = batchByProposal.get(proposalKey);
           if (
@@ -6117,7 +6286,7 @@ export class ContinuumSQLiteStore {
           event.workspaceId !== bundle.proposal.workspaceId ||
           event.projectId !== first.projectId ||
           event.proposalId !== bundle.proposal.proposalId ||
-          authorizingCapabilityForColophon(event.body.kind) !==
+          authorizingCapabilityForColophon(event.body) !==
             bundle.proposal.capabilityId,
       )
     ) {
@@ -6936,6 +7105,97 @@ export class ContinuumSQLiteStore {
     ) as readonly MindsPrincipalBinding[];
   }
 
+  /**
+   * Append the independently governed human operator for one Workspace.
+   * This chain intentionally has no mindId: replacing a remote seat cannot
+   * transfer local confirmation authority.
+   */
+  recordWorkspaceOperatorBinding(
+    rawRecord: unknown,
+  ): WorkspaceOperatorBinding {
+    this.#assertWritable();
+    const record = WorkspaceOperatorBindingSchema.parse(rawRecord);
+    return this.#transaction(() => {
+      const latest = this.#database
+        .prepare(
+          `SELECT binding_id, binding_version
+           FROM workspace_operator_bindings
+           WHERE workspace_id = ?
+           ORDER BY binding_version DESC LIMIT 1`,
+        )
+        .get(record.workspaceId) as SQLiteRow | undefined;
+      const expectedVersion =
+        latest === undefined ? 1 : rowNumber(latest, 'binding_version') + 1;
+      const expectedSupersedes =
+        latest === undefined ? null : rowString(latest, 'binding_id');
+      if (record.bindingVersion !== expectedVersion) {
+        fail(
+          `operator binding version ${String(record.bindingVersion)} does not continue the Workspace chain (expected ${String(expectedVersion)})`,
+        );
+      }
+      if (record.supersedesBindingId !== expectedSupersedes) {
+        fail('operator binding does not supersede the current Workspace binding');
+      }
+      const stored = cloneAndFreezeJson(record) as JsonValue;
+      this.#database
+        .prepare(
+          `INSERT INTO workspace_operator_bindings (
+             binding_id, workspace_id, operator_user_id, binding_version,
+             record_json, record_digest, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.bindingId,
+          record.workspaceId,
+          record.operatorUserId,
+          record.bindingVersion,
+          canonicalJson(stored),
+          sha256CanonicalJson(stored),
+          record.boundAt,
+        );
+      return record;
+    });
+  }
+
+  getActiveWorkspaceOperatorBinding(
+    rawWorkspaceId: string,
+  ): WorkspaceOperatorBinding | null {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const row = this.#database
+      .prepare(
+        `SELECT record_json FROM workspace_operator_bindings
+         WHERE workspace_id = ? ORDER BY binding_version DESC LIMIT 1`,
+      )
+      .get(workspaceId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return cloneAndFreezeJson(
+      WorkspaceOperatorBindingSchema.parse(
+        jsonObject(rowString(row, 'record_json'), 'workspace operator binding'),
+      ),
+    ) as WorkspaceOperatorBinding;
+  }
+
+  listWorkspaceOperatorBindings(
+    rawWorkspaceId: string,
+  ): readonly WorkspaceOperatorBinding[] {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const rows = this.#database
+      .prepare(
+        `SELECT record_json FROM workspace_operator_bindings
+         WHERE workspace_id = ? ORDER BY binding_sequence`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        WorkspaceOperatorBindingSchema.parse(
+          jsonObject(rowString(row, 'record_json'), 'workspace operator binding'),
+        ),
+      ),
+    ) as readonly WorkspaceOperatorBinding[];
+  }
+
   listSimulationRecords(rawWorkspaceId: string): readonly SimulationRecord[] {
     this.#assertOpen();
     const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
@@ -7031,14 +7291,12 @@ export class ContinuumSQLiteStore {
       AttentionLifecycleEventSchema.parse(event),
     );
     // This is the ungated maintenance path for clock-truth transitions only.
-    // Emissions must arrive through commitAttentionTransition, which pairs
-    // them with a gate receipt and honours the daily cap — otherwise the
-    // "every emission travels the gate" invariant would rest on caller
-    // discipline instead of the store.
+    // Every human interaction and every emission must arrive through
+    // commitAttentionTransition beside its exact Gate receipt.
     for (const event of events) {
-      if (event.kind === 'emitted') {
+      if (event.kind !== 'surfaced' && event.kind !== 'expired') {
         fail(
-          'attention emissions must be committed with their gate receipt, not appended directly',
+          'only surfaced/expired maintenance may bypass the attention Gate',
         );
       }
     }
@@ -7287,6 +7545,12 @@ export class ContinuumSQLiteStore {
       AttentionLifecycleEventSchema.parse(event),
     );
     const bundle = parseGateReceiptBundle(input);
+    if (
+      bundle.receipt.outcome !== 'executed' &&
+      bundle.receipt.outcome !== 'confirmed_executed'
+    ) {
+      fail('an attention transition requires a successful Gate receipt');
+    }
     for (const event of events) {
       if (event.proposalId !== bundle.proposal.proposalId) {
         fail('attention lifecycle event is not bound to its proposal');
@@ -7294,20 +7558,35 @@ export class ContinuumSQLiteStore {
       if (event.workspaceId !== bundle.proposal.workspaceId) {
         fail('attention lifecycle event crosses the workspace boundary');
       }
+      const requiredCapability = authorizingCapabilityForAttention(event);
+      if (requiredCapability === null) {
+        fail('maintenance attention events cannot be committed through the Gate');
+      }
+      if (bundle.proposal.capabilityId !== requiredCapability) {
+        fail(
+          `attention ${event.kind} requires capability ${requiredCapability}`,
+        );
+      }
     }
     const emissions = events.filter((event) => event.kind === 'emitted');
     const emissionCap = bundle.decision.obligations.rateLimitPerDay;
+    const isAccountabilityNotice =
+      bundle.proposal.capabilityId === 'attention.effectnotice.emit';
     if (emissions.length > 0 && emissions.length !== 1) {
       fail('a rate-limited attention transition must carry exactly one emission');
     }
-    if (emissions.length === 1 && emissionCap === null) {
+    if (
+      emissions.length === 1 &&
+      emissionCap === null &&
+      !isAccountabilityNotice
+    ) {
       fail('an attention emission decision must declare its daily cap');
     }
     this.#transaction(() => {
       if (emissions.length === 1 && emissionCap !== null) {
         this.#consumeRateLimitInTransaction({
           workspaceId: bundle.proposal.workspaceId,
-          capabilityId: 'attention.emit',
+          capabilityId: bundle.proposal.capabilityId,
           proposalId: bundle.proposal.proposalId,
           cap: emissionCap,
         });
@@ -7405,6 +7684,12 @@ export class ContinuumSQLiteStore {
               `agency record ${event.recordId} is already declared; corrections are updates or supersessions`,
             );
           }
+          const initialStatus = agencyInitialStatus(event.record);
+          if (agencyRecordStatus(event.record) !== initialStatus) {
+            fail(
+              `agency record ${event.recordId} must be declared in ${initialStatus}, not ${agencyRecordStatus(event.record)}`,
+            );
+          }
         } else {
           const existing =
             this.#agencyProjectionRow(event.workspaceId, event.recordId) ??
@@ -7421,26 +7706,48 @@ export class ContinuumSQLiteStore {
           if (previous.createdAt !== event.record.createdAt) {
             fail('an agency update cannot rewrite the record creation time');
           }
-          /**
-           * Terminal statuses are terminal. Without this, a revoked
-           * delegation grant could be flipped back to active by an update,
-           * quietly restoring a permission the owner withdrew.
-           */
-          const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
-            'revoked',
-            'expired',
-            'superseded',
-            'withdrawn',
-          ]);
           const previousStatus = agencyRecordStatus(previous);
           const nextStatus = agencyRecordStatus(event.record);
-          if (
-            TERMINAL_STATUSES.has(previousStatus) &&
-            nextStatus !== previousStatus
-          ) {
+          if (!agencyStatusTransitionAllowed(previous, event.record)) {
             fail(
-              `agency record ${event.recordId} is ${previousStatus}; a terminal status cannot be reopened`,
+              `agency record ${event.recordId} cannot transition from ${previousStatus} to ${nextStatus}`,
             );
+          }
+        }
+        if (
+          event.record.protocol === 'continuum.plan-task.v1' &&
+          event.record.status === 'done_verified'
+        ) {
+          const evidence =
+            event.record.completionEvidence ??
+            fail('done_verified task has no completion evidence');
+          for (const observationId of evidence.observationIds) {
+            const observation =
+              (this.#database
+                .prepare(
+                  `SELECT action_id, workspace_id, matches_expected
+                   FROM outcome_observations WHERE observation_id = ?`,
+                )
+                .get(observationId) as SQLiteRow | undefined) ??
+              fail(
+                `done_verified task ${event.recordId} names an absent observation ${observationId}`,
+              );
+            if (
+              rowString(observation, 'workspace_id') !== event.workspaceId ||
+              rowNumber(observation, 'matches_expected') !== 1
+            ) {
+              fail(
+                `done_verified task ${event.recordId} names an absent, cross-workspace, or non-matching observation ${observationId}`,
+              );
+            }
+            if (
+              evidence.actionIds.length > 0 &&
+              !evidence.actionIds.includes(rowString(observation, 'action_id'))
+            ) {
+              fail(
+                `done_verified task ${event.recordId} does not bind observation ${observationId} to a declared completion action`,
+              );
+            }
           }
         }
         const supersededId = supersededRecordId(event.record);
@@ -7887,12 +8194,36 @@ export class ContinuumSQLiteStore {
   ): Readonly<Record<string, number>> {
     this.#assertOpen();
     const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    return this.#delegationUsesByGrantId(workspaceId, null);
+  }
+
+  /**
+   * Predict the budget for a specific deterministic proposal. Its existing
+   * reservation is excluded for the same reason the transactional enforcer
+   * excludes it: replaying one decision is not a second delegated use.
+   */
+  delegationUsesByGrantIdExcludingProposal(
+    rawWorkspaceId: string,
+    rawProposalId: string,
+  ): Readonly<Record<string, number>> {
+    this.#assertOpen();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const proposalId = ProposalIdSchema.parse(rawProposalId);
+    return this.#delegationUsesByGrantId(workspaceId, proposalId);
+  }
+
+  #delegationUsesByGrantId(
+    workspaceId: string,
+    excludingProposalId: string | null,
+  ): Readonly<Record<string, number>> {
     const rows = this.#database
       .prepare(
         `SELECT grant_id, COUNT(*) AS used FROM delegation_uses
-         WHERE workspace_id = ? GROUP BY grant_id`,
+         WHERE workspace_id = ?
+           AND (? IS NULL OR proposal_id <> ?)
+         GROUP BY grant_id`,
       )
-      .all(workspaceId) as SQLiteRow[];
+      .all(workspaceId, excludingProposalId, excludingProposalId) as SQLiteRow[];
     const uses: Record<string, number> = {};
     for (const row of rows) {
       uses[rowString(row, 'grant_id')] = rowNumber(row, 'used');
@@ -8013,6 +8344,7 @@ export class ContinuumSQLiteStore {
            UNION ALL SELECT 1 FROM rate_limit_consumptions WHERE workspace_id = ?1
            UNION ALL SELECT 1 FROM attention_events WHERE workspace_id = ?1
            UNION ALL SELECT 1 FROM minds_principal_bindings WHERE workspace_id = ?1
+           UNION ALL SELECT 1 FROM workspace_operator_bindings WHERE workspace_id = ?1
            UNION ALL SELECT 1 FROM agency_events WHERE workspace_id = ?1
            UNION ALL SELECT 1 FROM action_events WHERE workspace_id = ?1
            UNION ALL SELECT 1 FROM outcome_observations WHERE workspace_id = ?1
@@ -8496,6 +8828,7 @@ export class ContinuumSQLiteStore {
     let simulationCount = 0;
     let attentionEventCount = 0;
     let mindsPrincipalBindingCount = 0;
+    let workspaceOperatorBindingCount = 0;
     let agencyEventCount = 0;
     let actionEventCount = 0;
     let outcomeObservationCount = 0;
@@ -8541,6 +8874,7 @@ export class ContinuumSQLiteStore {
         | 'simulation_records'
         | 'attention_events'
         | 'minds_principal_bindings'
+        | 'workspace_operator_bindings'
         | 'agency_events'
         | 'action_events'
         | 'outcome_observations'
@@ -8562,6 +8896,9 @@ export class ContinuumSQLiteStore {
       simulationCount = countTable('simulation_records');
       attentionEventCount = countTable('attention_events');
       mindsPrincipalBindingCount = countTable('minds_principal_bindings');
+      workspaceOperatorBindingCount = countTable(
+        'workspace_operator_bindings',
+      );
       agencyEventCount = countTable('agency_events');
       actionEventCount = countTable('action_events');
       outcomeObservationCount = countTable('outcome_observations');
@@ -8595,6 +8932,7 @@ export class ContinuumSQLiteStore {
       simulationCount,
       attentionEventCount,
       mindsPrincipalBindingCount,
+      workspaceOperatorBindingCount,
       agencyEventCount,
       actionEventCount,
       outcomeObservationCount,

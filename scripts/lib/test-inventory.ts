@@ -1,6 +1,8 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+const NODE_TEST_PATTERN = /\.(?:test|spec)\.[cm]?ts$/u;
+
 /**
  * Resolve concrete root tests before invoking Node; an empty glob is a failure.
  *
@@ -24,16 +26,17 @@ export const discoverNodeTestFiles = (directory: string): readonly string[] => {
       const path = join(current, entry.name);
       if (entry.isDirectory()) {
         walk(path);
-      } else if (entry.isFile() && entry.name.endsWith('.test.ts')) {
+      } else if (entry.isFile() && NODE_TEST_PATTERN.test(entry.name)) {
         found.push(path);
+      } else if (
+        entry.isSymbolicLink() &&
+        NODE_TEST_PATTERN.test(entry.name)
+      ) {
+        throw new Error(`root test entry must not be a symbolic link: ${path}`);
       }
     }
   };
-  try {
-    walk(directory);
-  } catch {
-    return Object.freeze([]);
-  }
+  walk(directory);
   return Object.freeze(found.sort());
 };
 

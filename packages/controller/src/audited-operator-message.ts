@@ -4,10 +4,13 @@ import {
   WorkspaceIdSchema,
 } from '@continuum/contracts';
 import {
+  MindsEgressApprovalSchema,
   MindsAuditRecordSchema,
   conversationAlias,
   type MindsAuditRecord,
   type MindsClientPort,
+  type MindsEgressApproval,
+  type MindsInvocationScopedClientPort,
   type MindsMessage,
 } from '@continuum/minds-adapter';
 import { sha256CanonicalJson, sha256Utf8 } from '@continuum/memory-kernel';
@@ -29,6 +32,7 @@ export interface AuditedOperatorMessageOptions {
   readonly mindId: string;
   readonly workspaceId: string;
   readonly messageText: string;
+  readonly egressApproval: MindsEgressApproval;
   readonly minimumCognitionBalance: number;
   readonly timeoutMs: number;
   readonly interactionIdFactory: () => string;
@@ -58,9 +62,11 @@ export const sendAuditedOperatorMessage = async (
     options.interactionIdFactory(),
   );
   const alias = conversationAlias(workspaceId, 'followup');
-  const requestSha256 = sha256CanonicalJson(options.messageText);
+  const requestSha256 = `sha256:${sha256Utf8(options.messageText)}`;
+  const approval = MindsEgressApprovalSchema.parse(options.egressApproval);
   let started = false;
   let completed = false;
+  let remoteSubmissionAttempted = false;
   let cognitionBalanceBefore: number | null = null;
   let observedReplySha256: string | null = null;
 
@@ -103,16 +109,40 @@ export const sendAuditedOperatorMessage = async (
   };
 
   try {
-    append('STARTED', { occurredAt: options.now() });
+    const startedAt = CanonicalTimestampSchema.parse(options.now());
+    if (
+      approval.workspaceId !== workspaceId ||
+      approval.task !== 'followup' ||
+      approval.payloadSha256 !== sha256CanonicalJson(options.messageText) ||
+      approval.approvedAt > startedAt ||
+      approval.expiresAt <= startedAt
+    ) {
+      throw new AuditedOperatorMessageError(
+        'EGRESS_APPROVAL_INVALID',
+        'operator-message egress approval is absent, expired, or not bound to the exact message',
+      );
+    }
+    append('STARTED', { occurredAt: startedAt });
     started = true;
-    const mind = await options.client.getMind(options.mindId);
+    const candidate = options.client as Partial<MindsInvocationScopedClientPort>;
+    const client =
+      typeof candidate.forInvocation === 'function'
+        ? candidate.forInvocation({
+            interactionId,
+            workspaceId,
+            task: 'followup',
+            requestSha256,
+            egressApproval: approval,
+          })
+        : options.client;
+    const mind = await client.getMind(options.mindId);
     if (mind.mindId !== options.mindId || mind.isEnabled !== true) {
       throw new AuditedOperatorMessageError(
         'MIND_DISABLED',
         'configured Mind is absent, mismatched, or disabled',
       );
     }
-    const balance = await options.client.getCognitionBalance(options.mindId);
+    const balance = await client.getCognitionBalance(options.mindId);
     if (
       balance.mindId !== options.mindId ||
       !Number.isFinite(balance.cognition) ||
@@ -124,7 +154,7 @@ export const sendAuditedOperatorMessage = async (
       );
     }
     cognitionBalanceBefore = balance.cognition;
-    const conversation = await options.client.ensureConversation(
+    const conversation = await client.ensureConversation(
       alias,
       options.mindId,
     );
@@ -137,12 +167,13 @@ export const sendAuditedOperatorMessage = async (
         'conversation alias is bound to a different Mind',
       );
     }
-    const before = await options.client.getLatestHistoryFingerprint(alias);
-    await options.client.sendMessage({
+    const before = await client.getLatestHistoryFingerprint(alias);
+    remoteSubmissionAttempted = true;
+    await client.sendMessage({
       alias,
       messageText: options.messageText,
     });
-    const wait = await options.client.waitForReply({
+    const wait = await client.waitForReply({
       alias,
       timeoutMs: options.timeoutMs,
       sentMessageText: options.messageText,
@@ -195,7 +226,7 @@ export const sendAuditedOperatorMessage = async (
           ? rawError.code
           : 'OPERATOR_MESSAGE_FAILED';
       try {
-        append('FAILED', {
+        append(remoteSubmissionAttempted ? 'COMPLETION_UNKNOWN' : 'FAILED', {
           occurredAt: options.now(),
           ...(observedReplySha256 === null
             ? {}

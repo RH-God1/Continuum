@@ -8,17 +8,27 @@ import {
   sha256CanonicalJson,
   type JsonValue,
 } from '@continuum/memory-kernel';
+import {
+  MindsAdapterError,
+  conversationAlias,
+  type MindsInvocationAdmission,
+  type MindsInvocationAdmissionInput,
+} from '@continuum/minds-adapter';
 import type {
   ContinuumSQLiteStore,
   DanglingMindsInteraction,
 } from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
+import { DEFAULT_DECISION_TTL_MS } from './capabilities.js';
+
 /**
  * All gating logic for the live Minds entry points lives here so it is
  * unit-tested inside `pnpm check` while the network-touching script stays
- * outside the offline gate. Nothing in this module reads or prints the
- * Builder API key value — only its presence.
+ * outside the offline gate. Credential presence is deliberately absent from
+ * this configuration contract: only the installed native Broker may inspect
+ * Keychain, and live transport availability is proven by an actual Broker
+ * call rather than by inheriting a secret into this process.
  */
 
 const MIND_ID_SCHEMA = z.string().uuid();
@@ -40,12 +50,6 @@ export const resolveLiveEnvironment = (
   environment: Readonly<Record<string, string | undefined>>,
 ): LiveEnvironmentResolution => {
   const problems: string[] = [];
-  const apiKey = environment['MINDS_BUILDER_API_KEY'];
-  if (apiKey === undefined || apiKey.trim().length === 0) {
-    problems.push(
-      'MINDS_BUILDER_API_KEY is not configured; create a Builder API key in the Minds console and export it in the server environment (never paste it into chat, code, or logs)',
-    );
-  }
   const mindId = environment['CONTINUUM_MIND_ID'];
   if (mindId === undefined || !MIND_ID_SCHEMA.safeParse(mindId).success) {
     problems.push(
@@ -224,3 +228,113 @@ export const buildEgressManifest = (
   context: GroundedMemoryContext,
 ): EgressManifest =>
   buildExactEgressManifest('conversation', context.workspaceId, context);
+
+export interface StoreBackedMindsAdmissionOptions {
+  readonly store: ContinuumSQLiteStore;
+  readonly config: LiveEnvironmentConfig;
+  readonly windowStartIso: () => string;
+  readonly acknowledgedInteractionIds: () => readonly string[];
+  readonly cognitionSpendApproved: () => boolean;
+  readonly personalMemoryEgressApproved: () => boolean;
+  readonly observeManifest?: (manifest: EgressManifest) => void;
+}
+
+/**
+ * Durable preflight attached to the adapter itself. No live call can bypass
+ * dangling-interaction review or the daily cap by invoking a controller (or
+ * a new CLI entry) that forgot the historical caller-side spendGate().
+ */
+export class StoreBackedMindsAdmission implements MindsInvocationAdmission {
+  readonly #options: StoreBackedMindsAdmissionOptions;
+
+  constructor(options: StoreBackedMindsAdmissionOptions) {
+    this.#options = options;
+  }
+
+  assertCanInvoke(input: MindsInvocationAdmissionInput): void {
+    const preflight = runLivePreflight(
+      this.#options.store,
+      this.#options.config,
+      this.#options.windowStartIso(),
+      this.#options.acknowledgedInteractionIds(),
+    );
+    if (preflight.blocked) {
+      throw new MindsAdapterError(
+        preflight.remainingInWindow === 0
+          ? 'LOCAL_RATE_LIMIT'
+          : 'AUDIT_FAILURE',
+        `live Minds admission refused: ${preflight.reasons.join('; ')}`,
+      );
+    }
+    if (!this.#options.cognitionSpendApproved()) {
+      throw new MindsAdapterError(
+        'EGRESS_DENIED',
+        'live Minds admission requires explicit Cognition-spend consent',
+      );
+    }
+    if (
+      input.egressApproval.approvedBy !==
+      this.#options.config.operatorUserId
+    ) {
+      throw new MindsAdapterError(
+        'EGRESS_DENIED',
+        'live Minds egress approval is not owned by the configured Workspace operator',
+      );
+    }
+    const approvedAt = Date.parse(input.egressApproval.approvedAt);
+    const expiresAt = Date.parse(input.egressApproval.expiresAt);
+    if (
+      !Number.isSafeInteger(approvedAt) ||
+      !Number.isSafeInteger(expiresAt) ||
+      expiresAt - approvedAt > DEFAULT_DECISION_TTL_MS
+    ) {
+      throw new MindsAdapterError(
+        'EGRESS_DENIED',
+        'live Minds egress approval exceeds the capability-registry decision window',
+      );
+    }
+    const binding = this.#options.store.getActiveWorkspaceOperatorBinding(
+      input.workspaceId,
+    );
+    if (
+      binding === null ||
+      binding.operatorUserId !== this.#options.config.operatorUserId
+    ) {
+      throw new MindsAdapterError(
+        'EGRESS_DENIED',
+        'live Minds admission requires the configured user to be the active independent Workspace operator',
+      );
+    }
+    const seat = this.#options.store.getActiveMindsPrincipalBinding(
+      input.workspaceId,
+      this.#options.config.mindId,
+    );
+    if (
+      seat === null ||
+      seat.operatorUserId !== this.#options.config.operatorUserId ||
+      !seat.permittedOutboundTasks.includes(input.task) ||
+      seat.taskAliases[input.task] !==
+        conversationAlias(input.workspaceId, input.task)
+    ) {
+      throw new MindsAdapterError(
+        'EGRESS_DENIED',
+        'live Minds admission requires an active seat binding for the exact Workspace, operator, task, and deterministic alias',
+      );
+    }
+    const manifest = buildExactEgressManifest(
+      input.task,
+      input.workspaceId,
+      input.privateInput,
+    );
+    this.#options.observeManifest?.(manifest);
+    if (
+      manifest.memoryCount > 0 &&
+      !this.#options.personalMemoryEgressApproved()
+    ) {
+      throw new MindsAdapterError(
+        'EGRESS_DENIED',
+        `live Minds admission requires explicit approval of personal-memory egress payload ${manifest.payloadSha256}`,
+      );
+    }
+  }
+}

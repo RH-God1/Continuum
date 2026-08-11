@@ -288,19 +288,43 @@ export const ArtifactDerivationSchema = z
   })
   .strict();
 
-export const LineageDisputeSchema = z
-  .object({
-    protocol: z.literal('continuum.lineage-dispute.v1'),
-    disputeId: LineageDisputeIdSchema,
-    projectId: ColophonProjectIdSchema,
-    workspaceId: WorkspaceIdSchema,
-    contributionId: ObservedContributionIdSchema,
-    raisedBy: UserIdSchema,
-    reason: BoundedTextSchema,
-    status: z.literal('open'),
-    raisedAt: CanonicalTimestampSchema,
-  })
-  .strict();
+const lineageDisputeBase = {
+  protocol: z.literal('continuum.lineage-dispute.v1'),
+  disputeId: LineageDisputeIdSchema,
+  projectId: ColophonProjectIdSchema,
+  workspaceId: WorkspaceIdSchema,
+  contributionId: ObservedContributionIdSchema,
+  raisedBy: UserIdSchema,
+  reason: BoundedTextSchema,
+  raisedAt: CanonicalTimestampSchema,
+} as const;
+
+/**
+ * A resolution is another immutable lineage event carrying the same dispute
+ * identity and original facts. The projection replaces the open view with
+ * this resolved view; the earlier open event remains in the hash chain.
+ * Keeping both variants on the existing `disputed` event kind preserves
+ * compatibility with released SQLite CHECK constraints while still making
+ * resolution append-only and machine-verifiable.
+ */
+export const LineageDisputeSchema = z.discriminatedUnion('status', [
+  z
+    .object({
+      ...lineageDisputeBase,
+      status: z.literal('open'),
+    })
+    .strict(),
+  z
+    .object({
+      ...lineageDisputeBase,
+      status: z.literal('resolved'),
+      resolvedBy: UserIdSchema,
+      resolution: BoundedTextSchema,
+      resumeState: z.enum(['active', 'approved', 'published']),
+      resolvedAt: CanonicalTimestampSchema,
+    })
+    .strict(),
+]);
 
 export const ContributionRecallClassificationSchema = z.enum([
   'memory_match',

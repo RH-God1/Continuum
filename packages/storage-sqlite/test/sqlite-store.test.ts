@@ -626,7 +626,7 @@ describe('SQLite authority bootstrap and identity', () => {
     ]);
   });
 
-  it('anchors every registered authority journal in payload v3', () => {
+  it('anchors every registered authority journal in payload v4', () => {
     const databasePath = join(taskDirectory(), 'continuum.sqlite');
     const anchorPath = join(taskDirectory(), 'continuum-anchor.sqlite');
     const created = openStore(databasePath);
@@ -665,10 +665,11 @@ describe('SQLite authority bootstrap and identity', () => {
       version: number;
       journals: { journal: string }[];
     };
-    expect(payload.version).toBe(3);
+    expect(payload.version).toBe(4);
     expect(payload.journals.map((head) => head.journal)).toEqual(
       expect.arrayContaining([
         'journal_anchor_bindings',
+        'workspace_operator_bindings',
         'mind_audit_events',
         'validated_extractions',
         'grounded_receipts',

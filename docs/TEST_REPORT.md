@@ -1074,3 +1074,308 @@ data/live/continuum.sqlite
 
 因此，本轮裁决在授权的本地实验范围内已经实现、接线、审查并两遍跑通；它仍不是外部
 保证或生产批准。`independent_review: not_performed`。
+
+## 14. 九类缺陷收束、Continuum 实际运行与 Minds 全链路复验（2026-08-11）
+
+> task_id: `CONTINUUM-MINDS-FULL-LANDING-20260811`
+> local_implementation_status: `OPERABLE`
+> requested_remote_minds_status: `BLOCKED_FAIL_CLOSED`
+> overall_completion_status: `PARTIALLY_COMPLETED`
+> independent_review: `not_performed`
+
+### 14.1 输入、边界与变更前恢复点
+
+本轮以 `docs/AUDIT-2026-08-11-CLASS-CENSUS.md` 的 9 类／847 成员／142 个历史
+`DEFECT` 和任务附件中断点作为修复输入。原审计分类保留为历史快照，不把同一执行主体
+的修复自称为独立重审。
+
+```text
+global protocol      /Users/r/.codex/AGENTS.md v1.0.1
+project root         /Users/r/Documents/ChatGPT/香港黑马
+initial HEAD         32628da (main, initially clean)
+task backup id       CONTINUUM-MINDS-FULL-LANDING-BASELINE-20260811-162904-715f64e6
+task backup path     /Users/r/Backups/Continuum/Continuum（备份）__20260811-162904__CONTINUUM-MINDS-FULL-LANDING-20260811__715f64e6
+snapshot entries     2598
+snapshot bytes       13404824
+fingerprint          715f64e6…
+verification         rsync/checksum + per-entry inventory verified
+```
+
+第一次候选复制未达到验证条件，原样保留在
+`/Users/r/Backups/Continuum/Continuum（备份候选）__20260811-162740__CONTINUUM-MINDS-FULL-LANDING-20260811__INCOMPLETE`；
+没有删除或覆盖它。
+
+### 14.2 九类修复闭包矩阵
+
+| class | 本轮承重修复 | 当前可执行证据 |
+|---|---|---|
+| Scanner／Gate 排除盲区 | 边界扫描改为覆盖正式树、dist、live data、extensionless／binary；scratch/archive 只降级为可见观察；工具与根测试进入独立类型检查；测试/文件清单从 Git inventory 推导 | boundary 正／负向回归、358 正式路径、61 关键启动路径、`typecheck:tools` |
+| Registry 义务未统一执行 | 31 项能力使用精确 Agent/Principal/role/risk/effect 矩阵；MindsInvocationAdmission 强制 Workspace operator、Mind seat、task lane、预算和持久 STARTED | contracts 64、agency 30、controller 182、API 39 |
+| 派生层静默漂移 | Schema v13 维持只追加权威；投影重放、成功回执配对、Anchor v4 全 authority journal 覆盖；Gate/Colophon/Attention 使用精确服务端 presentation | storage 85、Anchor verify、重启 smoke |
+| 安全必填参数被做成可选 | 写入必须有外部 Anchor；操作者和 Mind seat 独立绑定；Broker effect 必须有短时精确参数摘要票据；FinishFactory 结果持久化并保留 post-effect unknown | 负向合同、API 两步确认、Broker tamper self-test |
+| 同一规则重复实现 | Broker 调用收敛到 `packages/minds-adapter/src/broker-invoker.ts`；脚本兼容层只 re-export；固定 Minds base URL、错误分类和 Canonical argument hash 跨 Swift/JS 对齐 | Broker package 28、Adapter 80、root Broker 2 |
+| 未覆盖／死状态转换 | 实现或验证 Memory RETRACT、到期 Worker、Action cancel、Attention viewed／Gate receipt、Colophon dispute resolution、delegation/recall parity 和失败恢复 | domain 14、worker 18、controller 182、Colophon 8/76 |
+| Recovery／repair／re-bless | 先验证外部恢复点；旧 v12 DB/Anchor 成对只读归档；新建干净 v13/v4 活动对；提供显式 schema migration、Workspace operator、恢复资产 quick/full 检查 | recovery quick/full、archive hashes、live Anchor verify |
+| 文档声称未被实现 | 当前状态、能力和文件登记改为机器生成；状态解析拒绝缺套件/计数漂移；Claims/Limitations/Protocol 明确公共 Bazaar、Broker、Keychain 和远端对话的不同证据层 | `docs:capabilities:check`、`docs:file-registry:check`、status parser 5/5 |
+| 正式调用方仍走旧合同 | 生产 API 的 Personal Trust Lens 接入 Broker read/effect 双 lane；继承 Key 环境立即清除；两步精确确认只在消费窗口内激活；CLI 也只走 Broker | API live bridge tests、runtime-security、真实生产入口失败路径 |
+
+该矩阵说明当前系统性修复和回归覆盖；它不把历史审计的 risky/unknown 自动重分类为
+SAFE，也不替代不同人员重新枚举 847 个成员。`independent_review: not_performed`。
+
+### 14.3 活动权威数据安全切换
+
+切换前 v12 数据库与匹配 Anchor 未改写地移动为一个只读恢复单元：
+
+```text
+archive database  archive/2026-08-11-live-v12-retirement/data/live/continuum.sqlite
+database          573440 bytes · schema 12 · sha256 0960e0e6…3842
+archive anchor    /Users/r/Backups/Continuum/journal-anchors/archive/2026-08-11-live-v12-retirement/continuum-live-anchor.sqlite
+anchor            20480 bytes · sha256 bb684659…c5e · integrity ok
+```
+
+新活动对为 Schema v13 + Anchor payload v4。唯一活动记忆不是 SQL 复制产生，而是实际走
+`note capture → CONFIRM_REQUIRED → pending_review → exact human review → APPROVE`：
+
+```text
+workspace          wsp_995fae4a-bc84-4210-a429-98c64e5487db
+operator           usr_cb98da89-2c2e-40d2-8b6a-b60e2b3629e7
+operator binding   wob_8afaf6da-8fde-4b48-90c5-2fc67e2bd22c
+mind seat          e1b5463e-f36b-1410-8466-00039ce7df11
+seat binding       mpb_4d63c3be-fdcf-4153-8ada-ef65fce4f341
+active memory      mem_b398a470-f3db-46af-8a51-ff923c6b098a
+claim              我们决定Continuum的权威记忆只能由人工审批产生。
+status/mode         active / human_approved / version 4
+authorized lanes   capture conversation creation explanation followup probe
+```
+
+最终只读核验：
+
+```text
+active DB          581632 bytes · schema 13 · sha256 7ede7f34…6fc · mode 0600
+active Anchor      73728 bytes · payload v4 · 13 checkpoints · sha256 b7502c07…b38 · mode 0600
+quick_check        ok / ok
+authority          verified · tail verified · all_authority_journals · issues 0
+current state      source 1 · memory events 5 · active memories 1 · gate receipts 6
+                   simulations 2 · attention events 2 · Minds audit 4 · explanations 0
+bindings           Workspace operator 1 · Minds principal 1
+sidecars           no DB/Anchor WAL or SHM remained after clean stop
+```
+
+完整机器可读证据见 `docs/LIVE-V13-CUTOVER-EVIDENCE-2026-08-11.json`。
+
+### 14.4 从简单到复杂的实际使用
+
+1. **纯合同／边界层：** Canonical JSON、ID、Schema、事件链、错误码、权限、预算、
+   超时、重放、并发、篡改、Unicode 跨运行时摘要和 Broker 路由逐层测试。
+2. **真实本地 Continuum：** 生产 API 使用活动 v13 DB 与项目外 Anchor 启动；读取
+   status、operator、binding、memory、receipt 和 31 项能力；恶意 Host 得到 421；
+   服务优雅停止后 Anchor 再验证，并再次启动。
+3. **真实本地交互：** `continue-work --stub` 产生非权威 Simulation；Attention sweep
+   产生卡片并经 Gate dismissed；相同 requestId 只回放同一 Simulation，不重复执行。
+4. **隔离完整运行：** 文件型 smoke 走完 intent → constraint → plan → action request →
+   exact confirmation → 真实临时文件效果 → 幂等 → stop → Anchor verify → reopen →
+   Worker → 双 READ_WRITE connection；`networkCalls=0`、`spentCognition=0`。
+5. **真实 Minds 公共面：** 生产 API 对官方公共 Bazaar 实际执行 search／inspect；返回
+   当前 `Animoca Minds Auth` v1.1.10、declared tools 135／observed 9，并如实标记公开
+   证据不完整、存在 POST/authority surface；没有 Equip、OAuth、权限或写入。
+6. **真实 Ask Mind 执行边界：** 使用活动 human-approved memory 和两条临时只读约束
+   执行 `prepare → exact payload SHA → one-time confirmation → explain`。准备阶段成功，
+   出站 payload 为 `sha256:84875c6b…f2f`；由于原生 Broker 服务按 ACL 策略停用，
+   explain 失败关闭。SQLite 原子增加 STARTED/FAILED，两者 interaction id 相同；修复前
+   历史失败码为泛化 `UPSTREAM`，修复后为精确 `BROKER_UNAVAILABLE`，reply fingerprint
+   为空，explanation 表仍为 0。没有请求到达需凭据的 Minds message endpoint。
+
+所以，“是否运行 Continuum”答案是**是**；“是否通过公共 Minds 面真实读取”答案是
+**是**；“是否在当前 Minds 会话中完成真实对话”答案是**否**。最后一项不能用 stub、
+公共 Bazaar 或本地 Broker 假客户端冒充。
+
+### 14.5 TEST-1、缺陷诊断与修复
+
+除九类主修复外，最终收束又主动暴露并修复了六项：
+
+1. ADR 两处尾随空格使 `git diff --check` 失败；已修正并复测。
+2. Broker transport 抛错原先统一映射为 `UPSTREAM`；现在区分
+   `BROKER_UNAVAILABLE`／`BROKER_REJECTED`／`PROTOCOL_INVALID`，并在真实生产 API
+   失败路径验证审计码。
+3. Colophon P3 穷举 consistency property 在高负载嵌套门禁中用时 6.12 秒，超过默认
+   5 秒；预计算 prefix/current/rewritten roots 后同范围降至 1.61 秒，并给该有界穷举
+   将该密码学 correctness suite 的有界属性／fuzz 预算显式设为 15 秒，未减少
+   96×prefix 或 512 mutation 覆盖。
+4. STATUS 生成器在根门失败时先报告“转录不完整”，掩盖上述真实超时；现在先检查根门
+   exit/signal，再解析完整转录，回归测试固定该顺序。
+5. P8 签名 mutation 原先无条件把首字符写成 `A`；随机签名若本来以 `A` 开头，该向量
+   实际没有改变任何字节并偶发得到 `PASS`。现在保证在 `A`／`B` 间翻转到不同字符，
+   叶索引 mutation 也固定为越界值，并为每个向量加入名称。无并发干扰下完整 Seal
+   76 项套件连续三次通过。
+6. `live-minds doctor` 虽然只发远端 GET，却用普通 `READ_WRITE` 打开活动 Store；启动时
+   的派生投影重建会改变 SQLite 文件字节。临时副本复现为仅打开/关闭就使 DB 哈希从
+   `7ede7f34…6fc` 变为 `fa380779…c56`，Anchor 与逻辑行数不变。doctor 现在先建立
+   DB/Anchor 一致性验证快照，在副本上完成 Anchor、预检和 GET，最终清理副本。定向
+   回归与活动对实测均证明 `broker_unavailable` 前后源 DB/Anchor 哈希和 DB mtime 不变。
+
+一次沙箱内定向 pnpm 调用还触发依赖自动重建并被禁网中断，留下只有状态文件的
+`node_modules`。没有删除它：损坏副本移入
+`.agent-tmp/CONTINUUM-MINDS-FULL-LANDING-20260811/broken-deps-20260811-1958/`，随后用
+冻结 lockfile 恢复 55 packages／66 MiB 和 `tsc`／`vitest` 可执行链接，再重跑定向与
+完整门禁。
+
+最终文档复核时，三个并发且未设置 `CI=true` 的 `pnpm` 快捷命令又被交互式 modules
+保护在实际校验器执行前拒绝；它们没有移除 `node_modules`，但新建了 8 KiB 的本地
+`.pnpm-store` 元数据。该元数据没有删除，已完整移入
+`.agent-tmp/CONTINUUM-MINDS-FULL-LANDING-20260811/aborted-pnpm-metadata-final-doc-check/`；
+`tsc`／`vitest` 可执行链接仍存在，随后直接 Node 校验器、完整 `pnpm check` 和
+`status:generate` 全部通过。该编排失败不计入产品 PASS。
+
+### 14.6 最终测试证据
+
+```text
+git diff --check                                      PASS
+@continuum/minds-adapter typecheck/test               PASS — 80/80
+@continuum/colophon-seal optimized property suite     PASS — 76/76 × 3 isolated repeats
+Secret Broker JS/native self-test                     PASS — 28/28; 8 operations; keyValuesRead 0; network 0
+installed Broker integrity                            PASS — signatures/manifests/plist/modes; transaction a7da3c85…ec89
+live-minds doctor with Broker deliberately stopped    EXPECTED FAIL-CLOSED — broker_unavailable; HTTP status 0
+live-minds doctor source immutability                  PASS — DB/Anchor hashes unchanged; snapshot cleaned
+root tests outside loopback-restricted sandbox        PASS — 83/83
+recovery quick/full                                   PASS — current backup 2598 snapshot entries
+operational smoke                                     PASS — file effect/restart/worker/concurrent open
+journal-anchor verify (active pair)                   PASS — schema 13, all journals, issues 0
+status:generate                                       PASS — full root gate, 358 paths, 784 tests
+all workspace tests                                   PASS — 701/701 across 15 suites
+test exceptions                                       failed 0 · skipped 0 · todo 0
+```
+
+15 个 workspace suite 的通过数为：
+`28 + 31 + 64 + 26 + 8 + 76 + 14 + 14 + 6 + 30 + 80 + 85 + 182 + 39 + 18 = 701`；
+加 root 83，总计 784。Swift 构建只有已公开的 macOS `SecKeychain*`／`SecACL*`
+弃用警告，没有编译错误。
+
+### 14.7 Minds 宿主阻塞与外部效果
+
+当前 Broker 源码/构建支持六项固定 GET 和两项 admitted POST，且 JS↔Swift Unicode
+Canonical argument hash、票据过期、参数篡改、固定 Host/path/method/body 均通过。
+但是新签名没有 `MINDS_BUILDER_API_KEY` 当前 Keychain read ACL。最终复验时 Mac 已解锁，
+精确 `set-trusted-app` 命令已对既有 Keychain 条目和已安装 Broker 发起；macOS 随后要求
+SecurityAgent 原生所有者批准。Computer Use 的安全边界禁止智能体代替用户操作该受保护
+窗口，在有界等待后命令被中止，ACL 没有改写。不能用环境变量、命令参数、`security -w`
+或任意命令注入绕过。最近可验证的历史余额为
+`0.26861639663261944`，低于默认 floor 1；该值本轮无法经 Broker 刷新。
+
+当前源码构建已重新事务安装到用户级目录（transaction
+`a7da3c85-7ce1-4083-9aac-dfb2dfb9ec89`，build manifest verified，Key 值读取 0）。
+安装后二进制 codesign、源码/安装 manifest 逐字节一致性、LaunchAgent plist 和
+700/500/600 权限均通过；LaunchAgent 未加载、Broker 进程/Socket 不存在、8787/8791
+没有监听。真实 `live-minds doctor` 返回 `broker_unavailable`／HTTP status 0，证明没有
+绕过 Broker。完整宿主 verifier 因服务按策略未启动而没有形成 PASS，不能把安装完整性
+检查冒充运行通道验证。
+
+实际外部效果只有：Minds 公共 Bazaar 的无凭据只读 GET、用户级 Broker 文件事务安装、
+本地 SQLite/Anchor 审计写入。没有发送 Minds 消息、没有 Cognition 消耗、没有充值／
+付款、没有 Equip/Circle/权限变更、没有发布、没有部署、没有 Git stage/commit/push。
+
+### 14.8 完成裁决
+
+当前定义的本地 Continuum 代码、活动数据、恢复、构建、测试、运行和失败关闭路径没有
+发现仍阻止本地实际使用的已知问题，状态为 `OPERABLE`。用户要求的“当前版本在 Minds
+完成真实对话并验证所有能力”仍被宿主 Keychain ACL（以及随后必须实时复核的余额 floor）
+阻断，因此整体不得标记 `LANDED`，只能标记 `PARTIALLY_COMPLETED`。这不是代码 Mock 或
+测试替代能够诚实消除的缺口。`independent_review: not_performed`。
+
+## 15. 真实 Minds 付费对话、UNKNOWN 结算与最终落地（2026-08-11 晚）
+
+> task_id: `CONTINUUM-MINDS-LIVE-CONVERSATION-20260811`
+> remote_minds_conversation: `COMPLETED_AND_SETTLED`
+> independent_review: `not_performed`
+
+### 15.1 宿主链路打通
+
+第 14 轮留下的唯一阻断是新签名 Broker 的 Keychain read ACL。本轮所有者在场，
+`continuum-keychain-acl set-trusted-app` 触发的 macOS SecurityAgent 原生弹窗由
+所有者本人批准（共两次：初次授权，以及 15.4 修复重签后再次授权）；智能体没有
+操作该受保护窗口，也没有使用任何绕过。随后：
+
+```text
+launchctl bootstrap                      Broker 常驻，Socket 0600
+secret-broker:verify                     PASS · problems 0 · keyValuesRead 0
+live-minds doctor                        list/get/balance 全 200 · above floor
+doctor 源不可变性                        DB/Anchor 哈希逐字节不变
+付费前活动对快照                          CONTINUUM-MINDS-LIVE-CONVERSATION-PRESPEND-20260811-212423-7ede7f34（VERIFIED）
+```
+
+余额映射经源码核对：adapter 把 `/credits` 的 `swarm` 字段映射为 cognition
+（drift 有类型防护）。充值后实测 swarm ≈ 1354.29，远高于 floor 1。
+
+### 15.2 生产 API 真实付费调用
+
+真实链路为生产 API 的 `bazaar/search → trust-lens/prepare → 一次性 token +
+双哈希确认 → trust-lens/explain`，候选与第 14 轮相同（Animoca Minds Auth
+v1.1.10）。出站 payload `sha256:122d0d21…`，请求 `req_58964f0a…`，交互
+`min_5fb7e3ef…`。Broker 审计显示 `message.send` 于 13:40:45Z 返回 HTTP 200；
+13:41:45Z 一次 history 轮询在传输层失败（无 HTTP 状态码），比 Mind 回复到达
+（13:42:02.919Z）早 17 秒，API 按设计失败关闭。本地权威记录如实为
+`STARTED + COMPLETION_UNKNOWN`（cognitionBalanceBefore 1354.24466438），没有
+伪造成功，没有重复扣费。只读 history 证明回复真实存在且完全符合输出合同：
+恰好一个 JSON 对象、固定 boundary 常量、`fit=insufficient_context`、
+`recommendation=need_more_information`、全部引用都落在已发送 evidence/context
+ID 内、如实指出 135:9 catalog 缺口、没有回显 correctExample。2026-08-06 的
+长期 tenet 合同在真实平台上成立。
+
+### 15.3 缺陷一：UNKNOWN 有合法状态、没有合法写入者
+
+数据模型允许 `COMPLETION_UNKNOWN → COMPLETED` 向上结算（禁止向下改写为
+FAILED/REJECTED），但整个代码库没有任何入口能写出这条 COMPLETED——一次瞬态
+失败会让 API Ask Mind 永久卡在 dangling 门后。修复：
+
+- 共享引用校验器移入 `@continuum/contracts`（单一权威），adapter 任务改为调用它；
+- 新增 `scripts/lib/settle-unknown-explanation.ts` + `live-minds settle-unknown`：
+  只读拉取 history，出站行必须 canonical 化后等于 STARTED 的 `requestSha256`，
+  回复按 live 路径同一套合同深度校验（schema、fingerprint 绑定、correctExample
+  回显拒绝、引用边界），通过两步精确摘要确认后，把 COMPLETED 审计与解释记录在
+  单一事务内配对提交（`commitPersonalTrustLensExplanation` 的配对校验为权威）；
+- 确认摘要不含时间戳，跨进程可复现；结算 0 网络写入、0 Cognition。
+- 回归：`tests/settle-unknown-explanation.test.ts` 4 项（成功结算清空 dangling、
+  非法回复三类拒绝且零写入、身份/状态错配拒绝、裸 STARTED 拒绝）。
+
+### 15.4 缺陷二：Broker 凭据启发式改写了合法载荷
+
+首次真实结算被正确拒绝（`OUTBOUND_MESSAGE_NOT_IDENTIFIED`），根因是
+channel/Swift 双端的 `jwtLike` 启发式把任意「三段各 ≥10 字符的点分标识符」
+当作 JWT 整体替换成 `[REDACTED_CREDENTIAL]`——Trust Lens 自身生成的
+`capability.communicate.opaque_action_broker` 等 evidence ID 恰好命中，导致
+Broker 无法逐字节忠实返回 Continuum 自己的载荷，破坏 requestSha 归因与
+history recovery。修复：双端启发式锚定到真实 JWT 的 base64url 头前缀
+`eyJ`；精确 Key 值删除与凭据字段名遮蔽保持不变；更新/新增回归后
+28/28 通过；重建、事务化重装（transaction `171fa9e5-4b56-4560-b74e-204a917648f7`）、
+所有者再次原生批准 ACL、宿主 verifier 重跑 PASS（problems 0）。
+
+### 15.5 缺陷三：reconciliation 不认识 UNKNOWN
+
+`buildCognitionUsageReport` 的 phase 枚举缺 `COMPLETION_UNKNOWN`，reconcile 在
+最需要它的场景抛 ZodError。修复：扩展枚举，新增 `completionUnknownIds` 独立
+跟踪（结算后清空），`live-minds reconcile` 的内联类型同步；回归 15/15。
+
+### 15.6 结算与全链路复验
+
+```text
+settle-unknown plan                      confirmation_required · presentation sha256:ff6fb047…
+settle-unknown confirm                   committed · explanation tle_6cd2b21f… · dangling 0
+审计相位                                  STARTED → COMPLETION_UNKNOWN → COMPLETED(sha256:a3e80917…)
+配对                                      解释行与 COMPLETED 同 interaction/同 fingerprint/同 created_at
+幂等重跑                                  already_settled · 零新写入
+journal-anchor verify                    verified · all_authority_journals · issues 0
+API 冷重启回放                            trustLensExplanationCount 0→1 · 干净停止
+reconcile                                completedByTask {explanation:1} · dangling 0 · unknown 0
+余额                                      swarm 1354.29 → 1350.02（窗口内观测下降 4.36）
+结算后活动对                              DB f67abf17… (606208B) · Anchor 19c7b09c… (86016B) · quick_check ok
+```
+
+平台 usage 端点窗口内无可识别行，扣费归因保持观测性陈述（LIMITATIONS 7）。
+机器可读全量证据见 `docs/LIVE-MINDS-CONVERSATION-EVIDENCE-2026-08-11.json`。
+
+### 15.7 残余披露
+
+- live 等待路径对单次轮询传输失败仍然脆弱（本轮即由此触发）；结算工具把损害
+  收敛为「事后无消费收养」，adapter 轮询重试硬化留作后续任务。
+- 结算目前只支持 `explanation` 任务。
+- 启发式不再匹配非 `eyJ` 前缀的点分 token 形态；该权衡已在源码注释与本报告披露。
+- `independent_review: not_performed`；无生产部署、无第三方安全审查。

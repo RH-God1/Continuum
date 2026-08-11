@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +74,7 @@ const harness = (
     scanner: new ContinuumScanner({
       store,
       gate,
+      memoryController: controller,
       workspaceIds,
       operatorPrincipal: operator,
       clock,
@@ -97,6 +99,7 @@ describe('the bounded scanner', () => {
     // An empty workspace has nothing to emit and nothing unresolved — and
     // says so explicitly rather than returning nothing at all.
     expect(pass?.emitted).toBe(0);
+    expect(pass?.expiredMemories).toEqual([]);
     expect(pass?.unsettledActions).toEqual([]);
     expect(pass?.capabilityGaps).toEqual([]);
   });
@@ -245,6 +248,16 @@ describe('the worker process shape', () => {
       databasePath,
       journalAnchorPath,
       allowJournalAnchorBootstrap: true,
+    });
+    seed.recordWorkspaceOperatorBinding({
+      protocol: 'continuum.workspace-operator-binding.v1',
+      bindingId: `wob_${randomUUID()}`,
+      bindingVersion: 1,
+      workspaceId: WORKSPACE_ID,
+      operatorUserId: OPERATOR_ID,
+      supersedesBindingId: null,
+      boundAt: new Date().toISOString(),
+      reason: 'worker integration fixture operator',
     });
     seed.close();
     anchors.set(databasePath, journalAnchorPath);

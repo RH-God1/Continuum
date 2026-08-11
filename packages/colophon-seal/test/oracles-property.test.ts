@@ -101,26 +101,32 @@ describe('frozen Colophon properties P1-P8', () => {
   });
 
   it('P3: every old-tree prefix has a valid consistency proof, while rewrites fail', () => {
+    const allLeaves = leaves(96);
+    const prefixRoots = Array.from({ length: 97 }, (_, size) =>
+      oracleMerkleRoot(allLeaves.slice(0, size)),
+    );
     for (let newSize = 1; newSize <= 96; newSize += 1) {
-      const current = leaves(newSize);
+      const current = allLeaves.slice(0, newSize);
+      const currentRoot = prefixRoots[newSize]!;
+      const rewritten = [...current];
+      rewritten[0] = digestBytes(Buffer.from(`rewrite-${String(newSize)}`));
+      const rewrittenRoot = oracleMerkleRoot(rewritten);
       for (let oldSize = 1; oldSize <= newSize; oldSize += 1) {
         const proof = createConsistencyProof(current, oldSize);
         expect(
           verifyConsistencyProof(
             proof,
-            oracleMerkleRoot(current.slice(0, oldSize)),
-            oracleMerkleRoot(current),
+            prefixRoots[oldSize]!,
+            currentRoot,
           ),
           `${oldSize}->${newSize}`,
         ).toBe(true);
         if (oldSize < newSize) {
-          const rewritten = [...current];
-          rewritten[0] = digestBytes(Buffer.from(`rewrite-${String(newSize)}`));
           expect(
             verifyConsistencyProof(
               createConsistencyProof(rewritten, oldSize),
-              oracleMerkleRoot(current.slice(0, oldSize)),
-              oracleMerkleRoot(rewritten),
+              prefixRoots[oldSize]!,
+              rewrittenRoot,
             ),
           ).toBe(false);
         }
@@ -245,36 +251,43 @@ describe('frozen Colophon properties P1-P8', () => {
 
   it('P8: every sampled single-field malicious mutation is non-PASS with a rule', () => {
     const fixture = createCompleteFixture();
-    const mutations: ReadonlyArray<(bundle: SealBundle) => void> = [
-      (bundle) => {
+    const mutations: ReadonlyArray<{
+      readonly name: string;
+      readonly mutate: (bundle: SealBundle) => void;
+    }> = [
+      { name: 'manifest payload digest', mutate: (bundle) => {
         bundle.manifest.payload_sha256 =
           'sha256:0000000000000000000000000000000000000000000000000000000000000000';
-      },
-      (bundle) => {
+      } },
+      { name: 'selected claim digest', mutate: (bundle) => {
         bundle.payload.selected_claim_digest =
           'sha256:1111111111111111111111111111111111111111111111111111111111111111';
-      },
-      (bundle) => {
-        bundle.payload.inclusion_proof.leaf_index = 0;
-      },
-      (bundle) => {
+      } },
+      { name: 'out-of-range leaf index', mutate: (bundle) => {
+        bundle.payload.inclusion_proof.leaf_index =
+          bundle.payload.inclusion_proof.tree_size;
+      } },
+      { name: 'signature byte', mutate: (bundle) => {
+        const signature = bundle.payload.signatures[0]!.signature_base64url;
+        const replacement = signature.startsWith('A') ? 'B' : 'A';
         bundle.payload.signatures[0]!.signature_base64url =
-          `A${bundle.payload.signatures[0]!.signature_base64url.slice(1)}`;
-      },
-      (bundle) => {
+          `${replacement}${signature.slice(1)}`;
+      } },
+      { name: 'status validity', mutate: (bundle) => {
         bundle.payload.status_snapshots[0]!.payload.valid_until =
           '2026-08-10T12:00:00.000Z';
-      },
+      } },
     ];
-    for (const mutate of mutations) {
+    for (const mutation of mutations) {
       const candidate = structuredClone(fixture.bundle);
-      mutate(candidate);
+      mutation.mutate(candidate);
       const report = verifySealBundle(candidate, fixture.trustStore, fixture.context);
-      expect(report.overall_result).not.toBe('PASS');
+      expect(report.overall_result, mutation.name).not.toBe('PASS');
       expect(
         report.checks.some(
           (entry) => entry.result === 'FAIL' && entry.rule_id !== null,
         ),
+        mutation.name,
       ).toBe(true);
     }
   });

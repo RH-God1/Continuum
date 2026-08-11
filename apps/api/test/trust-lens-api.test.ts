@@ -16,6 +16,7 @@ import type {
 
 import {
   createContinuumApiServer,
+  type TrustLensConfirmedExecutionGuard,
   type ContinuumApiServer,
 } from '../src/index.js';
 
@@ -163,6 +164,20 @@ class BlockingApiProvider extends ApiProvider {
   }
 }
 
+class GuardedApiProvider extends ApiProvider {
+  confirmation: TrustLensConfirmedExecutionGuard | null = null;
+  lastContext: PersonalTrustLensContext | null = null;
+
+  override async explain(context: PersonalTrustLensContext) {
+    if (this.confirmation === null) {
+      throw new Error('server did not provide a confirmation guard');
+    }
+    this.confirmation.assertConfirmed(context);
+    this.lastContext = context;
+    return super.explain(context);
+  }
+}
+
 const running: ContinuumApiServer[] = [];
 afterEach(async () => {
   for (const server of running.splice(0)) await server.stop();
@@ -179,7 +194,17 @@ const start = async (provider?: ApiProvider) => {
     bazaarClient: new ApiBazaar(),
     ...(provider === undefined
       ? {}
-      : { trustLensProviderFactory: () => provider }),
+      : {
+          trustLensProviderFactory: (
+            _store: unknown,
+            confirmation: TrustLensConfirmedExecutionGuard,
+          ) => {
+            if (provider instanceof GuardedApiProvider) {
+              provider.confirmation = confirmation;
+            }
+            return provider;
+          },
+        }),
   });
   running.push(server);
   const port = await server.start(0);
@@ -242,7 +267,7 @@ describe('Personal Trust Lens HTTP product path', () => {
   });
 
   it('executes one configured explanation and replays the same request without repeat spend', async () => {
-    const provider = new ApiProvider();
+    const provider = new GuardedApiProvider();
     const base = await start(provider);
     const input = request(2);
     const prepared = await post(base, ws('/trust-lens/prepare'), input);
@@ -258,6 +283,10 @@ describe('Personal Trust Lens HTTP product path', () => {
     expect(explained.body.disposition).toBe('explained');
     expect(explained.body.record.explanation.fit).toBe('good_fit');
     expect(provider.calls).toBe(1);
+    expect(provider.lastContext).not.toBeNull();
+    expect(() =>
+      provider.confirmation?.assertConfirmed(provider.lastContext!),
+    ).toThrow(/outside the exact consumed confirmation window/u);
 
     const replayed = await post(base, ws('/trust-lens/explain'), execution);
     expect(replayed.status).toBe(410);

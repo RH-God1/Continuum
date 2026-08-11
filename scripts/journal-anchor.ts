@@ -134,7 +134,8 @@ try {
      */
     const reducedCoverage =
       status.journalAnchorCoverage === 'memory_journal_only' ||
-      status.journalAnchorCoverage === 'registered_authority_journals_v2';
+      status.journalAnchorCoverage === 'registered_authority_journals_v2' ||
+      status.journalAnchorCoverage === 'registered_authority_journals_v3';
     const passed =
       status.mode === 'READ_WRITE' && status.journalTailAnchor === 'verified';
     output({
@@ -153,8 +154,11 @@ try {
         ? {
             coverageWarning:
               status.journalAnchorCoverage === 'memory_journal_only'
-                ? 'this v1 anchor only covers memory_events. Re-run the explicitly confirmed bootstrap on the current schema to append a v3 checkpoint.'
-                : 'this v2 anchor covers only its registered subset and excludes several spend/attention/delegation journals. Re-run the explicitly confirmed bootstrap on the current schema to append a v3 checkpoint.',
+                ? 'this v1 anchor only covers memory_events. Re-run the explicitly confirmed bootstrap on the current schema to append a v4 checkpoint.'
+                : status.journalAnchorCoverage ===
+                    'registered_authority_journals_v2'
+                  ? 'this v2 anchor covers only its registered subset and excludes several spend/attention/delegation journals. Re-run the explicitly confirmed bootstrap on the current schema to append a v4 checkpoint.'
+                  : 'this v3 anchor covers every authority journal registered before independent Workspace operator bindings. Re-run the explicitly confirmed bootstrap on the current schema to append a v4 checkpoint.',
           }
         : {}),
       authorityIntegrity: status.authorityIntegrity,

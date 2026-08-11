@@ -265,6 +265,38 @@ describe('cognition usage reconciliation report', () => {
     expect(report.assessment.attributionLimit).toMatch(/异步/u);
   });
 
+  it('tracks COMPLETION_UNKNOWN separately and clears it on later settlement', () => {
+    const unsettled = buildCognitionUsageReport({
+      windowStart: T1,
+      windowEnd: '2026-08-05T12:00:00.000Z',
+      audits: [
+        audit(5, 'STARTED', 'explanation', T1, null),
+        audit(5, 'COMPLETION_UNKNOWN', 'explanation', T2, 40),
+      ],
+      balanceNow: 39,
+      platformUsage: null,
+    });
+    expect(unsettled.local.completedByTask).toEqual({});
+    expect(unsettled.local.failedCount).toBe(0);
+    expect(unsettled.local.danglingStartedIds).toEqual([]);
+    expect(unsettled.local.completionUnknownIds).toEqual([prefixedId('min', 5)]);
+
+    const settled = buildCognitionUsageReport({
+      windowStart: T1,
+      windowEnd: '2026-08-05T12:00:00.000Z',
+      audits: [
+        audit(5, 'STARTED', 'explanation', T1, null),
+        audit(5, 'COMPLETION_UNKNOWN', 'explanation', T2, 40),
+        audit(5, 'COMPLETED', 'explanation', T3, 40),
+      ],
+      balanceNow: 39,
+      platformUsage: null,
+    });
+    expect(settled.local.completedByTask).toEqual({ explanation: 1 });
+    expect(settled.local.completionUnknownIds).toEqual([]);
+    expect(settled.local.danglingStartedIds).toEqual([]);
+  });
+
   it('filters to the window, tolerates absent platform data, and validates the window', () => {
     const report = buildCognitionUsageReport({
       windowStart: T2,

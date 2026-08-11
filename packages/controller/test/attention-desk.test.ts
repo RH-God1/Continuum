@@ -483,6 +483,37 @@ describe('Step 11: attention desk', () => {
     harness.store.close();
   });
 
+  it('records an explicit human view without closing or authorizing the card content', async () => {
+    const harness = openHarness();
+    await harness.capture(1);
+    harness.desk.sweep(WORKSPACE_ID, T5);
+    const before = harness.desk.ranked(WORKSPACE_ID, T6)[0]!;
+    expect(before.viewedAt).toBeNull();
+
+    const viewed = harness.desk.act({
+      requestId: prefixedId('req', 7_220),
+      workspaceId: WORKSPACE_ID,
+      cardId: before.item.card.cardId,
+      action: 'viewed',
+      snoozedUntil: null,
+      principal: humanPrincipal,
+      at: T6,
+      confirmation: null,
+    });
+    expect(viewed.receipt.outcome).toBe('executed');
+    expect(viewed.event).toMatchObject({ kind: 'viewed' });
+    expect(harness.store.getAttentionItem(before.item.card.cardId)?.state).toBe(
+      'active',
+    );
+    expect(harness.desk.ranked(WORKSPACE_ID, T6)[0]?.viewedAt).toBe(T6);
+    expect(
+      harness.store
+        .listGateReceipts(WORKSPACE_ID)
+        .at(-1)?.proposal.capabilityId,
+    ).toBe('attention.view');
+    harness.store.close();
+  });
+
   it('TTL expiry retires cards from the surface as lifecycle events', async () => {
     const harness = openHarness();
     await harness.capture(1);

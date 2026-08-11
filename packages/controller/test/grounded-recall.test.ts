@@ -9,7 +9,12 @@ import {
   type MemoryCandidate,
   type SourceEvent,
 } from '@continuum/contracts';
-import { sha256CanonicalJson } from '@continuum/memory-kernel';
+import {
+  cloneAndFreezeJson,
+  sha256CanonicalJson,
+  type JsonValue,
+} from '@continuum/memory-kernel';
+import { conversationAlias } from '@continuum/minds-adapter';
 import {
   GROUNDED_LOCAL_ABSTENTION_TEXT,
 } from '@continuum/memory-domain';
@@ -20,7 +25,9 @@ import {
   CaptureToMemoryController,
   GroundedRecallController,
   SQLiteMindsAuditSink,
+  StoreBackedMindsAdmission,
   buildEgressManifest,
+  CAPABILITY_MANIFEST_VERSION,
   resolveLiveEnvironment,
   runLivePreflight,
   type CaptureExtractionResult,
@@ -571,7 +578,6 @@ describe('live connection gates', () => {
     const empty = resolveLiveEnvironment({});
     expect(empty.ok).toBe(false);
     if (!empty.ok) {
-      expect(empty.problems.join('\n')).toMatch(/MINDS_BUILDER_API_KEY/u);
       expect(empty.problems.join('\n')).toMatch(/CONTINUUM_MIND_ID/u);
       expect(empty.problems.join('\n')).toMatch(
         /CONTINUUM_JOURNAL_ANCHOR_PATH/u,
@@ -579,7 +585,6 @@ describe('live connection gates', () => {
       expect(empty.problems.join('\n')).not.toMatch(/sk-|key-value/u);
     }
     const resolved = resolveLiveEnvironment({
-      MINDS_BUILDER_API_KEY: 'present-but-never-printed',
       CONTINUUM_MIND_ID: '11111111-1111-4111-8111-111111111111',
       CONTINUUM_DB_PATH: '/var/lib/continuum/continuum.sqlite',
       CONTINUUM_JOURNAL_ANCHOR_PATH:
@@ -594,7 +599,6 @@ describe('live connection gates', () => {
       });
     }
     const zeroFloor = resolveLiveEnvironment({
-      MINDS_BUILDER_API_KEY: 'x',
       CONTINUUM_MIND_ID: '11111111-1111-4111-8111-111111111111',
       CONTINUUM_DB_PATH: '/var/lib/continuum/continuum.sqlite',
       CONTINUUM_JOURNAL_ANCHOR_PATH:
@@ -696,5 +700,125 @@ describe('live connection gates', () => {
     );
     expect(manifest.task).toBe('conversation');
     expect(manifest.utf8Bytes).toBeGreaterThan(0);
+  });
+
+  it('enforces operator binding, spend consent, and the registry decision TTL at adapter admission', () => {
+    const store = inMemoryStore();
+    store.recordWorkspaceOperatorBinding({
+      protocol: 'continuum.workspace-operator-binding.v1',
+      bindingId: prefixedId('wob', 910),
+      bindingVersion: 1,
+      workspaceId: WORKSPACE_ID,
+      operatorUserId: USER_ID,
+      supersedesBindingId: null,
+      boundAt: T0,
+      reason: 'test owner authority',
+    });
+    store.recordMindsPrincipalBinding({
+      protocol: 'continuum.minds-principal-binding.v1',
+      bindingId: prefixedId('mpb', 911),
+      bindingVersion: 1,
+      workspaceId: WORKSPACE_ID,
+      mindId: '11111111-1111-4111-8111-111111111111',
+      operatorUserId: USER_ID,
+      taskAliases: {
+        capture: conversationAlias(WORKSPACE_ID, 'capture'),
+        conversation: conversationAlias(WORKSPACE_ID, 'conversation'),
+        creation: conversationAlias(WORKSPACE_ID, 'creation'),
+        explanation: conversationAlias(WORKSPACE_ID, 'explanation'),
+        followup: conversationAlias(WORKSPACE_ID, 'followup'),
+        probe: conversationAlias(WORKSPACE_ID, 'probe'),
+      },
+      permittedOutboundTasks: ['conversation'],
+      introduceAuthorization: {
+        evidenceClass: 'operator_attested',
+        interactionId: null,
+        acknowledgedAt: T0,
+        tenetSha256: digest(911),
+        tenetSummary: 'test-only standing instruction',
+      },
+      protocolVersion: 'continuum.protocol.v1',
+      policyVersion: 'continuum.policy.v1',
+      capabilityManifestVersion: CAPABILITY_MANIFEST_VERSION,
+      supersedesBindingId: null,
+      boundAt: T0,
+    });
+    const config = {
+      mindId: '11111111-1111-4111-8111-111111111111',
+      databasePath: '/var/lib/continuum/continuum.sqlite',
+      journalAnchorPath:
+        '/var/lib/continuum-anchor/continuum-anchor.sqlite',
+      operatorUserId: USER_ID,
+      minimumCognitionBalance: 1,
+      maxCompletedCallsPerDay: 8,
+    };
+    const input = cloneAndFreezeJson({
+      protocol: 'continuum.grounded-context.v1',
+      workspaceId: WORKSPACE_ID,
+      contextNonce: 'a1b2c3d4e5f60718',
+      question: '当前方向？',
+      scopePath: '/',
+      activeMemories: [],
+      unresolvedConflicts: [],
+      prohibitedMemoryIds: [],
+    }) as JsonValue;
+    const admission = new StoreBackedMindsAdmission({
+      store,
+      config,
+      windowStartIso: () => T0,
+      acknowledgedInteractionIds: () => [],
+      cognitionSpendApproved: () => true,
+      personalMemoryEgressApproved: () => false,
+    });
+    const common = {
+      task: 'conversation' as const,
+      workspaceId: WORKSPACE_ID,
+      privateInput: input,
+      attemptedAt: T1,
+    };
+    expect(() =>
+      admission.assertCanInvoke({
+        ...common,
+        egressApproval: {
+          protocol: 'continuum.minds-egress-approval.v1',
+          workspaceId: WORKSPACE_ID,
+          task: 'conversation',
+          payloadSha256: sha256CanonicalJson(input),
+          approvedBy: USER_ID,
+          approvedAt: T0,
+          expiresAt: '2026-08-05T10:15:00.000Z',
+        },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      admission.assertCanInvoke({
+        ...common,
+        egressApproval: {
+          protocol: 'continuum.minds-egress-approval.v1',
+          workspaceId: WORKSPACE_ID,
+          task: 'conversation',
+          payloadSha256: sha256CanonicalJson(input),
+          approvedBy: USER_ID,
+          approvedAt: T0,
+          expiresAt: '2026-08-05T10:15:00.001Z',
+        },
+      }),
+    ).toThrow(/capability-registry decision window/u);
+    expect(() =>
+      admission.assertCanInvoke({
+        ...common,
+        task: 'capture',
+        egressApproval: {
+          protocol: 'continuum.minds-egress-approval.v1',
+          workspaceId: WORKSPACE_ID,
+          task: 'capture',
+          payloadSha256: sha256CanonicalJson(input),
+          approvedBy: USER_ID,
+          approvedAt: T0,
+          expiresAt: '2026-08-05T10:15:00.000Z',
+        },
+      }),
+    ).toThrow(/active seat binding/u);
+    store.close();
   });
 });

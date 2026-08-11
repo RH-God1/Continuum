@@ -9,6 +9,7 @@ import {
   PersonalTrustLensExplanationSchema,
   SourceEventSchema,
   WorkspaceIdSchema,
+  validatePersonalTrustLensExplanationBinding,
   type GroundedAnswer,
   type MemoryProposal,
   type PersonalTrustLensContext,
@@ -33,7 +34,11 @@ import { z } from 'zod';
 import type { MindsAuditSink } from './audit.js';
 import type { MindsRuntimeControl } from './control.js';
 import { parseSingleJsonReply } from './json.js';
-import type { MindsClientPort, MindsMessage } from './port.js';
+import type {
+  MindsClientPort,
+  MindsInvocationScopedClientPort,
+  MindsMessage,
+} from './port.js';
 import {
   ConflictExplanationInputSchema,
   ConflictExplanationSchema,
@@ -67,6 +72,8 @@ export type MindsAdapterErrorCode =
   | 'ABORTED'
   | 'AUDIT_FAILURE'
   | 'AUTHENTICATION'
+  | 'BROKER_REJECTED'
+  | 'BROKER_UNAVAILABLE'
   | 'COGNITION_BUDGET'
   | 'DUPLICATE_REPLY'
   | 'EGRESS_DENIED'
@@ -107,8 +114,27 @@ export interface VerifiableMindsAdapterOptions {
   readonly minimumCognitionBalance: number;
   readonly maxPromptUtf8Bytes: number;
   readonly timeoutMs: number;
+  readonly admission: MindsInvocationAdmission;
   readonly now?: () => Date;
   readonly interactionIdFactory?: () => string;
+}
+
+export interface MindsInvocationAdmissionInput {
+  readonly task: MindsTask;
+  readonly workspaceId: string;
+  readonly privateInput: JsonValue;
+  readonly egressApproval: MindsEgressApproval;
+  readonly attemptedAt: string;
+}
+
+/**
+ * Required local admission boundary for every metered invocation. The live
+ * implementation reads durable audit state immediately before network work;
+ * tests must supply an explicit test admission instead of receiving an
+ * implicit permissive default.
+ */
+export interface MindsInvocationAdmission {
+  assertCanInvoke(input: MindsInvocationAdmissionInput): Promise<void> | void;
 }
 
 export interface MindsEgressApprovalInput {
@@ -174,7 +200,7 @@ const ensureBalanceFloor = (value: number): number => {
   return value;
 };
 
-const replyText = (reply: MindsMessage): string => {
+export const replyText = (reply: MindsMessage): string => {
   const text = reply.messageText?.trim();
   if (text === undefined || text.length === 0) {
     throw new MindsAdapterError(
@@ -185,7 +211,25 @@ const replyText = (reply: MindsMessage): string => {
   return text;
 };
 
-const isMindReply = (
+/**
+ * Continuum-side identity of one Mind reply. The COMPLETED audit and the
+ * invocation receipt must carry exactly this digest; the settlement path for
+ * a COMPLETION_UNKNOWN interaction recomputes it from the recovered history
+ * row, so the construction lives here once.
+ */
+export const mindsReplyFingerprint = (
+  alias: string,
+  reply: MindsMessage,
+  replySha256: Sha256Digest,
+): Sha256Digest =>
+  sha256CanonicalJson({
+    alias,
+    upstreamFingerprint: reply.fingerprint ?? null,
+    senderId: reply.senderId ?? reply.mindId ?? null,
+    replySha256,
+  });
+
+export const isMindReply = (
   reply: MindsMessage,
   mindId: string,
   alias: string,
@@ -231,6 +275,18 @@ const normalizeError = (error: unknown): MindsAdapterError => {
   if (upstreamCode === 'aborted' || /aborted/iu.test(message)) {
     return new MindsAdapterError('ABORTED', 'Minds invocation was aborted');
   }
+  if (
+    upstreamCode === 'broker_unavailable' ||
+    upstreamCode === 'broker_connection_lost' ||
+    upstreamCode === 'broker_timeout' ||
+    upstreamCode === 'broker_credential_unavailable' ||
+    upstreamCode === 'broker_transport_failed'
+  ) {
+    return new MindsAdapterError(
+      'BROKER_UNAVAILABLE',
+      'Minds Secret Broker is unavailable or not authorized',
+    );
+  }
   if (/MINDS_KILL_SWITCH_ACTIVE/u.test(message)) {
     return new MindsAdapterError(
       'KILL_SWITCH',
@@ -243,10 +299,29 @@ const normalizeError = (error: unknown): MindsAdapterError => {
       'Minds local invocation rate limit reached',
     );
   }
+  if (
+    upstreamCode === 'broker_protocol_shape' ||
+    upstreamCode === 'broker_protocol_binding' ||
+    upstreamCode === 'broker_invalid_response' ||
+    upstreamCode === 'broker_truncated_response' ||
+    upstreamCode === 'broker_response_too_large'
+  ) {
+    return new MindsAdapterError(
+      'PROTOCOL_INVALID',
+      'Minds Broker response violated the Continuum transport contract',
+    );
+  }
   if (error instanceof z.ZodError || /JSON value|reply must|protocol/iu.test(message)) {
     return new MindsAdapterError(
       'PROTOCOL_INVALID',
       'Minds structured response violated the Continuum contract',
+    );
+  }
+  if (typeof upstreamCode === 'string' && upstreamCode.startsWith('broker_')) {
+    return new MindsAdapterError(
+      'BROKER_REJECTED',
+      'Minds Secret Broker rejected the admitted operation',
+      status === undefined ? {} : { status },
     );
   }
   return new MindsAdapterError('UPSTREAM', 'Minds invocation failed', {
@@ -309,6 +384,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
   readonly #minimumCognitionBalance: number;
   readonly #maxPromptUtf8Bytes: number;
   readonly #timeoutMs: number;
+  readonly #admission: MindsInvocationAdmission;
   readonly #now: () => Date;
   readonly #interactionIdFactory: () => string;
 
@@ -329,6 +405,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
     }
     this.#maxPromptUtf8Bytes = options.maxPromptUtf8Bytes;
     this.#timeoutMs = ensureTimeout(options.timeoutMs);
+    this.#admission = options.admission;
     this.#now = options.now ?? (() => new Date());
     this.#interactionIdFactory =
       options.interactionIdFactory ?? (() => `min_${randomUUID()}`);
@@ -536,48 +613,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         allowedMemoryIds: activeMemoryIds,
         prohibitedMemoryIds: [],
         validateOutput: (output) => {
-          if (
-            output.candidateId !== context.candidate.id ||
-            output.candidateFingerprint !==
-              context.candidate.observableSurfaceFingerprint
-          ) {
-            throw new Error(
-              'personal Trust Lens explanation names a different candidate surface',
-            );
-          }
-          const points = [
-            ...output.benefits,
-            ...output.concerns,
-            ...output.conditions,
-            ...output.unknowns,
-          ];
-          if (
-            points.some(
-              (point) =>
-                point.evidenceIds.some((id) => !evidenceIds.has(id)) ||
-                point.contextIds.some((id) => !contextIds.has(id)),
-            )
-          ) {
-            throw new Error(
-              'personal Trust Lens explanation cites evidence or context outside the approved payload',
-            );
-          }
-          if (
-            evidenceIds.size > 0 &&
-            !points.some((point) => point.evidenceIds.length > 0)
-          ) {
-            throw new Error(
-              'personal Trust Lens explanation must cite supplied deterministic evidence',
-            );
-          }
-          if (
-            contextIds.size > 0 &&
-            !points.some((point) => point.contextIds.length > 0)
-          ) {
-            throw new Error(
-              'personal Trust Lens explanation must use at least one approved personal context fact',
-            );
-          }
+          validatePersonalTrustLensExplanationBinding(context, output);
         },
       },
       authorization,
@@ -761,6 +797,13 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         privateInput,
         now.ms,
       );
+      await this.#admission.assertCanInvoke({
+        task: task.task,
+        workspaceId: task.workspaceId,
+        privateInput,
+        egressApproval: authorization.egressApproval,
+        attemptedAt: now.iso,
+      });
       if (new TextEncoder().encode(prompt).byteLength > this.#maxPromptUtf8Bytes) {
         throw new MindsAdapterError(
           'COGNITION_BUDGET',
@@ -775,15 +818,23 @@ export class VerifiableMindsAdapter implements MindsAdapter {
       );
       started = true;
 
+      const client = this.#invocationClient({
+        interactionId,
+        workspaceId: task.workspaceId,
+        task: task.task,
+        requestSha256,
+        egressApproval: authorization.egressApproval,
+      });
+
       const signal = authorization.signal;
-      const mind = await this.#client.getMind(this.#mindId, signal);
+      const mind = await client.getMind(this.#mindId, signal);
       if (mind.mindId !== this.#mindId || mind.isEnabled !== true) {
         throw new MindsAdapterError(
           'MIND_DISABLED',
           'Configured Mind is absent, mismatched, or disabled',
         );
       }
-      const balance = await this.#client.getCognitionBalance(
+      const balance = await client.getCognitionBalance(
         this.#mindId,
         signal,
       );
@@ -805,7 +856,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         );
       }
 
-      const conversation = await this.#client.ensureConversation(
+      const conversation = await client.ensureConversation(
         alias,
         this.#mindId,
         signal,
@@ -827,7 +878,11 @@ export class VerifiableMindsAdapter implements MindsAdapter {
       // newer than it are ever attributed to this invocation, on both the
       // SSE path and the recovery path. Without this, a silent Mind caused
       // the previous thread reply to be misattributed to the new prompt.
-      const historyWatermark = await this.#historyWatermark(alias, signal);
+      const historyWatermark = await this.#historyWatermark(
+        client,
+        alias,
+        signal,
+      );
       if (historyWatermark.state === 'unusable') {
         throw new MindsAdapterError(
           'PROTOCOL_INVALID',
@@ -853,12 +908,12 @@ export class VerifiableMindsAdapter implements MindsAdapter {
       // service did not accept and spend the request. Any later no-reply path
       // is therefore COMPLETION_UNKNOWN, never a retry-safe FAILED terminal.
       remoteSubmissionAttempted = true;
-      await this.#client.sendMessage({
+      await client.sendMessage({
         alias,
         messageText: prompt,
         ...(signal === undefined ? {} : { signal }),
       });
-      const wait = await this.#client.waitForReply({
+      const wait = await client.waitForReply({
         alias,
         timeoutMs: this.#timeoutMs,
         ...(signal === undefined ? {} : { signal }),
@@ -876,7 +931,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
         reply = wait.reply;
         deliveryPath = 'wait_for_reply';
       } else {
-        const history = await this.#client.getHistory(alias, {
+        const history = await client.getHistory(alias, {
           limit: 50,
           ...(before === undefined ? {} : { after: before }),
           ...(signal === undefined ? {} : { signal }),
@@ -933,12 +988,7 @@ export class VerifiableMindsAdapter implements MindsAdapter {
           'Minds reply failed the Continuum output contract',
         );
       }
-      const replyFingerprint = sha256CanonicalJson({
-        alias,
-        upstreamFingerprint: reply.fingerprint ?? null,
-        senderId: reply.senderId ?? reply.mindId ?? null,
-        replySha256,
-      });
+      const replyFingerprint = mindsReplyFingerprint(alias, reply, replySha256);
       const completedAt = safeNow(this.#now).iso;
       const receipt: MindsInvocationReceipt = MindsInvocationReceiptSchema.parse({
         protocol: 'continuum.minds-invocation-receipt.v1',
@@ -997,11 +1047,21 @@ export class VerifiableMindsAdapter implements MindsAdapter {
     }
   }
 
+  #invocationClient(
+    context: Parameters<MindsInvocationScopedClientPort['forInvocation']>[0],
+  ): MindsClientPort {
+    const candidate = this.#client as Partial<MindsInvocationScopedClientPort>;
+    return typeof candidate.forInvocation === 'function'
+      ? candidate.forInvocation(context)
+      : this.#client;
+  }
+
   async #historyWatermark(
+    client: MindsClientPort,
     alias: string,
     signal: AbortSignal | undefined,
   ): Promise<HistoryWatermark> {
-    const rows = await this.#client.getHistory(alias, {
+    const rows = await client.getHistory(alias, {
       limit: 50,
       ...(signal === undefined ? {} : { signal }),
     });

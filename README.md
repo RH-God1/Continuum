@@ -9,7 +9,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 
 `COLOPHON_MVP_LOCAL_OPERABLE` + `COLOPHON_SEAL_ASSURANCE_V0_2_LOCAL_OPERABLE` +
 `VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE` +
-`PERSONAL_TRUST_LENS_LOCAL_OPERABLE_LIVE_CALL_READY`（此前状态
+`PERSONAL_TRUST_LENS_LOCAL_OPERABLE_BROKER_READY_HOST_ACL_BLOCKED`（此前状态
 `BAZAAR_TRUST_LENS_V0_1_LOCAL_OPERABLE`、`CONTINUITY_DESK_LANDED` 与
 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
 
@@ -46,7 +46,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - 第一方 Memory Kernel：严格 Plain JSON、Canonical JSON、SHA-256、只追加事件链；
 - Zod 合同与 Memory Domain：Source、Proposal、Evidence、Memory、Grounding、
   Simulation、Commitment、Conflict 与 Reconciliation；
-- SQLite Schema v12：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
+- SQLite Schema v13：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
   回执、模拟、注意力事件、可信时钟限速账本、不可变实例身份，以及与
   `COMPLETED explanation` 审计原子配对的只追加 Personal Trust Lens 解释记录；
   v9 将可重建的 agency 最新态投影主键收窄到 Workspace，避免跨 Workspace
@@ -54,7 +54,8 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
   `colophon_projects` 投影，以及与成功 Gate Receipt 的精确批次配对校验；v11 新增
   `colophon_seal_verifications` 只追加验证观察，保存 Bundle/报告与外部 Trust Store
   身份摘要，不把结果升级成项目真相；v12 新增外部 Journal Anchor 绑定的只追加
-  准入记录，数据库一旦显式绑定就不能在省略 Anchor 时继续写入；
+  准入记录，数据库一旦显式绑定就不能在省略 Anchor 时继续写入；v13 新增独立于
+  Minds 座席的 Workspace 操作者只追加绑定链，并收紧可重建 agency 投影的状态约束；
 - 仓库外日志头锚点：真实本地库已绑定到
   `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`，
   每次最外层权威事务与锚点在同一 SQLite 事务边界内推进；
@@ -84,8 +85,9 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - Agent-opaque Keychain API Channel（`apps/secret-broker` + ADR-007）：Codex 与
   Claude Code 通过同一个无 Key MCP 选择编译期 provider/operation，由原生
   Broker 从 Keychain 读 Key 并完成 API 调用；Agent 不能指定任意路由或得到
-  Key。当前实调 provider 只有 Minds 的只读 GET；付费、写入、消息、Equip、
-  记忆出站和桌面 Ask Mind 均没有被隐式授权；Shell 的 `minds` 兼容入口也只经
+  Key。当前 provider 为 Minds：六项固定只读 GET 与两项受短期、参数摘要绑定票据
+  约束的 `conversation.create`／`message.send`；读／外部效果通道互不借用。Equip、
+  Circle、账户权限、付款、充值和任意消息仍不存在。Shell 的 `minds` 兼容入口只经
   同一 Broker 执行只读命令，不向父 Shell 或任意子进程注入 Key；
 - 可验证智能体层（v6）：意图、约束、决策、目标／任务、授权、能力缺口、修复提案
   以只追加 `agency_events` 记录并投影为最新快照；约束图按 scope／主体／能力前缀
@@ -150,8 +152,11 @@ Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时
   座席绑定 v1→v2（新增 `explanation` 授权）、DB/Anchor 成对重开以及本地 Web 的
   搜索→真实公开候选→六维报告→选择一条 active human-approved 记忆→prepare 均已
   实际运行。Animoca Minds Auth 的 135/9 工具矛盾和通用 `ExecuteAction` 使首版分类
-  缺陷暴露并已修正；本轮 Builder Key 尚未进入服务进程，因此最终 Ask Mind 按钮保持
-  禁用、解释记录为 0、Cognition 消耗为 0，不能声称 live explanation 已完成；
+  缺陷暴露并已修正。2026-08-11 又把生产 API 接到无 Key 原生 Broker，加入独立
+  Workspace 操作者、座席、持久 STARTED、预算、双摘要/单次 token 和执行期 context
+  守卫；API 进程会删除旧 Key 环境变量。当前已安装 Broker 的 Keychain ACL 尚未对
+  新签名授权，且最近已知余额低于默认 floor 1，因此解释记录仍为 0、Cognition 消耗
+  为 0，不能声称当前 Broker 路径的 live explanation 已完成；
 - `LIVE_RECALL_REVERIFIED_POST_FIX`：2026-08-07 晚，在所有者按
   doctor→consent 顺序的明确授权下，修复后的发送路径完成第二次窄范围付费
   闭环（单次 grounded recall）：出站清单以当轮 payload SHA-256 绑定双同意，

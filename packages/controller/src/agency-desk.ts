@@ -41,6 +41,54 @@ export interface AgencyDeskOptions {
   readonly gate: ProposalGate;
 }
 
+/** One authority-backed existence predicate shared by every repair entry. */
+export const assertCorrectedRefExists = (
+  store: ContinuumSQLiteStore,
+  workspaceId: string,
+  ref: ImpactNode,
+): void => {
+  let exists = false;
+  switch (ref.kind) {
+    case 'memory': {
+      const memory = store.getMemory(ref.id);
+      exists = memory !== null && memory.workspaceId === workspaceId;
+      break;
+    }
+    case 'source': {
+      const source = store.getSource(ref.id);
+      exists = source !== null && source.workspaceId === workspaceId;
+      break;
+    }
+    case 'intent':
+    case 'constraint':
+    case 'decision':
+    case 'goal':
+    case 'task': {
+      const stored = store.getAgencyRecord(workspaceId, ref.id);
+      exists = stored !== null && stored.recordKind === ref.kind;
+      break;
+    }
+    case 'action': {
+      const action = store.getActionState(ref.id);
+      exists = action !== null && action.workspaceId === workspaceId;
+      break;
+    }
+    case 'simulation':
+      exists = store
+        .listSimulationRecords(workspaceId)
+        .some((record) => record.simulationId === ref.id);
+      break;
+    case 'external_object':
+      exists = store.listImpactEdges(workspaceId, { touching: ref }).length > 0;
+      break;
+  }
+  if (!exists) {
+    throw new Error(
+      `corrected ${ref.kind} ${JSON.stringify(ref.id)} does not exist in workspace ${workspaceId}`,
+    );
+  }
+};
+
 /**
  * The read side of the agency layer, plus the one write it originates:
  * repair proposals. Everything here is derived on demand from stored
@@ -378,7 +426,11 @@ export class AgencyDeskController {
     readonly maxNodes?: number;
     readonly maxDepth?: number;
   }): RepairProposal {
-    this.#assertCorrectedRefExists(input.workspaceId, input.correctedRef);
+    assertCorrectedRefExists(
+      this.#store,
+      input.workspaceId,
+      input.correctedRef,
+    );
     const executedActionIds = this.#store
       .listActionStates(input.workspaceId)
       .filter((state) => state.verified || state.state === 'completion_unknown')
@@ -430,55 +482,6 @@ export class AgencyDeskController {
       createdBy: input.createdBy,
       createdAt: input.at,
     };
-  }
-
-  /**
-   * An empty traversal is meaningful only for an object that actually
-   * exists.  Without this admission check, a typo produced the same
-   * "nothing downstream" conclusion as a real object with no dependants.
-   */
-  #assertCorrectedRefExists(workspaceId: string, ref: ImpactNode): void {
-    let exists = false;
-    switch (ref.kind) {
-      case 'memory': {
-        const memory = this.#store.getMemory(ref.id);
-        exists = memory !== null && memory.workspaceId === workspaceId;
-        break;
-      }
-      case 'source': {
-        const source = this.#store.getSource(ref.id);
-        exists = source !== null && source.workspaceId === workspaceId;
-        break;
-      }
-      case 'intent':
-      case 'constraint':
-      case 'decision':
-      case 'goal':
-      case 'task': {
-        const stored = this.#store.getAgencyRecord(workspaceId, ref.id);
-        exists = stored !== null && stored.recordKind === ref.kind;
-        break;
-      }
-      case 'action': {
-        const action = this.#store.getActionState(ref.id);
-        exists = action !== null && action.workspaceId === workspaceId;
-        break;
-      }
-      case 'simulation':
-        exists = this.#store
-          .listSimulationRecords(workspaceId)
-          .some((record) => record.simulationId === ref.id);
-        break;
-      case 'external_object':
-        exists =
-          this.#store.listImpactEdges(workspaceId, { touching: ref }).length > 0;
-        break;
-    }
-    if (!exists) {
-      throw new Error(
-        `corrected ${ref.kind} ${JSON.stringify(ref.id)} does not exist in workspace ${workspaceId}`,
-      );
-    }
   }
 
   /**

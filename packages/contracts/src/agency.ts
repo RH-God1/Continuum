@@ -832,6 +832,113 @@ const AGENCY_PROTOCOL_TO_KIND: Readonly<
   'continuum.acquisition-candidate.v1': 'acquisition',
 };
 
+/**
+ * Exact lifecycle contract for every agency record. Keeping this beside the
+ * wire schemas gives storage, controllers, migration checks, and tests one
+ * source of truth; a broad "terminal statuses cannot reopen" rule is not
+ * enough to reject illegal intermediate jumps.
+ */
+export const AGENCY_INITIAL_STATUS_BY_PROTOCOL: Readonly<
+  Record<AgencyRecord['protocol'], string>
+> = Object.freeze({
+  'continuum.intent-record.v1': 'active',
+  'continuum.constraint-record.v1': 'active',
+  'continuum.decision-record.v1': 'active',
+  'continuum.goal-record.v1': 'open',
+  'continuum.plan-task.v1': 'pending',
+  'continuum.delegation-grant.v1': 'active',
+  'continuum.repair-proposal.v1': 'open',
+  'continuum.capability-gap.v1': 'open',
+  'continuum.acquisition-candidate.v1': 'proposed',
+});
+
+const statusTransitions = (
+  entries: Readonly<Record<string, readonly string[]>>,
+): Readonly<Record<string, readonly string[]>> =>
+  Object.freeze(
+    Object.fromEntries(
+      Object.entries(entries).map(([from, to]) => [
+        from,
+        Object.freeze([...to]),
+      ]),
+    ),
+  );
+
+export const AGENCY_STATUS_TRANSITIONS_BY_PROTOCOL: Readonly<
+  Record<
+    AgencyRecord['protocol'],
+    Readonly<Record<string, readonly string[]>>
+  >
+> = Object.freeze({
+  'continuum.intent-record.v1': statusTransitions({
+    active: ['active', 'superseded', 'withdrawn'],
+    superseded: ['superseded'],
+    withdrawn: ['withdrawn'],
+  }),
+  'continuum.constraint-record.v1': statusTransitions({
+    active: ['active', 'superseded', 'withdrawn'],
+    superseded: ['superseded'],
+    withdrawn: ['withdrawn'],
+  }),
+  'continuum.decision-record.v1': statusTransitions({
+    active: ['active', 'superseded'],
+    superseded: ['superseded'],
+  }),
+  'continuum.goal-record.v1': statusTransitions({
+    open: ['open', 'achieved', 'abandoned'],
+    achieved: ['achieved'],
+    abandoned: ['abandoned'],
+  }),
+  'continuum.plan-task.v1': statusTransitions({
+    pending: ['pending', 'ready', 'blocked', 'abandoned'],
+    ready: ['ready', 'in_progress', 'blocked', 'abandoned'],
+    in_progress: [
+      'in_progress',
+      'blocked',
+      'done_unverified',
+      'done_verified',
+      'abandoned',
+    ],
+    blocked: ['blocked', 'ready', 'in_progress', 'abandoned'],
+    done_unverified: ['done_unverified', 'in_progress', 'done_verified', 'abandoned'],
+    done_verified: ['done_verified'],
+    abandoned: ['abandoned'],
+  }),
+  'continuum.delegation-grant.v1': statusTransitions({
+    active: ['active', 'revoked', 'expired'],
+    revoked: ['revoked'],
+    expired: ['expired'],
+  }),
+  'continuum.repair-proposal.v1': statusTransitions({
+    open: ['open', 'accepted', 'dismissed'],
+    accepted: ['accepted'],
+    dismissed: ['dismissed'],
+  }),
+  'continuum.capability-gap.v1': statusTransitions({
+    open: ['open', 'acquiring', 'resolved', 'rejected'],
+    acquiring: ['acquiring', 'resolved', 'rejected'],
+    resolved: ['resolved'],
+    rejected: ['rejected'],
+  }),
+  'continuum.acquisition-candidate.v1': statusTransitions({
+    proposed: ['proposed', 'shadow_tested', 'rejected'],
+    shadow_tested: ['shadow_tested', 'registered', 'rejected'],
+    registered: ['registered'],
+    rejected: ['rejected'],
+  }),
+});
+
+export const agencyInitialStatus = (record: AgencyRecord): string =>
+  AGENCY_INITIAL_STATUS_BY_PROTOCOL[record.protocol];
+
+export const agencyStatusTransitionAllowed = (
+  previous: AgencyRecord,
+  next: AgencyRecord,
+): boolean =>
+  previous.protocol === next.protocol &&
+  (AGENCY_STATUS_TRANSITIONS_BY_PROTOCOL[previous.protocol][previous.status] ??
+    []).includes(next.status);
+
 export const agencyRecordKind = (record: AgencyRecord): AgencyRecordKind =>
   AGENCY_PROTOCOL_TO_KIND[record.protocol];
 

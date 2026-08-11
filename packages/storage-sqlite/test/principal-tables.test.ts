@@ -206,6 +206,10 @@ const commitEmission = (
   value: number,
   emitted: AttentionCard,
 ): void => {
+  const capabilityId =
+    emitted.kind === 'effect_notice'
+      ? 'attention.effectnotice.emit'
+      : 'attention.emit';
   const proposalId = prefixedId('prp', 10_000 + value);
   const decisionId = prefixedId('pdc', 10_000 + value);
   const event = lifecycleEvent(value, 'emitted', emitted.cardId, {
@@ -228,7 +232,7 @@ const commitEmission = (
     proposalId,
     requestId: prefixedId('req', 10_000 + value),
     workspaceId: WORKSPACE_ID,
-    capabilityId: 'attention.emit',
+    capabilityId,
     principal: {
       protocol: 'continuum.principal-binding.v1',
       principalId: prefixedId('svc', 3),
@@ -264,8 +268,8 @@ const commitEmission = (
     reasons: ['registered worker attention emission'],
     obligations: {
       decisionTtlMs: 900_000,
-      rateLimitPerDay: 7,
-      notifyOwner: true,
+      rateLimitPerDay: capabilityId === 'attention.emit' ? 7 : null,
+      notifyOwner: false,
       requireRenderedContextHash: false,
     },
     policyVersion: 'continuum.policy.v1',
@@ -286,6 +290,102 @@ const commitEmission = (
       renderedContextSha256: null,
       eventIds: [],
       detail: `attention ${emitted.cardId}`,
+      completedAt: T2,
+    } as ExecutionReceipt,
+    executionInput,
+  });
+};
+
+const commitAttentionAction = (
+  store: ContinuumSQLiteStore,
+  value: number,
+  kind: 'viewed' | 'dismissed' | 'snoozed' | 'acted',
+  cardId: string,
+  snoozedUntil: string | null = null,
+): void => {
+  const proposalId = prefixedId('prp', 20_000 + value);
+  const decisionId = prefixedId('pdc', 20_000 + value);
+  const capabilityId = kind === 'viewed' ? 'attention.view' : 'attention.dismiss';
+  const requestId = prefixedId('req', 20_000 + value);
+  const event = lifecycleEvent(value, kind, cardId, {
+    proposalId,
+    snoozedUntil,
+  });
+  const cursor = {
+    workspaceId: WORKSPACE_ID,
+    sequence: 0,
+    digest: digest(0),
+  };
+  const executionInput = {
+    kind: kind === 'viewed' ? 'attention.view' : 'attention.dismiss',
+    requestId,
+    cardId,
+    action: kind,
+    snoozedUntil,
+  } as const;
+  const proposal = {
+    protocol: 'continuum.proposal.v1',
+    proposalId,
+    requestId,
+    workspaceId: WORKSPACE_ID,
+    capabilityId,
+    principal: {
+      protocol: 'continuum.principal-binding.v1',
+      principalId: prefixedId('usr', 2),
+      kind: 'human',
+      displayName: 'attention owner',
+      workspaceId: WORKSPACE_ID,
+      mindId: null,
+      ruleId: null,
+      ruleVersion: null,
+    },
+    inputSha256: sha256CanonicalJson(executionInput),
+    evidenceMemoryIds: [],
+    evidenceSourceIds: [],
+    evidenceTaint: 'system_derived',
+    basedOnProjectionCursor: cursor,
+    sliceSha256: digest(30_000 + value),
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    createdAt: T1,
+  } as ProposalEnvelope;
+  const decision = {
+    protocol: 'continuum.policy-decision.v1',
+    decisionId,
+    proposalId,
+    proposalSha256: sha256CanonicalJson(proposal),
+    verdict: 'ALLOW',
+    axes: {
+      effectDomain: 'attention',
+      reversibility: 'reversible',
+      requiredApprover: 'none',
+    },
+    evidenceTaint: 'system_derived',
+    reasons: ['human attention lifecycle action'],
+    obligations: {
+      decisionTtlMs: 900_000,
+      rateLimitPerDay: null,
+      notifyOwner: false,
+      requireRenderedContextHash: false,
+    },
+    policyVersion: 'continuum.policy.v1',
+    decidedAt: T1,
+    expiresAt: T_TTL,
+  } as PolicyDecision;
+  store.commitAttentionTransition({
+    events: [event],
+    proposal,
+    decision,
+    receipt: {
+      protocol: 'continuum.execution-receipt.v1',
+      proposalId,
+      decisionId,
+      outcome: 'executed',
+      executionInputSha256: sha256CanonicalJson(executionInput),
+      cursorAtExecution: cursor,
+      renderedContextSha256: null,
+      eventIds: [],
+      detail: `attention ${cardId}`,
       completedAt: T2,
     } as ExecutionReceipt,
     executionInput,
@@ -588,28 +688,28 @@ describe('principal-system tables (schema v4)', () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.state).toBe('active');
 
-    store.appendAttentionEvents([
-      lifecycleEvent(2, 'snoozed', emitted.cardId, { snoozedUntil: T_TTL }),
-    ]);
+    expect(() =>
+      store.appendAttentionEvents([
+        lifecycleEvent(20, 'viewed', emitted.cardId, {
+          proposalId: prefixedId('prp', 20),
+        }),
+      ]),
+    ).toThrow(/only surfaced\/expired maintenance may bypass/u);
+
+    commitAttentionAction(store, 2, 'snoozed', emitted.cardId, T_TTL);
     items = store.listAttentionItems(WORKSPACE_ID);
     expect(items[0]?.state).toBe('snoozed');
     expect(items[0]?.snoozedUntil).toBe(T_TTL);
 
-    store.appendAttentionEvents([
-      lifecycleEvent(3, 'dismissed', emitted.cardId),
-    ]);
+    commitAttentionAction(store, 3, 'dismissed', emitted.cardId);
     items = store.listAttentionItems(WORKSPACE_ID);
     expect(items[0]?.state).toBe('dismissed');
 
     expect(() =>
-      store.appendAttentionEvents([
-        lifecycleEvent(4, 'viewed', emitted.cardId),
-      ]),
+      commitAttentionAction(store, 4, 'viewed', emitted.cardId),
     ).toThrow(/cannot viewed from dismissed/u);
     expect(() =>
-      store.appendAttentionEvents([
-        lifecycleEvent(5, 'viewed', prefixedId('atc', 99)),
-      ]),
+      commitAttentionAction(store, 5, 'viewed', prefixedId('atc', 99)),
     ).toThrow(/never emitted/u);
     store.close();
   });
@@ -620,9 +720,7 @@ describe('principal-system tables (schema v4)', () => {
     commitEmission(store, 1, first);
     const duplicate = card(2, { dedupeKey: first.dedupeKey });
     expect(() => commitEmission(store, 2, duplicate)).toThrow(/UNIQUE/u);
-    store.appendAttentionEvents([
-      lifecycleEvent(3, 'dismissed', first.cardId),
-    ]);
+    commitAttentionAction(store, 3, 'dismissed', first.cardId);
     commitEmission(store, 4, duplicate);
     expect(
       store.listAttentionItems(WORKSPACE_ID, { states: ['active'] }),
@@ -630,13 +728,37 @@ describe('principal-system tables (schema v4)', () => {
     store.close();
   });
 
+  it('reopens an accountability notice with its distinct authorizing capability', () => {
+    mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+    const root = mkdtempSync(join(TASK_TEMP_ROOT, 'attention-notice-'));
+    tempRoots.push(root);
+    const databasePath = join(root, 'continuum.sqlite');
+    const store = ContinuumSQLiteStore.open({ databasePath });
+    commitEmission(
+      store,
+      77,
+      card(77, {
+        kind: 'effect_notice',
+        title: '真实效果已完成',
+        dedupeKey: `effect_notice:${prefixedId('prp', 77)}`,
+      }),
+    );
+    store.close();
+
+    const reopened = ContinuumSQLiteStore.open({ databasePath });
+    expect(reopened.status()).toMatchObject({ mode: 'READ_WRITE', issues: [] });
+    expect(reopened.listAttentionEvents(WORKSPACE_ID)[0]?.kind).toBe('emitted');
+    expect(
+      reopened.listGateReceipts(WORKSPACE_ID)[0]?.proposal.capabilityId,
+    ).toBe('attention.effectnotice.emit');
+    reopened.close();
+  });
+
   it('rebuilds the attention projection from events alone', () => {
     const store = memoryStore();
     const emitted = card(1);
     commitEmission(store, 1, emitted);
-    store.appendAttentionEvents([
-      lifecycleEvent(2, 'snoozed', emitted.cardId, { snoozedUntil: T_TTL }),
-    ]);
+    commitAttentionAction(store, 2, 'snoozed', emitted.cardId, T_TTL);
     store.rebuildProjections();
     const items = store.listAttentionItems(WORKSPACE_ID);
     expect(items).toHaveLength(1);

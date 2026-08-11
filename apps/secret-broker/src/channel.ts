@@ -8,6 +8,7 @@ export const BROKER_PROTOCOL = 'continuum.secret-channel.v2' as const;
 export const BROKER_ACTIONS = Object.freeze([
   'channel.status',
   'channel.call',
+  'channel.execute',
 ] as const);
 const BROKER_REQUEST_BYTE_LIMIT = 32 * 1024;
 const BROKER_CLIENT_TIMEOUT_LIMIT_MS = 5 * 60 * 1_000;
@@ -49,11 +50,19 @@ export interface BrokerClientOptions {
   readonly socketPath?: string;
   readonly timeoutMs?: number;
   readonly maxResponseBytes?: number;
+  readonly signal?: AbortSignal;
 }
 
 const sensitiveField =
   /(?:authorization|api[_-]?key|token|secret|password|cookie|credential)/iu;
-const jwtLike = /\b[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/gu;
+// Anchored to the base64url JSON-header prefix every real JWT starts with
+// ("eyJ" = '{"'). The earlier three-dotted-segments shape also matched plain
+// dotted identifiers (e.g. Trust Lens evidence ids such as
+// `capability.communicate.opaque_action_broker`) and corrupted faithfully
+// returned history content, which broke request-hash attribution and history
+// recovery. Exact-Key removal in the native broker remains the primary
+// guarantee; this heuristic only has to catch token-shaped strings.
+const jwtLike = /\beyJ[A-Za-z0-9_-]{7,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/gu;
 const identifier = /^[a-z][a-z0-9._-]{0,63}$/u;
 
 const asRecord = (value: unknown): Readonly<Record<string, unknown>> => {
@@ -225,6 +234,9 @@ const callBrokerOnce = async (
   parameters: Readonly<Record<string, unknown>> = {},
   options: BrokerClientOptions = {},
 ): Promise<BrokerResponse> => {
+  if (options.signal?.aborted === true) {
+    throw new Error('BROKER_ABORTED');
+  }
   const request = createBrokerRequest(operation, parameters);
   const requestJson = JSON.stringify(request);
   if (Buffer.byteLength(requestJson, 'utf8') > BROKER_REQUEST_BYTE_LIMIT) {
@@ -251,11 +263,14 @@ const callBrokerOnce = async (
     const responseChunks: Buffer[] = [];
     let responseBytes = 0;
     let deadlineTimer: NodeJS.Timeout | null = null;
+    const abortSignal = options.signal;
+    const onAbort = (): void => fail('BROKER_ABORTED');
 
     const finish = (callback: () => void): void => {
       if (settled) return;
       settled = true;
       if (deadlineTimer !== null) clearTimeout(deadlineTimer);
+      abortSignal?.removeEventListener('abort', onAbort);
       socket.destroy();
       callback();
     };
@@ -263,6 +278,7 @@ const callBrokerOnce = async (
       finish(() => rejectPromise(new Error(code)));
 
     deadlineTimer = setTimeout(() => fail('BROKER_TIMEOUT'), timeoutMs);
+    abortSignal?.addEventListener('abort', onAbort, { once: true });
     socket.once('error', () =>
       fail(connected ? 'BROKER_CONNECTION_LOST' : 'BROKER_UNAVAILABLE'),
     );
@@ -326,11 +342,13 @@ export const callBroker = async (
   const socketPath = brokerSocketPath(options.socketPath);
   const deadline = Date.now() + timeoutMs;
   while (true) {
+    if (options.signal?.aborted === true) throw new Error('BROKER_ABORTED');
     try {
       return await callBrokerOnce(operation, parameters, {
         socketPath,
         maxResponseBytes,
         timeoutMs: Math.max(1, deadline - Date.now()),
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
       });
     } catch (error) {
       if (
@@ -345,6 +363,12 @@ export const callBroker = async (
   }
 };
 
+const providerOperationProperties = {
+  provider: { type: 'string', pattern: '^[a-z][a-z0-9._-]{0,63}$' },
+  operation: { type: 'string', pattern: '^[a-z][a-z0-9._-]{0,63}$' },
+  arguments: { type: 'object' },
+} as const;
+
 export const TOOL_DEFINITIONS = Object.freeze([
   {
     name: 'keychain_api_status',
@@ -352,32 +376,86 @@ export const TOOL_DEFINITIONS = Object.freeze([
     description:
       'List compiled API providers, environment-name aliases, allowed read-only operations, and whether each Keychain credential is accessible. Never returns a Key.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
   },
   {
     name: 'keychain_api_call',
-    title: 'Call an approved API operation',
+    title: 'Call an approved read-only API operation',
     description:
-      'Call one compiled provider operation through the native macOS Keychain broker. The current project chooses a provider and operation from keychain_api_status; URL, headers, HTTP method, Keychain item, paid actions, and writes cannot be supplied.',
+      'Call one compiled read-only provider operation through the native macOS Keychain broker. URL, headers, HTTP method, Keychain item, paid actions, and writes cannot be supplied.',
     inputSchema: {
       type: 'object',
-      properties: {
-        provider: { type: 'string', pattern: '^[a-z][a-z0-9._-]{0,63}$' },
-        operation: { type: 'string', pattern: '^[a-z][a-z0-9._-]{0,63}$' },
-        arguments: { type: 'object' },
-      },
+      properties: providerOperationProperties,
       required: ['provider', 'operation', 'arguments'],
       additionalProperties: false,
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
   },
-].map((tool) => ({
-  ...tool,
-  annotations: {
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: true,
+  {
+    name: 'keychain_api_execute',
+    title: 'Execute an admitted fixed API effect',
+    description:
+      'Execute only a compiled external-effect operation through the native Broker. Requires a short-lived Continuum authorization bound to Workspace, task, request, egress payload, and exact operation arguments. Routing and credentials remain unavailable.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...providerOperationProperties,
+        authorization: {
+          type: 'object',
+          properties: {
+            protocol: { const: 'continuum.minds-broker-execution.v1' },
+            interactionId: { type: 'string' },
+            workspaceId: { type: 'string' },
+            task: { type: 'string' },
+            requestSha256: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' },
+            egressPayloadSha256: {
+              type: 'string',
+              pattern: '^sha256:[0-9a-f]{64}$',
+            },
+            argumentsSha256: {
+              type: 'string',
+              pattern: '^sha256:[0-9a-f]{64}$',
+            },
+            approvedBy: { type: 'string' },
+            approvedAt: { type: 'string' },
+            expiresAt: { type: 'string' },
+          },
+          required: [
+            'protocol',
+            'interactionId',
+            'workspaceId',
+            'task',
+            'requestSha256',
+            'egressPayloadSha256',
+            'argumentsSha256',
+            'approvedBy',
+            'approvedAt',
+            'expiresAt',
+          ],
+          additionalProperties: false,
+        },
+      },
+      required: ['provider', 'operation', 'arguments', 'authorization'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
   },
-})));
+]);
 
 export const brokerCallForTool = (
   name: string,
@@ -401,6 +479,27 @@ export const brokerCallForTool = (
         providerId: requiredIdentifier(args, 'provider'),
         operationId: requiredIdentifier(args, 'operation'),
         arguments: asRecord(args['arguments']),
+      },
+    };
+  }
+  if (name === 'keychain_api_execute') {
+    if (
+      !hasExactKeys(args, [
+        'arguments',
+        'authorization',
+        'operation',
+        'provider',
+      ])
+    ) {
+      throw new Error('INVALID_TOOL_ARGUMENTS');
+    }
+    return {
+      action: 'channel.execute',
+      parameters: {
+        providerId: requiredIdentifier(args, 'provider'),
+        operationId: requiredIdentifier(args, 'operation'),
+        arguments: asRecord(args['arguments']),
+        authorization: asRecord(args['authorization']),
       },
     };
   }

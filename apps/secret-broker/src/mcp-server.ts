@@ -131,7 +131,7 @@ export const handleMcpRequest = async (
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'continuum-keychain-api', version: '0.2.0' },
         instructions:
-          'Use keychain_api_status to match the current project environment to a compiled provider, then keychain_api_call for an allowed operation. The native broker reads macOS Keychain and performs the API request; API Keys never enter this MCP process. Arbitrary destinations, paid operations, and writes are unavailable.',
+          'Use keychain_api_status to inspect compiled providers, keychain_api_call for read-only operations, and keychain_api_execute only with a short-lived Continuum admission authorization for a compiled external effect. The native Broker reads macOS Keychain and performs the request; API Keys never enter this MCP process. Arbitrary destinations, methods, headers, or request shapes are unavailable.',
       },
     };
   }

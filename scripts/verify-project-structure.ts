@@ -157,6 +157,70 @@ const registryBackup = currentBackupPointer(
 const manifestBackup = latestVerifiedRetainedBackup(
   readFileSync(resolve(projectRoot, 'BACKUP_MANIFEST.md'), 'utf8'),
 );
+const machineRegistryPath = resolve(
+  projectRoot,
+  'docs/project-map/file-registry.json',
+);
+let machineRegistryError: string | null = null;
+let machineRegistryPaths: readonly string[] = [];
+let machineRegistryBackup: string | null = null;
+try {
+  const parsed = JSON.parse(readFileSync(machineRegistryPath, 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  const entries = parsed['entries'];
+  if (
+    parsed['protocol'] !== 'continuum.file-registry.v1' ||
+    !Array.isArray(entries) ||
+    entries.some(
+      (entry) =>
+        typeof entry !== 'object' ||
+        entry === null ||
+        typeof (entry as Record<string, unknown>)['path'] !== 'string',
+    )
+  ) {
+    throw new Error('machine file registry protocol or entries are invalid');
+  }
+  machineRegistryPaths = entries.map(
+    (entry) => (entry as Record<string, string>)['path'] as string,
+  );
+  if (new Set(machineRegistryPaths).size !== machineRegistryPaths.length) {
+    throw new Error('machine file registry contains duplicate paths');
+  }
+  machineRegistryBackup =
+    typeof parsed['currentPreMutationBackup'] === 'string'
+      ? parsed['currentPreMutationBackup']
+      : null;
+} catch (error) {
+  machineRegistryError = error instanceof Error ? error.message : String(error);
+}
+const formalInventory = Object.freeze(
+  [...new Set([...inventory, ...untrackedInventory, ...criticalProjectPaths])].sort(),
+);
+const unregistered = formalInventory.filter(
+  (path) => !machineRegistryPaths.includes(path),
+);
+const staleRegistryEntries = machineRegistryPaths.filter(
+  (path) => !formalInventory.includes(path),
+);
+const projectStructure = readFileSync(
+  resolve(projectRoot, 'PROJECT_STRUCTURE.md'),
+  'utf8',
+);
+const formalDirectories = new Set<string>();
+for (const path of formalInventory) {
+  const parts = path.split('/');
+  if (parts.length > 1) formalDirectories.add(parts[0] as string);
+  if (parts.length > 2) formalDirectories.add(parts.slice(0, 2).join('/'));
+}
+const unmappedDirectories = [...formalDirectories]
+  .filter(
+    (path) =>
+      !projectStructure.includes(`\`${path}\``) &&
+      !projectStructure.includes(`\`${path}/\``),
+  )
+  .sort();
 
 if (realpathSync(projectRoot) !== projectRoot) {
   console.error(
@@ -175,6 +239,42 @@ if (realpathSync(projectRoot) !== projectRoot) {
   process.exitCode = 1;
 } else if (missing.length > 0) {
   console.error(JSON.stringify({ outcome: 'failed', missing }, null, 2));
+  process.exitCode = 1;
+} else if (machineRegistryError !== null) {
+  console.error(
+    JSON.stringify(
+      { outcome: 'failed', reason: 'FILE_REGISTRY_INVALID', machineRegistryError },
+      null,
+      2,
+    ),
+  );
+  process.exitCode = 1;
+} else if (unregistered.length > 0 || staleRegistryEntries.length > 0) {
+  console.error(
+    JSON.stringify(
+      {
+        outcome: 'failed',
+        reason: 'FILE_REGISTRY_COVERAGE_MISMATCH',
+        unregistered,
+        staleRegistryEntries,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exitCode = 1;
+} else if (unmappedDirectories.length > 0) {
+  console.error(
+    JSON.stringify(
+      {
+        outcome: 'failed',
+        reason: 'PROJECT_STRUCTURE_DIRECTORY_MAP_INCOMPLETE',
+        unmappedDirectories,
+      },
+      null,
+      2,
+    ),
+  );
   process.exitCode = 1;
 } else if (registryBackup === null || manifestBackup === null) {
   console.error(
@@ -204,17 +304,34 @@ if (realpathSync(projectRoot) !== projectRoot) {
     ),
   );
   process.exitCode = 1;
+} else if (machineRegistryBackup !== registryBackup) {
+  console.error(
+    JSON.stringify(
+      {
+        outcome: 'failed',
+        reason: 'MACHINE_FILE_REGISTRY_BACKUP_POINTER_STALE',
+        registry_backup: registryBackup,
+        machine_registry_backup: machineRegistryBackup,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exitCode = 1;
 } else {
   console.log(
     JSON.stringify(
       {
         outcome: 'passed',
         project_root: projectRoot,
-        formal_paths_checked: expected.length,
-        inventory_source: 'git index plus critical boot paths',
+        formal_paths_checked: formalInventory.length,
+        inventory_source:
+          'git index plus non-ignored worktree plus critical boot paths',
         tracked_paths_seen: inventory.length,
         untracked_paths_seen: untrackedInventory.length,
         critical_boot_paths_checked: criticalProjectPaths.length,
+        machine_registry_paths_checked: machineRegistryPaths.length,
+        first_and_second_level_directories_mapped: formalDirectories.size,
         current_pre_mutation_backup: registryBackup,
         repository_relative_root: relative(projectRoot, projectRoot) || '.',
       },

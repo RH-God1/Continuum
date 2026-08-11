@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { MindsClientPort } from '@continuum/minds-adapter';
+import {
+  createMindsEgressApproval,
+  type MindsClientPort,
+  type MindsInvocationTransportContext,
+} from '@continuum/minds-adapter';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
 import {
@@ -14,6 +18,17 @@ const OPERATOR_ID = 'usr_00000000-0000-4000-8000-000000000001';
 const MIND_ID = '11111111-1111-4111-8111-111111111111';
 const T0 = '2026-08-06T10:00:00.000Z';
 const T1 = '2026-08-06T10:00:01.000Z';
+const T2 = '2026-08-06T10:10:00.000Z';
+
+const approval = () =>
+  createMindsEgressApproval({
+    workspaceId: WORKSPACE_ID,
+    task: 'followup',
+    privateInput: '固定的操作者介绍消息',
+    approvedBy: OPERATOR_ID,
+    approvedAt: T0,
+    expiresAt: T2,
+  });
 
 const client = (timedOut = false): MindsClientPort => ({
   async getMind() {
@@ -64,6 +79,7 @@ describe('audited operator messages', () => {
       mindId: MIND_ID,
       workspaceId: WORKSPACE_ID,
       messageText: '固定的操作者介绍消息',
+      egressApproval: approval(),
       minimumCognitionBalance: 1,
       timeoutMs: 1_000,
       interactionIdFactory: () => INTERACTION_ID,
@@ -93,7 +109,7 @@ describe('audited operator messages', () => {
     database.close();
   });
 
-  it('records FAILED after a timeout and leaves no dangling STARTED call', async () => {
+  it('records COMPLETION_UNKNOWN after a post-send timeout and blocks unsafe replay', async () => {
     const database = store();
     const times = [T0, T1];
     await expect(
@@ -103,6 +119,7 @@ describe('audited operator messages', () => {
         mindId: MIND_ID,
         workspaceId: WORKSPACE_ID,
         messageText: '固定的操作者介绍消息',
+        egressApproval: approval(),
         minimumCognitionBalance: 1,
         timeoutMs: 1_000,
         interactionIdFactory: () => INTERACTION_ID,
@@ -113,8 +130,86 @@ describe('audited operator messages', () => {
       database
         .listMindsAuditRecords(WORKSPACE_ID)
         .map((record) => (record as Record<string, unknown>)['phase']),
-    ).toEqual(['STARTED', 'FAILED']);
-    expect(database.listDanglingMindsInteractions()).toEqual([]);
+    ).toEqual(['STARTED', 'COMPLETION_UNKNOWN']);
+    expect(database.listDanglingMindsInteractions()).toHaveLength(1);
+    database.close();
+  });
+
+  it('creates an exact follow-up Broker scope only after STARTED is durable', async () => {
+    const database = store();
+    const times = [T0, T1];
+    const base = client();
+    const observed: MindsInvocationTransportContext[] = [];
+    const scoped = Object.assign(base, {
+      forInvocation(context: MindsInvocationTransportContext): MindsClientPort {
+        expect(
+          database
+            .listMindsAuditRecords(WORKSPACE_ID)
+            .map((record) => (record as Record<string, unknown>)['phase']),
+        ).toEqual(['STARTED']);
+        observed.push(context);
+        return base;
+      },
+    });
+
+    await sendAuditedOperatorMessage({
+      store: database,
+      client: scoped,
+      mindId: MIND_ID,
+      workspaceId: WORKSPACE_ID,
+      messageText: '固定的操作者介绍消息',
+      egressApproval: approval(),
+      minimumCognitionBalance: 1,
+      timeoutMs: 1_000,
+      interactionIdFactory: () => INTERACTION_ID,
+      now: () => times.shift() ?? T1,
+    });
+
+    expect(observed).toHaveLength(1);
+    expect(observed[0]).toMatchObject({
+      interactionId: INTERACTION_ID,
+      workspaceId: WORKSPACE_ID,
+      task: 'followup',
+      egressApproval: approval(),
+    });
+    expect(observed[0]?.requestSha256).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    database.close();
+  });
+
+  it('rejects an approval for different bytes before audit or client work', async () => {
+    const database = store();
+    let clientCalls = 0;
+    const guarded = {
+      ...client(),
+      async getMind() {
+        clientCalls += 1;
+        return { mindId: MIND_ID, isEnabled: true };
+      },
+    } satisfies MindsClientPort;
+
+    await expect(
+      sendAuditedOperatorMessage({
+        store: database,
+        client: guarded,
+        mindId: MIND_ID,
+        workspaceId: WORKSPACE_ID,
+        messageText: '固定的操作者介绍消息',
+        egressApproval: createMindsEgressApproval({
+          workspaceId: WORKSPACE_ID,
+          task: 'followup',
+          privateInput: '不同的字节',
+          approvedBy: OPERATOR_ID,
+          approvedAt: T0,
+          expiresAt: T2,
+        }),
+        minimumCognitionBalance: 1,
+        timeoutMs: 1_000,
+        interactionIdFactory: () => INTERACTION_ID,
+        now: () => T1,
+      }),
+    ).rejects.toMatchObject({ code: 'EGRESS_APPROVAL_INVALID' });
+    expect(clientCalls).toBe(0);
+    expect(database.listMindsAuditRecords(WORKSPACE_ID)).toEqual([]);
     database.close();
   });
 });

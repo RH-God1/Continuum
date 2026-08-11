@@ -1,5 +1,7 @@
 export * from './adapter.js';
 export * from './audit.js';
+export * from './broker-invoker.js';
+export * from './broker-client.js';
 export * from './control.js';
 export * from './json.js';
 export * from './http-client.js';

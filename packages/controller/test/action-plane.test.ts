@@ -14,6 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import {
+  type AgencyRecord,
   type ConstraintRecord,
   type DelegationGrant,
   type IntentRecord,
@@ -144,7 +145,7 @@ const nextRequestId = (): string => {
 /** Declare an agency record through the real gate, as the owner would. */
 const declare = (
   harnessed: Harness,
-  record: IntentRecord | ConstraintRecord | DelegationGrant,
+  record: AgencyRecord,
   at: string = T1,
 ): { outcome: string; recordId: string | null } => {
   const compiled = harnessed.gate.compileAgencyDeclaration({
@@ -208,36 +209,15 @@ const grant = (
 });
 
 const registerWorkspaceOperator = (harnessed: Harness): void => {
-  const aliasFor = (task: string): string =>
-    `ctm-${'0'.repeat(20)}-${task}`;
-  harnessed.store.recordMindsPrincipalBinding({
-    protocol: 'continuum.minds-principal-binding.v1',
-    bindingId: prefixedId('mpb', requestCounter + 800),
+  harnessed.store.recordWorkspaceOperatorBinding({
+    protocol: 'continuum.workspace-operator-binding.v1',
+    bindingId: prefixedId('wob', requestCounter + 800),
     bindingVersion: 1,
     workspaceId: WORKSPACE_ID,
-    mindId: '11111111-1111-4111-8111-111111111111',
     operatorUserId: OWNER_ID,
-    taskAliases: {
-      capture: aliasFor('capture'),
-      conversation: aliasFor('conversation'),
-      creation: aliasFor('creation'),
-      explanation: aliasFor('explanation'),
-      followup: aliasFor('followup'),
-      probe: aliasFor('probe'),
-    },
-    permittedOutboundTasks: ['capture'],
-    introduceAuthorization: {
-      evidenceClass: 'operator_attested',
-      interactionId: null,
-      acknowledgedAt: T0,
-      tenetSha256: `sha256:${'d'.repeat(64)}`,
-      tenetSummary: 'Test-only operator binding for delegated confirmation.',
-    },
-    protocolVersion: 'continuum.protocol.v1',
-    policyVersion: 'continuum.policy.v1',
-    capabilityManifestVersion: 'continuum.capabilities.v1',
     supersedesBindingId: null,
     boundAt: T0,
+    reason: 'Test-only independent operator authority.',
   });
 };
 
@@ -434,6 +414,61 @@ describe('agency declarations through the gate', () => {
 });
 
 describe('the action plane performs one real, verified effect', () => {
+  it('cancels an authorized action before execution and releases its effect key', () => {
+    const h = harness('cancel');
+    const first = requestExport(h, 'cancelled-before-run.md');
+    const actionId = first.actionId!;
+    expect(h.store.getActionState(actionId)?.state).toBe('authorized');
+
+    const compiled = h.gate.compileActionCancellation({
+      requestId: nextRequestId(),
+      workspaceId: WORKSPACE_ID,
+      actionId,
+      principal: principal('human'),
+      at: T2,
+    });
+    expect(compiled.confirmationPresentation).toMatchObject({
+      operation: 'cancel',
+      actionId,
+      state: 'authorized',
+    });
+    const decision = h.gate.decide(compiled, T2);
+    const cancelled = h.gate.execute(compiled, decision, {
+      now: T2,
+      confirmation: {
+        ...confirmation(compiled.confirmationPresentationSha256),
+        confirmedAt: T2,
+      },
+    });
+    expect(
+      cancelled.receipt.outcome,
+      cancelled.receipt.detail ?? 'cancellation returned no detail',
+    ).toBe('confirmed_executed');
+    expect(h.store.getActionState(actionId)?.state).toBe('cancelled');
+    expect(existsSync(exportedFile(h.exportRoot, 'cancelled-before-run.md'))).toBe(
+      false,
+    );
+    expect(
+      h.store
+        .listActionEvents(WORKSPACE_ID)
+        .filter((event) => event.actionId === actionId)
+        .map((event) => event.kind),
+    ).toEqual(['requested', 'authorized', 'cancelled']);
+
+    expect(() =>
+      h.gate.compileActionCancellation({
+        requestId: nextRequestId(),
+        workspaceId: WORKSPACE_ID,
+        actionId,
+        principal: principal('human'),
+        at: T3,
+      }),
+    ).toThrow(/only an authorized action can be cancelled/u);
+    expect(requestExport(h, 'cancelled-before-run.md').outcome).toBe(
+      'confirmed_executed',
+    );
+  });
+
   it('exports a brief and only claims success after an independent read-back', async () => {
     const h = harness('happy');
     const requested = requestExport(h, 'brief.md');
@@ -1069,6 +1104,30 @@ describe('regressions from the multi-lens discovery audit', () => {
         at: T1,
       }),
     ).toThrow(/does not exist in workspace/u);
+
+    const bypassAttempt: AgencyRecord = {
+      protocol: 'continuum.repair-proposal.v1',
+      repairProposalId: prefixedId('rpr', 9998),
+      workspaceId: WORKSPACE_ID,
+      correctedRef: { kind: 'intent', id: prefixedId('itn', 9999) },
+      correctionSummary: 'The stated scope was wrong.',
+      affected: [],
+      recommendation: 'Reassess the missing intent.',
+      status: 'open',
+      createdBy: OWNER_ID,
+      createdAt: T1,
+    };
+    expect(() =>
+      h.gate.compileAgencyDeclaration({
+        requestId: nextRequestId(),
+        workspaceId: WORKSPACE_ID,
+        record: bypassAttempt,
+        kind: 'declared',
+        changeSummary: null,
+        principal: principal('human'),
+        at: T1,
+      }),
+    ).toThrow(/does not exist in workspace/u);
   });
 
   it('releases the effect key once an action concludes successfully', async () => {
@@ -1291,13 +1350,18 @@ describe('regressions from the multi-lens discovery audit', () => {
     const cap = findCapability('agency.repair.propose')!.obligations
       .rateLimitPerDay;
     expect(cap).not.toBe(null);
+    const correctedIntent = intent();
+    expect(declare(h, correctedIntent, T1).outcome).toBe('confirmed_executed');
     let accepted = 0;
     for (let index = 0; index < (cap ?? 0) + 2; index += 1) {
       const proposal = {
         protocol: 'continuum.repair-proposal.v1' as const,
         repairProposalId: prefixedId('rpr', 6000 + index),
         workspaceId: WORKSPACE_ID,
-        correctedRef: { kind: 'memory' as const, id: prefixedId('mem', 1) },
+        correctedRef: {
+          kind: 'intent' as const,
+          id: correctedIntent.intentId,
+        },
         correctionSummary: `correction ${String(index)}`,
         affected: [],
         recommendation: 'nothing downstream',

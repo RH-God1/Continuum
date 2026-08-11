@@ -1,0 +1,158 @@
+{
+  "protocol": "continuum.live-minds-conversation-evidence.v1",
+  "taskId": "CONTINUUM-MINDS-LIVE-CONVERSATION-20260811",
+  "date": "2026-08-11",
+  "objective": "Complete one real, Cognition-spending conversation through the authenticated Minds session via Continuum's production Personal Trust Lens chain, and verify the paid execution outcome end to end.",
+  "authorization": "Owner authorized real testing in chat this session after topping up Cognition; single-conversation scope; no top-ups, payments, Equip/Circle, publishing, or deployment.",
+  "hostChain": {
+    "keychainAclGrant": {
+      "method": "continuum-keychain-acl set-trusted-app, approved natively by the owner in macOS SecurityAgent",
+      "grants": 2,
+      "note": "The second grant became necessary because the redaction fix rebuilt and re-signed the broker binary."
+    },
+    "brokerInstallTransactions": [
+      "a7da3c85-7ce1-4083-9aac-dfb2dfb9ec89",
+      "171fa9e5-4b56-4560-b74e-204a917648f7"
+    ],
+    "secretBrokerVerify": {
+      "outcome": "passed",
+      "problems": [],
+      "keyValuesReadByVerifier": 0,
+      "note": "One transient failed run immediately after LaunchAgent restart (CHANNEL_STATUS_INVALID/MINDS_PROVIDER_UNAVAILABLE) settled on re-run; final result passed with zero problems."
+    },
+    "doctor": {
+      "outcome": "healthy",
+      "checks": ["listMinds 200", "getMind 200", "getCognitionBalance 200 x2"],
+      "aboveFloor": true,
+      "sourceHashesUnchangedAfterProbe": true
+    }
+  },
+  "paidConversation": {
+    "surface": "production API /api/workspaces/{id}/trust-lens/prepare + /trust-lens/explain (two-step exact confirmation)",
+    "workspaceId": "wsp_995fae4a-bc84-4210-a429-98c64e5487db",
+    "operatorUserId": "usr_cb98da89-2c2e-40d2-8b6a-b60e2b3629e7",
+    "mindId": "e1b5463e-f36b-1410-8466-00039ce7df11",
+    "candidate": {
+      "kind": "app",
+      "id": "10ee782c-bb2e-f111-ad1d-0ea9a5017e89",
+      "name": "Animoca Minds Auth",
+      "version": "1.1.10",
+      "observableSurfaceFingerprint": "sha256:24697c2f035c2db8efc0babe7f054acd32b21d8f7fca72d6978061bc22af5124"
+    },
+    "requestId": "req_58964f0a-3aea-4ade-a865-a91925f7591a",
+    "interactionId": "min_5fb7e3ef-b9e0-4b4f-b1a1-512c08a0407e",
+    "alias": "ctm-1eb87edec66f97cbf8db-explanation",
+    "approvedContext": {
+      "activeMemoryIds": ["mem_b398a470-f3db-46af-8a51-ff923c6b098a"],
+      "operatorStatements": 2
+    },
+    "payloadSha256": "sha256:122d0d214e30c8f5df8e7c259d0bb6e318cf9ae68d10960974da2009394c9a54",
+    "renderedContextSha256": "sha256:fb13b197a6a9f9959819985a07714fc1576280f3e80dd8b7662adbad13c8d878",
+    "requestSha256": "sha256:2e32eb4be66cd216af0a02d615e6f06cca5153c8d8144e6a2f9f1563609ad0c6",
+    "timeline": {
+      "startedAudit": "2026-08-11T13:40:27.268Z",
+      "messageSendHttp200": "2026-08-11T13:40:45Z",
+      "pollTransportFailure": "2026-08-11T13:41:45.182Z",
+      "completionUnknownAudit": "2026-08-11T13:41:45.182Z",
+      "mindReplyCreatedAt": "2026-08-11T13:42:02.919Z",
+      "settlementCompletedAudit": "2026-08-11T14:34:11.184Z"
+    },
+    "failureThatMadeItUnknown": "One history-poll GET failed at the transport level (no HTTP status) 17 seconds before the reply landed; the adapter honestly recorded COMPLETION_UNKNOWN because a dispatched request can never be proven unspent.",
+    "reply": {
+      "upstreamMessageId": "c008cbe0-aeaf-4562-baec-9f0f7d9c50a8",
+      "upstreamFingerprint": "0001786455722919_c008cbe0-aeaf-4562-baec-9f0f7d9c50a8",
+      "schemaConformant": true,
+      "fit": "insufficient_context",
+      "recommendation": "need_more_information",
+      "uncertainty": "high",
+      "boundaryConstantIntact": true,
+      "citesOnlySuppliedEvidenceAndContext": true,
+      "echoesCorrectExample": false
+    }
+  },
+  "settlement": {
+    "tool": "live-minds settle-unknown (new this task)",
+    "mechanism": "Read-only history GET through the native Broker; outbound row identified by canonical hash equal to the STARTED requestSha256; reply deep-validated under the exact live-path contracts; COMPLETED audit and explanation record committed in one fused transaction after a two-step exact-digest confirmation.",
+    "presentationSha256": "sha256:ff6fb0479b46c9de9439f1ea847d6959ceb32f067d590fc8af2f44b781ac3dfe",
+    "outcome": "committed",
+    "explanationId": "tle_6cd2b21f-01cd-4e13-8433-8342f2ef65b2",
+    "replyFingerprint": "sha256:a3e80917ef9f69fe87ecbe3cad2b6466d1a82a8b74c98a6d77c2153419f1c99d",
+    "deliveryPath": "history_recovery",
+    "cognitionSpentBySettlement": 0,
+    "messagesSentBySettlement": 0,
+    "idempotentRerun": "already_settled",
+    "danglingInteractionsAfter": 0
+  },
+  "cognition": {
+    "mcpReadBeforeCall_swarm": 1354.28964638,
+    "adapterPreSendBalance": 1354.24466438,
+    "mcpReadAfterSettlement_swarm": 1350.01773049,
+    "reconcileBalanceNow": 1349.88807849,
+    "observedDeclineInWindow": 4.356585889999906,
+    "mapping": "The adapter maps Minds /credits `swarm` to cognition by design with typed drift protection.",
+    "attributionLimit": "Platform billing is asynchronous and the usage endpoint returned no recognizable in-window rows; the decline is observational, not a per-call settlement claim."
+  },
+  "postFlight": {
+    "auditPhases": ["STARTED", "COMPLETION_UNKNOWN", "COMPLETED"],
+    "fusedPairVerified": "trust_lens_explanations row and COMPLETED audit share interaction, fingerprint, and created_at 2026-08-11T14:34:11.184Z",
+    "journalAnchorVerify": {
+      "outcome": "verified",
+      "coverage": "all_authority_journals",
+      "issues": 0,
+      "schemaVersion": 13
+    },
+    "apiRestartReplay": {
+      "trustLensExplanationCount": 1,
+      "mindsAuditCount": 7,
+      "explanationServedAfterColdRestart": true,
+      "cleanStop": true
+    },
+    "reconcile": {
+      "outcome": "reconciled",
+      "completedByTask": { "explanation": 1 },
+      "failedCount": 2,
+      "danglingStartedIds": 0,
+      "completionUnknownIds": 0
+    },
+    "liveAuthorityPairAfterSettlement": {
+      "databaseSha256": "f67abf171191672f37261ad5417b7ce57e6eb863d5cfbf96773955298f716f8e",
+      "databaseBytes": 606208,
+      "anchorSha256": "19c7b09c5c71eba081e61658f9ed54cb7f65f91636c688e4ddde4e16a0af9f1f",
+      "anchorBytes": 86016,
+      "sqliteQuickCheck": "ok",
+      "userVersion": 13
+    }
+  },
+  "preSpendRecoveryPoint": {
+    "backupId": "CONTINUUM-MINDS-LIVE-CONVERSATION-PRESPEND-20260811-212423-7ede7f34",
+    "exactPath": "/Users/r/Backups/Continuum/live-data-presnapshots/continuum-live-v13（备份）__20260811-212423__CONTINUUM-MINDS-LIVE-CONVERSATION-20260811__7ede7f34",
+    "verified": true
+  },
+  "defectsFoundAndRepairedThisTask": [
+    {
+      "id": "SETTLEMENT_WRITER_MISSING",
+      "statement": "COMPLETION_UNKNOWN → COMPLETED settlement was legal in the store but had no writer; one transient failure permanently wedged the API Ask Mind behind the dangling gate.",
+      "repair": "scripts/lib/settle-unknown-explanation.ts + live-minds settle-unknown subcommand; shared citation validator moved to @continuum/contracts and reused by the adapter task.",
+      "regression": "tests/settle-unknown-explanation.test.ts (4 tests) + live settlement of the real interaction"
+    },
+    {
+      "id": "BROKER_REDACTION_OVERMATCH",
+      "statement": "The jwtLike credential heuristic matched any three dotted 10+-char segments and corrupted faithfully returned history (Trust Lens evidence ids became [REDACTED_CREDENTIAL]), breaking request-hash attribution and history recovery.",
+      "repair": "Anchored the heuristic to the base64url JWT header prefix eyJ in both channel.ts and SecretBroker.swift; exact-Key removal remains the primary guarantee; broker rebuilt, reinstalled transactionally, ACL re-granted natively, verifier passed.",
+      "regression": "apps/secret-broker/test/secret-broker-client.test.ts round-trip + redaction cases (28/28)"
+    },
+    {
+      "id": "RECONCILIATION_PHASE_ENUM_STALE",
+      "statement": "buildCognitionUsageReport rejected audits containing the COMPLETION_UNKNOWN phase with a ZodError, so reconcile failed exactly when it was most needed.",
+      "repair": "Phase enum extended; completionUnknownIds tracked separately from bare-STARTED dangles and cleared on settlement.",
+      "regression": "packages/reconciliation test 'tracks COMPLETION_UNKNOWN separately and clears it on later settlement' (15/15)"
+    }
+  ],
+  "residualDisclosures": [
+    "One transport-failed poll still aborts the in-band wait of a live invocation; the recovery branch does not retry a failed poll GET. The settlement tool now bounds the damage (adopt later, no re-spend), but a poll-retry hardening of the adapter remains future work.",
+    "The credential heuristic no longer matches non-eyJ dotted token shapes; exact-Key removal and credential-named-field redaction remain in force.",
+    "Settlement currently supports the explanation task only.",
+    "The platform usage endpoint returned no recognizable in-window rows; billing attribution stays observational (LIMITATIONS 7).",
+    "independent_review: not_performed."
+  ]
+}

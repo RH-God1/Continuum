@@ -91,6 +91,9 @@ const { ContinuumSQLiteStore } = (await import(storageModulePath)) as {
   ContinuumSQLiteStore: {
     open(options: Record<string, unknown>): {
       status(): Record<string, unknown>;
+      recordWorkspaceOperatorBinding(
+        record: Record<string, unknown>,
+      ): Record<string, unknown>;
       close(): void;
     };
   };
@@ -182,10 +185,28 @@ const journalAnchorPath = join(anchorDirectory, 'journal-anchor.sqlite');
 // the same operator script an owner would run.
 {
   const seed = ContinuumSQLiteStore.open({ databasePath });
+  seed.recordWorkspaceOperatorBinding({
+    protocol: 'continuum.workspace-operator-binding.v1',
+    bindingId: prefixedId('wob', 1),
+    bindingVersion: 1,
+    workspaceId: WORKSPACE_ID,
+    operatorUserId: OPERATOR_ID,
+    supersedesBindingId: null,
+    boundAt: T0,
+    reason: 'operational smoke owner authority',
+  });
   const status = seed.status();
   expect('create_store', status['mode'] === 'READ_WRITE', `store opened ${String(status['mode'])}`);
+  expect(
+    'create_store',
+    status['workspaceOperatorBindingCount'] === 1,
+    'operator binding was not persisted before API startup',
+  );
   seed.close();
-  record('create_store', `file-backed store at ${databasePath}`);
+  record(
+    'create_store',
+    `file-backed store with independent operator binding at ${databasePath}`,
+  );
 }
 
 {

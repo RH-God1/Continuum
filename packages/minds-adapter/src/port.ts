@@ -1,3 +1,5 @@
+import type { MindsEgressApproval, MindsTask } from './types.js';
+
 export interface MindsConversation {
   readonly conversationId: string;
   readonly alias?: string | null;
@@ -61,4 +63,25 @@ export interface MindsClientPort {
       readonly signal?: AbortSignal;
     },
   ): Promise<readonly MindsMessage[]>;
+}
+
+/**
+ * Context used to bind a metered native-Broker execution to the exact
+ * Continuum invocation that already passed durable admission.
+ */
+export interface MindsInvocationTransportContext {
+  readonly interactionId: string;
+  readonly workspaceId: string;
+  readonly task: MindsTask;
+  readonly requestSha256: string;
+  readonly egressApproval: MindsEgressApproval;
+}
+
+/**
+ * Optional capability implemented by transports that need an immutable,
+ * per-invocation authorization view (the Keychain Broker). Ordinary HTTP
+ * clients remain plain MindsClientPort implementations.
+ */
+export interface MindsInvocationScopedClientPort extends MindsClientPort {
+  forInvocation(context: MindsInvocationTransportContext): MindsClientPort;
 }

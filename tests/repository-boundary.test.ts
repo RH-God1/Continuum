@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import {
   SANCTIONED_FROZEN_WIRE_LITERAL,
   auditRepositoryBoundary,
+  auditRepositoryBoundaryReport,
   containsForbiddenSourceReference,
   containsSeveredName,
   isRuntimeBoundaryTextPath,
@@ -67,17 +68,10 @@ test('audits runtime text in future top-level directories and operator scripts',
     );
 
     assert.deepEqual(
-      auditRepositoryBoundary(repositoryRoot).filter(
-        (entry) => entry.code === 'FORBIDDEN_SOURCE_REFERENCE',
-      ),
-      [
-        {
-          code: 'FORBIDDEN_SOURCE_REFERENCE',
-          path: 'tools/bootstrap.ts',
-          detail:
-            'Live code, configuration, or operator tooling contains a direct reference to an external source repository',
-        },
-      ],
+      auditRepositoryBoundary(repositoryRoot)
+        .filter((entry) => entry.code === 'FORBIDDEN_SOURCE_REFERENCE')
+        .map(({ code, path }) => ({ code, path })),
+      [{ code: 'FORBIDDEN_SOURCE_REFERENCE', path: 'tools/bootstrap.ts' }],
     );
   });
 });
@@ -150,7 +144,7 @@ test('allows workspace dependencies but rejects file dependencies escaping the r
   );
 });
 
-test('scans every current formal source extension, including native and template files', () => {
+test('content scanning does not depend on a hand-maintained extension allowlist', () => {
   for (const extension of [
     '.cjs', '.css', '.entitlements', '.h', '.html', '.js', '.json', '.jsx',
     '.m', '.mjs', '.mts', '.plist', '.py', '.scss', '.sh', '.sql', '.swift',
@@ -164,5 +158,110 @@ test('scans every current formal source extension, including native and template
   }
   assert.equal(isSeveranceBoundaryTextPath('README.md'), true);
   assert.equal(isSeveranceBoundaryTextPath('NOTICE.txt'), true);
-  assert.equal(isRuntimeBoundaryTextPath('binary.png'), false);
+  assert.equal(isRuntimeBoundaryTextPath('binary.png'), true);
+  assert.equal(isRuntimeBoundaryTextPath('Continuum'), true);
+});
+
+test('scans shipped dist launchers, live data configuration, and binary strings', () => {
+  withScratchRepository((repositoryRoot) => {
+    mkdirSync(join(repositoryRoot, 'apps', 'desktop', 'dist'), {
+      recursive: true,
+    });
+    mkdirSync(join(repositoryRoot, 'data', 'live'), { recursive: true });
+    writeFileSync(
+      join(repositoryRoot, 'apps', 'desktop', 'dist', 'Continuum'),
+      `#!/bin/sh\nlegacy=${severedName}\n`,
+    );
+    writeFileSync(
+      join(repositoryRoot, 'data', 'live', 'live-identity.json'),
+      JSON.stringify({ databasePath: `/tmp/${forbiddenCheckout}/live.sqlite` }),
+    );
+    writeFileSync(
+      join(repositoryRoot, 'apps', 'desktop', 'dist', 'native.bin'),
+      Buffer.concat([
+        Buffer.from([0, 1, 2, 3]),
+        Buffer.from(`embedded-${severedName}-marker`, 'utf8'),
+      ]),
+    );
+
+    const report = auditRepositoryBoundaryReport(repositoryRoot);
+    assert.equal(
+      report.violations.some(
+        (entry) =>
+          entry.code === 'SEVERED_NAME_PRESENT' &&
+          entry.path === 'apps/desktop/dist/Continuum',
+      ),
+      true,
+    );
+    assert.equal(
+      report.violations.some(
+        (entry) =>
+          entry.code === 'FORBIDDEN_SOURCE_REFERENCE' &&
+          entry.path === 'data/live/live-identity.json',
+      ),
+      true,
+    );
+    assert.equal(report.binaryPaths.includes('apps/desktop/dist/native.bin'), true);
+    assert.equal(
+      report.violations.some(
+        (entry) => entry.path === 'apps/desktop/dist/native.bin',
+      ),
+      true,
+    );
+  });
+});
+
+test('reports scratch and archive markers without silently treating them as formal product violations', () => {
+  withScratchRepository((repositoryRoot) => {
+    mkdirSync(join(repositoryRoot, '.agent-tmp', 'case'), { recursive: true });
+    mkdirSync(join(repositoryRoot, 'archive', 'sealed'), { recursive: true });
+    writeFileSync(
+      join(repositoryRoot, '.agent-tmp', 'case', 'notes'),
+      `scratch ${severedName}`,
+    );
+    writeFileSync(
+      join(repositoryRoot, 'archive', 'sealed', 'notes'),
+      `archived ${severedName}`,
+    );
+
+    const report = auditRepositoryBoundaryReport(repositoryRoot);
+    assert.deepEqual(report.violations, []);
+    assert.equal(
+      report.observations.some(
+        (entry) =>
+          entry.code === 'SCRATCH_BOUNDARY_MARKER' &&
+          entry.path === '.agent-tmp/case/notes',
+      ),
+      true,
+    );
+    assert.equal(
+      report.observations.some(
+        (entry) =>
+          entry.code === 'ARCHIVED_BOUNDARY_MARKER' &&
+          entry.path === 'archive/sealed/notes',
+      ),
+      true,
+    );
+  });
+});
+
+test('makes excluded dependency trees visible in the audit report', () => {
+  withScratchRepository((repositoryRoot) => {
+    mkdirSync(join(repositoryRoot, 'node_modules', 'fixture'), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(repositoryRoot, 'node_modules', 'fixture', 'index.js'),
+      severedName,
+    );
+    const report = auditRepositoryBoundaryReport(repositoryRoot);
+    assert.deepEqual(report.violations, []);
+    assert.equal(report.excludedTrees.includes('node_modules'), true);
+    assert.equal(
+      report.observations.some(
+        (entry) => entry.code === 'EXCLUDED_TREE' && entry.path === 'node_modules',
+      ),
+      true,
+    );
+  });
 });

@@ -23,6 +23,7 @@
     "@continuum/controller": "workspace:*",
     "@continuum/memory-kernel": "workspace:*",
     "@continuum/minds-adapter": "workspace:*",
+    "@continuum/secret-broker": "workspace:*",
     "@continuum/storage-sqlite": "workspace:*",
     "zod": "4.4.3"
   }

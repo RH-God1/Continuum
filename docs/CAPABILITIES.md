@@ -15,19 +15,23 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 |---|---|---|---|---|---|---|---|---|---|
 | `memory.review.approve` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `memory.review.reject` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `memory.retract` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `conflict.resolve` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `source.capture` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
-| `recall.answer` | high | external_egress | irreversible | owner_human | human | SIMULATION_ONLY | 15m | — | dedicated-flow |
+| `recall.answer` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
 | `simulation.continue` | low | simulation | reversible | none | human, mind | — | 15m | 64 | gate |
 | `memory.note.capture` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `simulation.promote` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `attention.emit` | low | attention | reversible | none | worker | SIMULATION_ONLY | 15m | 7 | gate |
+| `attention.effectnotice.emit` | low | attention | reversible | none | worker | SIMULATION_ONLY | 15m | — | gate |
 | `attention.dismiss` | low | attention | reversible | none | human | — | 15m | — | gate |
+| `attention.view` | low | attention | reversible | none | human | — | 15m | — | gate |
 | `colophon.project.create` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `colophon.capsule.disclose` | high | lineage_authority | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `colophon.contribution.record` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `colophon.project.approve` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `colophon.project.dispute` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `colophon.project.dispute.resolve` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `colophon.project.publish` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `colophon.boundary.change` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `colophon.boundary.resolve` | high | lineage_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
@@ -36,6 +40,7 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 | `agency.declare` | medium | agency_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `agency.repair.propose` | low | agency_authority | reversible | none | human, service | CONFIRM_REQUIRED | 15m | 32 | gate |
 | `action.request` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
+| `action.cancel` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `action.reconcile` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `action.compensate` | medium | local_effect | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | 24 | gate |
 | `export.continuity.brief` | medium | local_effect | compensable | owner_human | human, mind, service | CONFIRM_REQUIRED | 15m | 24 | gate |
@@ -65,6 +70,20 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 - 预期持久记录：memory_events：审阅拒绝事件；gate_receipts：confirmed_executed
 - 幂等规则：提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废。门本身没有 requestId 重放分支：重复提交会产生第二份回执，由 expectedVersion 与 CAS 切片阻止重复生效
 - 失败与恢复：同审阅批准：失败零权威事件，仅失败回执
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `memory.retract` — 撤回权威记忆
+
+由 Workspace 所有者把 Active 权威记忆置为 retracted 终态。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileReview — { memoryId, expectedVersion, action: "RETRACT", rationale }
+- 输出合同：ExecutionReceipt + 更新后的 MemoryRecord（retracted）
+- 前置状态：记忆处于 active；expectedVersion 与当前版本一致；确认哈希等于服务端渲染的展示摘要
+- 预期持久记录：memory_events：MEMORY_RETRACTED；gate_receipts：confirmed_executed
+- 幂等规则：提案身份由 workspace+requestId 确定；版本漂移以 void_stale 作废；同一 requestId 的控制器操作可安全重放
+- 失败与恢复：撤回事件与成功回执同事务；失败只追加失败回执，原 Active 记忆保持不变
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
@@ -108,7 +127,7 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 - 幂等规则：同 requestId 精确重放已存回答，不再出站
 - 失败与恢复：失败留 FAILED 审计；无回执即无回答；重新提问产生新消耗
 - 义务：决策 TTL 15 分钟
-- 污点：external_untrusted 证据封顶 SIMULATION_ONLY
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
 ## `simulation.continue` — 创作延续（Simulation）
 
@@ -163,7 +182,21 @@ Step 11：确定性 Worker 按注册规则发出 AttentionItem，受注意力预
 - 预期持久记录：attention_events：emitted；gate_receipts；rate_limit_consumptions（与成功回执配对）
 - 幂等规则：开放去重键抑制重复发射；handled 卡不重复发射
 - 失败与恢复：被拒发射只留拒绝回执；下一次 sweep 从当前状态重新推导
-- 义务：决策 TTL 15 分钟；每日上限 7；通知所有者
+- 义务：决策 TTL 15 分钟；每日上限 7
+- 污点：external_untrusted 证据封顶 SIMULATION_ONLY
+
+## `attention.effectnotice.emit` — 发出不可过期的效果告知
+
+把已成功回执中的 notifyOwner 义务变成可查询的 AttentionItem；这是责任记录，不与一般建议卡竞争每日发射预算。
+
+- 风险等级：low（由效果域/可逆性/批准者推导）
+- 输入合同：AttentionDeskController.sweep — attention.effect-notice 规则从尚未处理的成功 Gate 回执确定性派生的 effect_notice
+- 输出合同：attention_items 投影中的效果告知 + Gate 回执
+- 前置状态：源回执声明 notifyOwner，结果为成功，且稳定去重键未被打开或处理
+- 预期持久记录：attention_events：emitted；gate_receipts
+- 幂等规则：每个源 Proposal 的 effect_notice 去重键唯一
+- 失败与恢复：不会因时间窗口或一般卡预算丢失；后续 sweep 继续派生，直到成功落库或已处理
+- 义务：决策 TTL 15 分钟
 - 污点：external_untrusted 证据封顶 SIMULATION_ONLY
 
 ## `attention.dismiss` — 处理注意力卡片
@@ -177,6 +210,20 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 预期持久记录：attention_events：dismissed/snoozed/acted；gate_receipts
 - 幂等规则：终态卡片拒绝再次操作；门没有 requestId 重放分支
 - 失败与恢复：失败不改变卡片状态；重新读取卡片后重试
+- 义务：决策 TTL 15 分钟
+- 污点：不敏感（本能力不消费证据内容）
+
+## `attention.view` — 确认已查看注意力卡片
+
+记录人类确实查看过仍处于 Active 的卡片；不关闭、不延后，也不提升卡片内容的权威。
+
+- 风险等级：low（由效果域/可逆性/批准者推导）
+- 输入合同：AttentionDeskController.act — { cardId, action: viewed, snoozedUntil: null }
+- 输出合同：attention_events：viewed；卡片保持 active
+- 前置状态：卡片存在并处于 active
+- 预期持久记录：attention_events：viewed；gate_receipts：executed
+- 幂等规则：每次显式查看均可追加独立事件；网页在首次记录后显示已阅而不重复提示
+- 失败与恢复：事件与回执同事务；失败时不声称已阅
 - 义务：决策 TTL 15 分钟
 - 污点：不敏感（本能力不消费证据内容）
 
@@ -247,6 +294,20 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 预期持久记录：colophon_lineage_events：disputed；gate_receipts：confirmed_executed
 - 幂等规则：争议身份唯一；纠正继续使用新事件表达
 - 失败与恢复：失败不改变项目；既有历史始终保留
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `colophon.project.dispute.resolve` — 解决谱系争议
+
+追加同一争议的 resolved 视图，保留 open 事件，并恢复提出争议前的 active／approved／published 状态。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileColophonMutation — disputed event carrying the resolved view of an existing open dispute
+- 输出合同：resolved LineageDispute projection + restored pre-dispute project state + ExecutionReceipt
+- 前置状态：项目处于 disputed；disputeId 精确指向唯一 open 争议；解决者是独立 Workspace 操作员
+- 预期持久记录：colophon_lineage_events：disputed(status=resolved)；gate_receipts：confirmed_executed
+- 幂等规则：resolved 争议不能再次解决；同一 disputeId 只有一个当前投影视图
+- 失败与恢复：失败保持 disputed；open 事件和既有谱系不被改写
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
@@ -359,6 +420,20 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 预期持久记录：action_events：requested + authorized；gate_receipts：confirmed_executed
 - 幂等规则：同 effectKey 的进行中动作阻止重复请求——这是真正的幂等边界；门本身没有 requestId 重放分支
 - 失败与恢复：请求与授权同事务；失败零动作状态
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `action.cancel` — 取消尚未执行的真实动作
+
+释放一个仍处于 authorized 的动作与 effectKey；不会调用适配器，也不会伪装成补偿。
+
+- 风险等级：medium（由效果域/可逆性/批准者推导）
+- 输入合同：ProposalGate.compileActionCancellation — { actionId }
+- 输出合同：ExecutionReceipt + action_state（cancelled）
+- 前置状态：动作处于 authorized，尚未写入 started；确认哈希绑定服务端渲染的完整动作请求与当前状态
+- 预期持久记录：action_events：cancelled；gate_receipts：confirmed_executed
+- 幂等规则：cancelled 为终态；状态切片与 SQLite 转移约束阻止重复取消或取消已开始动作
+- 失败与恢复：取消事件与回执同事务；失败时动作保持 authorized，effectKey 继续被占用
 - 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 

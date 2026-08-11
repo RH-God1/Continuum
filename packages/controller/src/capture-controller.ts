@@ -1,9 +1,11 @@
 import {
   ConflictResolutionOutcomeSchema,
+  CanonicalTimestampSchema,
   HumanApprovalDecisionSchema,
   MemoryConflictSchema,
   ServiceIdSchema,
   SourceEventSchema,
+  WorkspaceIdSchema,
   type ConflictResolutionOutcome,
   type HumanApprovalDecision,
   type MemoryCandidate,
@@ -123,7 +125,12 @@ export class CaptureToMemoryController {
 
   #controllerTransition(
     memory: MemoryRecord,
-    toStatus: 'evidence_bound' | 'pending_review' | 'conflicted' | 'superseded',
+    toStatus:
+      | 'evidence_bound'
+      | 'pending_review'
+      | 'conflicted'
+      | 'superseded'
+      | 'expired',
     occurredAt: string,
     supersededBy: string | null = null,
   ) {
@@ -143,7 +150,7 @@ export class CaptureToMemoryController {
 
   #humanTransition(
     memory: MemoryRecord,
-    toStatus: 'active' | 'rejected',
+    toStatus: 'active' | 'rejected' | 'retracted',
     decidedBy: string,
     occurredAt: string,
   ) {
@@ -386,7 +393,14 @@ export class CaptureToMemoryController {
     const current = this.#store.getMemory(input.memoryId);
     if (current === null) return fail('memory review names an absent memory');
 
-    const targetStatus = input.action === 'APPROVE' ? 'active' : 'rejected';
+    const targetStatus =
+      input.action === 'APPROVE'
+        ? 'active'
+        : input.action === 'REJECT'
+          ? 'rejected'
+          : 'retracted';
+    const requiredStatus =
+      input.action === 'RETRACT' ? 'active' : 'pending_review';
     const retryParts: readonly JsonValue[] = [
       input.requestId,
       input.memoryId,
@@ -409,7 +423,7 @@ export class CaptureToMemoryController {
       return this.#reviewItem(input.memoryId);
     }
     if (
-      current.status !== 'pending_review' ||
+      current.status !== requiredStatus ||
       current.version !== input.expectedVersion
     ) {
       if (current.status === targetStatus) {
@@ -417,7 +431,9 @@ export class CaptureToMemoryController {
           'memory review is stale or conflicts with a completed decision',
         );
       }
-      return fail('memory review is stale or the memory is not pending review');
+      return fail(
+        `memory review is stale or the memory is not ${requiredStatus}`,
+      );
     }
 
     const decision: HumanApprovalDecision = HumanApprovalDecisionSchema.parse({
@@ -439,12 +455,42 @@ export class CaptureToMemoryController {
         const memory = view.getMemory(input.memoryId);
         if (
           memory === null ||
-          memory.status !== 'pending_review' ||
+          memory.status !== requiredStatus ||
           memory.version !== input.expectedVersion
         ) {
           return fail(
-            'memory review is stale or the memory is not pending review',
+            `memory review is stale or the memory is not ${requiredStatus}`,
           );
+        }
+        if (input.action === 'RETRACT') {
+          const retracted = transitionMemory(
+            memory,
+            this.#humanTransition(
+              memory,
+              'retracted',
+              input.decidedBy,
+              input.decidedAt,
+            ),
+          );
+          return [
+            {
+              workspaceId: memory.workspaceId,
+              eventId: deterministicId(
+                'evt',
+                'continuum.capture.human-review-event.v1',
+                eventParts,
+              ),
+              operationId: deterministicId(
+                'op',
+                'continuum.capture.human-review-operation.v1',
+                eventParts,
+              ),
+              actorId: input.decidedBy,
+              eventType: 'MEMORY_RETRACTED',
+              createdAt: input.decidedAt,
+              payload: { memory: retracted, decision },
+            },
+          ];
         }
         if (input.action === 'REJECT') {
           const rejected = transitionMemory(
@@ -567,6 +613,86 @@ export class CaptureToMemoryController {
       throw error;
     }
     return this.#reviewItem(input.memoryId);
+  }
+
+  /**
+   * Deterministic clock maintenance for approved, time-bounded memories.
+   * Expiry is controller authority (never a Mind decision), appends one
+   * immutable MEMORY_EXPIRED event, and leaves non-due or non-active records
+   * untouched. The resident worker invokes this before deriving attention.
+   */
+  expireMemories(
+    rawWorkspaceId: string,
+    rawAt: string,
+  ): readonly MemoryRecord[] {
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const at = CanonicalTimestampSchema.parse(rawAt);
+    const due = this.#store
+      .listMemories(workspaceId)
+      .filter(
+        (memory) =>
+          memory.status === 'active' &&
+          memory.validUntil !== undefined &&
+          memory.validUntil <= at,
+      )
+      .sort((left, right) => left.memoryId.localeCompare(right.memoryId));
+    const expired: MemoryRecord[] = [];
+
+    for (const candidate of due) {
+      let projected: MemoryRecord | null = null;
+      try {
+        this.#store.planDomainEvents((view) => {
+          const current = view.getMemory(candidate.memoryId);
+          if (
+            current === null ||
+            current.status !== 'active' ||
+            current.version !== candidate.version ||
+            current.validUntil === undefined ||
+            current.validUntil > at
+          ) {
+            return fail('memory is no longer eligible for expiry');
+          }
+          projected = transitionMemory(
+            current,
+            this.#controllerTransition(current, 'expired', at),
+          );
+          const identity: readonly JsonValue[] = [
+            current.memoryId,
+            current.version,
+            current.validUntil,
+          ];
+          return [
+            {
+              workspaceId,
+              eventId: deterministicId(
+                'evt',
+                'continuum.memory-expiry-event.v1',
+                identity,
+              ),
+              operationId: deterministicId(
+                'op',
+                'continuum.memory-expiry-operation.v1',
+                identity,
+              ),
+              actorId: this.#controllerServiceId,
+              eventType: 'MEMORY_EXPIRED',
+              createdAt: at,
+              payload: { memory: projected },
+            },
+          ];
+        });
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === 'memory is no longer eligible for expiry'
+        ) {
+          continue;
+        }
+        throw error;
+      }
+      if (projected !== null) expired.push(projected);
+    }
+    return cloneAndFreezeJson(expired);
   }
 
   #reconstructResolution(

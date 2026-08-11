@@ -1,0 +1,454 @@
+/**
+ * MindsClientPort over the agent-opaque native Keychain Broker.
+ *
+ * The caller supplies one fixed-operation invoker; this module never accepts
+ * an origin, path, HTTP method, header, Keychain service, or credential.  A
+ * metered/state-changing operation additionally needs an immutable invocation
+ * context created by VerifiableMindsAdapter only after durable admission.
+ */
+import {
+  sha256CanonicalJson,
+  sha256Utf8,
+  type JsonValue,
+} from '@continuum/memory-kernel';
+
+import {
+  MindsApiError,
+  asMindsRecord,
+  isMindReplyEvent,
+  parseMindsCognitionBalance,
+  parseMindsConversation,
+  sanitizeMindsMessageRecord,
+  type BuilderMindSummary,
+} from './http-client.js';
+import type {
+  MindsClientPort,
+  MindsConversation,
+  MindsInvocationScopedClientPort,
+  MindsInvocationTransportContext,
+  MindsMessage,
+  MindsWaitOutcome,
+} from './port.js';
+
+export const MINDS_BROKER_EXECUTION_PROTOCOL =
+  'continuum.minds-broker-execution.v1' as const;
+
+export interface MindsBrokerExecutionAuthorization {
+  readonly protocol: typeof MINDS_BROKER_EXECUTION_PROTOCOL;
+  readonly interactionId: string;
+  readonly workspaceId: string;
+  readonly task: string;
+  readonly requestSha256: string;
+  readonly egressPayloadSha256: string;
+  readonly argumentsSha256: string;
+  readonly approvedBy: string;
+  readonly approvedAt: string;
+  readonly expiresAt: string;
+}
+
+export interface MindsBrokerInvocation {
+  readonly operation:
+    | 'list'
+    | 'get'
+    | 'balance'
+    | 'usage'
+    | 'history'
+    | 'conversation.get'
+    | 'conversation.create'
+    | 'message.send';
+  readonly effect: 'read_only' | 'external_effect';
+  readonly arguments: Readonly<Record<string, unknown>>;
+  readonly authorization?: MindsBrokerExecutionAuthorization;
+  readonly signal?: AbortSignal;
+}
+
+export interface MindsBrokerResult {
+  readonly statusCode: number;
+  readonly data: unknown;
+}
+
+export type MindsBrokerInvoker = (
+  invocation: MindsBrokerInvocation,
+) => Promise<MindsBrokerResult>;
+
+export interface BrokerMindsClientOptions {
+  readonly invoke: MindsBrokerInvoker;
+  readonly sleep?: (milliseconds: number) => Promise<void>;
+  readonly now?: () => number;
+  readonly invocationContext?: MindsInvocationTransportContext;
+}
+
+const POST_CONFLICT_RETRY_DELAYS_MS = [200, 400, 800] as const;
+const HISTORY_PAGE_SIZE = 200;
+const REPLY_POLL_INTERVAL_MS = 4_000;
+const INTERNAL_MESSAGE_SUBJECT = '#moca#';
+
+const aborted = (): MindsApiError =>
+  new MindsApiError({
+    status: 0,
+    code: 'aborted',
+    message: 'Minds Broker request was aborted',
+  });
+
+const authorizationMissing = (): MindsApiError =>
+  new MindsApiError({
+    status: 0,
+    code: 'broker_authorization_missing',
+    message:
+      'Minds external-effect Broker request has no invocation-scoped authorization',
+  });
+
+const assertNotAborted = (signal: AbortSignal | undefined): void => {
+  if (signal?.aborted === true) throw aborted();
+};
+
+const invocationArgumentsDigest = (
+  arguments_: Readonly<Record<string, unknown>>,
+): string => sha256CanonicalJson(arguments_ as unknown as JsonValue);
+
+export class BrokerMindsClient implements MindsInvocationScopedClientPort {
+  readonly #invoke: MindsBrokerInvoker;
+  readonly #sleep: (milliseconds: number) => Promise<void>;
+  readonly #now: () => number;
+  readonly #context: MindsInvocationTransportContext | null;
+
+  constructor(options: BrokerMindsClientOptions) {
+    this.#invoke = options.invoke;
+    this.#sleep =
+      options.sleep ??
+      ((milliseconds) =>
+        new Promise((resolveWait) => setTimeout(resolveWait, milliseconds)));
+    this.#now = options.now ?? (() => Date.now());
+    this.#context = options.invocationContext ?? null;
+  }
+
+  forInvocation(
+    context: MindsInvocationTransportContext,
+  ): MindsClientPort {
+    return new BrokerMindsClient({
+      invoke: this.#invoke,
+      sleep: this.#sleep,
+      now: this.#now,
+      invocationContext: context,
+    });
+  }
+
+  async listMinds(signal?: AbortSignal): Promise<readonly BuilderMindSummary[]> {
+    const raw = await this.#read('list', {}, signal);
+    if (!Array.isArray(raw)) {
+      throw new MindsApiError({
+        status: 200,
+        code: 'protocol_shape',
+        message: 'Minds Broker list returned a non-array payload',
+      });
+    }
+    return raw.map((item) => {
+      const record = asMindsRecord(item, 'Broker minds.list row');
+      const mindId = record['mindId'];
+      if (typeof mindId !== 'string' || mindId.length === 0) {
+        throw new MindsApiError({
+          status: 200,
+          code: 'protocol_shape',
+          message: 'Minds Broker list row is missing mindId',
+        });
+      }
+      return {
+        mindId,
+        ...(typeof record['isEnabled'] === 'boolean'
+          ? { isEnabled: record['isEnabled'] }
+          : {}),
+      };
+    });
+  }
+
+  async getMind(
+    mindId: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly mindId: string; readonly isEnabled?: boolean }> {
+    const record = asMindsRecord(
+      await this.#read('get', { mindId }, signal),
+      'Broker minds.get',
+    );
+    const returnedMindId = record['mindId'];
+    if (typeof returnedMindId !== 'string' || returnedMindId.length === 0) {
+      throw new MindsApiError({
+        status: 200,
+        code: 'protocol_shape',
+        message: 'Minds Broker get returned no mindId',
+      });
+    }
+    return {
+      mindId: returnedMindId,
+      ...(typeof record['isEnabled'] === 'boolean'
+        ? { isEnabled: record['isEnabled'] }
+        : {}),
+    };
+  }
+
+  async getCognitionBalance(
+    mindId: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly mindId: string; readonly cognition: number }> {
+    return parseMindsCognitionBalance(
+      await this.#read('balance', { mindId }, signal),
+    );
+  }
+
+  async ensureConversation(
+    alias: string,
+    mindId: string,
+    signal?: AbortSignal,
+  ): Promise<MindsConversation> {
+    try {
+      return parseMindsConversation(
+        await this.#execute('conversation.create', { alias, mindId }, signal),
+        'Broker conversation.create',
+      );
+    } catch (error) {
+      if (
+        !(error instanceof MindsApiError) ||
+        (error.status !== 400 && error.status !== 409)
+      ) {
+        throw error;
+      }
+      const existing = parseMindsConversation(
+        await this.#read('conversation.get', { alias }, signal),
+        'Broker conversation.get',
+      );
+      if (
+        typeof existing.mindId === 'string' &&
+        existing.mindId.length > 0 &&
+        existing.mindId !== mindId
+      ) {
+        throw new MindsApiError({
+          status: 409,
+          code: 'alias_mind_mismatch',
+          message: 'Minds alias is bound to a different Mind',
+        });
+      }
+      return existing;
+    }
+  }
+
+  async getLatestHistoryFingerprint(
+    alias: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
+    let after: string | undefined;
+    let latest: string | undefined;
+    for (;;) {
+      const page = await this.getHistory(alias, {
+        limit: HISTORY_PAGE_SIZE,
+        ...(after === undefined ? {} : { after }),
+        ...(signal === undefined ? {} : { signal }),
+      });
+      if (page.length === 0) break;
+      let advanced = false;
+      for (const row of page) {
+        const fingerprint = row.fingerprint;
+        if (
+          typeof fingerprint === 'string' &&
+          fingerprint.length > 0 &&
+          (latest === undefined || fingerprint > latest)
+        ) {
+          latest = fingerprint;
+          advanced = true;
+        }
+      }
+      if (page.length < HISTORY_PAGE_SIZE || !advanced || latest === undefined) {
+        break;
+      }
+      after = latest;
+    }
+    return latest;
+  }
+
+  async sendMessage(input: {
+    readonly alias: string;
+    readonly messageText: string;
+    readonly signal?: AbortSignal;
+  }): Promise<Readonly<Record<string, unknown>>> {
+    if (
+      this.#context !== null &&
+      `sha256:${sha256Utf8(input.messageText)}` !==
+        this.#context.requestSha256
+    ) {
+      throw new MindsApiError({
+        status: 0,
+        code: 'broker_request_binding',
+        message: 'Minds message bytes do not match the admitted request digest',
+      });
+    }
+    let last: unknown;
+    for (
+      let attempt = 0;
+      attempt <= POST_CONFLICT_RETRY_DELAYS_MS.length;
+      attempt += 1
+    ) {
+      try {
+        const raw = asMindsRecord(
+          await this.#execute(
+            'message.send',
+            { alias: input.alias, messageText: input.messageText },
+            input.signal,
+          ),
+          'Broker message.send',
+        );
+        if (raw['subject'] !== INTERNAL_MESSAGE_SUBJECT) return raw;
+        const { subject: _omitted, ...safe } = raw;
+        return safe;
+      } catch (error) {
+        last = error;
+        const delay = POST_CONFLICT_RETRY_DELAYS_MS[attempt];
+        if (
+          !(error instanceof MindsApiError) ||
+          error.status !== 409 ||
+          delay === undefined
+        ) {
+          throw error;
+        }
+        await this.#sleep(delay);
+      }
+    }
+    throw last;
+  }
+
+  async waitForReply(input: {
+    readonly alias: string;
+    readonly timeoutMs: number;
+    readonly signal?: AbortSignal;
+    readonly sentMessageText?: string;
+    readonly afterFingerprint?: string;
+  }): Promise<MindsWaitOutcome> {
+    const deadline = this.#now() + input.timeoutMs;
+    for (;;) {
+      if (input.signal?.aborted === true) return { timedOut: true };
+      const startedAfterDeadline = this.#now() >= deadline;
+      const history = await this.getHistory(input.alias, {
+        limit: 50,
+        ...(input.afterFingerprint === undefined
+          ? {}
+          : { after: input.afterFingerprint }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      const reply = history.find((row) =>
+        isMindReplyEvent(row, {
+          alias: input.alias,
+          ...(input.sentMessageText === undefined
+            ? {}
+            : { sentMessageText: input.sentMessageText }),
+          ...(input.afterFingerprint === undefined
+            ? {}
+            : { afterFingerprint: input.afterFingerprint }),
+        }),
+      );
+      if (reply !== undefined) return { timedOut: false, reply };
+      if (startedAfterDeadline) return { timedOut: true };
+      await this.#sleep(
+        Math.min(REPLY_POLL_INTERVAL_MS, Math.max(0, deadline - this.#now())),
+      );
+    }
+  }
+
+  async getCognitionUsage(
+    mindId: string,
+    options: {
+      readonly interval?: string;
+      readonly startTime?: string;
+      readonly endTime?: string;
+      readonly signal?: AbortSignal;
+    } = {},
+  ): Promise<unknown> {
+    return this.#read(
+      'usage',
+      {
+        mindId,
+        ...(options.interval === undefined
+          ? {}
+          : { interval: options.interval }),
+        ...(options.startTime === undefined
+          ? {}
+          : { startTime: options.startTime }),
+        ...(options.endTime === undefined ? {} : { endTime: options.endTime }),
+      },
+      options.signal,
+    );
+  }
+
+  async getHistory(
+    alias: string,
+    options: {
+      readonly limit: number;
+      readonly after?: string;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<readonly MindsMessage[]> {
+    const raw = await this.#read(
+      'history',
+      {
+        alias,
+        limit: options.limit,
+        ...(options.after === undefined ? {} : { after: options.after }),
+      },
+      options.signal,
+    );
+    if (!Array.isArray(raw)) {
+      throw new MindsApiError({
+        status: 200,
+        code: 'protocol_shape',
+        message: 'Minds Broker history returned a non-array payload',
+      });
+    }
+    return raw.map((row) =>
+      sanitizeMindsMessageRecord(
+        asMindsRecord(row, 'Broker messaging history row'),
+      ),
+    );
+  }
+
+  async #read(
+    operation: MindsBrokerInvocation['operation'],
+    arguments_: Readonly<Record<string, unknown>>,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    assertNotAborted(signal);
+    const result = await this.#invoke({
+      operation,
+      effect: 'read_only',
+      arguments: arguments_,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    assertNotAborted(signal);
+    return result.data;
+  }
+
+  async #execute(
+    operation: 'conversation.create' | 'message.send',
+    arguments_: Readonly<Record<string, unknown>>,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    assertNotAborted(signal);
+    const context = this.#context;
+    if (context === null) throw authorizationMissing();
+    const result = await this.#invoke({
+      operation,
+      effect: 'external_effect',
+      arguments: arguments_,
+      authorization: {
+        protocol: MINDS_BROKER_EXECUTION_PROTOCOL,
+        interactionId: context.interactionId,
+        workspaceId: context.workspaceId,
+        task: context.task,
+        requestSha256: context.requestSha256,
+        egressPayloadSha256: context.egressApproval.payloadSha256,
+        argumentsSha256: invocationArgumentsDigest(arguments_),
+        approvedBy: context.egressApproval.approvedBy,
+        approvedAt: context.egressApproval.approvedAt,
+        expiresAt: context.egressApproval.expiresAt,
+      },
+      ...(signal === undefined ? {} : { signal }),
+    });
+    assertNotAborted(signal);
+    return result.data;
+  }
+}
