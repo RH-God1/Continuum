@@ -26,3 +26,33 @@ ADR-004 裁定 Continuum 与其前身零关系。承载前身名称的全部溯�
 
 归档完整性：束内文件先经 `git mv` 移入仓库归档目录（字节与移动前提交
 完全一致），再经哈希比对外移；git 历史保留全部演变。
+
+## 外部项目工作副本（2026-08-11 外移出仓库）
+
+`.agent-tmp/` 下曾有一个以**前身名称**命名的任务目录，内含另一个项目（前身项目）
+的完整工作副本，含其自带 `.git`。它是 2026-08-05 某次任务的 `source` + `candidate`
+对照基线，从未登记在 `FILE_REGISTRY.md`、任何 ADR 或 `docs/IDEA_PROVENANCE.md` 中。
+
+它之所以必须外移而不是留下：`scripts/lib/repository-boundary.ts` 的
+`ignoredNames` 含 `.agent-tmp`，因此 `verify:boundary` 的仓库独立性不变式
+**看不到**这个目录——ADR-004 要求的边界在这一处只是扫描器的盲区，不是事实。
+外移把声明与事实对齐。
+
+它之所以是外移而不是删除：这是另一个项目的材料，不由本仓库处置。
+
+外移后**另行改名**为不含前身名称的归档名。原目录名本身带有前身名称，因此本文件
+按 ADR-004 只能以占位形式指代它——这正是 `SEV-BUNDLE-20260806` 采用可命名归档名的
+同一理由。恢复时以下方内容校验为准，不依赖原名。
+
+| 项 | 值 |
+|---|---|
+| archive_id | `EXT-PREDECESSOR-BASELINE-20260811` |
+| 外移原因 | 另一项目的源码副本位于 Continuum 仓库内，且处于 `verify:boundary` 扫描盲区 |
+| 归档束绝对路径 | `/Users/r/Backups/Continuum/archive/2026-08-11/external-predecessor-baseline（Archive）__20260805__EXT-PREDECESSOR-BASELINE-20260811__8539643e/` |
+| 原仓库路径 | `.agent-tmp/CONTINUUM-<前身名称>-BASELINE-20260805/`（束内 `source/` 与 `candidate-7357954/`） |
+| 内容 | 10,472 个文件；111,352,286 字节 |
+| 校验 | 与路径无关的内容指纹（逐文件 SHA-256 排序后再哈希）`d334461ba74b348fb174adc36ef796c4c03e18265947857864b2370c1c0ad658`；外移与改名前后文件数一致（10,472/10,472） |
+| 恢复方式 | 整目录移回 `.agent-tmp/` 下任意名称即可；它不参与 Continuum 的任何构建、测试、运行时或证据链。若恢复为原名，`verify:boundary` 会立即报 `SEVERED_NAME_PRESENT`——那是预期行为，不是回归 |
+| 其他恢复源 | 该项目本体仍存在于仓库之外其自身的工作目录中；本副本另自带 `.git` 历史 |
+| duplicate_status | 与该项目本体高度重叠；`candidate-7357954/` 可能是该次任务独有产物，因此整束保留而非删除 |
+| retention_status | RETAIN（清理需该项目所有者决定，不由 Continuum 处置） |
