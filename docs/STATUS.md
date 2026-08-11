@@ -1,9 +1,9 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-11T07:17:41.832Z
-> git: dcbbc3b (dirty working tree) — Move another project's copy out of the tree, and the boundary gate that caught me doing it wrong
+> generated_at: 2026-08-11T07:48:13.802Z
+> git: 890c2a8 (dirty working tree) — Typecheck the 28 files nothing was typechecking, and find root tests one directory down
 - root gate: **PASS**
-- formal structure paths verified: 336
+- formal structure paths verified: 337
 - passing tests: root 72 + packages 675 = **747**
 - test exceptions: failed 0, skipped 0, todo 0
 - package suite passed counts (15 suites): 27 + 31 + 64 + 26 + 7 + 76 + 14 + 14 + 6 + 30 + 69 + 84 + 175 + 34 + 18

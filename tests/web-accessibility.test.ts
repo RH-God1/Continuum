@@ -310,7 +310,7 @@ test('attention preparation performs zero writes until the separate execute step
     post: async (path: string, body: Record<string, unknown>) => {
       calls.push({ path, body });
       if (path.endsWith('/presentation')) {
-        return { presentation, renderedContextSha256: 'a'.repeat(64) };
+        return { presentation, renderedContextSha256: `sha256:${'a'.repeat(64)}` };
       }
       return { outcome: 'confirmed_executed', receipt: { outcome: 'confirmed_executed' } };
     },
@@ -380,16 +380,22 @@ test('server-presentation guard rejects a hash without the object it authenticat
     hashKey?: string,
   ) => { presentation: unknown; renderedContextSha256: string };
   assert.throws(
-    () => guard({ renderedContextSha256: 'a'.repeat(64) }, '/hash-only'),
+    () => guard({ renderedContextSha256: `sha256:${'a'.repeat(64)}` }, '/hash-only'),
     /完整 server presentation/u,
   );
   const presentation = { protocol: 'example.v1', request: { fileName: 'brief.md' } };
   const guarded = guard(
-    { presentation, renderedContextSha256: 'b'.repeat(64) },
+    { presentation, renderedContextSha256: `sha256:${'b'.repeat(64)}` },
     '/complete',
   );
   assert.equal(guarded.presentation, presentation);
-  assert.equal(guarded.renderedContextSha256, 'b'.repeat(64));
+  assert.equal(guarded.renderedContextSha256, `sha256:${'b'.repeat(64)}`);
+  // A bare 64-hex digest is what the server has NEVER emitted; the guard must
+  // refuse it, or this test agrees with a broken guard by construction again.
+  assert.throws(
+    () => guard({ presentation, renderedContextSha256: 'c'.repeat(64) }, '/bare-hex'),
+    /完整 server presentation/u,
+  );
   const guardFields = context['guardFields'] as (
     presentation: Record<string, unknown>,
     endpoint: string,

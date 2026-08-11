@@ -1043,7 +1043,12 @@ function requireServerPresentation(
     presentation === null || typeof presentation !== "object" ||
     Array.isArray(presentation) ||
     typeof renderedContextSha256 !== "string" ||
-    !/^[0-9a-f]{64}$/u.test(renderedContextSha256)
+    // The prefixed form is the contract (Sha256DigestSchema:
+    // /^sha256:[0-9a-f]{64}$/). Requiring bare hex here rejected every real
+    // server response, so every authority write from this page threw before it
+    // could submit — under a green 747-test gate, because the guard's own test
+    // fed it a bare digest the server has never emitted.
+    !/^sha256:[0-9a-f]{64}$/u.test(renderedContextSha256)
   ) {
     throw new Error(
       `${endpoint} 未返回完整 server presentation 与其 SHA-256；` +

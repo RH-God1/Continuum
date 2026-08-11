@@ -3,7 +3,7 @@
 > packet_version: `0.2.1-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-11T15:05:00+08:00`
+> refrozen_at: `2026-08-11T16:20:00+08:00`
 > refrozen_by_task: `CONTINUUM-FULL-AUDIT-REPAIR-20260810`
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
@@ -169,7 +169,7 @@ be25d24cd3649c8f284724d6aa87e733b91c3a1475d8a2cc2076d11a7edb566e  apps/colophon-
 649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  apps/colophon-verifier/tsconfig.build.json
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  apps/colophon-verifier/tsconfig.json
 096b8d1fb438e2b53e00b7cc90f0b5c195c4870983e9a6d2918591ea54f4bb5c  apps/colophon-verifier/vitest.config.ts
-9501474a1aaaf7eeb048a849ac3fa977164d9393e0a51fef3d31788abba3be5c  apps/web/index.html
+c05a8118db4018eed95a9dc14f50629bd1186be62da471050a2665fa89d63a7a  apps/web/index.html
 a93587fd7b78a1597a44739b3ab136449628f1324edc1a05805e11c676495f66  docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md
 e6a0ef5d79c358c3030a71f980a70e516d149a2551283c960c0bd9b80a6c12d7  docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md
 d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010  docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md
@@ -233,7 +233,7 @@ d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace
 9ce07ae5cec420afe5113d16fe19ec0d0711211ab29a4e49fbe42b28836ccf6d  scripts/verify-project-structure.ts
 6a535c69e651064c083f6c01214b4e3488a1eb395cb17d7be0b2bf791e1245cd  tests/colophon-seal-implementation-review.test.ts
 ca795ed23fc99337f5992afb467d5b5a0bc33afc66ee15054340d86b19a35677  tests/colophon-seal-spec.test.ts
-3680af1aafef7aa9cba39e3e0ef02ae79a639712e80e0b6f57a4054cd42bbe43  tests/web-accessibility.test.ts
+258883ddd47b64f288f55ddba672ddd1fdc30c6d070675ecfe48142926e7eaeb  tests/web-accessibility.test.ts
 e8ba612a976d63acda589adae2a58bc001588133f4353b2faea0b5dd224ecc6a  tsconfig.base.json
 ```
 <!-- SOURCE_MANIFEST_END -->
