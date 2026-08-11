@@ -68,7 +68,7 @@ type FilePlan = {
   content?: string;
   staged: string;
   previous: string;
-  existing?: Stats;
+  existing?: Stats | undefined;
   sha256?: string;
 };
 type FilePlanInput = Omit<FilePlan, 'staged' | 'previous'>;

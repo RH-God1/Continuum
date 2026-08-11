@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-11T04:07:09.948Z
-> git: 5d54723 (dirty working tree) — The audit round, and the three failures its own gate could not see
+> generated_at: 2026-08-11T07:17:41.832Z
+> git: dcbbc3b (dirty working tree) — Move another project's copy out of the tree, and the boundary gate that caught me doing it wrong
 - root gate: **PASS**
 - formal structure paths verified: 336
 - passing tests: root 72 + packages 675 = **747**

@@ -3,7 +3,7 @@
 > packet_version: `0.2.1-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-11T01:43:07+08:00`
+> refrozen_at: `2026-08-11T15:05:00+08:00`
 > refrozen_by_task: `CONTINUUM-FULL-AUDIT-REPAIR-20260810`
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
@@ -229,7 +229,7 @@ ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/stora
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
 d788cbdfd3e6334f3e3abe865b9c76e8052c37f80c4f56a23d676c5c9808baea  pnpm-lock.yaml
 d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace.yaml
-74b1d00e966733e882a8e065afe544358366a6319a483f0e8fd745f7e775ade4  scripts/check.ts
+077383c86241e2f9936e7f35634b825aac64206fabe288bafab18e15802dc850  scripts/check.ts
 9ce07ae5cec420afe5113d16fe19ec0d0711211ab29a4e49fbe42b28836ccf6d  scripts/verify-project-structure.ts
 6a535c69e651064c083f6c01214b4e3488a1eb395cb17d7be0b2bf791e1245cd  tests/colophon-seal-implementation-review.test.ts
 ca795ed23fc99337f5992afb467d5b5a0bc33afc66ee15054340d86b19a35677  tests/colophon-seal-spec.test.ts

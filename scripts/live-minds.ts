@@ -1016,9 +1016,10 @@ const reconcile = async (): Promise<number> => {
       usageUnavailableReason =
         typeof shaped.code === 'string' ? shaped.code : 'unavailable';
     }
-    const audits = store
-      .listMindsAuditRecords(workspaceId)
-      .map((record) => record as Record<string, unknown>)
+    const audits = (
+        store.listMindsAuditRecords(workspaceId) as readonly unknown[]
+      )
+        .map((record) => record as Record<string, unknown>)
       .map((record) => ({
         interactionId: String(record['interactionId']),
         task: String(record['task']),
@@ -1218,9 +1219,10 @@ const binding = (): number => {
         conversationAlias(workspaceId, task),
       ]),
     );
-    const audits = store
-      .listMindsAuditRecords(workspaceId)
-      .map((record) => record as Record<string, unknown>)
+    const audits = (
+        store.listMindsAuditRecords(workspaceId) as readonly unknown[]
+      )
+        .map((record) => record as Record<string, unknown>)
       .map((record) => ({
         interactionId: String(record['interactionId']),
         task: String(record['task']),

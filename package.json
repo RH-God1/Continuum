@@ -25,6 +25,7 @@
     "status:generate": "node scripts/generate-status.ts",
     "test": "corepack pnpm run build && corepack pnpm -r --workspace-concurrency=1 --if-present test && node scripts/run-root-tests.ts",
     "typecheck": "corepack pnpm run build && corepack pnpm -r --workspace-concurrency=1 --if-present typecheck",
+    "typecheck:tools": "tsc -p tsconfig.tools.json",
     "verify:boundary": "node scripts/verify-repository-boundary.ts",
     "verify:structure": "node scripts/verify-project-structure.ts"
   },

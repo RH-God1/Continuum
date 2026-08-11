@@ -4,7 +4,7 @@ import {
   mkdtempSync,
   rmSync,
 } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 
 export interface SQLiteVerificationSnapshot {

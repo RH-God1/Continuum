@@ -1,0 +1,15 @@
+{
+  // Gate scripts and root tests are not workspace members, so `pnpm -r
+  // typecheck` never reached them: 28 of 214 tracked .ts files — including
+  // every gate script, the builder that stamps the shipped launcher, and the
+  // only file that spends real money — were typechecked by nothing at all.
+  // They are run directly by Node's type stripping, so they legitimately
+  // import with a .ts extension and emit nothing.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["scripts/**/*.ts", "tests/**/*.ts"]
+}

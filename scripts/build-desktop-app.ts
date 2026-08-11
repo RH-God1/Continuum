@@ -49,7 +49,15 @@ const argumentValue = (flag: string): string | undefined => {
   return value;
 };
 
-const fail = (problem: string, extra?: Record<string, unknown>): never => {
+// Annotated on the binding, not just the arrow: control-flow analysis only
+// treats a call as unreachable-after when the *variable* is typed `=> never`.
+// Without this, every `if (x === undefined) fail(...)` left x possibly-undefined
+// below the guard — which is why this file typechecked nowhere and still shipped
+// two possibly-undefined reads in the launcher stamper.
+const fail: (problem: string, extra?: Record<string, unknown>) => never = (
+  problem: string,
+  extra?: Record<string, unknown>,
+): never => {
   console.error(
     JSON.stringify({ outcome: 'desktop_build_failed', problem, ...extra }, null, 2),
   );

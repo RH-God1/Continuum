@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { after, before } from 'node:test';
@@ -98,7 +99,7 @@ const makeFixtureRepo = (
 
 const runBuilder = (
   args: readonly string[],
-): ReturnType<typeof spawnSync<string>> =>
+): SpawnSyncReturns<string> =>
   spawnSync(process.execPath, [builderPath, ...args], {
     cwd: projectRoot,
     encoding: 'utf8',

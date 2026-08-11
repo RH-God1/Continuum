@@ -142,6 +142,12 @@ const buildChecks: readonly CheckStep[] = [
 
 const validationChecks: readonly CheckStep[] = [
   ['pnpm', ['-r', '--workspace-concurrency=1', '--if-present', 'typecheck']],
+  // `pnpm -r` only visits workspace members, so scripts/ and tests/ were
+  // typechecked by nothing: 28 of 214 tracked .ts files, including every gate
+  // script, the builder that stamps the shipped launcher, and the only file
+  // that spends real money. They held 13 real strict-mode errors under a green
+  // 747-test gate. This step is what makes that impossible to repeat.
+  ['pnpm', ['run', 'typecheck:tools']],
   ['pnpm', ['-r', '--workspace-concurrency=1', '--if-present', 'test']],
   // Cross-workspace and frozen-evidence tests run after all source tests. A
   // deliberately stale review packet may fail this phase, but it can no

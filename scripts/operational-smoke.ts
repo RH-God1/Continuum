@@ -87,9 +87,6 @@ const { readWorkerConfig, startWorker } = (await import(workerModulePath)) as {
     onPass?: (results: readonly unknown[]) => void,
   ) => { stop(): void; scanner: { passes: number } };
 };
-const { sha256CanonicalJson } = (await import(kernelModulePath)) as {
-  sha256CanonicalJson: (value: unknown) => string;
-};
 const { ContinuumSQLiteStore } = (await import(storageModulePath)) as {
   ContinuumSQLiteStore: {
     open(options: Record<string, unknown>): {
