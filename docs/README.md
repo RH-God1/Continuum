@@ -21,3 +21,6 @@ A/N/D/T 正交保证、Reject Coverage Matrix、P1—P8、Checkpoint lifecycle �
 文件地图见 `../packages/bazaar-trust-lens/README.md`。Codex／Claude Code 的
 Keychain 隔离、编译期多 provider API Broker、旧环境变量通道停用与宿主安装边界见
 `adr/ADR-007-agent-opaque-keychain-broker.md`。
+
+经所有者批准、尚未实现的跨子系统设计保存在 `superpowers/specs/`。这些规格只记录设计、
+权威边界、失败语义与验收条件，不能作为能力已经实现、已经运行、已经迁移或已经上线的证据。

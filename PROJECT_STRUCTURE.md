@@ -1,6 +1,6 @@
 # Continuum Project Structure
 
-> updated: 2026-08-11
+> updated: 2026-08-12
 > project_root: `/Users/r/Documents/ChatGPT/香港黑马`
 
 ## 顶层目录
@@ -27,7 +27,8 @@
 根门禁要求下列由当前正式文件推导的一、二级目录全部在本图中明示：
 `apps`, `apps/api`, `apps/colophon-verifier`, `apps/desktop`,
 `apps/secret-broker`, `apps/web`, `apps/worker`, `data`, `docs`, `docs/adr`,
-`docs/colophon-seal`, `docs/project-map`, `packages`, `packages/agency`,
+`docs/colophon-seal`, `docs/project-map`, `docs/superpowers`,
+`docs/superpowers/specs`, `packages`, `packages/agency`,
 `packages/bazaar-trust-lens`, `packages/colophon`, `packages/colophon-seal`,
 `packages/continuum-memory-domain`, `packages/contracts`, `packages/controller`,
 `packages/demo-data`, `packages/memory-kernel`, `packages/minds-adapter`,

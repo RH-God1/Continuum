@@ -1138,6 +1138,39 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "docs/superpowers/README.md",
+      "type": "index",
+      "purpose": "Human-readable boundary and entry map for docs/superpowers",
+      "owner": "docs/superpowers",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-12-minds-reliable-task-recovery-design.md",
+      "owner": "docs/superpowers/specs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/specs/README.md",
+      "type": "index",
+      "purpose": "Human-readable boundary and entry map for docs/superpowers/specs",
+      "owner": "docs/superpowers/specs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "package.json",
       "type": "config",
       "purpose": "Lifecycle and dependency manifest for repository root",

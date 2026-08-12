@@ -641,3 +641,22 @@ Non-claims。本轮只冻结候选安全/证据规范与具名独立审查包；
 | `docs/LIVE-MINDS-INBAND-COMPLETION-EVIDENCE-2026-08-11.json` | evidence | 本轮机器证据：根因修复、14 项对抗探针、真实付费对话带内 `STARTED → COMPLETED`、事后验证与全部残留披露 | 同上 | 真实运行输出 | readers/final report | no | evidence-controlled | LIVE_VERIFIED | 同上 |
 | `docs/LIMITATIONS.md`、`docs/CLAIMS.md` | policy/evidence | 137 条标记为已修复并给出 live 证据；纠正 140 条对平台的错误归因；新增 142—144 条 | 同上 | 实测结果 | readers | no | evidence-controlled | CORRECTED_CURRENT | 同上 |
 | `BACKUP_POLICY.md`、`BACKUP_MANIFEST.md`、`FILE_REGISTRY.md` | policy/registry | 登记本轮 pre-spend 已验证快照并把头指针指向它 | 同上 | external backup root | restore work / `verify:structure` | no | owner-approved/registry | VERIFIED | 同上 |
+
+## CONTINUUM-MINDS-PRODUCT-RECOVERY-DESIGN-20260812 增量登记
+
+本轮只固化经所有者批准方向的书面设计，并同步文档索引与项目地图；没有修改产品运行代码、
+SQLite／Anchor、Secret Broker、凭据、live 数据或部署状态，也没有调用真实 Minds 或消耗
+Cognition。变更前仓库为干净 `main`，基线提交
+`4ca836ace0130cfbff7ff1be51ff3c1f33e74fd2`；本轮文档变更可由 Git 精确恢复，未触发需要
+外部范围快照的高风险变更。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `docs/superpowers/README.md` | directory index | 说明已批准设计与后续实施计划的证据边界 | CONTINUUM-MINDS-PRODUCT-RECOVERY-DESIGN-20260812 | project protocol | owners／implementers／reviewers | no | yes | CURRENT | Git baseline `4ca836a` |
+| `docs/superpowers/specs/README.md` | directory index | 索引书面规格并防止把设计状态升格为实现状态 | 同上 | parent index | owners／implementers／reviewers | no | yes | CURRENT | 同上 |
+| `docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md` | approved design | 定义持久任务、单次 POST、GET-only 恢复、四类结算、exact-scope 确认、Inbox、成本真相与验收门 | 同上 | owner-approved direction／current code evidence | implementation planning／review | no | versioned only | COMPLETE_PENDING_OWNER_REVIEW | 同上 |
+| `docs/README.md` | documentation index | 增加 `superpowers/specs` 入口并声明设计不是实现证据 | 同上 | design directory | readers | no | yes | CURRENT | 同上 |
+| `docs/STATUS.md` | generated evidence projection | 从本轮真实根门生成 801 项通过与当前 landing projection；不手工编辑 | 同上 | `scripts/generate-status.ts`／root gate | readers／metadata gate | yes | generator only | ROOT_GATE_PASS_CURRENT | 同上 |
+| `PROJECT_STRUCTURE.md` | project map | 登记新增的正式二级文档目录 | 同上 | tracked filesystem | structure gate／readers | no | yes | CURRENT_PENDING_GATE | 同上 |
+| `docs/project-map/file-registry.json` | generated registry | 从 Git 已跟踪／未跟踪正式文件重新投影精确文件清单 | 同上 | generator／filesystem | structure gate | yes | generator only | REGENERATE_AND_VERIFY | 同上 |
+| `FILE_REGISTRY.md` | registry | 登记本轮全部正式非生成文档变更与恢复基线 | 同上 | actual task diff | completion report | no | yes | CURRENT | 同上 |
