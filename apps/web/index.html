@@ -3574,6 +3574,7 @@ const MINDS_TASK_CONTROL_LABEL = Object.freeze({
   "check-once": "再检查一次",
 });
 let MINDS_TASKS = [];
+let MINDS_LEGACY = [];
 let MINDS_TASK_VIEW = "open_or_unread";
 let MINDS_TASK_REVISION = null;
 let MINDS_TASK_GATE = null;
@@ -3581,6 +3582,7 @@ let MINDS_TASK_POLL_GENERATION = 0;
 let MINDS_TASK_POLL_CONTROLLER = null;
 let MINDS_TASK_POLL_TIMER = null;
 const MINDS_TASK_OPEN_DETAILS = new Set();
+const MINDS_LEGACY_OPEN_DETAILS = new Set();
 const MINDS_TASK_READ_IN_FLIGHT = new Set();
 const MINDS_TASK_OBSERVED = new Map();
 
@@ -3665,11 +3667,50 @@ function mindsTaskCard(task) {
   </div>`;
 }
 
+/**
+ * 任务协议之前的 v1 历史交互 → 用户语言。这一分区只读：没有任何按钮，
+ * 未确认结果的结算只能由操作员在命令行完成（settle-unknown）。
+ */
+function mindsLegacyPhaseLine(entry) {
+  const phase = entry.latestPhase;
+  if (phase === "COMPLETED") return "已完成（任务协议建立之前）";
+  if (phase === "COMPLETION_UNKNOWN") return "结果未确认：结算需要操作员命令行";
+  if (phase === "STARTED") return "已开始，未见后续记录";
+  if (phase === "FAILED") return "未完成";
+  if (phase === "REJECTED") return "已拒绝发送";
+  return phase;
+}
+
+function mindsLegacyDetailsToggled(interactionId, open) {
+  if (open) MINDS_LEGACY_OPEN_DETAILS.add(interactionId);
+  else MINDS_LEGACY_OPEN_DETAILS.delete(interactionId);
+}
+
+function mindsLegacyCard(entry) {
+  const interactionId = entry.interactionId;
+  return `<div class="card" id="minds-legacy-${esc(interactionId)}">
+    <span class="pill">历史 · ${esc(entry.task)}</span>
+    <div class="title" style="margin-top:6px">${esc(mindsLegacyPhaseLine(entry))}</div>
+    <div class="meta">开始于 ${timeCell(entry.firstAt)} · 最后记录 ${timeCell(entry.lastAt)}</div>
+    <div class="why"><b>边界：</b>历史交互只读；本面板不提供操作，未确认结果只能由操作员命令行结算</div>
+    <details${MINDS_LEGACY_OPEN_DETAILS.has(interactionId) ? " open" : ""} ontoggle="mindsLegacyDetailsToggled('${esc(interactionId)}', this.open)">
+      <summary>技术详情</summary>
+      <div class="body">interactionId <code>${esc(interactionId)}</code><br>
+        phases ${esc(entry.phases.join(" → "))}<br>
+        replyFingerprint ${entry.replyFingerprint
+          ? `<code>${esc(entry.replyFingerprint)}</code>`
+          : "无"}</div>
+    </details>
+    <div class="receiptline">未提供单次费用明细</div>
+  </div>`;
+}
+
 function updateMindsInboxNote() {
   const unreadCount = MINDS_TASKS.filter((task) => task.unread === true).length;
   el("minds-inbox-note").textContent =
     `当前视图：${MINDS_TASK_VIEW === "all" ? "全部任务" : "未完结或未读"}（单页最多 50 条）` +
-    ` · 共 ${MINDS_TASKS.length} 条 · 未读 ${unreadCount} 条`;
+    ` · 共 ${MINDS_TASKS.length} 条 · 未读 ${unreadCount} 条` +
+    (MINDS_LEGACY.length ? ` · 历史交互 ${MINDS_LEGACY.length} 条` : "");
 }
 
 function renderMindsTasks() {
@@ -3680,11 +3721,16 @@ function renderMindsTasks() {
       '<p class="empty">Minds 任务通道尚未启用（付费上限为 0 或数据库尚未迁移）；收件箱将保持为空</p>';
     return;
   }
-  node.innerHTML = MINDS_TASKS.length
+  const taskSection = MINDS_TASKS.length
     ? MINDS_TASKS.map(mindsTaskCard).join("")
     : `<p class="empty">${MINDS_TASK_VIEW === "all"
         ? "还没有确认过付费 Minds 任务。"
         : "没有未完结或未读的 Minds 任务；已完结任务在「切换显示范围」的全部视图中。"}</p>`;
+  const legacySection = MINDS_LEGACY.length
+    ? `<h3 id="minds-legacy-title">任务协议之前的历史交互（只读）</h3>` +
+      MINDS_LEGACY.map(mindsLegacyCard).join("")
+    : "";
+  node.innerHTML = taskSection + legacySection;
 }
 
 /** 轮询失败只更新这一行说明，不 toast、不清空已渲染的数据。 */
@@ -3746,6 +3792,7 @@ async function pollMindsTasks() {
     MINDS_TASK_REVISION = revision;
     observeMindsTaskTransitions(listing.tasks ?? []);
     MINDS_TASKS = listing.tasks ?? [];
+    MINDS_LEGACY = listing.legacy ?? [];
     renderMindsTasks();
   } catch (error) {
     if (
@@ -3762,6 +3809,7 @@ async function pollMindsTasks() {
         MINDS_TASK_GATE = error.code;
         MINDS_TASK_REVISION = null;
         MINDS_TASKS = [];
+        MINDS_LEGACY = [];
         renderMindsTasks();
       }
       return;

@@ -112,6 +112,10 @@ export interface MindsTaskRouteStore {
     readonly occurredAt: string;
     readonly enqueuedNotificationEventIds: readonly string[];
   }): { readonly disposition: 'committed' | 'already_committed' };
+  listLegacyMindsInteractions(
+    workspaceId: string,
+    options?: { readonly limit?: number },
+  ): readonly unknown[];
 }
 
 export interface MindsTaskRouteResult {
@@ -227,7 +231,14 @@ export class MindsTaskRouteHandler {
       });
       return {
         status: 200,
-        payload: { ...listing, legacy: [] },
+        payload: {
+          ...listing,
+          // Pre-task-protocol interactions surface read-only; their only
+          // recovery path stays the operator CLI (settle-unknown).
+          legacy: this.#store.listLegacyMindsInteractions(workspaceId, {
+            limit,
+          }),
+        },
         wakeRunnerAfterResponse: false,
       };
     }

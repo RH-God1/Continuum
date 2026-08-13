@@ -615,3 +615,28 @@
      规格与整体根门（PASS, 1049）验证等价；但原始字节不可再取回，注释措辞
      可能与原稿存在非语义差异。dist Bundle 曾按字节证明与已验证恢复点快照
      一致后完成一次性迁移重建（现携带有效 Build Identity Record）。
+
+## 收件箱 legacy 分区接通后的边界与更正（2026-08-14，`CONTINUUM-TRUE-LANDING-20260813` 续轮）
+
+152. **（更正）146 号已关闭。** 「引用若干活跃记忆且版本未漂移」的 creation
+     结算通道现在有专用夹具直接驱动（`minds-task-finalizer.test.ts` 的
+     cited undrifted creation 用例，以重开完整性校验作为 lineage 证明）。该
+     测试同时暴露并修复了一个真实校验器缺口：managed-lineage 授权类别白名单
+     建立于任务流 creation 之前，不含 durable-task creation 能力，导致携带
+     depends_on 边的合法任务结算库在重开校验时被误报为漂移。
+153. **Legacy 分区无游标，且每次列出全量扫描该 Workspace 的 legacy 审计行。**
+     `GET /minds-tasks` 的 `legacy` 分区来自 `listLegacyMindsInteractions`
+     （limit 1–100，缺省 50，按最后活动倒序；分组纯度由 schema CHECK 约束保证
+     ——v2 行必带 action_id，legacy 行三列全空）。Store 在内存聚合全部
+     action-less 审计行后截断；真实 legacy 数据只有个位数交互，实现按此规模
+     设计。接入 keyset 游标（145 号）时需一并覆盖 legacy 分区与同时间戳
+     tie-break。
+154. **Legacy 分区只读，结算入口仍只有操作员命令行，且不参与视图切换与浏览器
+     通知。** Web 收件箱在两种视图下都渲染历史交互（含「结果未确认：结算需要
+     操作员命令行」的提醒文案），不提供任何操作按钮；settle-unknown 依旧要求
+     操作员在命令行完成两步确认。浏览器通知只观察任务分区的状态转换，不覆盖
+     legacy 行。
+155. **revision vector 追加了第 7 个分量（legacy 审计头）。** 没有它，页面的
+     revision 跳过逻辑会永远错过 settle-unknown 写入的 legacy 行。旧 6 分量
+     向量与新向量的 JSON 不同，升级后每个已打开页面会经历一次强制重渲染；
+     既有分量的位置与语义未变（按位置引用 [2]/[3]/[4] 的测试不受影响）。

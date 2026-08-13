@@ -1,16 +1,30 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.3-experimental`
+> packet_version: `0.2.5-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-13T19:40:00+08:00`
-> refrozen_by_task: `CONTINUUM-TRUE-LANDING-20260813`
+> refrozen_at: `2026-08-14T03:40:00+08:00`
+> refrozen_by_task: `CONTINUUM-TRUE-LANDING-20260813`（续轮：legacy 收件箱分区）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> **Re-freeze notice (0.2.5, 2026-08-14 凌晨).** 恰好三个钉定文件变更，均为
+> Minds 任务收件箱的 legacy 分区接通（`CONTINUUM-TRUE-LANDING-20260813` 续轮），
+> 不触及 Seal 本体：`packages/storage-sqlite/src/store.ts` 新增 action-less v1
+> 审计的只读列表 `listLegacyMindsInteractions`、把 managed-lineage 授权类别白名
+> 单扩展到 durable-task creation 能力（修复任务流结算库在重开校验时被误报的缺
+> 口，reopen 测试钉定）、并给 Minds 任务 revision vector 追加 legacy 审计头分
+> 量；`apps/web/index.html` 在任务收件箱内渲染只读 legacy 分区（无任何控制按
+> 钮）；`tests/web-accessibility.test.ts` 新增该分区的只读性与相位映射钉定
+> 用例。Seal 表、Seal 路由、只读 verify 的 0-authority-writes 语义均未触碰。
+> 另更正一处流程遗漏：0.2.4 重冻结在头部忘记把 `packet_version` 从
+> `0.2.3-experimental` 提升，本次一并修正——版本号 0.2.4 视为已被该次未改头
+> 部的重冻结消耗，本次直接使用 0.2.5。`independent_crypto_review` 仍为
+> `none`，本次重冻结与既往一样不覆盖任何外部审查，只把审查目标移到当前字节。
+>
 > **Re-freeze notice (0.2.4, 2026-08-13 晚).** 本次重冻结来自耐久 Minds 任务
 > 落地轮（`CONTINUUM-TRUE-LANDING-20260813`）。变更均为集成面而非 Seal 本体：
 > `packages/colophon-seal`、`apps/colophon-verifier`、冻结规格与 conformance
@@ -192,7 +206,7 @@ be25d24cd3649c8f284724d6aa87e733b91c3a1475d8a2cc2076d11a7edb566e  apps/colophon-
 649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  apps/colophon-verifier/tsconfig.build.json
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  apps/colophon-verifier/tsconfig.json
 096b8d1fb438e2b53e00b7cc90f0b5c195c4870983e9a6d2918591ea54f4bb5c  apps/colophon-verifier/vitest.config.ts
-9f16a506ca9267f828228b430a237bc0167456aaf0259a545a072d9784f54b75  apps/web/index.html
+f314eb6515ea70bcd740ad623680cd783d52f28063aa3d078297a643a9b77daa  apps/web/index.html
 a93587fd7b78a1597a44739b3ab136449628f1324edc1a05805e11c676495f66  docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md
 e6a0ef5d79c358c3030a71f980a70e516d149a2551283c960c0bd9b80a6c12d7  docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md
 d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010  docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md
@@ -246,7 +260,7 @@ db34ecaf0d357efe81a1d81ad2283bdacc3237312519f8114cd162deebea6172  packages/contr
 acbc0ced4c703dbb1b00cf9edc8ba52da157fcaf546e416543668f69e37c3746  packages/controller/test/proposal-gate.test.ts
 3c62d6fd811792a5676608832a52b4a41c82c15333537ccf085dea350b3584bf  packages/storage-sqlite/package.json
 7a3d942c63c218a3e609472c44bfd0e5e8eddc0f19f5cea6252b2c599e4fc161  packages/storage-sqlite/src/schema.ts
-06bbca2954839f78acd7e8cd5ef2463e13d5af98fb8b85272be32298b9372d27  packages/storage-sqlite/src/store.ts
+5c9491be571742b87b1c356bff91040438e54b1786eb67b20910af0261f66147  packages/storage-sqlite/src/store.ts
 c9ae9314e6a75fd712352fad28078b3ec8972f589b71114cf3f475be89525d40  packages/storage-sqlite/test/agency-store.test.ts
 ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/storage-sqlite/test/colophon-store.test.ts
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
@@ -256,7 +270,7 @@ d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace
 43f8a94d57c0414a80725d333e749a7752e011dcd6abe13e15eaa00c6727524b  scripts/verify-project-structure.ts
 eed9715a7d9e91773b900215c4d30404aac10c51584756bc5499424b50207548  tests/colophon-seal-implementation-review.test.ts
 92047a62391e03958979ebb40f89d882f87bef63caa1dae4fc2bb57f6204c31f  tests/colophon-seal-spec.test.ts
-341c6e7f19fefccce36f6b0720fcbc1a3c8f2c341534aff2bc7fd7e6aa395717  tests/web-accessibility.test.ts
+ef5c64061bc7eb2fdb4d8bd66f5c42f589b207250469513815e8e89047162743  tests/web-accessibility.test.ts
 e8ba612a976d63acda589adae2a58bc001588133f4353b2faea0b5dd224ecc6a  tsconfig.base.json
 ```
 <!-- SOURCE_MANIFEST_END -->

@@ -28,12 +28,18 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   mindsCapabilityIdForVariant,
+  PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
+  PersonalTrustLensContextSchema,
+  PersonalTrustLensExplanationSchema,
   transportTaskForVariant,
   type ActionEvent,
   type CanonicalJsonObject,
   type ConfirmedMindsTaskPreparation,
   type ExecutionReceipt,
   type MindsTaskGateExecutionReference,
+  type HumanApprovalDecision,
+  type MemoryCandidate,
+  type MemoryRecord,
   type MindsTaskVariant,
   type PolicyDecision,
   type ProposalEnvelope,
@@ -45,6 +51,12 @@ import {
   sha256Utf8,
   type JsonValue,
 } from '@continuum/memory-kernel';
+
+import {
+  bindEvidenceToMemory,
+  materializeProposal,
+  transitionMemory,
+} from '@continuum/memory-domain';
 
 import {
   ContinuumSQLiteStore,
@@ -969,6 +981,111 @@ const creationPrivateInput = (): CanonicalJsonObject => ({
   selectedMemories: [],
 });
 
+/**
+ * Minimal sanctioned active-memory chain (ported from sqlite-store.test.ts):
+ * SOURCE_CAPTURED → MEMORY_PROPOSED → EVIDENCE_BOUND →
+ * MEMORY_SUBMITTED_FOR_REVIEW → MEMORY_APPROVED, all through the real
+ * append-only journal so the projection and authority head are genuine.
+ */
+const seedActiveMemoryFixture = (store: ContinuumSQLiteStore): MemoryRecord => {
+  const eventSeed = 9_500;
+  const quote = 'we will continue the warm analogue direction';
+  const rawText = `Planning note: ${quote}.`;
+  const startOffset = rawText.indexOf(quote);
+  const source: SourceEvent = {
+    protocol: 'continuum.source-event.v1',
+    sourceEventId: prefixedId('src', 9_400),
+    workspaceId: WORKSPACE_ID,
+    sourceType: 'meeting',
+    authorId: USER_ID,
+    rawText,
+    rawTextSha256: `sha256:${sha256Utf8(rawText)}`,
+    occurredAt: CREATED_AT,
+    createdAt: CREATED_AT,
+  };
+  const candidate: MemoryCandidate = {
+    type: 'decision',
+    subject: 'visual style continuation',
+    canonicalClaim: 'Continue the warm analogue direction',
+    conflictKey: 'visual.continuation_style',
+    scopePath: '/',
+    epistemicMode: 'observed',
+    quote,
+    startOffset,
+    endOffset: startOffset + quote.length,
+    offsetUnit: 'utf16_code_unit',
+    rationale: null,
+    modelConfidence: 1,
+  };
+  const proposed = materializeProposal({
+    memoryId: prefixedId('mem', 9_450),
+    workspaceId: WORKSPACE_ID,
+    candidate,
+    createdAt: CREATED_AT,
+  });
+  const append = (
+    offset: number,
+    eventType: AppendDomainEventInput['eventType'],
+    payload: unknown,
+    actorId = prefixedId('svc', 2),
+  ): void => {
+    store.appendDomainEvent({
+      workspaceId: WORKSPACE_ID,
+      eventId: prefixedId('evt', eventSeed + offset),
+      operationId: prefixedId('op', eventSeed + offset),
+      actorId,
+      eventType,
+      createdAt: CREATED_AT,
+      payload,
+    });
+  };
+  append(0, 'SOURCE_CAPTURED', { source }, USER_ID);
+  append(1, 'MEMORY_PROPOSED', {
+    sourceEventId: source.sourceEventId,
+    memory: proposed,
+  });
+  const bound = bindEvidenceToMemory(proposed, source, candidate, {
+    memoryId: proposed.memoryId,
+    expectedVersion: proposed.version,
+    fromStatus: proposed.status,
+    toStatus: 'evidence_bound',
+    actor: { kind: 'controller', actorId: prefixedId('svc', 2) },
+    occurredAt: CREATED_AT,
+    supersededBy: null,
+  });
+  append(2, 'EVIDENCE_BOUND', { memory: bound.memory, binding: bound.binding });
+  const pending = transitionMemory(bound.memory, {
+    memoryId: bound.memory.memoryId,
+    expectedVersion: bound.memory.version,
+    fromStatus: bound.memory.status,
+    toStatus: 'pending_review',
+    actor: { kind: 'controller', actorId: prefixedId('svc', 2) },
+    occurredAt: CREATED_AT,
+    supersededBy: null,
+  });
+  append(3, 'MEMORY_SUBMITTED_FOR_REVIEW', { memory: pending });
+  const approved = transitionMemory(pending, {
+    memoryId: pending.memoryId,
+    expectedVersion: pending.version,
+    fromStatus: pending.status,
+    toStatus: 'active',
+    actor: { kind: 'human', actorId: USER_ID },
+    occurredAt: CREATED_AT,
+    supersededBy: null,
+  });
+  const decision: HumanApprovalDecision = {
+    protocol: 'continuum.human-approval.v1',
+    memoryId: approved.memoryId,
+    expectedVersion: pending.version,
+    decision: 'APPROVE',
+    decidedBy: USER_ID,
+    decidedAt: CREATED_AT,
+    rationale: 'Explicit human approval in the Continuum review gate.',
+  };
+  append(4, 'MEMORY_APPROVED', { memory: approved, decision }, USER_ID);
+  return approved;
+};
+
 const simulationListResult = (citedMemoryIds: readonly string[]): JsonValue => ({
   protocol: 'continuum.simulation-list.v1',
   concepts: [0, 1, 2].map((index) => ({
@@ -1514,6 +1631,342 @@ describe('Schema 14 Minds task settlement finalizers', () => {
     if (reopened.status().issues.length > 0) {
       console.log('REOPEN-ISSUES', JSON.stringify(reopened.status().issues));
     }
+    expect(reopened.status().mode).toBe('INSPECTION');
+    expect(reopened.status().issues).toHaveLength(0);
+  });
+
+  it('lists legacy v1 interactions grouped, workspace-scoped, newest-last-activity first', () => {
+    const directory = taskDirectory();
+    const databasePath = join(directory, 'continuum.sqlite');
+    const store = openStore(databasePath);
+    expect(store.listLegacyMindsInteractions(WORKSPACE_ID)).toEqual([]);
+    const LEGACY_ALIAS = 'ctm-00000000000000000001-explanation';
+    // Non-terminal legacy phases were written by the pre-task v1 append path,
+    // which still exists for exactly these rows.
+    const legacyAudit = (
+      interactionId: string,
+      phase: 'STARTED' | 'COMPLETION_UNKNOWN',
+      occurredAt: string,
+      workspaceId = WORKSPACE_ID,
+    ) => {
+      store.appendMindsAuditRecord({
+        interactionId,
+        phase,
+        task: 'explanation',
+        workspaceId,
+        replyFingerprint: null,
+        createdAt: occurredAt,
+        record: {
+          protocol: 'continuum.minds-audit.v1',
+          interactionId,
+          phase,
+          task: 'explanation',
+          workspaceId,
+          alias: LEGACY_ALIAS,
+          requestSha256: DIGEST,
+          replySha256: null,
+          replyFingerprint: null,
+          deliveryPath: phase === 'STARTED' ? 'none' : null,
+          cognitionBalanceBefore: 5,
+          errorCode: phase === 'COMPLETION_UNKNOWN' ? 'TIMEOUT' : null,
+          occurredAt,
+        } as unknown as JsonValue,
+      });
+    };
+    // A legacy COMPLETED explanation audit has exactly one writer, the atomic
+    // v1 Trust Lens commit — the same path that settled the real pre-task
+    // interactions this partition exists to surface.
+    const commitLegacyExplanationCompletion = (
+      interactionId: string,
+      completedAt: string,
+    ): string => {
+      const requestId = prefixedId('req', 9_010);
+      const context = PersonalTrustLensContextSchema.parse({
+        protocol: 'continuum.personal-trust-lens-context.v1',
+        requestId,
+        workspaceId: WORKSPACE_ID,
+        question: 'Is this legacy candidate a fit?',
+        reportSha256: `sha256:${sha256Utf8('legacy-report')}`,
+        candidate: {
+          kind: 'skill',
+          id: 'legacy-candidate',
+          name: 'Legacy Candidate',
+          provider: 'Minds',
+          version: null,
+          observableSurfaceFingerprint: `sha256:${sha256Utf8('legacy-surface')}`,
+        },
+        evidenceCompleteness: 'limited',
+        assessment: {
+          label: 'INDETERMINATE',
+          summary: 'The catalog does not expose a complete tool surface.',
+        },
+        capabilityExposure: [
+          'read',
+          'write',
+          'delete',
+          'communicate',
+          'financial',
+          'authority',
+        ].map((dimension) => ({
+          dimension,
+          level: 'unknown',
+          basis: 'unknown',
+          summary: `${dimension} remains unknown`,
+          evidenceIds: ['ev.unknown.1'],
+        })),
+        blastRadius: [],
+        signals: [],
+        evidence: {
+          observed: [],
+          inferred: [],
+          unknown: [
+            {
+              id: 'ev.unknown.1',
+              kind: 'unknown',
+              statement: 'Tool metadata is not exposed.',
+              sourceField: 'tools',
+              toolName: null,
+            },
+          ],
+        },
+        approvedContext: [],
+        preparedAt: completedAt,
+      });
+      const explanation = PersonalTrustLensExplanationSchema.parse({
+        protocol: 'continuum.personal-trust-lens-explanation.v1',
+        candidateId: context.candidate.id,
+        candidateFingerprint: context.candidate.observableSurfaceFingerprint,
+        summary: 'More catalog evidence is needed before a fit judgment.',
+        fit: 'insufficient_context',
+        recommendation: 'need_more_information',
+        benefits: [],
+        concerns: [],
+        conditions: [],
+        unknowns: [
+          {
+            text: 'The effective tool surface is unknown.',
+            evidenceIds: ['ev.unknown.1'],
+            contextIds: [],
+          },
+        ],
+        uncertainty: 'high',
+        boundary: PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
+      });
+      const requestSha256 = `sha256:${sha256Utf8('legacy-request')}`;
+      const replySha256 = `sha256:${sha256Utf8('legacy-reply')}`;
+      const replyFingerprint = `sha256:${sha256Utf8('legacy-reply-fingerprint')}`;
+      const completedAudit = {
+        protocol: 'continuum.minds-audit.v1',
+        interactionId,
+        phase: 'COMPLETED',
+        task: 'explanation',
+        workspaceId: WORKSPACE_ID,
+        alias: LEGACY_ALIAS,
+        requestSha256,
+        replySha256,
+        replyFingerprint,
+        deliveryPath: 'wait_for_reply',
+        cognitionBalanceBefore: 5,
+        errorCode: null,
+        occurredAt: completedAt,
+      };
+      const committed = store.commitPersonalTrustLensExplanation({
+        audit: {
+          interactionId,
+          phase: 'COMPLETED',
+          task: 'explanation',
+          workspaceId: WORKSPACE_ID,
+          replyFingerprint,
+          createdAt: completedAt,
+          record: completedAudit as unknown as JsonValue,
+        },
+        record: {
+          protocol: 'continuum.personal-trust-lens-record.v1',
+          context,
+          explanation,
+          invocationReceipt: {
+            protocol: 'continuum.minds-invocation-receipt.v1',
+            interactionId,
+            task: 'explanation',
+            alias: LEGACY_ALIAS,
+            requestSha256,
+            replySha256,
+            replyFingerprint,
+            deliveryPath: 'wait_for_reply',
+            historyFingerprintBefore: null,
+            cognitionBalanceBefore: 5,
+            completedAt,
+          },
+          receipt: {
+            protocol: 'continuum.personal-trust-lens-receipt.v1',
+            explanationId: prefixedId('tle', 9_011),
+            requestId,
+            workspaceId: WORKSPACE_ID,
+            candidateKind: context.candidate.kind,
+            candidateId: context.candidate.id,
+            candidateFingerprint: context.candidate.observableSurfaceFingerprint,
+            reportSha256: context.reportSha256,
+            contextSha256: sha256CanonicalJson(context as unknown as JsonValue),
+            explanationSha256: sha256CanonicalJson(
+              explanation as unknown as JsonValue,
+            ),
+            interactionId,
+            replyFingerprint,
+            createdAt: completedAt,
+          },
+        },
+      });
+      expect(committed.disposition).toBe('committed');
+      return replyFingerprint;
+    };
+    const settledId = prefixedId('min', 9_000);
+    const danglingId = prefixedId('min', 9_001);
+    const unknownId = prefixedId('min', 9_003);
+    const foreignId = prefixedId('min', 9_002);
+    legacyAudit(settledId, 'STARTED', '2026-08-11T10:00:00.000Z');
+    legacyAudit(danglingId, 'STARTED', '2026-08-11T11:00:00.000Z');
+    legacyAudit(unknownId, 'STARTED', '2026-08-11T11:30:00.000Z');
+    legacyAudit(unknownId, 'COMPLETION_UNKNOWN', '2026-08-11T11:45:00.000Z');
+    const settledFingerprint = commitLegacyExplanationCompletion(
+      settledId,
+      '2026-08-11T12:00:00.000Z',
+    );
+    legacyAudit(foreignId, 'STARTED', '2026-08-11T13:00:00.000Z', prefixedId('wsp', 77));
+
+    const legacy = store.listLegacyMindsInteractions(WORKSPACE_ID);
+    expect(legacy).toHaveLength(3);
+    expect(legacy[0]).toMatchObject({
+      interactionId: settledId,
+      task: 'explanation',
+      phases: ['STARTED', 'COMPLETED'],
+      latestPhase: 'COMPLETED',
+      firstAt: '2026-08-11T10:00:00.000Z',
+      lastAt: '2026-08-11T12:00:00.000Z',
+      replyFingerprint: settledFingerprint,
+    });
+    expect(legacy[1]).toMatchObject({
+      interactionId: unknownId,
+      phases: ['STARTED', 'COMPLETION_UNKNOWN'],
+      latestPhase: 'COMPLETION_UNKNOWN',
+      firstAt: '2026-08-11T11:30:00.000Z',
+      lastAt: '2026-08-11T11:45:00.000Z',
+      replyFingerprint: null,
+    });
+    expect(legacy[2]).toMatchObject({
+      interactionId: danglingId,
+      latestPhase: 'STARTED',
+      replyFingerprint: null,
+    });
+    // The limit bounds interactions (not audit rows), newest activity first.
+    expect(
+      store
+        .listLegacyMindsInteractions(WORKSPACE_ID, { limit: 1 })
+        .map((entry) => entry.interactionId),
+    ).toEqual([settledId]);
+    for (const limit of [0, 101, 1.5]) {
+      expect(() =>
+        store.listLegacyMindsInteractions(WORKSPACE_ID, { limit }),
+      ).toThrow(/integer from 1 to 100/u);
+    }
+    // Workspace isolation holds in both directions.
+    expect(
+      store
+        .listLegacyMindsInteractions(prefixedId('wsp', 77))
+        .map((entry) => entry.interactionId),
+    ).toEqual([foreignId]);
+    // The revision vector's legacy head moves with legacy appends, so
+    // pollers that skip unchanged revisions still see settle-unknown output.
+    const listingOptions = {
+      view: 'all',
+      limit: 50,
+      before: null,
+    } as const;
+    const vectorWithLegacy = store.listMindsTaskProjections(
+      WORKSPACE_ID,
+      listingOptions,
+    ).revisionVector;
+    expect(vectorWithLegacy[6]).toBeGreaterThan(0);
+    legacyAudit(danglingId, 'COMPLETION_UNKNOWN', '2026-08-11T14:00:00.000Z');
+    const vectorAfterLegacyAppend = store.listMindsTaskProjections(
+      WORKSPACE_ID,
+      listingOptions,
+    ).revisionVector;
+    expect(vectorAfterLegacyAppend[6]).toBeGreaterThan(vectorWithLegacy[6]!);
+    expect(
+      store
+        .listLegacyMindsInteractions(WORKSPACE_ID)
+        .map((entry) => entry.interactionId),
+    ).toEqual([danglingId, settledId, unknownId]);
+    // Confirmed-task (v2, action-bound) audits never enter the legacy list,
+    // and never move the legacy revision head.
+    const preparation = confirmedPreparationFixture(9_100);
+    authorizeAndStart(store, preparation, 9_110, 9_120);
+    expect(store.listLegacyMindsInteractions(WORKSPACE_ID)).toHaveLength(3);
+    const vectorAfterDurableStart = store.listMindsTaskProjections(
+      WORKSPACE_ID,
+      listingOptions,
+    ).revisionVector;
+    expect(vectorAfterDurableStart[6]).toBe(vectorAfterLegacyAppend[6]);
+    expect(vectorAfterDurableStart[2]).toBeGreaterThan(
+      vectorAfterLegacyAppend[2]!,
+    );
+    store.close();
+    // The seeded mixture is one the authority verifier itself accepts.
+    const reopened = openStore(databasePath, { inspectOnly: true });
+    expect(reopened.status().mode).toBe('INSPECTION');
+    expect(reopened.status().issues).toHaveLength(0);
+  });
+
+  it('settles cited undrifted creation into a simulation record with lineage edges', () => {
+    const directory = taskDirectory();
+    const databasePath = join(directory, 'continuum.sqlite');
+    const store = openStore(databasePath);
+    const active = seedActiveMemoryFixture(store);
+    const preparation = variantPreparationFixture(
+      8_000,
+      'creation.continue_work',
+      creationPrivateInput(),
+      {
+        allowedMemoryIds: [active.memoryId],
+        selectedMemoryBindings: [
+          {
+            memoryId: active.memoryId,
+            version: active.version,
+            scopePath: active.scopePath,
+            recordSha256: DIGEST,
+            utf8Bytes: 64,
+          },
+        ],
+      },
+    );
+    const { bundle, started } = authorizeAndStart(store, preparation, 8_100, 8_200);
+    const candidate = recoveryCandidateFixture(store, preparation, bundle, started, {
+      seed: 8_300,
+      result: simulationListResult([active.memoryId]),
+    });
+    expect(
+      store.commitMindsTaskRecoveryCandidate(candidate.input).disposition,
+    ).toBe('committed');
+    // The undrifted lane owns exactly the simulation authority: a durable
+    // mind-provider record, no non-authoritative operational row.
+    const simulation = store.getSimulationByRequestId(
+      preparation.workspaceId,
+      preparation.requestId,
+    );
+    expect(simulation?.record.provider).toBe('mind');
+    expect(
+      simulation?.record.concepts[0]?.respectsMemoryIds,
+    ).toEqual([active.memoryId]);
+    expect(projectionOf(store, preparation).resultRef).toBeNull();
+    // Replay writes nothing new.
+    expect(
+      store.commitMindsTaskRecoveryCandidate(candidate.input).disposition,
+    ).toBe('already_committed');
+    store.close();
+    // Reopen integrity is the lineage proof: the managed-lineage verifier
+    // requires the simulation→memory depends_on edge under the original
+    // action.request authority, so a missing or misbound edge fails here.
+    const reopened = openStore(databasePath, { inspectOnly: true });
     expect(reopened.status().mode).toBe('INSPECTION');
     expect(reopened.status().issues).toHaveLength(0);
   });

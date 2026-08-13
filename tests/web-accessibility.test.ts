@@ -690,6 +690,63 @@ test('the Minds task state line follows the exact authority mapping', () => {
   }
 });
 
+test('the pre-task legacy partition renders read-only with its exact phase mapping', () => {
+  const source = /function mindsLegacyPhaseLine\([^]*?(?=\nfunction updateMindsInboxNote)/u.exec(html)?.[0];
+  assert.ok(source, 'legacy partition source is absent');
+  const context: Record<string, unknown> = {
+    MINDS_LEGACY_OPEN_DETAILS: new Set(),
+    esc: (value: unknown) => String(value),
+    timeCell: (iso: unknown) => String(iso),
+  };
+  new Script(
+    `${source}\nglobalThis.phaseLine = mindsLegacyPhaseLine;\nglobalThis.legacyCard = mindsLegacyCard;`,
+  ).runInNewContext(context);
+  const phaseLine = context['phaseLine'] as (entry: Record<string, unknown>) => string;
+  const legacyCard = context['legacyCard'] as (entry: Record<string, unknown>) => string;
+  const rows: ReadonlyArray<readonly [string, string]> = [
+    ['COMPLETED', '已完成（任务协议建立之前）'],
+    ['COMPLETION_UNKNOWN', '结果未确认：结算需要操作员命令行'],
+    ['STARTED', '已开始，未见后续记录'],
+    ['FAILED', '未完成'],
+    ['REJECTED', '已拒绝发送'],
+    // Phases outside the mapping fall back to the raw enum instead of a guess.
+    ['SOMETHING_NEW', 'SOMETHING_NEW'],
+  ];
+  for (const [phase, expected] of rows) {
+    assert.equal(phaseLine({ latestPhase: phase }), expected, `phase line for ${phase}`);
+  }
+  const dangling = legacyCard({
+    interactionId: 'min_legacy',
+    task: 'explanation',
+    latestPhase: 'COMPLETION_UNKNOWN',
+    phases: ['STARTED', 'COMPLETION_UNKNOWN'],
+    firstAt: '2026-08-11T10:00:00.000Z',
+    lastAt: '2026-08-11T10:05:00.000Z',
+    replyFingerprint: null,
+  });
+  // Read-only partition: a legacy card renders no controls of any kind.
+  assert.doesNotMatch(dangling, /<button|onclick="run\(/u);
+  assert.match(dangling, /历史交互只读/u);
+  assert.match(dangling, /replyFingerprint 无/u);
+  assert.match(dangling, /未提供单次费用明细/u);
+  const settled = legacyCard({
+    interactionId: 'min_settled',
+    task: 'explanation',
+    latestPhase: 'COMPLETED',
+    phases: ['STARTED', 'COMPLETED'],
+    firstAt: '2026-08-11T10:00:00.000Z',
+    lastAt: '2026-08-11T12:00:00.000Z',
+    replyFingerprint: 'sha256:abc',
+  });
+  assert.match(settled, /<code>sha256:abc<\/code>/u);
+  // The poll consumes the listing's legacy partition, clears it while the
+  // channel is gated, and renders it after the task cards.
+  assert.match(html, /MINDS_LEGACY = listing\.legacy \?\? \[\];/u);
+  assert.match(html, /MINDS_LEGACY = \[\];/u);
+  assert.match(html, /任务协议之前的历史交互（只读）/u);
+  assert.match(html, /历史交互 \$\{MINDS_LEGACY\.length\} 条/u);
+});
+
 test('expanding an unread Minds task reads notifications server-side and re-renders the server projection', async () => {
   const source = /async function markMindsTaskRead\([^]*?(?=\nfunction mindsTaskDetailsToggled)/u.exec(html)?.[0];
   assert.ok(source, 'minds task read source is absent');

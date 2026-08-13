@@ -1,4 +1,11 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { type JsonValue } from '@continuum/memory-kernel';
+import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
 import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.js';
 
@@ -11,9 +18,29 @@ const OWNER = id('usr', 203);
 const MIND = '00000000-0000-4000-8000-000000000204';
 
 const running: ContinuumApiServer[] = [];
+const TASK_TEMP_ROOT = fileURLToPath(
+  new URL('../../../.agent-tmp/', import.meta.url),
+);
+mkdirSync(TASK_TEMP_ROOT, { recursive: true });
+const CANONICAL_TASK_TEMP_ROOT = realpathSync(TASK_TEMP_ROOT);
+const directories: string[] = [];
+
+const taskDirectory = (): string => {
+  const directory = realpathSync(
+    mkdtempSync(join(CANONICAL_TASK_TEMP_ROOT, 'minds-task-api-')),
+  );
+  directories.push(directory);
+  return directory;
+};
 
 afterEach(async () => {
   for (const server of running.splice(0)) await server.stop();
+  for (const directory of directories.splice(0)) {
+    if (!directory.startsWith(`${CANONICAL_TASK_TEMP_ROOT}/minds-task-api-`)) {
+      throw new Error(`refusing to clean unexpected test path: ${directory}`);
+    }
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 const start = async (options: {
@@ -132,6 +159,8 @@ describe('durable Minds task HTTP API', () => {
       dispatchEligibility: 'eligible',
       recoveryAutomation: 'not_started',
     });
+    // Task-protocol interactions never leak into the legacy partition.
+    expect(listing.body.legacy).toEqual([]);
     const detail = await get(
       base,
       ws(WORKSPACE, `/minds-tasks/${confirmed.body.actionId}`),
@@ -140,6 +169,88 @@ describe('durable Minds task HTTP API', () => {
     expect(detail.body.task.preparation.canonicalProviderRequest.privateInput)
       .toBeDefined();
     await vi.waitFor(() => expect(wake).toHaveBeenCalledOnce());
+  });
+
+  it('surfaces pre-task legacy interactions as a read-only listing partition', async () => {
+    // Legacy v1 rows have no HTTP writer by design; they exist only as
+    // inherited state, so the fixture seeds the database file directly
+    // through the storage package before the API process opens it.
+    const directory = taskDirectory();
+    const databasePath = join(directory, 'continuum.sqlite');
+    const seeded = ContinuumSQLiteStore.open({ databasePath });
+    // A persistent database must arrive with its operator binding, exactly
+    // like a real inherited store after workspace-operator bind.
+    seeded.recordWorkspaceOperatorBinding({
+      protocol: 'continuum.workspace-operator-binding.v1',
+      bindingId: id('wob', 215),
+      bindingVersion: 1,
+      workspaceId: WORKSPACE,
+      operatorUserId: OWNER,
+      supersedesBindingId: null,
+      boundAt: '2026-08-11T09:00:00.000Z',
+      reason: 'minds-task legacy partition test fixture',
+    });
+    const legacyId = id('min', 214);
+    const phases = [
+      { phase: 'STARTED', occurredAt: '2026-08-11T10:00:00.000Z' },
+      { phase: 'COMPLETION_UNKNOWN', occurredAt: '2026-08-11T10:05:00.000Z' },
+    ] as const;
+    for (const { phase, occurredAt } of phases) {
+      seeded.appendMindsAuditRecord({
+        interactionId: legacyId,
+        phase,
+        task: 'explanation',
+        workspaceId: WORKSPACE,
+        replyFingerprint: null,
+        createdAt: occurredAt,
+        record: {
+          protocol: 'continuum.minds-audit.v1',
+          interactionId: legacyId,
+          phase,
+          task: 'explanation',
+          workspaceId: WORKSPACE,
+          alias: 'ctm-00000000000000000214-explanation',
+          requestSha256: `sha256:${'a'.repeat(64)}`,
+          replySha256: null,
+          replyFingerprint: null,
+          deliveryPath: phase === 'STARTED' ? 'none' : null,
+          cognitionBalanceBefore: 5,
+          errorCode: phase === 'COMPLETION_UNKNOWN' ? 'TIMEOUT' : null,
+          occurredAt,
+        } as unknown as JsonValue,
+      });
+    }
+    seeded.close();
+
+    const server = createContinuumApiServer({
+      databasePath,
+      operatorUserId: OWNER,
+      defaultWorkspaceId: WORKSPACE,
+      mindId: MIND,
+      webIndexPath: null,
+    });
+    running.push(server);
+    const port = await server.start(0);
+    const base = `http://127.0.0.1:${String(port)}`;
+
+    const listing = await get(base, ws(WORKSPACE, '/minds-tasks'));
+    expect(listing.status).toBe(200);
+    expect(listing.body.tasks).toEqual([]);
+    expect(listing.body.legacy).toEqual([
+      {
+        interactionId: legacyId,
+        task: 'explanation',
+        phases: ['STARTED', 'COMPLETION_UNKNOWN'],
+        latestPhase: 'COMPLETION_UNKNOWN',
+        firstAt: '2026-08-11T10:00:00.000Z',
+        lastAt: '2026-08-11T10:05:00.000Z',
+        replyFingerprint: null,
+      },
+    ]);
+    // Another Workspace sees none of it.
+    const foreign = await get(base, ws(OTHER_WORKSPACE, '/minds-tasks'));
+    expect(foreign.status).toBe(200);
+    expect(foreign.body.legacy).toEqual([]);
   });
 
   it('does not let another Workspace consume or inspect a bearer challenge', async () => {

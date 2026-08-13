@@ -6103,7 +6103,12 @@ export class ContinuumSQLiteStore {
             !(
               expected.capabilityId === 'simulation.continue' ||
               expected.capabilityId === 'simulation.promote' ||
-              expected.capabilityId === 'memory.note.capture'
+              expected.capabilityId === 'memory.note.capture' ||
+              // Durable-task creation settles simulations under the original
+              // action.request authority; its lineage edges carry the task
+              // capability rather than a simulation.continue dispatch.
+              expected.capabilityId ===
+                mindsCapabilityIdForVariant('creation.continue_work')
             )
           ) {
             fail(
@@ -7699,6 +7704,90 @@ export class ContinuumSQLiteStore {
       });
     });
     return cloneAndFreezeJson({ disposition: 'committed' as const });
+  }
+
+  /**
+   * Legacy (pre-task-protocol) Minds interactions: v1 audit chains with no
+   * bound Action. They surface read-only in the Task Inbox's
+   * legacy_minds_interaction partition; recovery for a dangling one stays
+   * with the operator CLI (settle-unknown), which is also the only writer.
+   */
+  listLegacyMindsInteractions(
+    rawWorkspaceId: string,
+    options: { readonly limit?: number } = {},
+  ): readonly {
+    readonly interactionId: string;
+    readonly task: string;
+    readonly phases: readonly string[];
+    readonly latestPhase: string;
+    readonly firstAt: string;
+    readonly lastAt: string;
+    readonly replyFingerprint: string | null;
+  }[] {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const limit = options.limit ?? 50;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      fail('legacy Minds interaction limit must be an integer from 1 to 100');
+    }
+    const rows = this.#database
+      .prepare(
+        `SELECT interaction_id, phase, task, reply_fingerprint, created_at
+         FROM mind_audit_events
+         WHERE workspace_id = ? AND action_id IS NULL
+         ORDER BY audit_sequence`,
+      )
+      .all(workspaceId) as SQLiteRow[];
+    const byInteraction = new Map<
+      string,
+      {
+        task: string;
+        phases: string[];
+        firstAt: string;
+        lastAt: string;
+        replyFingerprint: string | null;
+      }
+    >();
+    for (const row of rows) {
+      const interactionId = rowString(row, 'interaction_id');
+      const phase = rowString(row, 'phase');
+      const createdAt = rowString(row, 'created_at');
+      const replyFingerprint =
+        row['reply_fingerprint'] === null
+          ? null
+          : rowString(row, 'reply_fingerprint');
+      const existing = byInteraction.get(interactionId);
+      if (existing === undefined) {
+        byInteraction.set(interactionId, {
+          task: rowString(row, 'task'),
+          phases: [phase],
+          firstAt: createdAt,
+          lastAt: createdAt,
+          replyFingerprint,
+        });
+        continue;
+      }
+      existing.phases.push(phase);
+      existing.lastAt = createdAt;
+      if (replyFingerprint !== null) existing.replyFingerprint = replyFingerprint;
+    }
+    return cloneAndFreezeJson(
+      [...byInteraction.entries()]
+        .sort(([, left], [, right]) =>
+          left.lastAt < right.lastAt ? 1 : left.lastAt > right.lastAt ? -1 : 0,
+        )
+        .slice(0, limit)
+        .map(([interactionId, entry]) => ({
+          interactionId,
+          task: entry.task,
+          phases: entry.phases,
+          latestPhase: entry.phases[entry.phases.length - 1] ?? 'STARTED',
+          firstAt: entry.firstAt,
+          lastAt: entry.lastAt,
+          replyFingerprint: entry.replyFingerprint,
+        })),
+    );
   }
 
   /** Unread terminal/attention enqueues for one task, oldest first. */
@@ -13182,6 +13271,13 @@ export class ContinuumSQLiteStore {
       head(
         `SELECT COALESCE(MAX(result_sequence), 0) AS head
          FROM minds_operational_results WHERE workspace_id = ?`,
+      ),
+      // Legacy (action-less v1) audit head: the listing response carries the
+      // legacy partition, so its revision must move when settle-unknown or
+      // any other legacy writer appends — otherwise pollers skip the change.
+      head(
+        `SELECT COALESCE(MAX(audit_sequence), 0) AS head
+         FROM mind_audit_events WHERE workspace_id = ? AND action_id IS NULL`,
       ),
     ];
   }
