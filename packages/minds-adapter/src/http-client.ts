@@ -34,8 +34,6 @@ export interface BuilderMindSummary {
   readonly isEnabled?: boolean;
 }
 
-/** Observed vendor retry cadence, kept so live behaviour does not change. */
-const POST_CONFLICT_RETRY_DELAYS_MS = [200, 400, 800] as const;
 const GET_BAD_GATEWAY_RETRY_DELAYS_MS = [300, 600] as const;
 /**
  * Per-attempt ceiling for every plain JSON request. Without it a stalled
@@ -596,7 +594,6 @@ export class HttpMindsClient implements MindsClientPort {
         path: '/v1/messaging/message',
         method: 'POST',
         body: { alias: input.alias, messageText: input.messageText },
-        retryConflict: true,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       }),
       '/v1/messaging/message',
@@ -823,7 +820,6 @@ export class HttpMindsClient implements MindsClientPort {
     readonly body?: unknown;
     readonly query?: Readonly<Record<string, string | number | undefined>>;
     readonly signal?: AbortSignal;
-    readonly retryConflict?: boolean;
     readonly retryBadGateway?: boolean;
   }): Promise<unknown> {
     const url = new URL(`${this.#baseUrl}${request.path}`);
@@ -841,11 +837,7 @@ export class HttpMindsClient implements MindsClientPort {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     const retryDelays: readonly number[] =
-      request.retryConflict === true
-        ? POST_CONFLICT_RETRY_DELAYS_MS
-        : request.retryBadGateway === true
-          ? GET_BAD_GATEWAY_RETRY_DELAYS_MS
-          : [];
+      request.retryBadGateway === true ? GET_BAD_GATEWAY_RETRY_DELAYS_MS : [];
 
     let lastError: MindsApiError | undefined;
     let getConnectionRetryUsed = false;
@@ -917,8 +909,7 @@ export class HttpMindsClient implements MindsClientPort {
       }
       lastError = errorFromResponse(response.status, errorBody);
       const retriable =
-        (response.status === 409 && request.retryConflict === true) ||
-        (response.status === 502 && request.retryBadGateway === true);
+        response.status === 502 && request.retryBadGateway === true;
       const delay = retryDelays[attempt];
       if (!retriable || delay === undefined) break;
       await this.#sleep(delay);

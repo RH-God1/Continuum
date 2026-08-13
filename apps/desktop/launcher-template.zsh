@@ -3,8 +3,8 @@
 #
 # Source of truth: `apps/desktop/launcher-template.zsh`. It becomes
 # `Continuum.app/Contents/MacOS/Continuum` when `scripts/build-desktop-app.ts`
-# substitutes the project-root placeholder (the REPO_ROOT value below) with
-# the canonical repository path.
+# substitutes the project-root and root-binding placeholders below with the
+# canonical repository path and its unsigned-local-v1 binding.
 #
 # Responsibilities: resolve Node >= 24, read the non-secret live identity
 # record, start the loopback-only API/Web surface when it is not already
@@ -28,6 +28,7 @@ set -u
 setopt NO_BG_NICE
 
 REPO_ROOT=__CONTINUUM_PROJECT_ROOT__
+AUTHORITATIVE_ROOT_BINDING=__CONTINUUM_AUTHORITATIVE_ROOT_BINDING__
 IDENTITY_FILE="$REPO_ROOT/data/live/live-identity.json"
 API_MAIN="$REPO_ROOT/apps/api/dist/src/main.js"
 LOG_DIR="$HOME/Library/Logs/Continuum"
@@ -49,6 +50,12 @@ STATUS_BODY=""
 API_PID=""
 READY_ATTEMPTS="${CONTINUUM_LAUNCHER_READY_ATTEMPTS:-40}"
 FORBID_GUI="${CONTINUUM_LAUNCHER_FORBID_GUI:-0}"
+
+COMPUTED_ROOT_BINDING="sha256:$(/usr/bin/printf 'continuum.authoritative-root-binding.v1\0%s' "$REPO_ROOT" | /usr/bin/shasum -a 256 | /usr/bin/awk '{print $1}')"
+if [ "$COMPUTED_ROOT_BINDING" != "$AUTHORITATIVE_ROOT_BINDING" ]; then
+  print -ru2 -- '{"outcome":"launcher_blocked","problem":"authoritative root binding mismatch","remediation":"rebuild the registered Continuum launcher from its authoritative root"}'
+  exit 2
+fi
 
 gui_attempt_blocked() {
   print -ru2 -- "{\"outcome\":\"gui_attempt_blocked\",\"operation\":\"$1\"}"

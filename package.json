@@ -21,6 +21,7 @@
     "smoke": "node scripts/operational-smoke.ts",
     "journal-anchor:bootstrap": "node scripts/journal-anchor.ts bootstrap --confirm-verified-recovery-baseline",
     "journal-anchor:verify": "node scripts/journal-anchor.ts verify",
+    "product-identity:verify": "node scripts/verify-product-identity.ts --operation audit --check",
     "schema:migrate": "node scripts/schema-migrate.ts apply --confirm-verified-recovery-baseline",
     "workspace-operator": "node scripts/workspace-operator.ts",
     "secret-broker:build": "corepack pnpm --filter @continuum/secret-broker build && node scripts/build-secret-broker.ts",
@@ -33,7 +34,8 @@
     "typecheck": "corepack pnpm run build && corepack pnpm -r --workspace-concurrency=1 typecheck",
     "typecheck:tools": "tsc -p tsconfig.tools.json",
     "verify:boundary": "node scripts/verify-repository-boundary.ts",
-    "verify:structure": "node scripts/verify-project-structure.ts"
+    "verify:structure": "node scripts/verify-project-structure.ts",
+    "smoke:minds-task": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/minds-task-smoke.ts"
   },
   "devDependencies": {
     "@types/node": "24.13.3",

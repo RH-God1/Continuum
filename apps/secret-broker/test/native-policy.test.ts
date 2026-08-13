@@ -112,6 +112,50 @@ describe('native provider policy invariants', () => {
     expect(nativeSource).not.toContain('Darwin.read(descriptor, &byte, 1)');
   });
 
+  it('binds durable-task sends to their exact message and burns a replay token before Keychain or network', () => {
+    expect(nativeSource).toContain(
+      'continuum.minds-broker-execution.v2',
+    );
+    expect(nativeSource).toContain('private final class ExecutionClaimLedger');
+    expect(nativeSource).toContain('BROKER_EXECUTION_AUTHORIZATION_REPLAY');
+    expect(nativeSource).toContain('O_NOFOLLOW');
+    expect(nativeSource).toContain('Darwin.fsync');
+    expect(nativeSource).toContain(
+      'requestSha256 == sha256UTF8(messageText)',
+    );
+    const durableClaim = nativeSource.indexOf(
+      'try executionClaims.claimBeforeExternalEffect(',
+    );
+    const keyLoad = nativeSource.indexOf(
+      'output = try withKey(service: call.provider.keychainService)',
+    );
+    expect(durableClaim).toBeGreaterThan(0);
+    expect(durableClaim).toBeLessThan(keyLoad);
+  });
+
+  it('requires macOS owner presence for every external effect before claim, Keychain, or network', () => {
+    expect(nativeSource).toContain('import LocalAuthentication');
+    expect(nativeSource).toContain('private func requireOwnerPresence(');
+    expect(nativeSource).toContain('.deviceOwnerAuthentication');
+    expect(nativeSource).toContain('BROKER_USER_PRESENCE_UNAVAILABLE');
+    expect(nativeSource).toContain('BROKER_USER_PRESENCE_DENIED');
+    expect(nativeSource).toContain('request fingerprint');
+    expect(nativeSource).toContain(
+      'authorization.protocolVersion == durableExecutionAuthorizationProtocol',
+    );
+    const presenceGate = nativeSource.indexOf('try requireOwnerPresence(');
+    const durableClaim = nativeSource.indexOf(
+      'try executionClaims.claimBeforeExternalEffect(',
+    );
+    const keyLoad = nativeSource.indexOf(
+      'output = try withKey(service: call.provider.keychainService)',
+    );
+    expect(presenceGate).toBeGreaterThan(0);
+    expect(presenceGate).toBeLessThan(durableClaim);
+    expect(presenceGate).toBeLessThan(keyLoad);
+    expect(builderSource).toContain("'LocalAuthentication'");
+  });
+
   it('rejects a mutable, linked, or symlinked trusted-application path', () => {
     expect(aclSource).toContain('(applicationInfo.st_mode & S_IFMT) == S_IFREG');
     expect(aclSource).toContain('applicationInfo.st_nlink == 1');

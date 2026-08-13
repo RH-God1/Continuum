@@ -387,14 +387,16 @@ try {
       JSON.stringify([
         'keychain_api_status',
         'keychain_api_call',
-        'keychain_api_execute',
       ]) ||
     !Array.isArray(tools) ||
     (tools[0] as Record<string, unknown> | undefined)?.['annotations'] ===
       undefined ||
-    ((tools[2] as Record<string, unknown> | undefined)?.['annotations'] as
-      | Record<string, unknown>
-      | undefined)?.['readOnlyHint'] !== false
+    tools.some(
+      (tool) =>
+        ((tool as Record<string, unknown>)['annotations'] as
+          | Record<string, unknown>
+          | undefined)?.['readOnlyHint'] !== true,
+    )
   ) {
     problems.push('MCP_TOOL_CATALOG_INVALID');
   }
@@ -635,7 +637,6 @@ console.log(
       mcpToolsVerified: [
         'keychain_api_status',
         'keychain_api_call',
-        'keychain_api_execute',
       ],
       shellCompatibilityVerified: true,
       aclServicesVerified: keychainServices.length,

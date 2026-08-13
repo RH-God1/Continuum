@@ -1,6 +1,6 @@
 # Continuum File Registry
 
-> current_task: CONTINUUM-ADAPTER-POLL-HARDENING-20260812
+> current_task: CONTINUUM-MINDS-RELIABLE-TASK-PLAN-20260812
 > generated: false
 > current_pre_mutation_backup: CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17
 > severance_note: ADR-004（2026-08-06）全面切断——原以前身命名的内核包更名为 `packages/memory-kernel`；全部来源证据与对照验证器已整束外移出仓库（archive_id `SEV-BUNDLE-20260806`，绝对路径与校验见 `ARCHIVE_MANIFEST.md`），仓库工作树不再含任何前身名称文件，不参与任何验证或运行时。
@@ -654,9 +654,34 @@ Cognition。变更前仓库为干净 `main`，基线提交
 |---|---|---|---|---|---|---|---|---|---|
 | `docs/superpowers/README.md` | directory index | 说明已批准设计与后续实施计划的证据边界 | CONTINUUM-MINDS-PRODUCT-RECOVERY-DESIGN-20260812 | project protocol | owners／implementers／reviewers | no | yes | CURRENT | Git baseline `4ca836a` |
 | `docs/superpowers/specs/README.md` | directory index | 索引书面规格并防止把设计状态升格为实现状态 | 同上 | parent index | owners／implementers／reviewers | no | yes | CURRENT | 同上 |
-| `docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md` | approved design | 定义持久任务、单次 POST、GET-only 恢复、四类结算、exact-scope 确认、Inbox、成本真相与验收门 | 同上 | owner-approved direction／current code evidence | implementation planning／review | no | versioned only | COMPLETE_PENDING_OWNER_REVIEW | 同上 |
+| `docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md` | approved design | 定义持久任务、应用侧至多一次 POST、GET-only 恢复、六 task／八 variant 结算、exact-scope 确认、Inbox、成本真相与验收门 | 同上 | owner-approved direction／current code evidence | implementation planning／review | no | versioned only | REVISED_UNDER_DELEGATED_TECHNICAL_JUDGMENT | 同上 |
 | `docs/README.md` | documentation index | 增加 `superpowers/specs` 入口并声明设计不是实现证据 | 同上 | design directory | readers | no | yes | CURRENT | 同上 |
 | `docs/STATUS.md` | generated evidence projection | 从本轮真实根门生成 801 项通过与当前 landing projection；不手工编辑 | 同上 | `scripts/generate-status.ts`／root gate | readers／metadata gate | yes | generator only | ROOT_GATE_PASS_CURRENT | 同上 |
 | `PROJECT_STRUCTURE.md` | project map | 登记新增的正式二级文档目录 | 同上 | tracked filesystem | structure gate／readers | no | yes | CURRENT_PENDING_GATE | 同上 |
 | `docs/project-map/file-registry.json` | generated registry | 从 Git 已跟踪／未跟踪正式文件重新投影精确文件清单 | 同上 | generator／filesystem | structure gate | yes | generator only | REGENERATE_AND_VERIFY | 同上 |
 | `FILE_REGISTRY.md` | registry | 登记本轮全部正式非生成文档变更与恢复基线 | 同上 | actual task diff | completion report | no | yes | CURRENT | 同上 |
+
+## CONTINUUM-MINDS-RELIABLE-TASK-PLAN-20260812 增量登记
+
+本轮基于 34/100 HARD NO-GO 反馈，对既有规格做正向、中向、反向和负面影响复核，新增
+ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anchor、Secret Broker、Keychain、
+真实 Minds、Cognition、安装与部署均未修改或调用。任务开始时 Git HEAD 为
+`841fcc35574caec6b0345b4f37005828bdf7402c`；本轮仅为可由 Git diff 精确恢复的文档与生成
+投影，没有创建新的外部备份。真正实施前由 Gate 0 计算源码与 live DB／Anchor 指纹并复用或
+建立经验证恢复点。
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `docs/adr/ADR-012-prepared-minds-task-runtime-authorization.md` | ADR | 冻结 Prepared Minds Action 的固定 service、single-post、post-start GET-only 与窄 reopen verifier 决定 | CONTINUUM-MINDS-RELIABLE-TASK-PLAN-20260812 | Action/Gate、Broker、Provider public contract | Foundation／Recovery implementers | no | versioned only | ACCEPTED_PENDING_IMPLEMENTATION | Git HEAD `841fcc3` + current diff |
+| `docs/superpowers/plans/README.md` | plan index | 给出总计划与四个子计划的顺序、外部效果边界、cap=0 和 check-once 规则 | 同上 | revised design／ADR-012 | implementers／reviewers | no | yes | VERIFIED_READY_FOR_GATE_0 | 同上 |
+| `docs/superpowers/plans/2026-08-12-minds-reliable-task-recovery-program.md` | program plan | 汇总多方向结论、Gate 0/A/B/C/D、负面影响停止条件和 live canary 决策门 | 同上 | revised design／four subplans | implementation entry | no | versioned only | VERIFIED_READY_FOR_GATE_0 | 同上 |
+| `docs/superpowers/plans/2026-08-12-minds-task-foundation-implementation.md` | implementation plan | 规划 parser 修复、合同、Schema 14、Anchor v5、四 journals、权限与消费安全地基 | 同上 | Gate 0／ADR-012 | Gate A execution | no | versioned only | NOT_STARTED | 同上 |
+| `docs/superpowers/plans/2026-08-12-minds-recovery-settlement-implementation.md` | implementation plan | 规划 v2 nonce、single-send、API Runner、bounded GET recovery 和八 variant 原子 finalizer | 同上 | Gate A | Gate B execution | no | versioned only | NOT_STARTED | 同上 |
+| `docs/superpowers/plans/2026-08-12-minds-consent-api-cli-implementation.md` | implementation plan | 规划 exact-scope、Bazaar GET 预告、幂等 Prepare、精确 Confirm、通用 API、TTY CLI 与旧旁路关闭 | 同上 | Gate B | Gate C execution | no | versioned only | NOT_STARTED | 同上 |
+| `docs/superpowers/plans/2026-08-12-minds-inbox-web-rollout-implementation.md` | implementation plan | 规划 Workspace-filtered keyset Inbox、ETag、控制、通知、simulation identity 和隔离重启 smoke | 同上 | Gate C | Gate D execution | no | versioned only | NOT_STARTED | 同上 |
+| `docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md` | approved design revision | 修正同步等待、同意、scope、身份、费用、恢复、长期资源和正式上线边界 | 同上 | feedback／repo evidence／ADR-012／official Provider docs | all four plans | no | versioned only | VERIFIED_READY_FOR_GATE_0 | 同上 |
+| `docs/superpowers/README.md`、`docs/superpowers/specs/README.md`、`docs/README.md` | documentation indexes | 索引规格、计划与设计非实现证据边界 | 同上 | docs tree | readers | no | yes | CURRENT_PENDING_GATE | 同上 |
+| `PROJECT_STRUCTURE.md` | project map | 登记 `docs/superpowers/plans` 正式目录 | 同上 | tracked filesystem | structure gate／readers | no | yes | CURRENT_PENDING_GATE | 同上 |
+| `docs/project-map/file-registry.json` | generated registry | 登记 Git tracked 与未忽略正式文件，包括 ADR 与五份计划文档 | 同上 | generator／filesystem／本文件 backup pointer | structure gate | yes | generator only | GENERATED_PENDING_CHECK | current external pointer + Git HEAD `841fcc3` |
+| `FILE_REGISTRY.md` | registry | 更新当前任务指针并登记本轮全部正式文件与恢复边界 | 同上 | actual task diff | completion report | no | yes | CURRENT_PENDING_GATE | current external pointer + Git HEAD `841fcc3` |
+| `docs/STATUS.md` | generated evidence projection | 通过 `CI=true corepack pnpm status:generate` 更新为当前 `841fcc3`、372 paths 与 801/801；不作为新任务能力证据 | 同上 | complete root gate transcript／generator | metadata gate／readers | yes | generator only | ROOT_GATE_PASS_CURRENT | current external pointer + Git HEAD `841fcc3` |

@@ -1,34 +1,34 @@
+/**
+ * Personal Trust Lens HTTP surface after the closure of the legacy
+ * synchronous paid path.
+ *
+ * Public Bazaar search, deterministic inspection, and the zero-authority
+ * prepare preview stay fully usable. The prepare response mints no
+ * confirmation token — it routes to the durable Minds task Prepare/Confirm
+ * flow — and the explain route is a permanent 410. The injectable
+ * `trustLensProviderFactory` option and its `TrustLensConfirmedExecutionGuard`
+ * seam are removed from the API surface, so the provider doubles that used
+ * to live here are gone with them; zero-spend is now proven against the
+ * store counters instead of provider call counts.
+ */
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
-  type PersonalTrustLensContext,
-} from '@continuum/contracts';
 import {
   type BazaarCandidate,
   type BazaarSearchItem,
 } from '@continuum/bazaar-trust-lens';
-import { sha256CanonicalJson, sha256Utf8 } from '@continuum/memory-kernel';
-import type {
-  BazaarTrustLensPort,
-  PersonalTrustLensExplanationProvider,
-} from '@continuum/controller';
+import type { BazaarTrustLensPort } from '@continuum/controller';
 
 import {
   createContinuumApiServer,
-  type TrustLensConfirmedExecutionGuard,
   type ContinuumApiServer,
 } from '../src/index.js';
 
 const prefixedId = (prefix: string, seed: number): string =>
   `${prefix}_00000000-0000-4000-8000-${String(seed).padStart(12, '0')}`;
-const digest = (value: string): `sha256:${string}` =>
-  `sha256:${sha256Utf8(value)}`;
 const WORKSPACE_ID = prefixedId('wsp', 1);
 const OPERATOR_ID = prefixedId('usr', 2);
 const T0 = '2026-08-08T15:00:00.000Z';
-const T1 = '2026-08-08T15:01:00.000Z';
-const ALIAS = 'ctm-00000000000000000000-explanation';
 
 const item: BazaarSearchItem = {
   kind: 'app',
@@ -76,114 +76,12 @@ class ApiBazaar implements BazaarTrustLensPort {
   }
 }
 
-class ApiProvider implements PersonalTrustLensExplanationProvider {
-  calls = 0;
-  async explain(context: PersonalTrustLensContext) {
-    this.calls += 1;
-    const evidenceId = context.evidence.observed[0]?.id;
-    if (!evidenceId) throw new Error('fixture expected observed evidence');
-    const explanation = {
-      protocol: 'continuum.personal-trust-lens-explanation.v1' as const,
-      candidateId: context.candidate.id,
-      candidateFingerprint: context.candidate.observableSurfaceFingerprint,
-      summary: 'The read-only repository surface matches the stated context.',
-      fit: 'good_fit' as const,
-      recommendation: 'consider_equipping' as const,
-      benefits: [
-        {
-          text: 'Repository listing supports inspection.',
-          evidenceIds: [evidenceId],
-          contextIds: ['ctx.operator.001'],
-        },
-      ],
-      concerns: [],
-      conditions: [],
-      unknowns: [],
-      uncertainty: 'partial' as const,
-      boundary: PERSONAL_TRUST_LENS_EXPLANATION_BOUNDARY,
-    };
-    const interactionId = prefixedId('min', 100 + this.calls);
-    const requestSha256 = sha256CanonicalJson(context as never);
-    const replySha256 = sha256CanonicalJson(explanation as never);
-    const replyFingerprint = digest(`reply-${String(this.calls)}`);
-    const receipt = {
-      protocol: 'continuum.minds-invocation-receipt.v1' as const,
-      interactionId,
-      task: 'explanation' as const,
-      alias: ALIAS,
-      requestSha256,
-      replySha256,
-      replyFingerprint,
-      deliveryPath: 'wait_for_reply' as const,
-      historyFingerprintBefore: null,
-      cognitionBalanceBefore: 40,
-      completedAt: T1,
-    };
-    return {
-      value: explanation,
-      receipt,
-      completedAudit: {
-        protocol: 'continuum.minds-audit.v1' as const,
-        interactionId,
-        phase: 'COMPLETED' as const,
-        task: 'explanation' as const,
-        workspaceId: context.workspaceId,
-        alias: ALIAS,
-        requestSha256,
-        replySha256,
-        replyFingerprint,
-        deliveryPath: 'wait_for_reply' as const,
-        cognitionBalanceBefore: 40,
-        errorCode: null,
-        occurredAt: T1,
-      },
-    };
-  }
-}
-
-class BlockingApiProvider extends ApiProvider {
-  entered = 0;
-  readonly #released: Promise<void>;
-  #release!: () => void;
-
-  constructor() {
-    super();
-    this.#released = new Promise((resolve) => {
-      this.#release = resolve;
-    });
-  }
-
-  release(): void {
-    this.#release();
-  }
-
-  override async explain(context: PersonalTrustLensContext) {
-    this.entered += 1;
-    await this.#released;
-    return super.explain(context);
-  }
-}
-
-class GuardedApiProvider extends ApiProvider {
-  confirmation: TrustLensConfirmedExecutionGuard | null = null;
-  lastContext: PersonalTrustLensContext | null = null;
-
-  override async explain(context: PersonalTrustLensContext) {
-    if (this.confirmation === null) {
-      throw new Error('server did not provide a confirmation guard');
-    }
-    this.confirmation.assertConfirmed(context);
-    this.lastContext = context;
-    return super.explain(context);
-  }
-}
-
 const running: ContinuumApiServer[] = [];
 afterEach(async () => {
   for (const server of running.splice(0)) await server.stop();
 });
 
-const start = async (provider?: ApiProvider) => {
+const start = async () => {
   const server = createContinuumApiServer({
     databasePath: ':memory:',
     allowInMemory: true,
@@ -192,19 +90,6 @@ const start = async (provider?: ApiProvider) => {
     mindId: '11111111-1111-4111-8111-111111111111',
     webIndexPath: null,
     bazaarClient: new ApiBazaar(),
-    ...(provider === undefined
-      ? {}
-      : {
-          trustLensProviderFactory: (
-            _store: unknown,
-            confirmation: TrustLensConfirmedExecutionGuard,
-          ) => {
-            if (provider instanceof GuardedApiProvider) {
-              provider.confirmation = confirmation;
-            }
-            return provider;
-          },
-        }),
   });
   running.push(server);
   const port = await server.start(0);
@@ -238,13 +123,13 @@ const request = (seed: number) => ({
 });
 
 describe('Personal Trust Lens HTTP product path', () => {
-  it('keeps public search, deterministic inspection, and preparation usable without a key', async () => {
+  it('keeps public search, deterministic inspection, and token-free preparation usable', async () => {
     const base = await start();
     const status = await json(base, '/api/status');
     expect(status.body.trustLens).toEqual({
       publicBazaar: 'available',
-      mindsExplanation: 'not_configured',
-      liveCallsFromApi: 'none',
+      mindsExplanation: 'paid_path_moved',
+      liveCallsFromApi: 'none outside confirmed durable Minds tasks',
     });
     const search = await json(base, '/api/bazaar/search?kind=app&q=github&max=12');
     expect(search.status).toBe(200);
@@ -252,62 +137,65 @@ describe('Personal Trust Lens HTTP product path', () => {
     const inspect = await json(base, '/api/bazaar/inspect?kind=app&id=github');
     expect(inspect.status).toBe(200);
     expect(inspect.body.report.reportType).toBe('Candidate Capability Report');
+
     const prepared = await post(base, ws('/trust-lens/prepare'), request(1));
     expect(prepared.status).toBe(200);
     expect(prepared.body.disposition).toBe('prepared');
-    expect(prepared.body.mindsExplanation).toBe('not_configured');
+    // The preview mints no confirmation material; it routes to the durable
+    // paid path instead.
+    expect(prepared.body).not.toHaveProperty('confirmationToken');
+    expect(prepared.body).not.toHaveProperty('confirmationExpiresAt');
+    expect(prepared.body.mindsExplanation).toBe('paid_path_moved');
+    expect(prepared.body.paidPreparePath).toBe(ws('/minds-tasks/prepare'));
+    expect(prepared.body.paidConfirmPath).toBe(ws('/minds-tasks/confirm'));
+
     const blocked = await post(base, ws('/trust-lens/explain'), {
       ...request(1),
       payloadSha256: prepared.body.egressManifest.payloadSha256,
       renderedContextSha256: prepared.body.renderedContextSha256,
-      confirmationToken: prepared.body.confirmationToken,
     });
-    expect(blocked.status).toBe(503);
-    expect(blocked.body.error).toMatch(/not configured/u);
+    expect(blocked.status).toBe(410);
+    expect(blocked.body).toMatchObject({
+      error: 'paid_path_moved',
+      preparePath: ws('/minds-tasks/prepare'),
+      confirmPath: ws('/minds-tasks/confirm'),
+    });
   });
 
-  it('executes one configured explanation and replays the same request without repeat spend', async () => {
-    const provider = new GuardedApiProvider();
-    const base = await start(provider);
+  it('keeps the explain route a permanent 410 with zero explanations, audits, or history rows', async () => {
+    const base = await start();
     const input = request(2);
     const prepared = await post(base, ws('/trust-lens/prepare'), input);
-    expect(prepared.body.mindsExplanation).toBe('configured');
+    expect(prepared.status).toBe(200);
+    expect(prepared.body.mindsExplanation).toBe('paid_path_moved');
     const execution = {
       ...input,
       payloadSha256: prepared.body.egressManifest.payloadSha256,
       renderedContextSha256: prepared.body.renderedContextSha256,
-      confirmationToken: prepared.body.confirmationToken,
     };
     const explained = await post(base, ws('/trust-lens/explain'), execution);
-    expect(explained.status).toBe(200);
-    expect(explained.body.disposition).toBe('explained');
-    expect(explained.body.record.explanation.fit).toBe('good_fit');
-    expect(provider.calls).toBe(1);
-    expect(provider.lastContext).not.toBeNull();
-    expect(() =>
-      provider.confirmation?.assertConfirmed(provider.lastContext!),
-    ).toThrow(/outside the exact consumed confirmation window/u);
+    expect(explained.status).toBe(410);
+    expect(explained.body.error).toBe('paid_path_moved');
 
     const replayed = await post(base, ws('/trust-lens/explain'), execution);
     expect(replayed.status).toBe(410);
-    expect(provider.calls).toBe(1);
     const replayFromPrepare = await post(
       base,
       ws('/trust-lens/prepare'),
       input,
     );
     expect(replayFromPrepare.status).toBe(200);
-    expect(replayFromPrepare.body.disposition).toBe('replayed');
+    expect(replayFromPrepare.body.disposition).toBe('prepared');
+    expect(replayFromPrepare.body).not.toHaveProperty('confirmationToken');
     const history = await json(base, ws('/trust-lens/explanations'));
-    expect(history.body.explanations).toHaveLength(1);
+    expect(history.body.explanations).toHaveLength(0);
     const finalStatus = await json(base, '/api/status');
-    expect(finalStatus.body.store.trustLensExplanationCount).toBe(1);
-    expect(finalStatus.body.store.mindsAuditCount).toBe(1);
+    expect(finalStatus.body.store.trustLensExplanationCount).toBe(0);
+    expect(finalStatus.body.store.mindsAuditCount).toBe(0);
   });
 
-  it('serializes delayed-body explanation requests before either can spend', async () => {
-    const provider = new BlockingApiProvider();
-    const base = await start(provider);
+  it('rejects concurrent delayed legacy bodies before either can spend', async () => {
+    const base = await start();
     const inputs = [request(30), request(31)];
     const prepared = await Promise.all(
       inputs.map((input) => post(base, ws('/trust-lens/prepare'), input)),
@@ -319,7 +207,6 @@ describe('Personal Trust Lens HTTP product path', () => {
         ...input,
         payloadSha256: prepared[index]!.body.egressManifest.payloadSha256,
         renderedContextSha256: prepared[index]!.body.renderedContextSha256,
-        confirmationToken: prepared[index]!.body.confirmationToken,
       });
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -340,17 +227,17 @@ describe('Personal Trust Lens HTTP product path', () => {
         },
       };
     });
-    // Both handlers have received headers and are waiting in body parsing.
+    // Both handlers have received headers and may still be streaming bodies.
     await new Promise((resolve) => setTimeout(resolve, 25));
     delayed.forEach((entry) => entry.send());
-    await new Promise((resolve) => setTimeout(resolve, 25));
-    expect(provider.entered).toBe(1);
-    provider.release();
     const responses = await Promise.all(delayed.map((entry) => entry.response));
     expect(responses.map((response) => response.status).sort()).toEqual([
-      200,
-      429,
+      410,
+      410,
     ]);
-    expect(provider.calls).toBe(1);
+    // Neither delayed body produced any spend or durable record.
+    const finalStatus = await json(base, '/api/status');
+    expect(finalStatus.body.store.trustLensExplanationCount).toBe(0);
+    expect(finalStatus.body.store.mindsAuditCount).toBe(0);
   });
 });

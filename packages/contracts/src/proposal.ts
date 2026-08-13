@@ -21,7 +21,9 @@ export const CONTINUUM_POLICY_VERSION = 'continuum.policy.v1' as const;
 
 export const CapabilityIdSchema = z
   .string()
-  .regex(/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$/u)
+  .regex(
+    /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$/u,
+  )
   .max(128);
 
 export const ProjectionCursorSchema = z

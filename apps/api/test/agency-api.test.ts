@@ -237,6 +237,13 @@ describe('the agency loop over HTTP, zero spend', () => {
     // rendering of the action about to run.
     const listed = await get(ws('/actions'));
     const target = listed.actions.find((a: any) => a.actionId === actionId);
+    expect(target.availableOperations).toEqual(['execute', 'cancel']);
+    expect(target.executePresentation.operation).toBe('execute');
+    expect(target.cancelPresentation.operation).toBe('cancel');
+    expect(target.reconcilePresentation).toBeUndefined();
+    expect(target.reconcileContextSha256).toBeUndefined();
+    expect(target.compensatePresentation).toBeUndefined();
+    expect(target.compensateContextSha256).toBeUndefined();
     const executed = await post(ws('/actions/execute'), {
       actionId,
       renderedContextSha256: target.executeContextSha256,
@@ -253,6 +260,13 @@ describe('the agency loop over HTTP, zero spend', () => {
     const actions = await get(ws('/actions'));
     expect(actions.actions[0].state).toBe('settled_succeeded');
     expect(actions.actions[0].verified).toBe(true);
+    expect(actions.actions[0].availableOperations).toEqual(['compensate']);
+    expect(actions.actions[0].compensatePresentation.operation).toBe(
+      'compensate',
+    );
+    expect(actions.actions[0].executePresentation).toBeUndefined();
+    expect(actions.actions[0].cancelPresentation).toBeUndefined();
+    expect(actions.actions[0].reconcilePresentation).toBeUndefined();
     expect(actions.unsettled).toHaveLength(0);
 
     // 6. LEARN: the ledger counts both directions and refuses to conclude
@@ -596,6 +610,73 @@ describe('the agency loop over HTTP, zero spend', () => {
     expect(retry.outcome).toBe('confirmed_executed');
   });
 
+  it('returns a stable state conflict without appending authority records when reconciling a compensated action', async () => {
+    const params = {
+      title: 'Compensated action conflict brief',
+      fileName: 'compensated-action-conflict.md',
+    };
+    const requested = await post(ws('/actions/request'), {
+      capabilityId: 'export.continuity.brief',
+      params,
+      renderedContextSha256: actionRequestHash(
+        'export.continuity.brief',
+        params,
+      ),
+    });
+    const actionId = requested.result.actionId as string;
+
+    const requestedActions = await get(ws('/actions'));
+    const requestedAction = requestedActions.actions.find(
+      (entry: any) => entry.actionId === actionId,
+    );
+    await post(ws('/actions/execute'), {
+      actionId,
+      renderedContextSha256: requestedAction.executeContextSha256,
+    });
+
+    const executedActions = await get(ws('/actions'));
+    const executedAction = executedActions.actions.find(
+      (entry: any) => entry.actionId === actionId,
+    );
+    const compensated = await post(ws('/actions/compensate'), {
+      actionId,
+      renderedContextSha256: executedAction.compensateContextSha256,
+    });
+    expect(compensated.action.state).toBe('compensated');
+
+    const actionsBefore = await get(ws('/actions'));
+    const actionBefore = actionsBefore.actions.find(
+      (entry: any) => entry.actionId === actionId,
+    );
+    expect(actionBefore.availableOperations).toEqual([]);
+    expect(actionBefore.executePresentation).toBeUndefined();
+    expect(actionBefore.cancelPresentation).toBeUndefined();
+    expect(actionBefore.reconcilePresentation).toBeUndefined();
+    expect(actionBefore.compensatePresentation).toBeUndefined();
+    const receiptsBefore = await get(ws('/receipts'));
+
+    const response = await fetch(`${base}${ws('/actions/reconcile')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base },
+      body: JSON.stringify({
+        actionId,
+        renderedContextSha256: `sha256:${'0'.repeat(64)}`,
+      }),
+    });
+    const payload = (await response.json()) as { error: string };
+
+    const actionsAfter = await get(ws('/actions'));
+    const actionAfter = actionsAfter.actions.find(
+      (entry: any) => entry.actionId === actionId,
+    );
+    const receiptsAfter = await get(ws('/receipts'));
+    expect(actionAfter.lastActionEventId).toBe(actionBefore.lastActionEventId);
+    expect(actionAfter.state).toBe('compensated');
+    expect(receiptsAfter.receipts).toEqual(receiptsBefore.receipts);
+    expect(response.status).toBe(409);
+    expect(payload.error).toBe('state_conflict');
+  });
+
   it('returns a structured 503 when an effect lands but no settlement or fallback receipt can persist', async () => {
     const params = {
       title: 'Persistence ambiguity brief',
@@ -649,9 +730,18 @@ describe('the agency loop over HTTP, zero spend', () => {
       readFileSync(join(exportRoot, WORKSPACE_ID, params.fileName), 'utf8'),
     ).toContain(params.title);
     const after = await get(ws('/actions'));
-    expect(
-      after.actions.find((entry: any) => entry.actionId === actionId).state,
-    ).toBe('started');
+    const interrupted = after.actions.find(
+      (entry: any) => entry.actionId === actionId,
+    );
+    expect(interrupted.state).toBe('started');
+    expect(interrupted.availableOperations).toEqual(['reconcile']);
+    expect(interrupted.reconcilePresentation.operation).toBe('reconcile');
+    expect(interrupted.reconcileContextSha256).toMatch(
+      /^sha256:[0-9a-f]{64}$/u,
+    );
+    expect(interrupted.executePresentation).toBeUndefined();
+    expect(interrupted.cancelPresentation).toBeUndefined();
+    expect(interrupted.compensatePresentation).toBeUndefined();
   });
 
   it('reports an unregistered capability as a 500-safe refusal, never a fake success', async () => {

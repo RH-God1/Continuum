@@ -45,6 +45,46 @@ Prompt 破坏审计／回执配对与水位线语义。
 
 ## 3. 调用合同
 
+> **2026-08-13 起，本节描述的同步引擎已永久关闭**（`LEGACY_SYNC_EXECUTION_DISABLED`）。
+> 它保留在此仅用于解读既有 v1 审计链。生产中的唯一付费路径是第 3.1 节的
+> 耐久任务协议；静态门禁 `tests/minds-single-sender.test.ts` 强制生产源码中
+> 恰好一个 `sendMessage` 调用点（API 内 Runner）。
+
+### 3.1 耐久 Minds 任务路径（当前生产合同）
+
+```text
+POST /minds-tasks/prepare        零权威写入、零任务正文外发、零 Cognition；
+                                 返回精确 manifest、payload/presentation 摘要、
+                                 短时 confirmation challenge（仅驻 API 内存）
+  -> POST /minds-tasks/confirm   服务端重演 Prepare 并逐摘要重验未漂移；
+                                 同一事务建立不可变 Preparation + Action
+                                 requested/authorized + 原始 action.request
+                                 Gate receipt；202 返回 taskId = actionId
+  -> Runner claim                恢复优先于新发送；重验 Preparation 完整性、
+                                 Mind 绑定、余额下限、nonce 未预存在
+  -> 原子 STARTED                Action started + v2 STARTED 审计（含 pre-send
+                                 history snapshot）在一个 SQLite/Anchor 事务内
+  -> 恰好一次 message.send       应用侧 at-most-once；任何异常进入
+                                 completion_unknown，永不自动重发
+  -> GET-only 恢复               nonce 绑定的 history 归属（四页/16MiB 上限）；
+                                 unknown -> reconciling -> unknown 循环由耐久
+                                 事件驱动，重启后从持久状态继续
+  -> 任务专用原子 finalizer      八个 task variant 分别写领域权威 + COMPLETED/
+                                 FAILED 审计 + settled Action(+Observation) +
+                                 terminal notification outbox，一个事务提交
+  -> Task Inbox 投影             从权威记录重建；暂停/继续/再检查一次是
+                                 append-only 控制观察
+```
+
+关键不变式：`COMPLETION_UNKNOWN` 之后的交互审计只能以 `COMPLETED` 收口——经
+reconciliation 发现的确定性无效回复写 COMPLETED 审计（含回复摘要）而 Action
+`settled_failed`（违规码在 settlement detail）；`started` 线上的无效回复仍写
+FAILED 审计。治理与固定服务授权见
+`docs/adr/ADR-012-prepared-minds-task-runtime-authorization.md`，完整设计见
+`docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md`。
+
+### 3.2 旧同步合同（已关闭，仅供解读历史审计）
+
 生成任务必须携带协议版本、任务、严格 JSON Schema、正确示例、私有输入、允许／
 禁止 Memory ID，以及精确输出规则。顺序固定为：
 

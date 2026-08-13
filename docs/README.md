@@ -22,5 +22,13 @@ A/N/D/T 正交保证、Reject Coverage Matrix、P1—P8、Checkpoint lifecycle �
 Keychain 隔离、编译期多 provider API Broker、旧环境变量通道停用与宿主安装边界见
 `adr/ADR-007-agent-opaque-keychain-broker.md`。
 
-经所有者批准、尚未实现的跨子系统设计保存在 `superpowers/specs/`。这些规格只记录设计、
-权威边界、失败语义与验收条件，不能作为能力已经实现、已经运行、已经迁移或已经上线的证据。
+Minds 持久任务首次确认后，固定 API service 能做什么、不能做什么，以及为何不能伪造
+逐轮人工 reconciliation receipt，冻结在
+`adr/ADR-012-prepared-minds-task-runtime-authorization.md`。该 ADR 当前是待实现设计，
+不是后台恢复已经可用或真实付费路径已经验证的证据。
+
+经所有者批准、尚未实现的跨子系统设计保存在 `superpowers/specs/`，逐文件实施计划保存在
+`superpowers/plans/`。这些规格和计划只记录方向、权威边界、失败语义、执行顺序与验收条件，
+不能作为能力已经实现、已经运行、已经迁移或已经上线的证据。当前 Minds 可靠任务恢复入口见
+`superpowers/plans/2026-08-12-minds-reliable-task-recovery-program.md`；真实私人记忆与正式付费上线仍为
+HARD NO-GO。

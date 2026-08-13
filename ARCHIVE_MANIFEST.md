@@ -56,3 +56,23 @@ ADR-004 裁定 Continuum 与其前身零关系。承载前身名称的全部溯�
 | 其他恢复源 | 该项目本体仍存在于仓库之外其自身的工作目录中；本副本另自带 `.git` 历史 |
 | duplicate_status | 与该项目本体高度重叠；`candidate-7357954/` 可能是该次任务独有产物，因此整束保留而非删除 |
 | retention_status | RETAIN（清理需该项目所有者决定，不由 Continuum 处置） |
+
+## 旧同步付费路径（2026-08-13 仓库内归档）
+
+Gate C 关闭旧同步付费入口后，API 的旧 Personal Trust Lens 付费 Provider 工厂
+（在一次 HTTP 请求内 mint egress approval 并前台等待非幂等 `message.send`）
+与耐久任务协议结构性冲突。按"归档而非删除"，文件整体移入仓库内归档目录；
+静态单发送者门禁 `tests/minds-single-sender.test.ts` 阻止其重新出现在产品面。
+
+| 项 | 值 |
+|---|---|
+| archive_id | `LEGACY-SYNC-PAID-20260813` |
+| task_id | `CONTINUUM-TRUE-LANDING-20260813` |
+| 归档束绝对路径 | `/Users/r/Documents/ChatGPT/香港黑马/archive/2026-08-13-legacy-sync-paid-path` |
+| 内容 | 2 个文件（`README.md` 与 `apps/api/src/live-trust-lens.ts` 原字节） |
+| 原仓库路径 | `apps/api/src/live-trust-lens.ts` |
+| 替代能力 | `explanation.personal_trust_lens` Minds Task（`/minds-tasks/prepare` → `/confirm` → API 内 Runner 单次发送 → Task Inbox） |
+| 校验 | 文件按字节原样移动（git 历史保留全部演变；归档目录含 README 说明恢复条件） |
+| 恢复方式 | 见 `archive/2026-08-13-legacy-sync-paid-path/README.md`：恢复即违反单发送者门禁与 ADR-012，需先以新 ADR 推翻 |
+| duplicate_status | 与 git 历史重叠（独立可定位副本） |
+| retention_status | RETAIN |

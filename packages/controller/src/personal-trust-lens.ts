@@ -9,6 +9,7 @@ import {
   WorkspaceIdSchema,
   type PersonalTrustLensContext,
   type PersonalTrustLensExplanation,
+  type AnyPersonalTrustLensRecord,
   type PersonalTrustLensExplanationRecord,
 } from '@continuum/contracts';
 import {
@@ -43,6 +44,18 @@ import { deterministicId } from './ids.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
+};
+
+/** The closed legacy flow may only ever touch v1 records it itself wrote. */
+const legacyV1Record = (
+  record: AnyPersonalTrustLensRecord,
+): PersonalTrustLensExplanationRecord => {
+  if (record.protocol !== 'continuum.personal-trust-lens-record.v1') {
+    throw new Error(
+      'Personal Trust Lens request was settled by the durable task path',
+    );
+  }
+  return record;
 };
 
 const MAX_CONTEXT_BYTES = 900_000;
@@ -368,15 +381,18 @@ export class PersonalTrustLensController {
       },
       record,
     });
+    // A durable-task (v2) settlement already owns this request ID; the
+    // closed legacy flow must never adopt or reinterpret it.
+    const storedRecord = legacyV1Record(committed.stored.record);
     return cloneAndFreezeJson({
       disposition:
         committed.disposition === 'committed' ? 'explained' : 'replayed',
       report: built.report,
-      record: committed.stored.record,
+      record: storedRecord,
       staleMemoryIds:
         committed.disposition === 'committed'
           ? []
-          : this.#staleMemoryIds(committed.stored.record.context),
+          : this.#staleMemoryIds(storedRecord.context),
     }) as PersonalTrustLensExplanationResult;
   }
 
@@ -544,7 +560,7 @@ export class PersonalTrustLensController {
     stored: StoredPersonalTrustLensExplanation,
     input: PersonalTrustLensRequest,
   ): PersonalTrustLensExplanationResult {
-    const context = stored.record.context;
+    const context = legacyV1Record(stored.record).context;
     const storedMemoryIds = context.approvedContext.flatMap((entry) =>
       entry.sourceKind === 'active_memory' && entry.sourceId !== null
         ? [entry.sourceId]

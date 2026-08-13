@@ -52,7 +52,9 @@ test('Minds Broker invoker separates read and admitted-effect lanes', async () =
     signal,
   });
   const authorization = {
-    protocol: 'continuum.minds-broker-execution.v1',
+    protocol: 'continuum.minds-broker-execution.v2',
+    actionId: 'acn_00000000-0000-4000-8000-000000000004',
+    preparationId: 'mtp_00000000-0000-4000-8000-000000000005',
     interactionId: 'min_00000000-0000-4000-8000-000000000001',
     workspaceId: 'wsp_00000000-0000-4000-8000-000000000002',
     task: 'explanation',

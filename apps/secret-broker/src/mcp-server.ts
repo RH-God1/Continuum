@@ -131,7 +131,7 @@ export const handleMcpRequest = async (
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'continuum-keychain-api', version: '0.2.0' },
         instructions:
-          'Use keychain_api_status to inspect compiled providers, keychain_api_call for read-only operations, and keychain_api_execute only with a short-lived Continuum admission authorization for a compiled external effect. The native Broker reads macOS Keychain and performs the request; API Keys never enter this MCP process. Arbitrary destinations, methods, headers, or request shapes are unavailable.',
+          'Use keychain_api_status to inspect compiled providers and keychain_api_call for read-only operations. Paid or state-changing calls are not exposed to MCP agents; only the Continuum durable Runner can access that native lane. The native Broker reads macOS Keychain and performs the request; API Keys never enter this MCP process. Arbitrary destinations, methods, headers, or request shapes are unavailable.',
       },
     };
   }

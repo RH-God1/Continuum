@@ -6,4 +6,6 @@ export * from './control.js';
 export * from './json.js';
 export * from './http-client.js';
 export * from './port.js';
+export * from './recovery.js';
+export * from './task-envelope.js';
 export * from './types.js';

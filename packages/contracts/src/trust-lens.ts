@@ -423,6 +423,59 @@ export const PersonalTrustLensExplanationRecordSchema = z
     }
   });
 
+/**
+ * v2: the durable Minds task settlement record. The legacy v1 record embeds
+ * the full synchronous PersonalTrustLensContext; the task flow confirmed a
+ * bounded disclosure instead (candidate identity plus the public-evidence
+ * digest), and its receipt's contextSha256 equals the confirmed
+ * Preparation's payloadSha256, binding the stored explanation to the exact
+ * approved egress bytes without duplicating them.
+ */
+export const PersonalTrustLensTaskDisclosureSchema = z
+  .object({
+    candidateKind: TrustLensBazaarKindSchema,
+    candidateId: BazaarIdentifierSchema,
+    candidateFingerprint: Sha256DigestSchema,
+    publicEvidenceSha256: Sha256DigestSchema,
+  })
+  .strict();
+
+export const PersonalTrustLensTaskRecordSchema = z
+  .object({
+    protocol: z.literal('continuum.personal-trust-lens-record.v2'),
+    disclosure: PersonalTrustLensTaskDisclosureSchema,
+    explanation: PersonalTrustLensExplanationSchema,
+    invocationReceipt: PersonalTrustLensInvocationReceiptSchema,
+    receipt: PersonalTrustLensExplanationReceiptSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const receipt = value.receipt;
+    if (
+      receipt.candidateKind !== value.disclosure.candidateKind ||
+      receipt.candidateId !== value.disclosure.candidateId ||
+      receipt.candidateFingerprint !== value.disclosure.candidateFingerprint ||
+      receipt.reportSha256 !== value.disclosure.publicEvidenceSha256 ||
+      receipt.candidateId !== value.explanation.candidateId ||
+      receipt.candidateFingerprint !== value.explanation.candidateFingerprint ||
+      receipt.interactionId !== value.invocationReceipt.interactionId ||
+      receipt.replyFingerprint !== value.invocationReceipt.replyFingerprint ||
+      receipt.createdAt !== value.invocationReceipt.completedAt ||
+      value.invocationReceipt.deliveryPath !== 'history_recovery'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'personal Trust Lens task record is not internally bound',
+      });
+    }
+  });
+
+/** Every stored trust_lens_explanations row parses as exactly one of these. */
+export const AnyPersonalTrustLensRecordSchema = z.union([
+  PersonalTrustLensExplanationRecordSchema,
+  PersonalTrustLensTaskRecordSchema,
+]);
+
 export type PersonalTrustLensContext = z.infer<
   typeof PersonalTrustLensContextSchema
 >;
@@ -437,4 +490,10 @@ export type PersonalTrustLensExplanationReceipt = z.infer<
 >;
 export type PersonalTrustLensExplanationRecord = z.infer<
   typeof PersonalTrustLensExplanationRecordSchema
+>;
+export type PersonalTrustLensTaskRecord = z.infer<
+  typeof PersonalTrustLensTaskRecordSchema
+>;
+export type AnyPersonalTrustLensRecord = z.infer<
+  typeof AnyPersonalTrustLensRecordSchema
 >;

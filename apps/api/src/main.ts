@@ -7,9 +7,17 @@ import {
   WorkspaceIdSchema,
 } from '@continuum/contracts';
 import { resolveLiveEnvironment } from '@continuum/controller';
+import {
+  BrokerMindsClient,
+  MindsApiError,
+  createMindsBrokerInvoker,
+} from '@continuum/minds-adapter';
+import {
+  DEFAULT_BROKER_SOCKET,
+  callBroker,
+} from '@continuum/secret-broker/channel';
 import { z } from 'zod';
 
-import { createBrokerTrustLensProviderFactory } from './live-trust-lens.js';
 import { createContinuumApiServer } from './server.js';
 import { scrubUnusedMindsCredentials } from './runtime-security.js';
 
@@ -52,6 +60,7 @@ if (
         'CONTINUUM_SECRET_BROKER_SOCKET',
         'CONTINUUM_MIN_COGNITION_FLOOR',
         'CONTINUUM_MAX_LIVE_CALLS_PER_DAY',
+        'CONTINUUM_MINDS_PAID_ATTEMPT_CAP',
       ],
     }),
   );
@@ -141,6 +150,26 @@ if (brokerSocketPath !== undefined && !isAbsolute(brokerSocketPath)) {
   );
 }
 
+// Trusted local rollout value for paid dispatch attempts. Absent means 0
+// (PAID_MINDS_DISABLED): confirmed-task recovery still runs, new paid
+// Confirms are refused. The bound is the fake-Provider test ceiling from the
+// recovery design; the authorized live canary uses exactly 1, set here by
+// the owner for that run only. Every Preparation records the active policy,
+// so the value in force is visible in each task's receipt, and HTTP/Web/CLI
+// input can never override it.
+const paidAttemptCapRaw = process.env['CONTINUUM_MINDS_PAID_ATTEMPT_CAP'];
+let paidAttemptCap = 0;
+if (paidAttemptCapRaw !== undefined) {
+  if (!/^[0-8]$/.test(paidAttemptCapRaw)) {
+    refuseConfigured(
+      'CONTINUUM_MINDS_PAID_ATTEMPT_CAP is outside the supported range',
+      'an integer from 0 through 8 (0 keeps paid Minds disabled)',
+      paidAttemptCapRaw,
+    );
+  }
+  paidAttemptCap = Number(paidAttemptCapRaw);
+}
+
 const liveEnvironment =
   mindId === null ? null : resolveLiveEnvironment(process.env);
 if (liveEnvironment !== null && !liveEnvironment.ok) {
@@ -203,6 +232,22 @@ if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
   );
 }
 
+// The one production Minds transport: Keychain-backed native Broker over a
+// local Unix socket. The API process never holds a credential; the durable
+// Runner performs at most one send per confirmed task through this client,
+// and with no configured Mind there is no transport and no Runner at all.
+const mindsTaskRunnerTransport =
+  mindId === null
+    ? null
+    : new BrokerMindsClient({
+        invoke: createMindsBrokerInvoker({
+          callBroker: (action, parameters, brokerOptions) =>
+            callBroker(action, parameters, brokerOptions),
+          socketPath: brokerSocketPath ?? DEFAULT_BROKER_SOCKET,
+          createError: (input) => new MindsApiError(input),
+        }),
+      });
+
 const api = createContinuumApiServer({
   databasePath,
   journalAnchorPath,
@@ -212,14 +257,10 @@ const api = createContinuumApiServer({
   webIndexPath,
   ...(exportRoot === undefined ? {} : { exportRoot }),
   ...(desktopInstanceToken === null ? {} : { desktopInstanceToken }),
-  ...(liveEnvironment === null || !liveEnvironment.ok
+  ...(mindsTaskRunnerTransport === null
     ? {}
-    : {
-        trustLensProviderFactory: createBrokerTrustLensProviderFactory({
-          config: liveEnvironment.config,
-          ...(brokerSocketPath === undefined ? {} : { socketPath: brokerSocketPath }),
-        }),
-      }),
+    : { mindsTaskRunnerTransport }),
+  ...(paidAttemptCap > 0 ? { mindsTaskPaidAttemptCap: paidAttemptCap } : {}),
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

@@ -3,12 +3,14 @@ import test from 'node:test';
 import {
   accessSync,
   chmodSync,
+  cpSync,
   constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -19,6 +21,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { after, before } from 'node:test';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,12 +72,42 @@ const makeFixtureRepo = (
   mkdirSync(join(fixtureRepo, 'data/live'), { recursive: true });
   mkdirSync(join(fixtureRepo, 'apps/api/src'), { recursive: true });
   mkdirSync(join(fixtureRepo, 'apps/api/dist/src'), { recursive: true });
+  mkdirSync(join(fixtureRepo, 'apps/desktop'), { recursive: true });
+  mkdirSync(join(fixtureRepo, 'apps/web'), { recursive: true });
+  mkdirSync(join(fixtureRepo, 'packages'), { recursive: true });
+  mkdirSync(join(fixtureRepo, 'scripts/lib'), { recursive: true });
   const databasePath = join(fixtureRepo, 'data/live/continuum.sqlite');
   const anchorPath = join(fixtureRepo, 'fixture-anchor.sqlite');
   // The disposable API fixtures below use `require`. Declare their module
   // identity explicitly instead of inheriting the real repository's ESM mode
   // through the enclosing `.agent-tmp` path.
-  writeFileSync(join(fixtureRepo, 'package.json'), '{"type":"commonjs"}\n');
+  writeFileSync(
+    join(fixtureRepo, 'package.json'),
+    '{"name":"continuum-fixture","private":true,"type":"commonjs"}\n',
+  );
+  writeFileSync(join(fixtureRepo, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+  writeFileSync(
+    join(fixtureRepo, 'pnpm-workspace.yaml'),
+    "packages:\n  - 'apps/*'\n  - 'packages/*'\n",
+  );
+  writeFileSync(
+    join(fixtureRepo, 'apps/api/package.json'),
+    '{"name":"@continuum/api-fixture","private":true}\n',
+  );
+  writeFileSync(join(fixtureRepo, 'apps/api/tsconfig.json'), '{}\n');
+  writeFileSync(join(fixtureRepo, 'apps/api/tsconfig.build.json'), '{}\n');
+  writeFileSync(join(fixtureRepo, 'apps/web/index.html'), '<main>fixture</main>\n');
+  cpSync(
+    resolve(projectRoot, 'apps/desktop/launcher-template.zsh'),
+    join(fixtureRepo, 'apps/desktop/launcher-template.zsh'),
+  );
+  for (const relativePath of [
+    'scripts/build-desktop-app.ts',
+    'scripts/lib/desktop-artifact.ts',
+    'scripts/lib/product-identity.ts',
+  ]) {
+    cpSync(resolve(projectRoot, relativePath), join(fixtureRepo, relativePath));
+  }
   writeFileSync(databasePath, 'fixture');
   writeFileSync(anchorPath, 'fixture');
   const apiSourcePath = join(fixtureRepo, 'apps/api/src/main.ts');
@@ -94,6 +127,31 @@ const makeFixtureRepo = (
       apiPort,
     }),
   );
+  const initialized = spawnSync('/usr/bin/git', ['init', '--quiet'], {
+    cwd: fixtureRepo,
+    encoding: 'utf8',
+  });
+  assert.equal(initialized.status, 0, initialized.stderr);
+  const added = spawnSync('/usr/bin/git', ['add', '.'], {
+    cwd: fixtureRepo,
+    encoding: 'utf8',
+  });
+  assert.equal(added.status, 0, added.stderr);
+  const committed = spawnSync(
+    '/usr/bin/git',
+    [
+      '-c',
+      'user.name=Continuum Fixture',
+      '-c',
+      'user.email=fixture@continuum.invalid',
+      'commit',
+      '--quiet',
+      '-m',
+      'fixture',
+    ],
+    { cwd: fixtureRepo, encoding: 'utf8' },
+  );
+  assert.equal(committed.status, 0, committed.stderr);
   return fixtureRepo;
 };
 
@@ -126,6 +184,66 @@ const buildFixtureLauncher = (fixtureRepo: string, name: string): string => {
   const build = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
   assert.equal(build.status, 0, build.stderr);
   return join(outDir, 'Continuum.app/Contents/MacOS/Continuum');
+};
+
+const makeVerifiedMigrationRecoveryPoint = (
+  fixtureRepo: string,
+  name: string,
+  legacyBuildBundle: string,
+  receiptFormat: 'fresh-scoped' | 'legacy-unscoped' = 'fresh-scoped',
+): string => {
+  const recoveryPoint = join(scratch, name);
+  mkdirSync(join(recoveryPoint, 'manifest'), { recursive: true });
+  const snapshotProject = join(recoveryPoint, 'snapshot/project');
+  mkdirSync(join(snapshotProject, 'apps/desktop/dist'), { recursive: true });
+  cpSync(
+    legacyBuildBundle,
+    join(snapshotProject, 'apps/desktop/dist/Continuum.app'),
+    { recursive: true },
+  );
+  mkdirSync(join(recoveryPoint, 'snapshot/desktop/Continuum.app'), {
+    recursive: true,
+  });
+  const projectManifestResult = spawnSync(
+    '/usr/sbin/mtree',
+    ['-c', '-K', 'sha256digest', '-p', snapshotProject],
+    { encoding: 'buffer' },
+  );
+  assert.equal(projectManifestResult.status, 0, projectManifestResult.stderr.toString());
+  const projectManifest = projectManifestResult.stdout;
+  writeFileSync(join(recoveryPoint, 'manifest/snapshot-project.mtree'), projectManifest);
+  writeFileSync(
+    join(recoveryPoint, 'manifest/FINAL_RECEIPT.json'),
+    `${JSON.stringify(
+      {
+        protocol: 'continuum.reversibility-point.v1',
+        reversibilityStatus: 'VERIFIED',
+        conformance: 'NON_CONFORMING',
+        eligibleAsCleanBaseline: false,
+        cloneManifestVerified: true,
+        authorityPairVerification: 'VERIFIED',
+        ...(receiptFormat === 'fresh-scoped'
+          ? {
+              authorityPairVerificationScope:
+                'BYTE_EXACT_MATCHED_ARTIFACT_RESTORE',
+              authorityRuntimeIntegrity:
+                'KNOWN_NON_CONFORMING_FAIL_CLOSED',
+            }
+          : {}),
+        sourceRoot: fixtureRepo,
+        exactBackupPath: recoveryPoint,
+        snapshotProject: 'snapshot/project',
+        snapshotDesktop: 'snapshot/desktop/Continuum.app',
+        projectManifestSha256: createHash('sha256')
+          .update(projectManifest)
+          .digest('hex'),
+        compositeSha256: 'a'.repeat(64),
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  return recoveryPoint;
 };
 
 const startStatusFixture = async (
@@ -284,11 +402,15 @@ const readyFixtureSource = String.raw`
   process.on('SIGTERM', () => server.close(() => process.exit(0)));
 `;
 
-test('the launcher template contains no secret access and one root placeholder', () => {
+test('the launcher template contains no secret access and both identity placeholders once', () => {
   const template = readFileSync(templatePath, 'utf8');
   assert.ok(!template.includes('MINDS_BUILDER_API_KEY'));
   assert.ok(!/find-generic-password/u.test(template));
   assert.equal(template.split('__CONTINUUM_PROJECT_ROOT__').length - 1, 1);
+  assert.equal(
+    template.split('__CONTINUUM_AUTHORITATIVE_ROOT_BINDING__').length - 1,
+    1,
+  );
 });
 
 test('every fixture launcher environment forcibly suppresses real GUI processes', () => {
@@ -329,6 +451,21 @@ test('the builder assembles a valid bundle and stamps the fixture root', () => {
   const launcher = readFileSync(executable, 'utf8');
   assert.ok(launcher.includes(`REPO_ROOT='${fixtureRepo}'`));
   assert.ok(!launcher.includes('__CONTINUUM_PROJECT_ROOT__'));
+  assert.ok(!launcher.includes('__CONTINUUM_AUTHORITATIVE_ROOT_BINDING__'));
+  const identityRecord = JSON.parse(
+    readFileSync(
+      join(
+        receipt.bundlePath,
+        'Contents/Resources/ContinuumBuildIdentity.json',
+      ),
+      'utf8',
+    ),
+  ) as Record<string, unknown>;
+  assert.equal(
+    identityRecord['protocol'],
+    'continuum.product-identity.unsigned-local.v1',
+  );
+  assert.equal(identityRecord['bundleRole'], 'build_evidence');
   assert.doesNotThrow(() => accessSync(executable, constants.X_OK));
   assert.deepEqual([...receipt.warnings], []);
 });
@@ -372,12 +509,17 @@ test('the builder validates a staged launcher before atomically replacing its pr
   const bundle = join(outDir, 'Continuum.app');
   const executable = join(bundle, 'Contents/MacOS/Continuum');
   const originalLauncher = readFileSync(executable, 'utf8');
-  const preservationMarker = join(bundle, 'Contents/preserve-on-validation-failure');
-  writeFileSync(preservationMarker, 'must remain');
-  const invalidTemplate = join(fixtureRepo, 'invalid-launcher-template.zsh');
+  // Keep the deliberately invalid build input outside the authoritative Git
+  // root.  Putting it inside the fixture would correctly make the first
+  // bundle's recorded worktree state stale, so the replacement trust gate
+  // would fail before this test could reach staged-launcher validation.
+  const invalidTemplate = join(
+    scratch,
+    'invalid-launcher-template-staged-validation.zsh',
+  );
   writeFileSync(
     invalidTemplate,
-    '#!/bin/zsh\nREPO_ROOT=__CONTINUUM_PROJECT_ROOT__\nif then\n',
+    '#!/bin/zsh\nREPO_ROOT=__CONTINUUM_PROJECT_ROOT__\nAUTHORITATIVE_ROOT_BINDING=__CONTINUUM_AUTHORITATIVE_ROOT_BINDING__\nif then\n',
   );
 
   const result = runBuilder([
@@ -391,7 +533,6 @@ test('the builder validates a staged launcher before atomically replacing its pr
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /zsh syntax/u);
   assert.equal(readFileSync(executable, 'utf8'), originalLauncher);
-  assert.equal(readFileSync(preservationMarker, 'utf8'), 'must remain');
   assert.deepEqual(readdirSync(outDir).sort(), ['Continuum.app']);
 });
 
@@ -449,6 +590,20 @@ test('the builder refuses to replace a destination that is not its own bundle', 
   assert.ok(result.stderr.includes('refusing to replace'));
 });
 
+test('the builder quarantines a legacy same-identifier bundle without an explicit recovery point', () => {
+  const fixtureRepo = makeFixtureRepo('repo-quarantine-legacy');
+  const outDir = join(scratch, 'out-quarantine-legacy');
+  mkdirSync(join(outDir, 'Continuum.app/Contents'), { recursive: true });
+  writeFileSync(
+    join(outDir, 'Continuum.app/Contents/Info.plist'),
+    '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+  );
+  const result = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /quarantined.*recovery-point/u);
+  assert.ok(existsSync(join(outDir, 'Continuum.app/Contents/Info.plist')));
+});
+
 test('rebuilding over its own previous bundle succeeds and reports the replacement', () => {
   const fixtureRepo = makeFixtureRepo('repo-rebuild');
   const outDir = join(scratch, 'out-rebuild');
@@ -458,6 +613,551 @@ test('rebuilding over its own previous bundle succeeds and reports the replaceme
   assert.equal(second.status, 0, second.stderr);
   const receipt = JSON.parse(second.stdout) as { replacedPrevious: boolean };
   assert.equal(receipt.replacedPrevious, true);
+});
+
+test('the exact managed build-evidence target can be rebuilt after source and build-input drift', () => {
+  const fixtureRepo = makeFixtureRepo('repo-managed-stale-rebuild');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(first.status, 0, first.stderr);
+  const recordPath = join(
+    outDir,
+    'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+  );
+  const firstRecord = readFileSync(recordPath, 'utf8');
+
+  writeFileSync(
+    join(fixtureRepo, 'apps/web/index.html'),
+    '<main>fixture build input changed</main>\n',
+  );
+  const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+  assert.equal(second.status, 0, second.stderr);
+  assert.notEqual(readFileSync(recordPath, 'utf8'), firstRecord);
+  const receipt = JSON.parse(second.stdout) as {
+    replacedPrevious?: unknown;
+    staleBuildEvidenceReplaced?: unknown;
+  };
+  assert.equal(receipt.replacedPrevious, true);
+  assert.equal(receipt.staleBuildEvidenceReplaced, true);
+});
+
+test('the exact managed build-evidence target can be rebuilt after trusted launcher-template drift', () => {
+  const fixtureRepo = makeFixtureRepo('repo-managed-template-stale-rebuild');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(first.status, 0, first.stderr);
+  const templatePath = join(fixtureRepo, 'apps/desktop/launcher-template.zsh');
+  writeFileSync(
+    templatePath,
+    `${readFileSync(templatePath, 'utf8')}# intentional new launcher input\n`,
+  );
+
+  const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(
+    readFileSync(join(outDir, 'Continuum.app/Contents/MacOS/Continuum'), 'utf8'),
+    /intentional new launcher input/u,
+  );
+});
+
+test('the exact managed build-evidence target can be rebuilt after HEAD advances', () => {
+  const fixtureRepo = makeFixtureRepo('repo-managed-head-stale-rebuild');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(first.status, 0, first.stderr);
+  mkdirSync(join(fixtureRepo, 'docs'), { recursive: true });
+  writeFileSync(join(fixtureRepo, 'docs/fixture.md'), '# advanced HEAD\n');
+  const commit = spawnSync(
+    '/usr/bin/git',
+    ['add', 'docs/fixture.md'],
+    { cwd: fixtureRepo, encoding: 'utf8' },
+  );
+  assert.equal(commit.status, 0, commit.stderr);
+  const committed = spawnSync(
+    '/usr/bin/git',
+    ['-c', 'user.name=Continuum Fixture', '-c', 'user.email=fixture@continuum.invalid', 'commit', '-m', 'advance'],
+    { cwd: fixtureRepo, encoding: 'utf8' },
+  );
+  assert.equal(committed.status, 0, committed.stderr);
+
+  const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+  assert.equal(second.status, 0, second.stderr);
+});
+
+test('stale replacement remains closed when the managed payload was tampered', () => {
+  const fixtureRepo = makeFixtureRepo('repo-stale-payload-tamper');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(first.status, 0, first.stderr);
+  const plistPath = join(outDir, 'Continuum.app/Contents/Info.plist');
+  const tampered = `${readFileSync(plistPath, 'utf8')}<!-- tampered -->\n`;
+  writeFileSync(plistPath, tampered);
+  writeFileSync(join(fixtureRepo, 'apps/web/index.html'), '<main>stale</main>\n');
+
+  const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+  assert.notEqual(second.status, 0);
+  assert.match(second.stderr, /quarantined/u);
+  assert.equal(readFileSync(plistPath, 'utf8'), tampered);
+});
+
+test('stale replacement remains closed when the identity Record is missing or invalid', () => {
+  for (const variant of ['missing', 'invalid'] as const) {
+    const fixtureRepo = makeFixtureRepo(`repo-stale-record-${variant}`);
+    const outDir = join(fixtureRepo, 'apps/desktop/dist');
+    const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+    assert.equal(first.status, 0, first.stderr);
+    const recordPath = join(
+      outDir,
+      'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+    );
+    if (variant === 'missing') rmSync(recordPath);
+    else writeFileSync(recordPath, '{"not":"canonical"}\n');
+    writeFileSync(join(fixtureRepo, 'apps/web/index.html'), '<main>stale</main>\n');
+
+    const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+    assert.notEqual(second.status, 0, `${variant} Record must fail closed`);
+    assert.match(second.stderr, /quarantined/u);
+    assert.equal(
+      existsSync(recordPath),
+      variant === 'invalid',
+      'failed replacement preserves the exact pre-existing Record state',
+    );
+  }
+});
+
+test('stale replacement remains closed for an extra component, signing envelope, or symlink ancestor', () => {
+  for (const variant of ['extra', 'signing', 'ancestor-symlink'] as const) {
+    const fixtureRepo = makeFixtureRepo(`repo-stale-structure-${variant}`);
+    const outDir = join(fixtureRepo, 'apps/desktop/dist');
+    const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+    assert.equal(first.status, 0, first.stderr);
+    const bundle = join(outDir, 'Continuum.app');
+    let preservedPath: string;
+    if (variant === 'extra') {
+      preservedPath = join(bundle, 'Contents/Resources/injected.txt');
+      writeFileSync(preservedPath, 'injected\n');
+    } else if (variant === 'signing') {
+      preservedPath = join(bundle, 'Contents/_CodeSignature/CodeResources');
+      mkdirSync(dirname(preservedPath), { recursive: true });
+      writeFileSync(preservedPath, 'unsupported signature envelope\n');
+    } else {
+      const realMacOS = join(bundle, 'Contents/MacOS-real');
+      const macOS = join(bundle, 'Contents/MacOS');
+      preservedPath = join(realMacOS, 'Continuum');
+      cpSync(macOS, realMacOS, { recursive: true });
+      rmSync(macOS, { recursive: true });
+      symlinkSync(realMacOS, macOS);
+    }
+    writeFileSync(join(fixtureRepo, 'apps/web/index.html'), '<main>stale</main>\n');
+
+    const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+    assert.notEqual(second.status, 0, `${variant} must fail closed`);
+    assert.match(second.stderr, /quarantined/u);
+    assert.ok(existsSync(preservedPath));
+  }
+});
+
+test('stale replacement remains closed after a wrong-root Record substitution', () => {
+  const fixtureRepo = makeFixtureRepo('repo-stale-wrong-root');
+  const otherRepo = makeFixtureRepo('repo-stale-wrong-root-record-source');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const otherOutDir = join(otherRepo, 'apps/desktop/dist');
+  const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(first.status, 0, first.stderr);
+  const other = runBuilder(['--project-root', otherRepo, '--out', otherOutDir]);
+  assert.equal(other.status, 0, other.stderr);
+  const recordPath = join(
+    outDir,
+    'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+  );
+  const substituted = readFileSync(
+    join(
+      otherOutDir,
+      'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+    ),
+    'utf8',
+  );
+  writeFileSync(recordPath, substituted);
+  writeFileSync(join(fixtureRepo, 'apps/web/index.html'), '<main>stale</main>\n');
+
+  const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+  assert.notEqual(second.status, 0);
+  assert.match(second.stderr, /quarantined/u);
+  assert.equal(readFileSync(recordPath, 'utf8'), substituted);
+});
+
+test('stale replacement is never extended to a caller-selected non-exact build target', () => {
+  const fixtureRepo = makeFixtureRepo('repo-non-exact-stale-target');
+  const outDir = join(scratch, 'out-non-exact-stale-target');
+  const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(first.status, 0, first.stderr);
+  const recordPath = join(
+    outDir,
+    'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+  );
+  const before = readFileSync(recordPath, 'utf8');
+  writeFileSync(join(fixtureRepo, 'apps/web/index.html'), '<main>stale</main>\n');
+
+  const second = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+
+  assert.notEqual(second.status, 0);
+  assert.match(second.stderr, /quarantined/u);
+  assert.equal(readFileSync(recordPath, 'utf8'), before);
+});
+
+test('an installed target remains fail-closed after source drift', () => {
+  const fixtureRepo = makeFixtureRepo('repo-installed-stale-target');
+  const installDir = join(scratch, 'install-stale-target');
+  mkdirSync(installDir);
+  const first = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    join(fixtureRepo, 'apps/desktop/dist'),
+    '--install',
+    installDir,
+  ]);
+  assert.equal(first.status, 0, first.stderr);
+  const buildRecordPath = join(
+    fixtureRepo,
+    'apps/desktop/dist/Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+  );
+  const installedRecordPath = join(
+    installDir,
+    'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+  );
+  const buildBefore = readFileSync(buildRecordPath, 'utf8');
+  const installedBefore = readFileSync(installedRecordPath, 'utf8');
+  writeFileSync(join(fixtureRepo, 'apps/web/index.html'), '<main>stale</main>\n');
+
+  const second = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    join(fixtureRepo, 'apps/desktop/dist'),
+    '--install',
+    installDir,
+  ]);
+
+  assert.notEqual(second.status, 0);
+  assert.match(second.stderr, /quarantined/u);
+  assert.equal(readFileSync(buildRecordPath, 'utf8'), buildBefore);
+  assert.equal(readFileSync(installedRecordPath, 'utf8'), installedBefore);
+});
+
+test('a migration recovery point cannot authorize replacement of a tampered identity-bearing Bundle', () => {
+  const fixtureRepo = makeFixtureRepo('repo-migration-cannot-mask-tamper');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const first = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(first.status, 0, first.stderr);
+  const plistPath = join(outDir, 'Continuum.app/Contents/Info.plist');
+  const tampered = `${readFileSync(plistPath, 'utf8')}<!-- tampered -->\n`;
+  writeFileSync(plistPath, tampered);
+  const recoveryPoint = makeVerifiedMigrationRecoveryPoint(
+    fixtureRepo,
+    'recovery-cannot-mask-tamper',
+    join(outDir, 'Continuum.app'),
+  );
+
+  const second = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    outDir,
+    '--migration-recovery-point',
+    recoveryPoint,
+  ]);
+
+  assert.notEqual(second.status, 0);
+  assert.match(second.stderr, /quarantined/u);
+  assert.equal(readFileSync(plistPath, 'utf8'), tampered);
+});
+
+test('a migration recovery point is limited to a legacy Bundle at the exact managed target', () => {
+  const fixtureRepo = makeFixtureRepo('repo-exact-legacy-migration');
+  const exactOutDir = join(fixtureRepo, 'apps/desktop/dist');
+  const exactBundle = join(exactOutDir, 'Continuum.app');
+  mkdirSync(join(exactBundle, 'Contents/MacOS'), { recursive: true });
+  writeFileSync(
+    join(exactBundle, 'Contents/Info.plist'),
+    '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+  );
+  writeFileSync(join(exactBundle, 'Contents/MacOS/Continuum'), '#!/bin/zsh\n', {
+    mode: 0o755,
+  });
+  writeFileSync(join(exactBundle, 'Contents/PkgInfo'), 'APPL????');
+  const recoveryPoint = makeVerifiedMigrationRecoveryPoint(
+    fixtureRepo,
+    'recovery-exact-legacy',
+    exactBundle,
+  );
+  const exact = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    exactOutDir,
+    '--migration-recovery-point',
+    recoveryPoint,
+  ]);
+  assert.equal(exact.status, 0, exact.stderr);
+
+  const nonExactOutDir = join(scratch, 'out-non-exact-legacy');
+  const nonExactBundle = join(nonExactOutDir, 'Continuum.app');
+  mkdirSync(join(nonExactBundle, 'Contents'), { recursive: true });
+  writeFileSync(
+    join(nonExactBundle, 'Contents/Info.plist'),
+    '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+  );
+  const nonExact = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    nonExactOutDir,
+    '--migration-recovery-point',
+    recoveryPoint,
+  ]);
+  assert.notEqual(nonExact.status, 0);
+  assert.match(nonExact.stderr, /exact managed build-evidence target/u);
+  assert.ok(existsSync(join(nonExactBundle, 'Contents/Info.plist')));
+});
+
+test('legacy migration rejects an old unscoped recovery receipt that conflates reversibility with runtime integrity', () => {
+  const fixtureRepo = makeFixtureRepo('repo-legacy-unscoped-recovery');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const bundle = join(outDir, 'Continuum.app');
+  mkdirSync(join(bundle, 'Contents/MacOS'), { recursive: true });
+  const plistPath = join(bundle, 'Contents/Info.plist');
+  writeFileSync(
+    plistPath,
+    '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+  );
+  writeFileSync(join(bundle, 'Contents/MacOS/Continuum'), '#!/bin/zsh\n', {
+    mode: 0o755,
+  });
+  writeFileSync(join(bundle, 'Contents/PkgInfo'), 'APPL????');
+  const recoveryPoint = makeVerifiedMigrationRecoveryPoint(
+    fixtureRepo,
+    'recovery-legacy-unscoped',
+    bundle,
+    'legacy-unscoped',
+  );
+
+  const result = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    outDir,
+    '--migration-recovery-point',
+    recoveryPoint,
+  ]);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /recovery receipt does not bind/u);
+  assert.equal(readFileSync(plistPath, 'utf8').includes('CFBundleIdentifier'), true);
+});
+
+test('legacy migration rejects symlinked recovery-point ancestors without following them', () => {
+  for (const ancestor of ['manifest', 'snapshot'] as const) {
+    const fixtureRepo = makeFixtureRepo(`repo-recovery-${ancestor}-symlink`);
+    const outDir = join(fixtureRepo, 'apps/desktop/dist');
+    const bundle = join(outDir, 'Continuum.app');
+    mkdirSync(join(bundle, 'Contents/MacOS'), { recursive: true });
+    const plistPath = join(bundle, 'Contents/Info.plist');
+    writeFileSync(
+      plistPath,
+      '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+    );
+    writeFileSync(join(bundle, 'Contents/MacOS/Continuum'), '#!/bin/zsh\n', {
+      mode: 0o755,
+    });
+    writeFileSync(join(bundle, 'Contents/PkgInfo'), 'APPL????');
+    const recoveryPoint = makeVerifiedMigrationRecoveryPoint(
+      fixtureRepo,
+      `recovery-${ancestor}-symlink`,
+      bundle,
+    );
+    const original = join(recoveryPoint, ancestor);
+    const moved = join(recoveryPoint, `${ancestor}-real`);
+    renameSync(original, moved);
+    symlinkSync(moved, original);
+
+    const result = runBuilder([
+      '--project-root',
+      fixtureRepo,
+      '--out',
+      outDir,
+      '--migration-recovery-point',
+      recoveryPoint,
+    ]);
+
+    assert.notEqual(result.status, 0, `${ancestor} symlink must fail closed`);
+    assert.match(result.stderr, /non-symbolic-link recovery path/u);
+    assert.equal(readFileSync(plistPath, 'utf8').includes('CFBundleIdentifier'), true);
+  }
+});
+
+test('legacy migration rejects an extra object even when the recovery snapshot contains it', () => {
+  const fixtureRepo = makeFixtureRepo('repo-legacy-extra-object');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const bundle = join(outDir, 'Continuum.app');
+  mkdirSync(join(bundle, 'Contents/Resources'), { recursive: true });
+  writeFileSync(
+    join(bundle, 'Contents/Info.plist'),
+    '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+  );
+  writeFileSync(join(bundle, 'Contents/Resources/injected.txt'), 'injected\n');
+  const recoveryPoint = makeVerifiedMigrationRecoveryPoint(
+    fixtureRepo,
+    'recovery-legacy-extra-object',
+    bundle,
+  );
+
+  const result = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    outDir,
+    '--migration-recovery-point',
+    recoveryPoint,
+  ]);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /legacy Bundle object set/u);
+  assert.ok(existsSync(join(bundle, 'Contents/Resources/injected.txt')));
+});
+
+test('legacy migration rejects a Bundle that no longer matches its verified recovery snapshot', () => {
+  const fixtureRepo = makeFixtureRepo('repo-legacy-snapshot-mismatch');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const bundle = join(outDir, 'Continuum.app');
+  mkdirSync(join(bundle, 'Contents/MacOS'), { recursive: true });
+  const plistPath = join(bundle, 'Contents/Info.plist');
+  writeFileSync(
+    plistPath,
+    '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+  );
+  writeFileSync(join(bundle, 'Contents/MacOS/Continuum'), '#!/bin/zsh\n', {
+    mode: 0o755,
+  });
+  writeFileSync(join(bundle, 'Contents/PkgInfo'), 'APPL????');
+  const recoveryPoint = makeVerifiedMigrationRecoveryPoint(
+    fixtureRepo,
+    'recovery-legacy-snapshot-mismatch',
+    bundle,
+  );
+  const changed = `${readFileSync(plistPath, 'utf8')}\n`;
+  writeFileSync(plistPath, changed);
+
+  const result = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    outDir,
+    '--migration-recovery-point',
+    recoveryPoint,
+  ]);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /does not match.*recovery snapshot/u);
+  assert.equal(readFileSync(plistPath, 'utf8'), changed);
+});
+
+test('legacy migration rejects matching live and snapshot tampering against the registered manifest', () => {
+  const fixtureRepo = makeFixtureRepo('repo-legacy-manifest-mismatch');
+  const outDir = join(fixtureRepo, 'apps/desktop/dist');
+  const bundle = join(outDir, 'Continuum.app');
+  mkdirSync(join(bundle, 'Contents/MacOS'), { recursive: true });
+  const plistPath = join(bundle, 'Contents/Info.plist');
+  writeFileSync(
+    plistPath,
+    '<plist><dict><key>CFBundleIdentifier</key><string>app.continuum.desktop-launcher</string></dict></plist>',
+  );
+  writeFileSync(join(bundle, 'Contents/MacOS/Continuum'), '#!/bin/zsh\n', {
+    mode: 0o755,
+  });
+  writeFileSync(join(bundle, 'Contents/PkgInfo'), 'APPL????');
+  const recoveryPoint = makeVerifiedMigrationRecoveryPoint(
+    fixtureRepo,
+    'recovery-legacy-manifest-mismatch',
+    bundle,
+  );
+  const changed = `${readFileSync(plistPath, 'utf8')}\n`;
+  writeFileSync(plistPath, changed);
+  writeFileSync(
+    join(
+      recoveryPoint,
+      'snapshot/project/apps/desktop/dist/Continuum.app/Contents/Info.plist',
+    ),
+    changed,
+  );
+  const changedSnapshotPath = join(
+    recoveryPoint,
+    'snapshot/project/apps/desktop/dist/Continuum.app/Contents/Info.plist',
+  );
+
+  const result = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    outDir,
+    '--migration-recovery-point',
+    recoveryPoint,
+  ]);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /recovery snapshot does not match.*manifest/u);
+  assert.equal(readFileSync(plistPath, 'utf8'), changed);
+  assert.equal(
+    readFileSync(changedSnapshotPath, 'utf8'),
+    changed,
+    'mtree verification must remain read-only and must not repair the snapshot',
+  );
+});
+
+test('an installed copy carries the installed role and the same source evidence', () => {
+  const fixtureRepo = makeFixtureRepo('repo-install-role');
+  const outDir = join(scratch, 'out-install-role');
+  const installDir = join(scratch, 'install-role');
+  mkdirSync(installDir);
+  const result = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    outDir,
+    '--install',
+    installDir,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  const buildRecord = JSON.parse(
+    readFileSync(
+      join(
+        outDir,
+        'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+      ),
+      'utf8',
+    ),
+  ) as Record<string, unknown>;
+  const installedRecord = JSON.parse(
+    readFileSync(
+      join(
+        installDir,
+        'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+      ),
+      'utf8',
+    ),
+  ) as Record<string, unknown>;
+  assert.equal(buildRecord['bundleRole'], 'build_evidence');
+  assert.equal(installedRecord['bundleRole'], 'installed_launcher');
+  const { bundleRole: _buildRole, ...buildEvidence } = buildRecord;
+  const { bundleRole: _installedRole, ...installedEvidence } = installedRecord;
+  assert.deepEqual(installedEvidence, buildEvidence);
 });
 
 test('the builder shell-quotes a canonical project root without expansion', () => {

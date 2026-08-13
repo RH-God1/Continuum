@@ -18,6 +18,7 @@ import {
   ContributionRecallIdSchema,
   DisclosureReceiptIdSchema,
   ImpactEdgeIdSchema,
+  InteractionIdSchema,
   IntentIdSchema,
   OutcomeObservationIdSchema,
   ArtifactDerivationIdSchema,
@@ -69,6 +70,7 @@ type DeterministicPrefix =
   | 'dlg'
   | 'gol'
   | 'ime'
+  | 'min'
   | 'itn'
   | 'lnd'
   | 'obs'
@@ -107,6 +109,7 @@ const ID_SCHEMAS = {
   dlg: DelegationGrantIdSchema,
   gol: GoalIdSchema,
   ime: ImpactEdgeIdSchema,
+  min: InteractionIdSchema,
   itn: IntentIdSchema,
   lnd: LineageDisputeIdSchema,
   obs: OutcomeObservationIdSchema,

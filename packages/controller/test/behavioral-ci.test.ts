@@ -6,7 +6,10 @@ import {
   type PrincipalBinding,
 } from '@continuum/contracts';
 import { resolveConstraints } from '@continuum/agency';
-import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
+import {
+  LEGACY_IMPACT_LINEAGE_REPAIR_CAPABILITY,
+  ContinuumSQLiteStore,
+} from '@continuum/storage-sqlite';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -18,6 +21,7 @@ import {
   ProposalGate,
   createContinuityBriefExporter,
   findCapability,
+  mindsCapabilityIdForVariant,
 } from '../src/index.js';
 
 /**
@@ -290,9 +294,37 @@ describe('BEHAVIOR: high-risk capabilities never self-approve', () => {
   });
 });
 
+describe('BEHAVIOR: every paid Minds variant is an Action-backed deferred capability', () => {
+  it('registers all eight variants with one enforceable deferred lane', () => {
+    const variants = [
+      'capture.memory_extraction',
+      'conversation.grounded_recall',
+      'creation.continue_work',
+      'explanation.personal_trust_lens',
+      'explanation.memory_conflict',
+      'followup.operator_message',
+      'followup.commitment_draft',
+      'probe.native_recall',
+    ] as const;
+    for (const variant of variants) {
+      const capability = findCapability(mindsCapabilityIdForVariant(variant));
+      expect(capability, variant).not.toBe(null);
+      expect(capability?.dispatch, variant).toBe('deferred-action');
+      expect(capability?.requiredApprover, variant).toBe('owner_human');
+      expect(capability?.effectDomain, variant).toBe('external_egress');
+      expect(capability?.reversibility, variant).toBe('irreversible');
+      expect(capability?.taintSensitive, variant).toBe(true);
+      expect(capability?.taintCap, variant).toBe('CONFIRM_REQUIRED');
+      expect(capability?.obligations.requireRenderedContextHash, variant).toBe(true);
+      expect(capability?.obligations.rateLimitPerDay, variant).toBe(null);
+    }
+  });
+});
+
 describe('BEHAVIOR: a capability that does not exist is never improvised', () => {
   it('reports an unregistered capability as unknown rather than guessing', () => {
     expect(findCapability('instagram.publish.reel')).toBe(null);
+    expect(findCapability(LEGACY_IMPACT_LINEAGE_REPAIR_CAPABILITY)).toBe(null);
     expect(findCapability('export.continuity.brief')).not.toBe(null);
   });
 
@@ -535,7 +567,9 @@ describe('BEHAVIOR: the capability manifest stays self-describing', () => {
     const ids = CAPABILITY_REGISTRY.map((entry) => entry.capabilityId);
     expect(new Set(ids).size).toBe(ids.length);
     for (const capabilityId of ids) {
-      expect(capabilityId).toMatch(/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$/u);
+      expect(capabilityId).toMatch(
+        /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$/u,
+      );
     }
   });
 });

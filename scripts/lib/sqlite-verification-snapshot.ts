@@ -31,6 +31,38 @@ const consistentBackup = async (
   }
 };
 
+const consistentPairBackup = async (
+  sourceDatabasePath: string,
+  sourceAnchorPath: string,
+  destinationDatabasePath: string,
+  destinationAnchorPath: string,
+): Promise<void> => {
+  const lock = new DatabaseSync(sourceDatabasePath, {
+    enableForeignKeyConstraints: true,
+    enableDoubleQuotedStringLiterals: false,
+    allowExtension: false,
+  });
+  try {
+    lock
+      .prepare('ATTACH DATABASE ? AS journal_anchor')
+      .run(sourceAnchorPath);
+    // Node's SQLite backup API cannot run on a connection that owns an
+    // IMMEDIATE/EXCLUSIVE write transaction. One attached lock connection
+    // therefore blocks writers to both files while read-only connections
+    // perform the two logical backups. IMMEDIATE is deliberate: it excludes
+    // writers in DELETE and WAL modes while still allowing those readers.
+    lock.exec('BEGIN IMMEDIATE');
+    try {
+      await consistentBackup(sourceDatabasePath, destinationDatabasePath);
+      await consistentBackup(sourceAnchorPath, destinationAnchorPath);
+    } finally {
+      lock.exec('ROLLBACK');
+    }
+  } finally {
+    lock.close();
+  }
+};
+
 /**
  * Build transactionally consistent SQLite copies for an integrity-only open.
  * Continuum's normal Store open intentionally rebuilds derived projections;
@@ -64,8 +96,12 @@ export const createSQLiteVerificationSnapshot = async (parts: {
   };
 
   try {
-    await consistentBackup(parts.databasePath, databasePath);
-    await consistentBackup(parts.journalAnchorPath, journalAnchorPath);
+    await consistentPairBackup(
+      parts.databasePath,
+      parts.journalAnchorPath,
+      databasePath,
+      journalAnchorPath,
+    );
     return Object.freeze({
       rootPath,
       databasePath,

@@ -369,9 +369,8 @@ provider label 证明发布者身份、已观察真实 OAuth scopes／租户策�
 
 以下有当前源码和离线构建／合同证据支持：
 
-- MCP 定义 `keychain_api_status`、`keychain_api_call` 和受准入约束的
-  `keychain_api_execute` 三项工具；Claude 的无提示 allow 规则仍只有状态和只读两个
-  精确工具名，不宽放 execute。
+- MCP 只定义 `keychain_api_status` 与 `keychain_api_call` 两项只读工具；外部效果
+  `channel.execute` 不再进入 Agent 工具目录，只能由 Continuum 耐久 Runner 直接调用。
   MCP 进程不知道 Keychain service、官方 Host 或认证 Header。
 - 原生 Broker 在读 Keychain 前完成 provider、operation、effect 和全参数预检；
   未知 provider 和夹带 URL 的请求均返回 `keychainAccessed=false`。

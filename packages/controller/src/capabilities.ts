@@ -6,6 +6,7 @@ import type {
   RequiredApprover,
   Reversibility,
 } from '@continuum/contracts';
+export { mindsCapabilityIdForVariant } from '@continuum/contracts';
 
 /**
  * ADR-002: the capability manifest is generative, not documentary. This
@@ -35,11 +36,16 @@ export interface CapabilityDefinition {
   readonly obligations: PolicyObligations;
   /**
    * gate: dispatched through the ProposalGate today.
-   * dedicated-flow: implemented behind its own hardened entry (egress
-   *   consent flows); proposal compilation lands when those flows migrate.
+   * deferred-action: admitted through an Action-backed preparation and
+   *   executed later by the durable API-owned runner.
+   * dedicated-flow: legacy hardened entry while a flow is migrated.
    * declared: contract reserved for a frozen-order step not yet built.
    */
-  readonly dispatch: 'gate' | 'dedicated-flow' | 'declared';
+  readonly dispatch:
+    | 'gate'
+    | 'deferred-action'
+    | 'dedicated-flow'
+    | 'declared';
   /** The exact code contract this capability consumes. */
   readonly inputContract: string;
   /** What a successful dispatch returns and persists. */
@@ -202,8 +208,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
      * what they just did is noise, not accountability. Background effects
      * (export, compensation) keep the obligation, and it is enforced there.
      */
-    obligations: obligations({}),
-    dispatch: 'dedicated-flow',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
     inputContract:
       'CaptureToMemoryController.capture — { workspaceId, rawText, sourceType, egress 批准（绑定 payload 哈希）}',
     outputContract: 'ValidatedExtraction + pending_review 候选记忆',
@@ -216,7 +222,7 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     ],
     idempotencyRule: '同 requestId 不重复抓取；COMPLETED 与提取物原子配对',
     failureRecovery:
-      '远端与本地没有分布式原子性：崩溃留下 STARTED，须操作者逐条确认后重试（重试重新计费）',
+      'STARTED 后绝不自动重发 POST；不确定结果进入 completion_unknown，由 Task Inbox 仅用 GET 恢复。',
   },
   {
     capabilityId: 'recall.answer',
@@ -240,8 +246,8 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
      * what they just did is noise, not accountability. Background effects
      * (export, compensation) keep the obligation, and it is enforced there.
      */
-    obligations: obligations({}),
-    dispatch: 'dedicated-flow',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
     inputContract:
       'GroundedRecallController.answerGrounded — { workspaceId, question, scopePath? }',
     outputContract: 'GroundedAnswer（引用、不确定性、未支持断言）+ GroundedContextReceipt',
@@ -249,7 +255,122 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
       '权限过滤后的证据投影可装配（为空则本地弃答，零消耗）；双同意且出站清单哈希被当轮批准',
     expectedEvents: ['grounded_receipts', 'mind_audit_events：STARTED/COMPLETED'],
     idempotencyRule: '同 requestId 精确重放已存回答，不再出站',
-    failureRecovery: '失败留 FAILED 审计；无回执即无回答；重新提问产生新消耗',
+    failureRecovery:
+      'STARTED 后绝不自动重发 POST；不确定结果进入 completion_unknown，由 Task Inbox 仅用 GET 恢复。',
+  },
+  {
+    capabilityId: 'minds.creation.continue-work',
+    title: 'Minds 创作延续',
+    summary: '确认精确上下文后创建一个可恢复的付费创作任务。',
+    effectDomain: 'external_egress',
+    reversibility: 'irreversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
+    inputContract: 'ConfirmedMindsTaskPreparation — creation.continue_work',
+    outputContract: 'MindsOperationalResult + Action settlement + notification event',
+    prerequisiteState: '精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送',
+    expectedEvents: ['action_events', 'mind_audit_events', 'minds_operational_results', 'minds_task_notification_events'],
+    idempotencyRule: 'taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复',
+    failureRecovery: '非幂等 POST 不重试；未知完成状态留在 Task Inbox',
+  },
+  {
+    capabilityId: 'minds.explanation.personal-trust-lens',
+    title: 'Minds 个人信任解释',
+    summary: '确认精确证据后生成个人信任解释，并以任务方式恢复。',
+    effectDomain: 'external_egress',
+    reversibility: 'irreversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
+    inputContract: 'ConfirmedMindsTaskPreparation — explanation.personal_trust_lens',
+    outputContract: 'Trust Lens explanation + Action settlement + notification event',
+    prerequisiteState: '精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送',
+    expectedEvents: ['action_events', 'mind_audit_events', 'trust_lens_explanations', 'minds_task_notification_events'],
+    idempotencyRule: 'taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复',
+    failureRecovery: '非幂等 POST 不重试；未知完成状态留在 Task Inbox',
+  },
+  {
+    capabilityId: 'minds.explanation.memory-conflict',
+    title: 'Minds 记忆冲突解释',
+    summary: '在不代替所有者裁决的前提下解释一组记忆冲突。',
+    effectDomain: 'external_egress',
+    reversibility: 'irreversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
+    inputContract: 'ConfirmedMindsTaskPreparation — explanation.memory_conflict',
+    outputContract: 'Non-authoritative explanation + Action settlement + notification event',
+    prerequisiteState: '精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送',
+    expectedEvents: ['action_events', 'mind_audit_events', 'minds_operational_results', 'minds_task_notification_events'],
+    idempotencyRule: 'taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复',
+    failureRecovery: '非幂等 POST 不重试；未知完成状态留在 Task Inbox',
+  },
+  {
+    capabilityId: 'minds.followup.operator-message',
+    title: 'Minds 操作者消息草稿',
+    summary: '生成给操作者审阅的后续消息，不自行发送给第三方。',
+    effectDomain: 'external_egress',
+    reversibility: 'irreversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
+    inputContract: 'ConfirmedMindsTaskPreparation — followup.operator_message',
+    outputContract: 'Non-authoritative draft + Action settlement + notification event',
+    prerequisiteState: '精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送',
+    expectedEvents: ['action_events', 'mind_audit_events', 'minds_operational_results', 'minds_task_notification_events'],
+    idempotencyRule: 'taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复',
+    failureRecovery: '非幂等 POST 不重试；未知完成状态留在 Task Inbox',
+  },
+  {
+    capabilityId: 'minds.followup.commitment-draft',
+    title: 'Minds 承诺跟进草稿',
+    summary: '按已确认承诺生成可审阅草稿，不产生外部发送效果。',
+    effectDomain: 'external_egress',
+    reversibility: 'irreversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
+    inputContract: 'ConfirmedMindsTaskPreparation — followup.commitment_draft',
+    outputContract: 'Non-authoritative draft + Action settlement + notification event',
+    prerequisiteState: '精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送',
+    expectedEvents: ['action_events', 'mind_audit_events', 'minds_operational_results', 'minds_task_notification_events'],
+    idempotencyRule: 'taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复',
+    failureRecovery: '非幂等 POST 不重试；未知完成状态留在 Task Inbox',
+  },
+  {
+    capabilityId: 'minds.probe.native-recall',
+    title: 'Minds 原生回忆探针',
+    summary: '发送不注入 verified memory 的隔离探针，并记录非权威观察。',
+    effectDomain: 'external_egress',
+    reversibility: 'irreversible',
+    requiredApprover: 'owner_human',
+    allowedPrincipals: ['human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ requireRenderedContextHash: true }),
+    dispatch: 'deferred-action',
+    inputContract: 'ConfirmedMindsTaskPreparation — probe.native_recall',
+    outputContract: 'MindsOperationalResult + Action settlement + notification event',
+    prerequisiteState: '精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送',
+    expectedEvents: ['action_events', 'mind_audit_events', 'minds_operational_results', 'minds_task_notification_events'],
+    idempotencyRule: 'taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复',
+    failureRecovery: '非幂等 POST 不重试；未知完成状态留在 Task Inbox',
   },
   {
     capabilityId: 'simulation.continue',

@@ -6,6 +6,8 @@
 
 - 项目根目录：`/Users/r/Documents/ChatGPT/香港黑马`
 - 外部备份根目录：`/Users/r/Backups/Continuum`
+- 当前 Mutation 可逆恢复点：`CONTINUUM-TRUE-LANDING-20260813-20260813-034255-85c00158`（准确路径 `/Users/r/Backups/Continuum/Continuum（备份-可逆恢复点-非合规）__20260813-034255__CONTINUUM-TRUE-LANDING-20260813__85c00158`；同一 APFS Data 卷上的 Copy-on-Write Clone；完整保护 7,425 个项目对象（含 dirty tracked/untracked 工作树、Git 元数据、生成物与 live DB）、Desktop `Continuum.app` 和匹配 Anchor；DB/Anchor 在同一 `ATTACH` + `BEGIN IMMEDIATE` 锁窗口捕获；三份 exact/no-follow `mtree`、Git 状态、源/快照内容与独立字节级恢复演练均已复验；标记 `VERIFIED / NON_CONFORMING`，不得当作 clean/release baseline；当前 Schema 13/Anchor v4 在最新 impact-lineage 不变量下会因缺失一个 managed `derived_from` 关系而 fail closed，恢复点保真记录而不伪造合规性；不覆盖内部 SSD 物理故障）
+- 已降级的历史恢复点：`CONTINUUM-IDENTITY-REVERSIBILITY-20260812-235005-389850df` 保留作审计证据，但其 `snapshot-project.mtree` 对 `.git/index` 的期望 SHA-256 `988b57c0…` 与实际 `cc6e2255…` 不符，当前只读复验 exit 2；它不再是 Reversibility Gate，不得传入 Bundle migration。一次误用 `mtree -U` 只涉及该快照 `.git`/`.git/index` 的 mtime，已精确恢复到操作前值；实际 index 哈希不一致在该操作前已存在，且恢复后的只读复验稳定再现。
 - 当前活动对快照（第二次真实付费对话前，用于验证轮询重试硬化能否让调用带内完成）：`CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17`（仅 live Schema v13 数据库 + 匹配 v4 Anchor + 非秘密 identity；每个源/副本对逐字节一致，快照 DB 只读重开 `quick_check=ok`、`user_version=13`，快照 DB+Anchor 成对只读重开 `outcome=verified`、`all_authority_journals`、0 issues；准确路径 `/Users/r/Backups/Continuum/live-data-presnapshots/continuum-live-v13（备份）__20260812-023648__CONTINUUM-ADAPTER-POLL-HARDENING-20260812__f67abf17`；理由：上一次 pre-spend 快照捕获的是首次付费与其结算之前的字节，DB `7ede7f34…`→`f67abf17…`、Anchor `b7502c07…`→`19c7b09c…`，按 23.8 属内容变更而非重复备份）
 - 上一次真实付费对话前活动对快照：`CONTINUUM-MINDS-LIVE-CONVERSATION-PRESPEND-20260811-212423-7ede7f34`（仅 live Schema v13 数据库 + 匹配 v4 Anchor + 非秘密 identity；逐字节一致、只读重开 `quick_check=ok`；准确路径 `/Users/r/Backups/Continuum/live-data-presnapshots/continuum-live-v13（备份）__20260811-212423__CONTINUUM-MINDS-LIVE-CONVERSATION-20260811__7ede7f34`；理由：全树基线 `715f64e6` 捕获的是 v12 字节，不覆盖付费调用将追加的 v13 活动对）
 - 当前 Minds 全面落地与结构修复前基线：`CONTINUUM-MINDS-FULL-LANDING-BASELINE-20260811-162904-715f64e6`（clean `32628da`、完整 tracked/untracked Git 工作树、live Schema v12 数据库与匹配 v3 Anchor；2598/2598 文件 SHA-256 和权限清单一致，源前后指纹稳定，checksum dry-run 零差异，DB/Anchor 成对按最终路径只读重开 verified；不含 Keychain 条目、Key 值、Broker 日志或 Socket）
@@ -56,6 +58,15 @@
 
 外部备份根目录已由用户确认为上述绝对路径。任何后续高风险范围若超出当前基线，仍须在首次修改前重新判断是否需要新的范围级恢复点。Journal Anchor 与快照承担不同职责：当前 v4 Anchor 检测已登记 authority journals 的头向量回退，快照提供可恢复文件副本；二者不能互相替代。旧 live v12 数据库和匹配 v3 Anchor 已分别只读归档在项目与外部 Anchor archive；它们是审计/恢复材料，不参与当前运行，也不得自动删除。
 
+## Reversibility Gate 与 Durability Gate
+
+Mutation 的阻塞条件只覆盖由 Mutation 新增的逻辑风险，不再把第二物理介质放在开发 Critical Path 上：
+
+- `Reversibility Gate`（每次风险范围首次 Mutation 前，阻塞）：记录 Git HEAD 与完整 dirty/untracked 状态；以单一 SQLite Connection `ATTACH` 主库和 Anchor 并取得 `BEGIN IMMEDIATE` 锁窗口（它在 DELETE/WAL 模式下同时阻止两库 writer，又允许只读 Backup/Clone 连接；Node SQLite Backup API 在持有 IMMEDIATE 或 EXCLUSIVE 事务的同一连接上均会失败）；建立源驱动 Hash/Metadata Manifest；建立同盘 APFS Clone；用不带 `-e`/`-u`/`-U` 的 no-follow `mtree` 验证精确对象集、元数据和内容；验证 DB/Anchor 成对字节可恢复，并把当前 runtime authority 合规性作为独立字段报告。Git 只保护它实际捕获的内容，脏工作树的主要恢复责任由 Local Clone 承担。
+- `Durability Gate`（周期性，非阻塞）：把已验证恢复点复制到第二物理介质、对象存储或其他独立故障域，用于覆盖内部 SSD 故障。未完成时必须报告耐久性风险，但不得据此把 `mutation_status` 置为 blocked。
+
+Durability Archive 优先让容器承担保真，而不是把目标文件系统能力作为前置条件：先枚举源中真实存在的 metadata，再用能够保存这些字段的 archive 格式和工具生成单文件容器，对容器整体加密并做 Hash/离线恢复验证。普通 USB、exFAT 或对象存储可以承载该容器；只有测得源数据确实需要且 archive 无法表达的属性，才升级 Destination 能力要求。密码或密钥仍不得进入聊天、命令参数、日志或普通项目文件。
+
 ## 触发条件
 
 - 修改抽取后仍需保持原语义的 Memory Kernel；
@@ -74,8 +85,8 @@
 Continuum（备份）__<YYYYMMDD-HHMMSS>__<task-id>__<sha256前8位>
 ```
 
-创建前计算源内容指纹并查询 `BACKUP_MANIFEST.md`；相同源路径、范围和内容哈希的已验证备份必须复用。正式文件清单统一排除任意层级的 `node_modules`、`dist`、`coverage` 和 `.agent-tmp`。验证至少包含文件数、大小、逐文件 SHA-256 清单和抽样读取；数据库阶段还必须执行隔离恢复演练。带锚点的数据库恢复必须同时验证数据库实例身份、锚点文件、Head Vector 与 `pnpm journal-anchor:verify`。
+创建前计算源内容指纹并查询 `BACKUP_MANIFEST.md`；相同源路径、范围和内容哈希的已验证备份必须复用。正式发布/登记清单可以排除任意层级的 `node_modules`、`dist`、`coverage` 和 `.agent-tmp`；Reversibility Gate 的项目恢复点必须按风险范围捕获实际 dirty/untracked 状态及恢复所需 Git 元数据，不能用发布清单替代文件系统快照。验证至少包含文件数、大小、源中实际存在的 metadata、逐文件 SHA-256 清单和抽样读取；数据库阶段还必须执行隔离恢复演练。带锚点的数据库恢复必须同时报告数据库实例身份、锚点文件、Head Vector 和 `pnpm journal-anchor:verify` 结果。对已知 `NON_CONFORMING` 现场，字节/元数据恢复可以标记 `VERIFIED`，但 runtime authority 不得伪标为 verified；迁移必须在隔离副本上 fail closed 且证明失败前后 DB/Anchor 哈希不变。
 
 ## 恢复规则
 
-恢复前停止 Continuum API、CLI、Worker 和 Web 写入；把当前失败版本保存为独立候选；从 Manifest 中的准确路径恢复 `snapshot/`；使用 `manifest/SOURCE_SHA256SUMS.txt` 核对逐文件哈希、权限和依赖；恢复与数据库实例匹配的 Journal Anchor（不得对旧主库沿用新锚点）；重新安装未纳入备份的依赖；运行 `pnpm check`、`pnpm journal-anchor:verify`、受影响包测试和重启恢复测试。外部备份与锚点不得由智能体自行删除。
+恢复前停止 Continuum API、CLI、Worker 和 Web 写入；把当前失败版本保存为独立候选；从 Manifest 中的准确路径恢复 `snapshot/`；对当前恢复点使用三份 `manifest/snapshot-*.mtree` 以 `/usr/sbin/mtree -P -f <spec> -p <root>` 只读核对，严禁 `-e`、`-u` 或 `-U`；恢复与数据库实例匹配的 Journal Anchor（不得对旧主库沿用新锚点）；重新安装未纳入备份的依赖；先在隔离副本上运行 `pnpm journal-anchor:verify`。如 receipt 已记录 runtime `NON_CONFORMING`，先经明确、可追溯且 append-only 的修复/迁移闭合该 issue，再要求 authority/Anchor verified；随后运行 `pnpm check`、受影响包测试和重启恢复测试。外部备份与锚点不得由智能体自行删除。

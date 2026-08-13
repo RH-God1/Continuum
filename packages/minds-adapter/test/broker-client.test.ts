@@ -14,11 +14,15 @@ import {
 const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-000000000001';
 const INTERACTION_ID = 'min_00000000-0000-4000-8000-000000000002';
 const USER_ID = 'usr_00000000-0000-4000-8000-000000000003';
+const ACTION_ID = 'acn_00000000-0000-4000-8000-000000000004';
+const PREPARATION_ID = 'mtp_00000000-0000-4000-8000-000000000005';
 const MIND_ID = '11111111-1111-4111-8111-111111111111';
 const ALIAS = 'ctm-0123456789abcdef0123-probe';
 const MESSAGE = '{"probe":true}';
 
 const context = (): MindsInvocationTransportContext => ({
+  actionId: ACTION_ID,
+  preparationId: PREPARATION_ID,
   interactionId: INTERACTION_ID,
   workspaceId: WORKSPACE_ID,
   task: 'probe',
@@ -98,6 +102,8 @@ describe('BrokerMindsClient', () => {
       expect(call.effect).toBe('external_effect');
       expect(call.authorization).toMatchObject({
         protocol: MINDS_BROKER_EXECUTION_PROTOCOL,
+        actionId: ACTION_ID,
+        preparationId: PREPARATION_ID,
         interactionId: INTERACTION_ID,
         workspaceId: WORKSPACE_ID,
         task: 'probe',
@@ -109,6 +115,25 @@ describe('BrokerMindsClient', () => {
         sha256CanonicalJson(call.arguments as never),
       );
     }
+  });
+
+  it('refuses a legacy invocation context before opening the external-effect lane', async () => {
+    const invoke = vi.fn<MindsBrokerInvoker>();
+    const durable = context();
+    const { actionId: _actionId, preparationId: _preparationId, ...legacy } = durable;
+    const client = new BrokerMindsClient({ invoke }).forInvocation(legacy);
+
+    await expect(client.ensureConversation(ALIAS, MIND_ID)).rejects.toMatchObject({
+      code: 'broker_durable_authorization_required',
+      status: 0,
+    });
+    await expect(
+      client.sendMessage({ alias: ALIAS, messageText: MESSAGE }),
+    ).rejects.toMatchObject({
+      code: 'broker_durable_authorization_required',
+      status: 0,
+    });
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it('rejects message bytes that differ from the admitted request digest', async () => {
@@ -140,7 +165,7 @@ describe('BrokerMindsClient', () => {
     });
   });
 
-  it('bounds message conflict retries and preserves cancellation signals', async () => {
+  it('attempts a non-idempotent Broker message exactly once on conflict', async () => {
     const sleeps: number[] = [];
     const signal = new AbortController().signal;
     const calls: MindsBrokerInvocation[] = [];
@@ -158,9 +183,9 @@ describe('BrokerMindsClient', () => {
     await expect(
       client.sendMessage({ alias: ALIAS, messageText: MESSAGE, signal }),
     ).rejects.toMatchObject({ code: 'conflict', status: 409 });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(1);
     expect(calls.every((call) => call.signal === signal)).toBe(true);
-    expect(sleeps).toEqual([200, 400, 800]);
+    expect(sleeps).toEqual([]);
   });
 
   it('polls history through the read-only lane until a fresh Mind reply arrives', async () => {

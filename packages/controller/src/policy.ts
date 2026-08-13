@@ -118,6 +118,7 @@ export const evaluateProposal = (
   rawProposal: ProposalEnvelope,
   decidedAtIso: string,
   storedInputs: PolicyStoredInputs = emptyStoredInputs(),
+  options: { readonly effectiveCapabilityId?: string } = {},
 ): PolicyDecision => {
   const proposal = ProposalEnvelopeSchema.parse(rawProposal);
   const decidedAt = CanonicalTimestampSchema.parse(decidedAtIso);
@@ -125,9 +126,10 @@ export const evaluateProposal = (
     return fail('a policy decision cannot predate its proposal');
   }
   const proposalSha256 = sha256CanonicalJson(proposal);
-  const capability = findCapability(proposal.capabilityId);
+  const capabilityId = options.effectiveCapabilityId ?? proposal.capabilityId;
+  const capability = findCapability(capabilityId);
   if (capability === null) {
-    return fail(`unknown capability ${proposal.capabilityId} is refused outright`);
+    return fail(`unknown capability ${capabilityId} is refused outright`);
   }
   const reasons: string[] = [];
   let verdict = baseVerdict(proposal, capability, reasons);

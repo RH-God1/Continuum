@@ -1189,13 +1189,21 @@ describe('the versioned journal anchor', () => {
       );
     anchorWrite.close();
 
-    // Without the confirmation it stays as it is, and says so.
+    // Without the confirmation it fails closed: Schema 14 authority may
+    // never be writable while an older payload omits its task journals.
     const readOnly = ContinuumSQLiteStore.open({
       databasePath,
       journalAnchorPath,
     });
     expect(readOnly.status().journalAnchorCoverage).toBe('memory_journal_only');
-    expect(readOnly.status().journalTailAnchor).toBe('verified');
+    expect(readOnly.status()).toMatchObject({
+      mode: 'READ_ONLY_INTEGRITY_FAILURE',
+      authorityIntegrity: 'failed',
+      journalTailAnchor: 'failed',
+    });
+    expect(readOnly.status().issues.join('\n')).toMatch(
+      /Schema 14 primary with Anchor v1 is an incomplete migration pair/u,
+    );
     readOnly.close();
 
     // With it, the anchor is upgraded in place — nothing is deleted.

@@ -85,6 +85,16 @@ export const GroundedAnswerOriginSchema = z.enum([
 export const GROUNDED_SELECTION_POLICY =
   'continuum.grounded-selection.scope-depth-then-memory-id.v1' as const;
 
+/**
+ * Selection identity for receipts produced by the durable Minds task path,
+ * where the disclosed context is the exact user-confirmed egress selection
+ * rather than the local recall walk. A receipt must name the policy that
+ * actually chose its memories; reusing the recall literal here would forge
+ * a selection that never ran.
+ */
+export const GROUNDED_TASK_SELECTION_POLICY =
+  'continuum.grounded-selection.confirmed-minds-task.v1' as const;
+
 export const GroundedMemoryContextSchema = z
   .object({
     protocol: z.literal('continuum.grounded-context.v1'),
@@ -138,7 +148,10 @@ export const GroundedContextReceiptSchema = z
     journalSequence: z.number().int().nonnegative(),
     journalHeadDigest: Sha256DigestSchema,
     eligibleMemoryCount: z.number().int().nonnegative(),
-    selectionPolicy: z.literal(GROUNDED_SELECTION_POLICY),
+    selectionPolicy: z.enum([
+      GROUNDED_SELECTION_POLICY,
+      GROUNDED_TASK_SELECTION_POLICY,
+    ]),
     exclusionSummary: z.array(RecallExclusionEntrySchema).max(16),
     activeMemoryVersions: z
       .array(

@@ -10,10 +10,12 @@
  * Usage:
  *   node scripts/build-desktop-app.ts
  *     [--project-root <abs>] [--out <dir>] [--install <dir>] [--template <file>]
+ *     [--migration-recovery-point <abs>]
  *
  * `--install` copies the built bundle to `<dir>/Continuum.app`. An existing
- * bundle at either destination is replaced only when its Info.plist carries
- * this builder's CFBundleIdentifier — anything else is refused, never deleted.
+ * bundle at either destination is replaced only after its full Build Identity
+ * verifies. The one-time legacy migration requires an explicit verified
+ * recovery-point path; a matching Bundle Identifier alone is never trust.
  */
 import {
   chmodSync,
@@ -31,16 +33,37 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import {
   DESKTOP_PROJECT_ROOT_PLACEHOLDER,
   renderDesktopLauncher,
 } from './lib/desktop-artifact.ts';
+import {
+  computeAuthoritativeRootBinding,
+  createBuildIdentityRecord,
+  ProductIdentityError,
+  renderBuildIdentityRecord,
+  verifyStaleBuildEvidencePayload,
+  verifyBundleIdentity,
+  type ContinuumBuildIdentityV1,
+  type BundleRole,
+} from './lib/product-identity.ts';
 
 const BUNDLE_IDENTIFIER = 'app.continuum.desktop-launcher';
 const BUNDLE_NAME = 'Continuum.app';
 const PLACEHOLDER = DESKTOP_PROJECT_ROOT_PLACEHOLDER;
+const LEGACY_BUNDLE_DIRECTORIES = new Set([
+  '',
+  'Contents',
+  'Contents/MacOS',
+]);
+const LEGACY_BUNDLE_FILES = new Set([
+  'Contents/Info.plist',
+  'Contents/MacOS/Continuum',
+  'Contents/PkgInfo',
+]);
 
 const scriptRepoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -214,7 +237,7 @@ const requireFreshApiBuild = (projectRoot: string): string => {
   return apiMain;
 };
 
-const replaceableBundle = (bundlePath: string): boolean => {
+const hasOwnedBundleIdentifier = (bundlePath: string): boolean => {
   const bundleState = lstatSync(bundlePath, { throwIfNoEntry: false });
   if (bundleState === undefined) return false;
   if (bundleState.isSymbolicLink()) {
@@ -248,7 +271,262 @@ const replaceableBundle = (bundlePath: string): boolean => {
   return identifier.stdout.trim() === BUNDLE_IDENTIFIER;
 };
 
-const requireReplaceableDestination = (bundlePath: string): boolean => {
+interface LegacyBundleObject {
+  readonly path: string;
+  readonly type: 'directory' | 'file';
+  readonly mode: number;
+  readonly size?: number;
+  readonly sha256?: string;
+}
+
+const legacyBundleObjects = (bundlePath: string): readonly LegacyBundleObject[] => {
+  const discovered: LegacyBundleObject[] = [];
+  const visit = (absolutePath: string, relativePath: string): void => {
+    const state = lstatSync(absolutePath, { throwIfNoEntry: false });
+    if (state === undefined || state.isSymbolicLink()) {
+      return fail('legacy Bundle object set contains a missing or linked object', {
+        relativePath,
+      });
+    }
+    if (state.isDirectory()) {
+      if (!LEGACY_BUNDLE_DIRECTORIES.has(relativePath)) {
+        return fail('legacy Bundle object set contains an unregistered directory', {
+          relativePath,
+        });
+      }
+      discovered.push({
+        path: relativePath,
+        type: 'directory',
+        mode: state.mode & 0o777,
+      });
+      for (const name of readdirSync(absolutePath).sort((left, right) =>
+        Buffer.compare(Buffer.from(left, 'utf8'), Buffer.from(right, 'utf8')),
+      )) {
+        visit(join(absolutePath, name), relativePath === '' ? name : `${relativePath}/${name}`);
+      }
+      return;
+    }
+    if (!state.isFile() || state.nlink > 1 || !LEGACY_BUNDLE_FILES.has(relativePath)) {
+      return fail('legacy Bundle object set contains an unregistered or linked file', {
+        relativePath,
+      });
+    }
+    discovered.push({
+      path: relativePath,
+      type: 'file',
+      mode: state.mode & 0o777,
+      size: state.size,
+      sha256: createHash('sha256').update(readFileSync(absolutePath)).digest('hex'),
+    });
+  };
+  visit(bundlePath, '');
+  if (
+    discovered.filter((entry) => entry.type === 'directory').length !==
+      LEGACY_BUNDLE_DIRECTORIES.size ||
+    discovered.filter((entry) => entry.type === 'file').length !==
+      LEGACY_BUNDLE_FILES.size
+  ) {
+    return fail('legacy Bundle object set is incomplete');
+  }
+  return discovered;
+};
+
+const requireLegacyBundleMatchesRecoverySnapshot = (
+  bundlePath: string,
+  snapshotBundlePath: string,
+): void => {
+  const current = legacyBundleObjects(bundlePath);
+  const snapshot = legacyBundleObjects(snapshotBundlePath);
+  if (JSON.stringify(current) !== JSON.stringify(snapshot)) {
+    return fail('legacy Bundle does not match its verified recovery snapshot', {
+      destination: bundlePath,
+    });
+  }
+};
+
+const requireNoFollowRecoveryPath = (
+  recoveryPointPath: string,
+  relativePath: string,
+  expectedType: 'directory' | 'file',
+): string => {
+  const segments = relativePath.split('/');
+  if (
+    isAbsolute(relativePath) ||
+    segments.some(
+      (segment) => segment === '' || segment === '.' || segment === '..',
+    )
+  ) {
+    return fail('internal recovery path must be a fixed relative path', {
+      relativePath,
+    });
+  }
+
+  let currentPath = recoveryPointPath;
+  for (const [index, segment] of segments.entries()) {
+    currentPath = join(currentPath, segment);
+    const state = lstatSync(currentPath, { throwIfNoEntry: false });
+    if (state === undefined || state.isSymbolicLink()) {
+      return fail('migration recovery point requires a non-symbolic-link recovery path', {
+        relativePath,
+      });
+    }
+    const isFinal = index === segments.length - 1;
+    if ((!isFinal || expectedType === 'directory') && !state.isDirectory()) {
+      return fail('migration recovery point has an invalid recovery directory', {
+        relativePath,
+      });
+    }
+    if (isFinal && expectedType === 'file' && !state.isFile()) {
+      return fail('migration recovery point has an invalid recovery file', {
+        relativePath,
+      });
+    }
+  }
+  return currentPath;
+};
+
+const requireMigrationRecoveryPoint = (
+  recoveryPointPath: string,
+  projectRoot: string,
+  legacyBundlePath: string,
+): string => {
+  if (!isAbsolute(recoveryPointPath)) {
+    return fail('--migration-recovery-point must be absolute', {
+      recoveryPointPath,
+    });
+  }
+  const state = lstatSync(recoveryPointPath, { throwIfNoEntry: false });
+  if (state === undefined || state.isSymbolicLink() || !state.isDirectory()) {
+    return fail('migration recovery point must be a non-symbolic-link directory', {
+      recoveryPointPath,
+    });
+  }
+  if (realpathSync(recoveryPointPath) !== recoveryPointPath) {
+    return fail('migration recovery point must be a canonical path', {
+      recoveryPointPath,
+    });
+  }
+  const receiptPath = requireNoFollowRecoveryPath(
+    recoveryPointPath,
+    'manifest/FINAL_RECEIPT.json',
+    'file',
+  );
+  let receipt: Record<string, unknown>;
+  try {
+    receipt = JSON.parse(readFileSync(receiptPath, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return fail('migration recovery receipt is not valid JSON', { receiptPath });
+  }
+  if (
+    receipt['protocol'] !== 'continuum.reversibility-point.v1' ||
+    receipt['reversibilityStatus'] !== 'VERIFIED' ||
+    receipt['conformance'] !== 'NON_CONFORMING' ||
+    receipt['eligibleAsCleanBaseline'] !== false ||
+    receipt['cloneManifestVerified'] !== true ||
+    receipt['authorityPairVerification'] !== 'VERIFIED' ||
+    receipt['authorityPairVerificationScope'] !==
+      'BYTE_EXACT_MATCHED_ARTIFACT_RESTORE' ||
+    receipt['authorityRuntimeIntegrity'] !==
+      'KNOWN_NON_CONFORMING_FAIL_CLOSED' ||
+    receipt['sourceRoot'] !== projectRoot ||
+    receipt['exactBackupPath'] !== recoveryPointPath ||
+    receipt['snapshotProject'] !== 'snapshot/project' ||
+    receipt['snapshotDesktop'] !== 'snapshot/desktop/Continuum.app' ||
+    typeof receipt['projectManifestSha256'] !== 'string' ||
+    !/^[0-9a-f]{64}$/u.test(receipt['projectManifestSha256']) ||
+    typeof receipt['compositeSha256'] !== 'string' ||
+    !/^[0-9a-f]{64}$/u.test(receipt['compositeSha256'])
+  ) {
+    return fail('migration recovery receipt does not bind this authoritative root', {
+      receiptPath,
+    });
+  }
+  const projectSnapshotPath = requireNoFollowRecoveryPath(
+    recoveryPointPath,
+    'snapshot/project',
+    'directory',
+  );
+  requireNoFollowRecoveryPath(
+    recoveryPointPath,
+    'snapshot/desktop/Continuum.app',
+    'directory',
+  );
+  const snapshotBundlePath = requireNoFollowRecoveryPath(
+    recoveryPointPath,
+    'snapshot/project/apps/desktop/dist/Continuum.app',
+    'directory',
+  );
+  const projectManifestPath = requireNoFollowRecoveryPath(
+    recoveryPointPath,
+    'manifest/snapshot-project.mtree',
+    'file',
+  );
+  if (
+    createHash('sha256').update(readFileSync(projectManifestPath)).digest('hex') !==
+      receipt['projectManifestSha256']
+  ) {
+    return fail('migration recovery project manifest digest is invalid', {
+      projectManifestPath,
+    });
+  }
+  // This fixed invocation is deliberately physical and read-only. `-e` would
+  // hide extra objects, while `-u` and `-U` would mutate the recovery snapshot;
+  // none may ever enter migration verification.
+  const mtreeArguments = [
+    '-P',
+    '-f',
+    projectManifestPath,
+    '-p',
+    projectSnapshotPath,
+  ];
+  const prohibitedMtreeArguments = new Set(['-e', '-u', '-U']);
+  if (mtreeArguments.some((argument) => prohibitedMtreeArguments.has(argument))) {
+    return fail('unsafe internal mtree verification arguments');
+  }
+  const snapshotVerification = spawnSync(
+    '/usr/sbin/mtree',
+    mtreeArguments,
+    {
+      encoding: 'utf8',
+      env: {
+        PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+        LANG: 'C',
+        LC_ALL: 'C',
+      },
+    },
+  );
+  if (
+    snapshotVerification.error !== undefined ||
+    snapshotVerification.status !== 0 ||
+    snapshotVerification.stdout !== '' ||
+    snapshotVerification.stderr !== ''
+  ) {
+    return fail(
+      'migration recovery snapshot does not match its registered manifest',
+      {
+        projectSnapshotPath,
+        mtreeStatus: snapshotVerification.status,
+      },
+    );
+  }
+  requireLegacyBundleMatchesRecoverySnapshot(
+    legacyBundlePath,
+    snapshotBundlePath,
+  );
+  return receipt['compositeSha256'];
+};
+
+const requireReplaceableDestination = (
+  bundlePath: string,
+  projectRoot: string,
+  bundleRole: BundleRole,
+  migrationRecoveryPoint: string | null,
+  migratedQuarantinedBundles: string[],
+  staleBuildEvidenceBundles: string[],
+): boolean => {
   const state = lstatSync(bundlePath, { throwIfNoEntry: false });
   if (state === undefined) return false;
   if (state.isSymbolicLink()) {
@@ -256,11 +534,86 @@ const requireReplaceableDestination = (bundlePath: string): boolean => {
       destination: bundlePath,
     });
   }
-  if (!replaceableBundle(bundlePath)) {
+  if (!hasOwnedBundleIdentifier(bundlePath)) {
     return fail(
       'destination already contains something that is not a Continuum launcher bundle; refusing to replace it',
       { destination: bundlePath },
     );
+  }
+  try {
+    verifyBundleIdentity({
+      authoritativeRoot: projectRoot,
+      bundlePath,
+      bundleRole,
+      ...(bundleRole === 'build_evidence'
+        ? { registeredBuildEvidenceBundlePath: bundlePath }
+        : { registeredInstalledBundlePath: bundlePath }),
+    });
+  } catch (error) {
+    const exactManagedBuildEvidenceTarget =
+      bundleRole === 'build_evidence' &&
+      bundlePath === join(projectRoot, 'apps/desktop/dist/Continuum.app');
+    if (
+      exactManagedBuildEvidenceTarget &&
+      error instanceof ProductIdentityError &&
+      (error.code === 'SOURCE_COMMIT_DRIFT' ||
+        error.code === 'SOURCE_WORKTREE_DRIFT' ||
+        error.code === 'BUILD_INPUT_MANIFEST_DRIFT' ||
+        error.code === 'ROOT_BINDING_MISMATCH')
+    ) {
+      // A stale target is replaceable only when its old payload still verifies
+      // against its canonical Record. A trusted launcher-template change is
+      // observed first as ROOT_BINDING_MISMATCH; the second verifier rechecks
+      // the Record's root binding, embedded assignments, exact object set, and
+      // output bytes before ignoring only current source/input freshness. Thus
+      // template/source drift can never hide payload or Record tampering.
+      try {
+        verifyStaleBuildEvidencePayload({
+          authoritativeRoot: projectRoot,
+          bundlePath,
+        });
+      } catch (recordedPayloadError) {
+        return fail('destination Continuum bundle is quarantined', {
+          destination: bundlePath,
+          identityError:
+            recordedPayloadError instanceof Error
+              ? recordedPayloadError.message
+              : String(recordedPayloadError),
+        });
+      }
+      staleBuildEvidenceBundles.push(bundlePath);
+      return true;
+    }
+
+    const identityRecordPath = join(
+      bundlePath,
+      'Contents/Resources/ContinuumBuildIdentity.json',
+    );
+    const identityRecordState = lstatSync(identityRecordPath, {
+      throwIfNoEntry: false,
+    });
+    const isLegacyWithoutRecord = identityRecordState === undefined;
+    if (
+      migrationRecoveryPoint === null ||
+      !exactManagedBuildEvidenceTarget ||
+      !isLegacyWithoutRecord
+    ) {
+      return fail(
+        isLegacyWithoutRecord
+          ? 'destination Continuum bundle is quarantined; explicit verified recovery-point migration is required for the exact managed build-evidence target'
+          : 'destination Continuum bundle is quarantined',
+        {
+          destination: bundlePath,
+          identityError: error instanceof Error ? error.message : String(error),
+        },
+      );
+    }
+    requireMigrationRecoveryPoint(
+      migrationRecoveryPoint,
+      projectRoot,
+      bundlePath,
+    );
+    migratedQuarantinedBundles.push(bundlePath);
   }
   return true;
 };
@@ -354,10 +707,18 @@ const outDir = resolve(
 );
 const installDirRaw = argumentValue('--install');
 const installDir = installDirRaw === undefined ? null : resolve(installDirRaw);
+// The template is a build input OF THE TARGET ROOT: identity verification
+// renders it from the project root, so reading it from anywhere else splits
+// one contract into two files and fails the staged verify on first drift.
 const templatePath = resolve(
   argumentValue('--template') ??
-    join(scriptRepoRoot, 'apps/desktop/launcher-template.zsh'),
+    join(projectRoot, 'apps/desktop/launcher-template.zsh'),
 );
+const migrationRecoveryPointRaw = argumentValue('--migration-recovery-point');
+const migrationRecoveryPoint =
+  migrationRecoveryPointRaw === undefined
+    ? null
+    : migrationRecoveryPointRaw;
 
 const templateState = lstatSync(templatePath, { throwIfNoEntry: false });
 if (templateState === undefined) {
@@ -381,6 +742,7 @@ if (template.includes('MINDS_BUILDER_API_KEY')) {
 }
 
 const identity = requireIdentity(projectRoot);
+const rootBinding = computeAuthoritativeRootBinding(projectRoot);
 
 const warnings: string[] = [];
 requireFreshApiBuild(projectRoot);
@@ -398,10 +760,26 @@ if (installTarget === bundlePath) {
     bundlePath,
   });
 }
-const replacedPrevious = requireReplaceableDestination(bundlePath);
+const migratedQuarantinedBundles: string[] = [];
+const staleBuildEvidenceBundles: string[] = [];
+const replacedPrevious = requireReplaceableDestination(
+  bundlePath,
+  projectRoot,
+  'build_evidence',
+  migrationRecoveryPoint,
+  migratedQuarantinedBundles,
+  staleBuildEvidenceBundles,
+);
 let replacedInstalled = false;
 if (installTarget !== null) {
-  replacedInstalled = requireReplaceableDestination(installTarget);
+  replacedInstalled = requireReplaceableDestination(
+    installTarget,
+    projectRoot,
+    'installed_launcher',
+    migrationRecoveryPoint,
+    migratedQuarantinedBundles,
+    staleBuildEvidenceBundles,
+  );
 }
 
 const stagingRoot = mkdtempSync(join(outDir, '.continuum-desktop-build-'));
@@ -417,7 +795,7 @@ try {
   writeFileSync(join(preparedBundle, 'Contents/PkgInfo'), 'APPL????');
   writeFileSync(
     executablePath,
-    renderDesktopLauncher(template, projectRoot),
+    renderDesktopLauncher(template, projectRoot, rootBinding.sha256),
   );
   chmodSync(executablePath, 0o755);
 } catch (error) {
@@ -457,6 +835,33 @@ if (plistCheck.status !== 0) {
   });
 }
 
+let buildIdentity: ContinuumBuildIdentityV1;
+try {
+  buildIdentity = createBuildIdentityRecord({
+    authoritativeRoot: projectRoot,
+    bundlePath: preparedBundle,
+    bundleRole: 'build_evidence',
+    registeredBuildEvidenceBundlePath: preparedBundle,
+  });
+  mkdirSync(join(preparedBundle, 'Contents/Resources'));
+  writeFileSync(
+    join(preparedBundle, 'Contents/Resources/ContinuumBuildIdentity.json'),
+    renderBuildIdentityRecord(buildIdentity),
+    { encoding: 'utf8', mode: 0o644 },
+  );
+  verifyBundleIdentity({
+    authoritativeRoot: projectRoot,
+    bundlePath: preparedBundle,
+    bundleRole: 'build_evidence',
+    registeredBuildEvidenceBundlePath: preparedBundle,
+  });
+} catch (error) {
+  rmSync(stagingRoot, { recursive: true, force: true });
+  fail('staged desktop identity verification failed', {
+    error: error instanceof Error ? error.message : String(error),
+  });
+}
+
 try {
   publishPreparedBundle(
     preparedBundle,
@@ -473,6 +878,20 @@ try {
 }
 rmSync(stagingRoot, { recursive: true, force: true });
 
+try {
+  verifyBundleIdentity({
+    authoritativeRoot: projectRoot,
+    bundlePath,
+    bundleRole: 'build_evidence',
+    registeredBuildEvidenceBundlePath: bundlePath,
+  });
+} catch (error) {
+  fail('published build-evidence identity verification failed', {
+    destination: bundlePath,
+    error: error instanceof Error ? error.message : String(error),
+  });
+}
+
 let installedPath: string | null = null;
 if (installDir !== null && installTarget !== null) {
   const installStagingRoot = mkdtempSync(
@@ -482,6 +901,23 @@ if (installDir !== null && installTarget !== null) {
   try {
     cpSync(bundlePath, preparedInstall, { recursive: true });
     chmodSync(join(preparedInstall, 'Contents/MacOS/Continuum'), 0o755);
+    writeFileSync(
+      join(
+        preparedInstall,
+        'Contents/Resources/ContinuumBuildIdentity.json',
+      ),
+      renderBuildIdentityRecord({
+        ...buildIdentity,
+        bundleRole: 'installed_launcher',
+      }),
+      { encoding: 'utf8', mode: 0o644 },
+    );
+    verifyBundleIdentity({
+      authoritativeRoot: projectRoot,
+      bundlePath: preparedInstall,
+      bundleRole: 'installed_launcher',
+      registeredInstalledBundlePath: preparedInstall,
+    });
   } catch (error) {
     rmSync(installStagingRoot, { recursive: true, force: true });
     fail('could not stage the desktop bundle for installation', {
@@ -505,6 +941,19 @@ if (installDir !== null && installTarget !== null) {
   }
   rmSync(installStagingRoot, { recursive: true, force: true });
   installedPath = installTarget;
+  try {
+    verifyBundleIdentity({
+      authoritativeRoot: projectRoot,
+      bundlePath: installTarget,
+      bundleRole: 'installed_launcher',
+      registeredInstalledBundlePath: installTarget,
+    });
+  } catch (error) {
+    fail('published installed-launcher identity verification failed', {
+      destination: installTarget,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 console.log(
@@ -521,8 +970,12 @@ console.log(
         apiPort: identity.apiPort,
         readsSecrets: false,
         pointsAtCanonicalRepository: true,
+        rootBindingSha256: rootBinding.sha256,
+        buildIdentityProtocol: buildIdentity.protocol,
       },
       warnings,
+      migratedQuarantinedBundles,
+      staleBuildEvidenceReplaced: staleBuildEvidenceBundles.includes(bundlePath),
     },
     null,
     2,

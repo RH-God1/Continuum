@@ -50,6 +50,10 @@
   .pill.risk-high { color:var(--risk-high); border-color:var(--risk-high); }
   .pill.risk-medium { color:var(--risk-medium); border-color:var(--risk-medium); }
   .pill.risk-low { color:var(--risk-low); border-color:var(--risk-low); }
+  /* Server-driven unread marker for the Minds task inbox. It carries its own
+     accessible name and disappears only after the read round-trip commits. */
+  .unread-dot { display:inline-block; width:9px; height:9px; border-radius:50%;
+                background:var(--warn); margin-right:7px; vertical-align:1px; }
   .empty { color:var(--dim); font-size:13.5px; padding:6px 2px; }
   .receiptline { margin-top:10px; padding:8px 10px; border:1px dashed var(--line);
                  border-radius:8px; font-size:12.5px; color:var(--dim); }
@@ -682,6 +686,7 @@
       <span class="sub" id="att-note"></span>
     </div>
     <div id="desk"></div>
+    <div id="conflicts" aria-live="polite" aria-atomic="false"></div>
   </section>
 
   <section id="sec-note">
@@ -769,6 +774,7 @@
   <section id="sec-continue">
     <h2>延续工作（模拟空间）</h2>
     <p class="secnote" id="exp-continue"></p>
+    <p class="secnote">此处的草稿由本地模拟生成（simulation），不是付费 Minds 任务；付费延续将来会以任务卡出现在收件箱。</p>
     <div class="row">
       <input id="brief" aria-label="延续工作任务简报" placeholder="任务简报，例如：继续推进下一章" value="">
       <div class="actionbox">
@@ -777,6 +783,24 @@
       </div>
     </div>
     <div id="simulations" style="margin-top:12px"></div>
+  </section>
+
+  <section id="sec-minds-inbox" aria-labelledby="minds-inbox-title">
+    <h2 id="minds-inbox-title">Minds 任务收件箱</h2>
+    <p class="secnote">已确认的付费 Minds 任务由本机 SQLite 权威投影驱动：关闭页面不会丢失任务或未读状态。此面板不显示任务正文、简报或记忆内容，也不把任何任务数据写入浏览器存储；发起新付费任务的入口尚未在本页面提供。</p>
+    <div class="row" style="margin:0 0 10px">
+      <div class="actionbox">
+        <button onclick="run(this, toggleMindsTaskView)">切换显示范围</button>
+        <span class="exp" id="minds-inbox-note">当前视图：未完结或未读（单页最多 50 条）</span>
+      </div>
+      <div class="actionbox">
+        <button onclick="run(this, enableMindsTaskNotifications)">启用浏览器通知</button>
+        <span class="exp">通知只在本页面打开时出现；关闭全部页面后，未读状态仍会保留在收件箱</span>
+        <span class="exp" id="minds-notify-state"></span>
+      </div>
+    </div>
+    <div id="minds-inbox-status" class="sub" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="minds-tasks" aria-live="polite" aria-atomic="false"><p class="empty">正在读取 Minds 任务…</p></div>
   </section>
 
   <section id="sec-agency">
@@ -911,6 +935,7 @@ let DESK_CONFIRMATION = null;
 let PENDING_REVIEW_ITEMS = [];
 let ACTIVE_MEMORY_ITEMS = [];
 let ACTION_ITEMS = [];
+let CONFLICT_CASES = [];
 let REFRESH_GENERATION = 0;
 let REFRESH_CONTROLLER = null;
 let COLOPHON_LOAD_GENERATION = 0;
@@ -1239,12 +1264,16 @@ async function boot() {
       + `请按 BACKUP_MANIFEST.md 成对恢复数据库与 Anchor，再运行 pnpm journal-anchor:verify。</div></div>`;
   }
   await refresh();
+  // 收件箱轮询独立于整页 refresh：pollMindsTasks 自己处理失败并安排下一轮，
+  // 因此 boot 不会因 Minds 任务通道未启用而失败。
+  await pollMindsTasks();
 }
 
 /** key → workspace sub-path. Each panel renders from its own response, so one
  *  failing endpoint degrades that panel instead of blanking the whole desk. */
 const PANELS = [
   ["pending", "/pending"], ["attention", "/attention"], ["agency", "/agency"],
+  ["conflicts", "/conflicts"],
   ["repairs", "/repairs"], ["plan", "/plan"], ["actions", "/actions"],
   ["simulations", "/simulations"], ["memories", "/memories"],
   ["seat", "/binding"], ["receipts", "/receipts"],
@@ -1295,6 +1324,7 @@ async function refresh() {
       renderTrustMemoryPicker();
     }
     if (data.pending && data.attention) renderDesk(data.pending.pending ?? [], data.attention);
+    if (data.conflicts) renderConflictCases(data.conflicts.cases ?? []);
     if (data.agency) renderAgency(data.agency);
     if (data.repairs) renderRepairs(data.repairs.repairs ?? []);
     if (data.plan && data.actions) renderPlan(data.plan, data.actions);
@@ -2961,12 +2991,12 @@ function renderPlan(plan, actions) {
 
   ACTION_ITEMS = actions.actions ?? [];
   const rows = ACTION_ITEMS.map((a, index) => {
-    const runnable = a.state === "authorized" || a.state === "settled_failed";
-    const unresolved = a.state === "completion_unknown" || a.state === "started";
-    const operations = a.state === "authorized" ? ["execute", "cancel"]
-      : a.state === "settled_failed" ? ["execute"]
-        : unresolved ? ["reconcile"]
-          : a.state === "settled_succeeded" ? ["compensate"] : [];
+    // The API publishes only state-machine-legal operations. Do not infer a
+    // button from state in the browser: adapter availability (especially
+    // compensation) is server authority too.
+    const operations = Array.isArray(a.availableOperations)
+      ? a.availableOperations.filter((operation) => ACTION_CONFIRMATION_FIELDS[operation])
+      : [];
     const button = operations.map((operation) => {
       const config = ACTION_CONFIRMATION_FIELDS[operation];
       const available = a[config.presentationKey] && a[config.hashKey];
@@ -3014,7 +3044,9 @@ function pendingCard(memory, index) {
       ? esc(WHY_BY_KIND.conflict_open)
       : "抓取或采纳产生了这条候选；它停在 pending_review，等待唯一有权威的人（你）决定"}</div>
     <div class="meta">${evidenceLine(memory)}</div>
-    <div class="row">
+    ${conflicted
+      ? `<div class="row"><div class="actionbox"><span class="exp">这条候选已经进入冲突集；普通批准／拒绝不再合法。请在下方双侧证据卡中选择 KEEP、SUPERSEDE、MERGE 或 SPLIT。</span></div></div>`
+      : `<div class="row">
       <div class="actionbox">
         ${memoryReviewControl(memory, index, "APPROVE")}
         <span class="exp">${actionExplainer("memory.review.approve", "把这条候选提升为 Active 权威记忆")}</span>
@@ -3023,7 +3055,7 @@ function pendingCard(memory, index) {
         ${memoryReviewControl(memory, index, "REJECT")}
         <span class="exp">${actionExplainer("memory.review.reject", "把这条候选置为 rejected 终态")}</span>
       </div>
-    </div>
+    </div>`}
     ${receiptLine(memory.memoryId)}
   </div>`;
 }
@@ -3061,6 +3093,143 @@ function attentionCard(entry) {
     </div>
     ${receiptLine(card.cardId)}
   </div>`;
+}
+
+const CONFLICT_ACTION_LABEL = Object.freeze({
+  KEEP_EXISTING: "保留现有，拒绝候选",
+  SUPERSEDE_EXISTING: "采用候选，取代现有",
+  MERGE_INTO_NEW: "合并为新的人工表述",
+  SPLIT_SCOPE: "拆分到更窄作用域",
+});
+
+const conflictEvidence = (label, evidence) => {
+  const memory = evidence?.memory ?? {};
+  const source = evidence?.proposalSource ?? {};
+  const bindings = evidence?.evidenceBindings ?? [];
+  return `<div class="card" style="margin:8px 0;background:#141a20">
+    <span class="pill">${esc(label)}</span>
+    <span class="pill">${esc(memory.status ?? "?")} · v${esc(memory.version ?? "?")}</span>
+    <div class="title" style="margin-top:6px">${esc(memory.subject ?? "")}</div>
+    <div class="body">${esc(memory.canonicalClaim ?? "")}</div>
+    <div class="meta">memory <code>${esc(memory.memoryId ?? "")}</code> · scope ${esc(memory.scopePath ?? "")}</div>
+    <details><summary>查看原始来源与逐字证据</summary>
+      <div class="body">${esc(source.rawText ?? "来源缺失")}</div>
+      <div class="meta">Source <code>${esc(source.sourceEventId ?? "")}</code> · ${esc(source.sourceType ?? "?")}</div>
+      ${bindings.map((binding) => `<div class="meta">逐字引用「${esc(binding.quote)}」 · ${esc(binding.offsetUnit)} ${binding.startOffset}–${binding.endOffset} · <code>${esc(binding.sourceEventId)}</code></div>`).join("")}
+    </details>
+  </div>`;
+};
+
+function renderConflictCases(cases) {
+  CONFLICT_CASES = (cases ?? []).filter(
+    (entry) => entry?.protocol === "continuum.conflict-review-case.v1" &&
+      Array.isArray(entry.availableActions) && entry.availableActions.length > 0,
+  );
+  el("conflicts").innerHTML = CONFLICT_CASES.length === 0 ? "" :
+    `<div class="card" style="border-color:var(--bad)">
+      <div class="cardhead">冲突裁决（${CONFLICT_CASES.length}）</div>
+      <div class="sub">先审查双方原文与逐字证据，再选择整组裁决。每种选择都会先取得服务端完整展示对象；第二次确认才写入只追加事件链。</div>
+    </div>` +
+    CONFLICT_CASES.map((conflictCase, index) => {
+      const proposed = conflictCase.proposed;
+      const existing = conflictCase.existing ?? [];
+      const actions = conflictCase.availableActions ?? [];
+      return `<article class="card" id="conflict-${esc(proposed.memory.memoryId)}" aria-labelledby="conflict-title-${index}">
+        <span class="pill bad">unresolved · ${conflictCase.conflicts.length} 条关系</span>
+        ${riskPill("conflict.resolve")}
+        <div class="title" id="conflict-title-${index}" style="margin-top:7px">${esc(proposed.memory.subject)}</div>
+        <div class="why"><b>裁决范围：</b>一次选择会原子处理此候选对应的完整开放冲突集，不会逐条留下半解决状态。</div>
+        ${conflictEvidence("候选侧", proposed)}
+        ${existing.map((side, sideIndex) => conflictEvidence(`现有权威侧 ${sideIndex + 1}`, side.evidence)).join("")}
+        <div class="row">
+          <label class="field" style="min-width:280px;flex:1">裁决理由（必填）
+            <textarea id="conflict-rationale-${index}" aria-label="冲突裁决理由" rows="2" maxlength="8000" placeholder="为什么这是正确的权威处理"></textarea>
+          </label>
+          <label class="field" style="min-width:280px;flex:1">新人工表述（仅 MERGE / SPLIT 必填）
+            <textarea id="conflict-correction-${index}" aria-label="冲突合并或拆分后的人工表述" rows="2" maxlength="8000" placeholder="写出最终准确表述"></textarea>
+          </label>
+          <label class="field" style="min-width:240px">更窄作用域（仅 SPLIT 必填）
+            <input id="conflict-scope-${index}" aria-label="冲突拆分后的更窄作用域" placeholder="${esc(proposed.memory.scopePath)}/print">
+          </label>
+        </div>
+        <div class="row">${actions.map((action) =>
+          `<div class="actionbox"><button class="${action === "SUPERSEDE_EXISTING" ? "danger" : action === "KEEP_EXISTING" ? "primary" : ""}" onclick="run(this, () => prepareConflictResolution(${index},'${action}'))">准备${esc(CONFLICT_ACTION_LABEL[action] ?? action)}确认</button>` +
+          `<span class="exp">${esc(action)} · ${actionExplainer("conflict.resolve", "整组裁决并保留完整历史")}</span></div>`
+        ).join("")}</div>
+        ${receiptLine(proposed.memory.memoryId)}
+      </article>`;
+    }).join("");
+}
+
+async function prepareConflictResolution(index, action) {
+  const conflictCase = CONFLICT_CASES[index];
+  if (!conflictCase || !conflictCase.availableActions.includes(action)) {
+    throw new Error("冲突列表已经变化，请刷新后重试");
+  }
+  const memory = conflictCase.proposed.memory;
+  const rationale = el(`conflict-rationale-${index}`).value.trim();
+  if (!rationale) throw new Error("请先填写裁决理由");
+  const needsCorrection = action === "MERGE_INTO_NEW" || action === "SPLIT_SCOPE";
+  const statement = el(`conflict-correction-${index}`).value.trim();
+  const scopePath = el(`conflict-scope-${index}`).value.trim();
+  if (needsCorrection && !statement) {
+    throw new Error("MERGE / SPLIT 必须由你写出新的准确表述");
+  }
+  if (action === "SPLIT_SCOPE" && !scopePath) {
+    throw new Error("SPLIT 必须填写比现有权威更窄的作用域");
+  }
+  const correction = !needsCorrection ? undefined : {
+    statement,
+    ...(action === "SPLIT_SCOPE" ? { scopePath } : {}),
+  };
+  const draft = {
+    memoryId: memory.memoryId,
+    expectedVersion: memory.version,
+    action,
+    rationale,
+    ...(correction === undefined ? {} : { correction }),
+  };
+  const published = await post(wsPath("/conflicts/presentation"), draft);
+  const exact = requireServerPresentation(published, "/conflicts/presentation");
+  requireServerPresentationFields(exact.presentation, "/conflicts/presentation", {
+    protocol: "continuum.conflict-resolution-presentation.v1",
+    expectedVersion: memory.version,
+    action,
+    rationale,
+  });
+  const presentedConflictIds = (exact.presentation.conflicts ?? [])
+    .map((entry) => entry.conflictId).sort();
+  const currentConflictIds = conflictCase.conflicts
+    .map((entry) => entry.conflictId).sort();
+  const presentedExistingIds = (exact.presentation.existingMemories ?? [])
+    .map((entry) => entry.memoryId).sort();
+  const currentExistingIds = conflictCase.existing
+    .map((entry) => entry.evidence.memory.memoryId).sort();
+  if (
+    exact.presentation.memory?.memoryId !== memory.memoryId ||
+    colophonSealCanonicalJson(exact.presentation.correction) !==
+      colophonSealCanonicalJson(correction ?? null) ||
+    colophonSealCanonicalJson(presentedConflictIds) !==
+      colophonSealCanonicalJson(currentConflictIds) ||
+    colophonSealCanonicalJson(presentedExistingIds) !==
+      colophonSealCanonicalJson(currentExistingIds)
+  ) {
+    throw new Error("/conflicts/presentation 返回了另一组冲突或裁决内容；写入已阻止");
+  }
+  openDeskConfirmation({
+    title: `审阅冲突裁决：${CONFLICT_ACTION_LABEL[action] ?? action}`,
+    capabilityId: "conflict.resolve",
+    operationLabel: CONFLICT_ACTION_LABEL[action] ?? action,
+    presentation: exact.presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: "/conflicts/resolve",
+    mutationBody: { ...draft, renderedContextSha256: exact.renderedContextSha256 },
+    executeLabel: `确认${CONFLICT_ACTION_LABEL[action] ?? action}`,
+    successMessage: (result) =>
+      `冲突裁决 ${esc(result?.result?.outcome?.action ?? action)}：${outcomeLabel(result.outcome)}`,
+    onSuccess: (result) => showReceipt(memory.memoryId,
+      `<b>回执</b> ${esc(outcomeLabel(result.outcome))} · ${esc(action)} · <code>${esc(result.receipt?.proposalId ?? "")}</code>`),
+  });
 }
 
 function renderDesk(pendingItems, attention) {
@@ -3390,6 +3559,349 @@ async function promote(simulationId, conceptIndex) {
       `已采纳为候选${result.replayed ? "（重放，未重复创建）" : ""}；仍需单独审批`,
   });
 }
+
+/* MINDS_TASK_INBOX_START */
+// Minds 任务收件箱：只投影服务端权威状态。私人 payload 字节从不进入本面板，
+// 任务数据只存在于当前 DOM；未读与状态转换全部由服务端事件决定。
+const MINDS_TASK_POLL_VISIBLE_MS = 5000;
+const MINDS_TASK_POLL_HIDDEN_MS = 30000;
+const MINDS_TASK_PAUSABLE_STATES = Object.freeze([
+  "started", "completion_unknown", "reconciling",
+]);
+const MINDS_TASK_CONTROL_LABEL = Object.freeze({
+  pause: "暂停本机检查",
+  resume: "恢复本机检查",
+  "check-once": "再检查一次",
+});
+let MINDS_TASKS = [];
+let MINDS_TASK_VIEW = "open_or_unread";
+let MINDS_TASK_REVISION = null;
+let MINDS_TASK_GATE = null;
+let MINDS_TASK_POLL_GENERATION = 0;
+let MINDS_TASK_POLL_CONTROLLER = null;
+let MINDS_TASK_POLL_TIMER = null;
+const MINDS_TASK_OPEN_DETAILS = new Set();
+const MINDS_TASK_READ_IN_FLIGHT = new Set();
+const MINDS_TASK_OBSERVED = new Map();
+
+/**
+ * 内部状态 → 用户语言主文案。专有先于笼统：blocked / expired / 最近一次
+ * preflight_waiting 都比「等待发送」具体；暂停是用户动作，优先于自动检查描述。
+ */
+function mindsTaskStateLine(task) {
+  const state = task.actionState;
+  if (state === "cancelled") return "已取消且未发送";
+  if (state === "settled_succeeded") return "已完成";
+  if (state === "settled_failed") return "未完成";
+  if (state === "reconciling") return "正在恢复结果";
+  if ((state === "started" || state === "completion_unknown") && task.paused) {
+    return "本机检查已暂停";
+  }
+  if (state === "completion_unknown" && task.recoveryAutomation === "exhausted") {
+    return "自动检查已暂停";
+  }
+  if (state === "completion_unknown" && task.recoveryAutomation === "running") {
+    return "尚未确认结果";
+  }
+  if (state === "started") return "Minds 可能正在处理";
+  if (state === "authorized" && task.dispatchEligibility === "blocked") {
+    return "未发送：需要重新准备";
+  }
+  if (state === "authorized" && task.dispatchEligibility === "expired") {
+    return "未发送：确认已过期";
+  }
+  if (state === "authorized" && task.latestControlKind === "preflight_waiting") {
+    return "等待发送前检查";
+  }
+  if (
+    (state === "requested" || state === "authorized") &&
+    (task.dispatchEligibility === "eligible" || task.dispatchEligibility === "waiting")
+  ) {
+    return "等待发送";
+  }
+  return state;
+}
+
+function mindsTaskCard(task) {
+  const actionId = task.preparation.actionId;
+  const line = mindsTaskStateLine(task);
+  const pausable = MINDS_TASK_PAUSABLE_STATES.includes(task.actionState);
+  const controls = [];
+  if (pausable && !task.paused) {
+    controls.push(`<div class="actionbox"><button onclick="run(this, () => mindsTaskControl('${esc(actionId)}','pause'))">暂停本机检查</button>` +
+      `<span class="exp">只停止本机的结果检查；不取消任务</span></div>`);
+  }
+  if (pausable && task.paused) {
+    controls.push(`<div class="actionbox"><button class="primary" onclick="run(this, () => mindsTaskControl('${esc(actionId)}','resume'))">恢复本机检查</button>` +
+      `<span class="exp">在恢复窗口内继续本机自动检查</span></div>`);
+  }
+  if (task.recoveryAutomation === "exhausted") {
+    controls.push(`<div class="actionbox"><button class="primary" onclick="run(this, () => mindsTaskControl('${esc(actionId)}','check-once'))">再检查一次</button>` +
+      `<span class="exp">只开放一次有界检查，不会再次发送任务；能否执行由服务端判定</span></div>`);
+  }
+  if (task.unread === true) {
+    controls.push(`<div class="actionbox"><button onclick="run(this, () => markMindsTaskRead('${esc(actionId)}'))">标记已读</button>` +
+      `<span class="exp">读取未读通知并写入服务端已读事件；未读点由服务端投影决定</span></div>`);
+  }
+  return `<div class="card" id="minds-task-${esc(actionId)}">
+    <span class="pill">${esc(task.preparation.taskVariant)}</span>
+    <div class="title" style="margin-top:6px">${task.unread === true
+      ? '<span class="unread-dot" role="img" aria-label="有未读通知"></span>' : ""}${esc(line)}</div>
+    <div class="meta">确认于 ${timeCell(task.preparation.confirmedAt)}</div>
+    ${pausable ? '<div class="why"><b>边界：</b>暂停只停止本机检查，不能撤回已发送请求</div>' : ""}
+    ${controls.length ? `<div class="row">${controls.join("")}</div>` : ""}
+    <details${MINDS_TASK_OPEN_DETAILS.has(actionId) ? " open" : ""} ontoggle="mindsTaskDetailsToggled('${esc(actionId)}', this.open)">
+      <summary>技术详情</summary>
+      <div class="body">actionId <code>${esc(actionId)}</code><br>
+        payloadSha256 <code>${esc(task.preparation.payloadSha256)}</code><br>
+        requestSha256 <code>${esc(task.preparation.requestSha256)}</code><br>
+        renderedManifestSha256 <code>${esc(task.preparation.renderedManifestSha256)}</code><br>
+        dispatchEligibility ${esc(task.dispatchEligibility)} · recoveryAutomation ${esc(task.recoveryAutomation)} · latestControlKind ${esc(task.latestControlKind ?? "none")}<br>
+        resultRef ${task.resultRef
+          ? `<code>${esc(task.resultRef.kind)}:${esc(task.resultRef.id)}</code>`
+          : "无"}</div>
+    </details>
+    <div class="receiptline">未提供单次费用明细</div>
+  </div>`;
+}
+
+function updateMindsInboxNote() {
+  const unreadCount = MINDS_TASKS.filter((task) => task.unread === true).length;
+  el("minds-inbox-note").textContent =
+    `当前视图：${MINDS_TASK_VIEW === "all" ? "全部任务" : "未完结或未读"}（单页最多 50 条）` +
+    ` · 共 ${MINDS_TASKS.length} 条 · 未读 ${unreadCount} 条`;
+}
+
+function renderMindsTasks() {
+  updateMindsInboxNote();
+  const node = el("minds-tasks");
+  if (MINDS_TASK_GATE !== null) {
+    node.innerHTML =
+      '<p class="empty">Minds 任务通道尚未启用（付费上限为 0 或数据库尚未迁移）；收件箱将保持为空</p>';
+    return;
+  }
+  node.innerHTML = MINDS_TASKS.length
+    ? MINDS_TASKS.map(mindsTaskCard).join("")
+    : `<p class="empty">${MINDS_TASK_VIEW === "all"
+        ? "还没有确认过付费 Minds 任务。"
+        : "没有未完结或未读的 Minds 任务；已完结任务在「切换显示范围」的全部视图中。"}</p>`;
+}
+
+/** 轮询失败只更新这一行说明，不 toast、不清空已渲染的数据。 */
+function setMindsInboxStatus(message) {
+  const node = el("minds-inbox-status");
+  if (node.textContent !== message) node.textContent = message;
+}
+
+/**
+ * 只有权限已授予、且这张卡在上一次轮询中被观察过、且这次轮询看到状态转换，
+ * 才发浏览器通知；每张卡每次转换至多一条，正文只含固定文案与 taskId。
+ */
+function observeMindsTaskTransitions(tasks) {
+  const canNotify = "Notification" in window && Notification.permission === "granted";
+  for (const task of tasks) {
+    const actionId = task.preparation.actionId;
+    const previous = MINDS_TASK_OBSERVED.get(actionId);
+    if (previous !== undefined && canNotify) {
+      const settledLine =
+        previous.state !== task.actionState && task.actionState === "settled_succeeded"
+          ? "任务已完成"
+          : previous.state !== task.actionState && task.actionState === "settled_failed"
+            ? "任务未完成"
+            : null;
+      const body = settledLine ??
+        (previous.unread === false && task.unread === true ? "任务需要关注" : null);
+      if (body !== null) {
+        try {
+          new Notification("Continuum 任务", {
+            body: `${body} · ${task.preparation.taskId}`,
+            tag: `continuum-task-${task.preparation.taskId}`,
+          });
+        } catch { /* 通知构造失败不影响收件箱；未读状态仍由服务端保留 */ }
+      }
+    }
+    MINDS_TASK_OBSERVED.set(actionId, {
+      state: task.actionState,
+      unread: task.unread === true,
+    });
+  }
+}
+
+async function pollMindsTasks() {
+  if (!WS) return;
+  const generation = ++MINDS_TASK_POLL_GENERATION;
+  MINDS_TASK_POLL_CONTROLLER?.abort();
+  const controller = new AbortController();
+  MINDS_TASK_POLL_CONTROLLER = controller;
+  try {
+    const listing = await api(
+      wsPath(`/minds-tasks?view=${MINDS_TASK_VIEW}&limit=50`),
+      { signal: controller.signal },
+    );
+    if (generation !== MINDS_TASK_POLL_GENERATION) return;
+    MINDS_TASK_GATE = null;
+    setMindsInboxStatus("");
+    const revision = JSON.stringify(listing.revisionVector ?? null);
+    if (revision === MINDS_TASK_REVISION) return;
+    MINDS_TASK_REVISION = revision;
+    observeMindsTaskTransitions(listing.tasks ?? []);
+    MINDS_TASKS = listing.tasks ?? [];
+    renderMindsTasks();
+  } catch (error) {
+    if (
+      generation !== MINDS_TASK_POLL_GENERATION ||
+      error instanceof SupersededRequestError
+    ) return;
+    if (
+      error instanceof ApiError && error.status === 503 &&
+      (error.code === "MINDS_TASK_MIGRATION_REQUIRED" || error.code === "PAID_MINDS_DISABLED")
+    ) {
+      // 诚实空态：通道未启用不是故障。保持后台节奏继续轮询，不逐次 toast。
+      setMindsInboxStatus("");
+      if (MINDS_TASK_GATE !== error.code) {
+        MINDS_TASK_GATE = error.code;
+        MINDS_TASK_REVISION = null;
+        MINDS_TASKS = [];
+        renderMindsTasks();
+      }
+      return;
+    }
+    setMindsInboxStatus(
+      `收件箱本次刷新未完成：${error?.message ?? error}；显示的是上一次的数据，轮询会继续。`,
+    );
+  } finally {
+    if (generation === MINDS_TASK_POLL_GENERATION) {
+      MINDS_TASK_POLL_CONTROLLER = null;
+      scheduleMindsTaskPoll();
+    }
+  }
+}
+
+function mindsTaskPollDelayMs() {
+  if (MINDS_TASK_GATE !== null) return MINDS_TASK_POLL_HIDDEN_MS;
+  return document.visibilityState === "visible"
+    ? MINDS_TASK_POLL_VISIBLE_MS
+    : MINDS_TASK_POLL_HIDDEN_MS;
+}
+
+function scheduleMindsTaskPoll() {
+  if (MINDS_TASK_POLL_TIMER !== null) clearTimeout(MINDS_TASK_POLL_TIMER);
+  MINDS_TASK_POLL_TIMER = setTimeout(() => {
+    MINDS_TASK_POLL_TIMER = null;
+    pollMindsTasks();
+  }, mindsTaskPollDelayMs());
+}
+
+async function toggleMindsTaskView() {
+  MINDS_TASK_VIEW = MINDS_TASK_VIEW === "all" ? "open_or_unread" : "all";
+  MINDS_TASK_REVISION = null;
+  updateMindsInboxNote();
+  await pollMindsTasks();
+}
+
+function replaceMindsTask(task) {
+  const actionId = task?.preparation?.actionId;
+  if (typeof actionId !== "string") return;
+  const index = MINDS_TASKS.findIndex(
+    (entry) => entry.preparation.actionId === actionId,
+  );
+  if (index === -1) MINDS_TASKS.push(task);
+  else MINDS_TASKS[index] = task;
+  renderMindsTasks();
+}
+
+/** 控制或已读之后：按任务详情端点重读该任务，再从服务端投影重绘。 */
+async function refreshMindsTask(actionId) {
+  const detail = await api(wsPath(`/minds-tasks/${encodeURIComponent(actionId)}`));
+  replaceMindsTask(detail.task);
+}
+
+async function mindsTaskControl(actionId, operation) {
+  // 每次点击都是一个新的控制请求：requestId 每次新生成，不做本地重放。
+  const result = await post(
+    wsPath(`/minds-tasks/${encodeURIComponent(actionId)}/${operation}`),
+    { requestId: newId("req") },
+  );
+  await refreshMindsTask(actionId);
+  toast(`${MINDS_TASK_CONTROL_LABEL[operation] ?? operation}：${
+    result.disposition === "already_committed" ? "此前已提交过，本次未重复执行" : "已提交"
+  }`);
+}
+
+async function markMindsTaskRead(actionId) {
+  if (MINDS_TASK_READ_IN_FLIGHT.has(actionId)) return;
+  MINDS_TASK_READ_IN_FLIGHT.add(actionId);
+  try {
+    const detail = await api(wsPath(`/minds-tasks/${encodeURIComponent(actionId)}`));
+    const notificationEventIds = (detail.openNotifications ?? [])
+      .map((entry) => entry.notificationEventId)
+      .slice(0, 100);
+    if (notificationEventIds.length === 0) {
+      replaceMindsTask(detail.task);
+      return;
+    }
+    const result = await post(
+      wsPath(`/minds-tasks/${encodeURIComponent(actionId)}/read-notifications`),
+      { notificationEventIds },
+    );
+    // 未读点是否消失由服务端投影决定：这里只渲染提交后的服务端任务对象。
+    replaceMindsTask(result.task ?? detail.task);
+  } finally {
+    MINDS_TASK_READ_IN_FLIGHT.delete(actionId);
+  }
+}
+
+function mindsTaskDetailsToggled(actionId, open) {
+  if (!open) {
+    MINDS_TASK_OPEN_DETAILS.delete(actionId);
+    return;
+  }
+  MINDS_TASK_OPEN_DETAILS.add(actionId);
+  const task = MINDS_TASKS.find(
+    (entry) => entry.preparation.actionId === actionId,
+  );
+  if (!task || task.unread !== true) return;
+  markMindsTaskRead(actionId).catch((error) => {
+    toast(`标记已读未完成：${error?.message ?? error}`, "error");
+  });
+}
+
+async function enableMindsTaskNotifications() {
+  if (!("Notification" in window)) {
+    renderMindsNotifyStatus();
+    toast("此浏览器不支持本地通知；收件箱的未读状态不受影响");
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  renderMindsNotifyStatus();
+  toast(permission === "granted"
+    ? "已启用浏览器通知；通知只在本页面打开时出现"
+    : "未启用浏览器通知；未读状态仍会保留在收件箱");
+}
+
+function renderMindsNotifyStatus() {
+  const node = el("minds-notify-state");
+  if (!("Notification" in window)) {
+    node.textContent = "此浏览器不支持本地通知。";
+    return;
+  }
+  node.textContent = Notification.permission === "granted"
+    ? "浏览器通知已启用。"
+    : Notification.permission === "denied"
+      ? "浏览器已拒绝通知权限；可在浏览器设置中更改。"
+      : "尚未启用浏览器通知。";
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    pollMindsTasks();
+    return;
+  }
+  scheduleMindsTaskPoll();
+});
+window.addEventListener("focus", () => { pollMindsTasks(); });
+renderMindsNotifyStatus();
+/* MINDS_TASK_INBOX_END */
 
 el("colophon-confirm").addEventListener("cancel", (event) => {
   event.preventDefault();

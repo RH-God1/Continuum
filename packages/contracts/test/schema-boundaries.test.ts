@@ -11,11 +11,17 @@ import {
   MemoryRecordSchema,
   MANUAL_CANDIDATE_RECEIPT_VERBS,
   MemoryScopePathSchema,
+  MindsExecutionModeSchema,
+  MindsTaskControlReasonCodeSchema,
+  MindsTaskSafetyPolicySchema,
+  MindsTaskVariantSchema,
   MindsPrincipalBindingSchema,
   ReconciliationObservationSchema,
   SimulationProposalSchema,
   SimulationRecordSchema,
   SourceEventSchema,
+  mindsCapabilityIdForVariant,
+  transportTaskForVariant,
 } from '../src/index.js';
 import {
   PolicyDecisionSchema,
@@ -38,6 +44,92 @@ const IDS = Object.freeze({
 
 const DIGEST = `sha256:${'a'.repeat(64)}`;
 const TIME = '2026-08-05T12:00:00.000Z';
+
+const MINDS_TASK_VARIANTS = [
+  'capture.memory_extraction',
+  'conversation.grounded_recall',
+  'creation.continue_work',
+  'explanation.personal_trust_lens',
+  'explanation.memory_conflict',
+  'followup.operator_message',
+  'followup.commitment_draft',
+  'probe.native_recall',
+] as const;
+
+describe('Action-backed Minds task contract', () => {
+  it('maps every closed task variant to one transport task and capability', () => {
+    expect(MINDS_TASK_VARIANTS.every((value) => MindsTaskVariantSchema.safeParse(value).success))
+      .toBe(true);
+    expect(MINDS_TASK_VARIANTS.map(transportTaskForVariant)).toEqual([
+      'capture',
+      'conversation',
+      'creation',
+      'explanation',
+      'explanation',
+      'followup',
+      'followup',
+      'probe',
+    ]);
+    expect(MINDS_TASK_VARIANTS.map(mindsCapabilityIdForVariant)).toEqual([
+      'source.capture',
+      'recall.answer',
+      'minds.creation.continue-work',
+      'minds.explanation.personal-trust-lens',
+      'minds.explanation.memory-conflict',
+      'minds.followup.operator-message',
+      'minds.followup.commitment-draft',
+      'minds.probe.native-recall',
+    ]);
+  });
+
+  it('keeps execution mode and the safety policy service-owned and strict', () => {
+    expect(MindsExecutionModeSchema.safeParse('client_selected').success).toBe(false);
+    expect(() =>
+      MindsTaskSafetyPolicySchema.parse({
+        protocol: 'continuum.minds-task-safety-policy.v1',
+        baseUnresolvedPerMind: 1,
+        maxDifferentAliasOverrides: 1,
+        attentionAfterMs: 300_000,
+        circuitOpenAfterMs: 900_000,
+        attemptWindowMs: 86_400_000,
+        automaticRecoveryHorizonMs: 86_400_000,
+        attemptBudgetScope: 'continuum_instance_minds_credential',
+        preflightRetryMs: 30_000,
+        minimumCognitionBalance: 1,
+        maxAttemptedSendsPerWindow: 8,
+        maxSendDelayMs: 600_000,
+        allowOneDifferentAliasOverride: true,
+        clientOverride: true,
+      }),
+    ).toThrow();
+  });
+
+  it('accepts every closed control reason required by the durable task state machine', () => {
+    const reasons = [
+      'SEND_WINDOW_EXPIRED',
+      'MIND_BINDING_MISMATCH',
+      'NONCE_PREEXISTED',
+      'PREFLIGHT_UNAVAILABLE',
+      'BALANCE_BELOW_FLOOR',
+      'HISTORY_SNAPSHOT_UNUSABLE',
+      'USER_PAUSED',
+      'USER_RESUMED',
+      'USER_CHECK_ONCE',
+      'ATTENTION_DUE',
+      'OWNER_OVERRIDE_GRANTED',
+      'CIRCUIT_OPEN',
+      'RECOVERY_WINDOW_EXHAUSTED',
+    ] as const;
+
+    for (const reason of reasons) {
+      expect(MindsTaskControlReasonCodeSchema.safeParse(reason).success).toBe(
+        true,
+      );
+    }
+    expect(MindsTaskControlReasonCodeSchema.safeParse('CLIENT_OVERRIDE').success)
+      .toBe(false);
+  });
+});
 
 describe('canonical timestamp ordering contract', () => {
   it('accepts only four-digit UTC years so lexical and temporal order agree', () => {

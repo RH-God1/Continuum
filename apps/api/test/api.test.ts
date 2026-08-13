@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { CAPABILITY_REGISTRY, deterministicId } from '@continuum/controller';
 import { sha256CanonicalJson } from '@continuum/memory-kernel';
-
 import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.js';
 
 const prefixedId = (prefix: string, value: number): string =>
@@ -78,6 +77,75 @@ const promotionHash = async (
   } as never);
 };
 
+const captureNote = async (note: {
+  readonly subject: string;
+  readonly claim: string;
+  readonly scopePath: string;
+}): Promise<any> => {
+  const body = { ...note, type: 'decision', note: null };
+  const published = await post(ws('/notes/presentation'), body);
+  return post(ws('/notes'), {
+    ...body,
+    renderedContextSha256: published.renderedContextSha256,
+  });
+};
+
+const reviewMemory = async (
+  memoryId: string,
+  action: 'APPROVE' | 'REJECT',
+  rationale: string,
+): Promise<any> => {
+  const { pending } = await get(ws('/pending'));
+  const memory = pending.find((entry: any) => entry.memoryId === memoryId);
+  expect(memory).toBeDefined();
+  const published = await post(ws('/review/presentation'), {
+    memoryId,
+    expectedVersion: memory.version,
+    action,
+    rationale,
+  });
+  return post(ws('/review'), {
+    memoryId,
+    expectedVersion: memory.version,
+    action,
+    rationale,
+    renderedContextSha256: published.renderedContextSha256,
+  });
+};
+
+const openConflict = async (
+  label: string,
+): Promise<{
+  readonly existingMemoryId: string;
+  readonly proposedMemoryId: string;
+  readonly proposedVersion: number;
+  readonly scopePath: string;
+  readonly existingClaim: string;
+  readonly proposedClaim: string;
+}> => {
+  const scopePath = `/conflict-tests/${label.toLowerCase()}`;
+  const subject = `冲突闭环 ${label}`;
+  const existingClaim = `${label} 保留现有方向`;
+  const proposedClaim = `${label} 改用新方向`;
+  const existing = await captureNote({ subject, claim: existingClaim, scopePath });
+  await reviewMemory(existing.memoryId, 'APPROVE', '建立现有权威记忆');
+  const proposed = await captureNote({ subject, claim: proposedClaim, scopePath });
+  const conflicted = await reviewMemory(
+    proposed.memoryId,
+    'APPROVE',
+    '故意发现矛盾并转入人工裁决',
+  );
+  expect(conflicted.memory.status).toBe('conflicted');
+  return {
+    existingMemoryId: existing.memoryId,
+    proposedMemoryId: proposed.memoryId,
+    proposedVersion: conflicted.memory.version,
+    scopePath,
+    existingClaim,
+    proposedClaim,
+  };
+};
+
 
 const rawStatus = (host: string): Promise<number> =>
   new Promise((resolve, reject) => {
@@ -130,6 +198,7 @@ const rawPath = (
 describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
   let simulationId = '';
   let promotedMemoryId = '';
+  let promotedSourceEventId = '';
   let continuationRecord: any = null;
 
   it('reports status and the loopback contract', async () => {
@@ -142,7 +211,9 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect('journalAnchorPath' in status.store).toBe(false);
     expect(status.store.issues).toBeUndefined();
     expect(status.defaultWorkspaceId).toBe(WORKSPACE_ID);
-    expect(status.liveCallsFromApi).toMatch(/CLI-only/u);
+    expect(status.liveCallsFromApi).toBe(
+      'confirmed durable Minds tasks only; every legacy synchronous Cognition-spending entry point is closed',
+    );
     expect(status.service).toMatchObject({
       protocol: 'continuum.local-api.status.v1',
       id: 'continuum-local-api',
@@ -289,6 +360,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(result.replayed).toBe(false);
     expect(result.memoryStatus).toBe('pending_review');
     promotedMemoryId = result.memoryId;
+    promotedSourceEventId = result.sourceEventId;
     const concept = continuationRecord.concepts[2];
     const compactSimulationId = simulationId
       .slice('sim_'.length)
@@ -319,21 +391,46 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect(pending.pending[0].memoryId).toBe(promotedMemoryId);
     // The desk shows which evidence a candidate rests on.
     expect(pending.pending[0].evidenceSourceIds).toHaveLength(1);
+
+    const impact = await get(ws('/impact'));
+    const promotedMemoryEdges = impact.edges.filter(
+      (edge: any) =>
+        edge.from.kind === 'memory' &&
+        edge.from.id === promotedMemoryId &&
+        edge.to.kind === 'source' &&
+        edge.to.id === promotedSourceEventId &&
+        edge.edgeKind === 'derived_from',
+    );
+    const promotedSourceEdges = impact.edges.filter(
+      (edge: any) =>
+        edge.from.kind === 'source' &&
+        edge.from.id === promotedSourceEventId &&
+        edge.to.kind === 'simulation' &&
+        edge.to.id === simulationId &&
+        edge.edgeKind === 'derived_from',
+    );
+    expect(promotedMemoryEdges).toHaveLength(1);
+    expect(promotedSourceEdges).toHaveLength(1);
+    expect(promotedMemoryEdges[0].proposalId).toBe(result.receipt.proposalId);
+    expect(promotedSourceEdges[0].proposalId).toBe(result.receipt.proposalId);
   });
 
   it('replays an already promoted concept without duplicating authority events', async () => {
     const before = await get('/api/status');
+    const impactBefore = await get(ws('/impact'));
     const replay = await post(ws('/promote'), {
       simulationId,
       conceptIndex: 2,
       renderedContextSha256: await promotionHash(simulationId, 2),
     });
     const after = await get('/api/status');
+    const impactAfter = await get(ws('/impact'));
     expect(replay.outcome).toBe('confirmed_executed');
     expect(replay.replayed).toBe(true);
     expect(replay.memoryId).toBe(promotedMemoryId);
     expect(replay.receipt.eventIds).toEqual([]);
     expect(after.store.eventCount).toBe(before.store.eventCount);
+    expect(impactAfter.edges).toEqual(impactBefore.edges);
   });
 
   it('human review through the gate turns the candidate into authority', async () => {
@@ -508,6 +605,146 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     });
     expect(again.replayed).toBe(true);
     expect(again.memoryId).toBe(captured.memoryId);
+  });
+
+  it('exposes both evidence-backed sides and resolves KEEP/SUPERSEDE/MERGE/SPLIT through the existing gate', async () => {
+    const actions = [
+      'KEEP_EXISTING',
+      'SUPERSEDE_EXISTING',
+      'MERGE_INTO_NEW',
+      'SPLIT_SCOPE',
+    ] as const;
+
+    for (const action of actions) {
+      const opened = await openConflict(action);
+      const listing = await get(ws('/conflicts'));
+      const listedCase = listing.cases.find(
+        (entry: any) => entry.proposed.memory.memoryId === opened.proposedMemoryId,
+      );
+      expect(listedCase.protocol).toBe('continuum.conflict-review-case.v1');
+      expect(listedCase.conflicts).toHaveLength(1);
+      expect(listedCase.availableActions).toEqual(actions);
+      expect(listedCase.proposed.memory.canonicalClaim).toBe(opened.proposedClaim);
+      expect(listedCase.proposed.proposalSource.rawText).toContain(opened.proposedClaim);
+      expect(listedCase.proposed.evidenceBindings[0].quote).toBe(opened.proposedClaim);
+      expect(listedCase.existing).toHaveLength(1);
+      expect(listedCase.existing[0]).toMatchObject({
+        conflict: { existingMemoryId: opened.existingMemoryId },
+        evidence: {
+          memory: {
+            memoryId: opened.existingMemoryId,
+            canonicalClaim: opened.existingClaim,
+          },
+        },
+      });
+      expect(listedCase.existing[0].evidence.proposalSource.rawText).toContain(
+        opened.existingClaim,
+      );
+      expect(listedCase.existing[0].evidence.evidenceBindings[0].quote).toBe(
+        opened.existingClaim,
+      );
+      const pending = await get(ws('/pending'));
+      const conflictedPending = pending.pending.find(
+        (entry: any) => entry.memoryId === opened.proposedMemoryId,
+      );
+      expect(conflictedPending.reviewPresentation).toBeUndefined();
+      expect(conflictedPending.reviewContextSha256).toBeUndefined();
+      const genericReview = await fetch(`${base}${ws('/review/presentation')}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: base },
+        body: JSON.stringify({
+          memoryId: opened.proposedMemoryId,
+          expectedVersion: opened.proposedVersion,
+          action: 'APPROVE',
+          rationale: null,
+        }),
+      });
+      expect(genericReview.status).toBe(409);
+      expect(await genericReview.json()).toMatchObject({
+        error: 'state_conflict',
+      });
+
+      const dedicated = await get(
+        ws(`/conflicts/${encodeURIComponent(opened.proposedMemoryId)}`),
+      );
+      expect(dedicated.conflictCase).toEqual(listedCase);
+
+      const correction =
+        action === 'MERGE_INTO_NEW'
+          ? { statement: `${action} 合并后的人工表述` }
+          : action === 'SPLIT_SCOPE'
+            ? {
+                statement: `${action} 仅对印刷物生效`,
+                scopePath: `${opened.scopePath}/print`,
+              }
+            : undefined;
+      const draft = {
+        memoryId: opened.proposedMemoryId,
+        expectedVersion: opened.proposedVersion,
+        action,
+        rationale: `${action} 的人工裁决理由`,
+        ...(correction === undefined ? {} : { correction }),
+      };
+      const published = await post(ws('/conflicts/presentation'), draft);
+      expect(published.presentation).toMatchObject({
+        protocol: 'continuum.conflict-resolution-presentation.v1',
+        memory: { memoryId: opened.proposedMemoryId },
+        expectedVersion: opened.proposedVersion,
+        action,
+        correction: correction ?? null,
+      });
+      expect(published.presentation.conflicts).toHaveLength(1);
+      expect(published.presentation.existingMemories[0].memoryId).toBe(
+        opened.existingMemoryId,
+      );
+
+      if (action === 'KEEP_EXISTING') {
+        const forged = await fetch(`${base}${ws('/conflicts/resolve')}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: base },
+          body: JSON.stringify({
+            ...draft,
+            renderedContextSha256: `sha256:${'0'.repeat(64)}`,
+          }),
+        });
+        expect(forged.status).toBe(409);
+        const unchanged = await get(
+          ws(`/conflicts/${encodeURIComponent(opened.proposedMemoryId)}`),
+        );
+        expect(unchanged.conflictCase.conflicts[0].status).toBe('unresolved');
+      }
+
+      const resolved = await post(ws('/conflicts/resolve'), {
+        ...draft,
+        renderedContextSha256: published.renderedContextSha256,
+      });
+      expect(resolved).toMatchObject({
+        outcome: 'confirmed_executed',
+        verdict: 'CONFIRM_REQUIRED',
+        result: { outcome: { action } },
+      });
+      expect(resolved.receipt.renderedContextSha256).toBe(
+        published.renderedContextSha256,
+      );
+
+      const closed = await get(
+        ws(`/conflicts/${encodeURIComponent(opened.proposedMemoryId)}`),
+      );
+      expect(closed.conflictCase.conflicts).toHaveLength(1);
+      expect(closed.conflictCase.conflicts[0]).toMatchObject({
+        status: 'resolved',
+        resolution: action,
+        resolvedBy: OPERATOR_ID,
+      });
+      expect(closed.conflictCase.availableActions).toEqual([]);
+    }
+
+    const receipts = await get(ws('/receipts'));
+    expect(
+      receipts.receipts.filter(
+        (entry: any) => entry.proposal.capabilityId === 'conflict.resolve',
+      ),
+    ).toHaveLength(actions.length);
   });
 
   it('refuses a note whose confirmation does not cover the text being written', async () => {

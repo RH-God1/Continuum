@@ -34,10 +34,12 @@ import type {
 } from './port.js';
 
 export const MINDS_BROKER_EXECUTION_PROTOCOL =
-  'continuum.minds-broker-execution.v1' as const;
+  'continuum.minds-broker-execution.v2' as const;
 
 export interface MindsBrokerExecutionAuthorization {
   readonly protocol: typeof MINDS_BROKER_EXECUTION_PROTOCOL;
+  readonly actionId: string;
+  readonly preparationId: string;
   readonly interactionId: string;
   readonly workspaceId: string;
   readonly task: string;
@@ -81,7 +83,6 @@ export interface BrokerMindsClientOptions {
   readonly invocationContext?: MindsInvocationTransportContext;
 }
 
-const POST_CONFLICT_RETRY_DELAYS_MS = [200, 400, 800] as const;
 const HISTORY_PAGE_SIZE = 200;
 const REPLY_POLL_INTERVAL_MS = 4_000;
 const INTERNAL_MESSAGE_SUBJECT = '#moca#';
@@ -99,6 +100,14 @@ const authorizationMissing = (): MindsApiError =>
     code: 'broker_authorization_missing',
     message:
       'Minds external-effect Broker request has no invocation-scoped authorization',
+  });
+
+const durableAuthorizationMissing = (): MindsApiError =>
+  new MindsApiError({
+    status: 0,
+    code: 'broker_durable_authorization_required',
+    message:
+      'Minds external-effect Broker request is not bound to a durable Action and Preparation',
   });
 
 const assertNotAborted = (signal: AbortSignal | undefined): void => {
@@ -282,38 +291,21 @@ export class BrokerMindsClient implements MindsInvocationScopedClientPort {
         message: 'Minds message bytes do not match the admitted request digest',
       });
     }
-    let last: unknown;
-    for (
-      let attempt = 0;
-      attempt <= POST_CONFLICT_RETRY_DELAYS_MS.length;
-      attempt += 1
-    ) {
-      try {
-        const raw = asMindsRecord(
-          await this.#execute(
-            'message.send',
-            { alias: input.alias, messageText: input.messageText },
-            input.signal,
-          ),
-          'Broker message.send',
-        );
-        if (raw['subject'] !== INTERNAL_MESSAGE_SUBJECT) return raw;
-        const { subject: _omitted, ...safe } = raw;
-        return safe;
-      } catch (error) {
-        last = error;
-        const delay = POST_CONFLICT_RETRY_DELAYS_MS[attempt];
-        if (
-          !(error instanceof MindsApiError) ||
-          error.status !== 409 ||
-          delay === undefined
-        ) {
-          throw error;
-        }
-        await this.#sleep(delay);
-      }
-    }
-    throw last;
+    // message.send is non-idempotent and Cognition-spending. Any 409,
+    // timeout, reset, or ambiguous response is returned to the durable task
+    // runner as completion_unknown; this transport must never manufacture a
+    // second POST in an attempt to clarify the first one.
+    const raw = asMindsRecord(
+      await this.#execute(
+        'message.send',
+        { alias: input.alias, messageText: input.messageText },
+        input.signal,
+      ),
+      'Broker message.send',
+    );
+    if (raw['subject'] !== INTERNAL_MESSAGE_SUBJECT) return raw;
+    const { subject: _omitted, ...safe } = raw;
+    return safe;
   }
 
   async waitForReply(input: {
@@ -457,12 +449,22 @@ export class BrokerMindsClient implements MindsInvocationScopedClientPort {
     assertNotAborted(signal);
     const context = this.#context;
     if (context === null) throw authorizationMissing();
+    if (
+      typeof context.actionId !== 'string' ||
+      !/^acn_[0-9a-f-]{36}$/u.test(context.actionId) ||
+      typeof context.preparationId !== 'string' ||
+      !/^mtp_[0-9a-f-]{36}$/u.test(context.preparationId)
+    ) {
+      throw durableAuthorizationMissing();
+    }
     const result = await this.#invoke({
       operation,
       effect: 'external_effect',
       arguments: arguments_,
       authorization: {
         protocol: MINDS_BROKER_EXECUTION_PROTOCOL,
+        actionId: context.actionId,
+        preparationId: context.preparationId,
         interactionId: context.interactionId,
         workspaceId: context.workspaceId,
         task: context.task,

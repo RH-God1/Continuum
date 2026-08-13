@@ -304,17 +304,24 @@ prepare 和 execute。preview 不写权威；prepare 的计划只驻留有界内
 必须重做；execute 重验 Workspace、展示摘要、TTL 和最新 project slice。该路径没有
 Minds Transport、自动 Circle、发布、Equip 或 Cognition 消耗。
 
-API main 主动删除继承的旧 Minds Key 环境变量，真实调用只能经原生 Secret Broker；
-环境不完整时，公开 Bazaar search/inspect/prepare 继续运行，
-`/trust-lens/explain` 返回 503。环境完整时，它是 API 唯一的真实 Minds 调用路由，
-并要求 prepare 生成的一次性 token、payload SHA-256 与 presentation SHA-256 全部
-匹配；token 在 Provider 交互前消费，执行期 guard 还会把实际 context 重新绑定到同一
-payload。其他付费入口仍只存在于 `scripts/live-minds.ts`。
+API main 主动删除继承的旧 Minds Key 环境变量，真实调用只能经原生 Secret Broker。
+自 2026-08-13 起，唯一付费路径是耐久 Minds 任务协议：
+`/minds-tasks/prepare`（零权威写入、零任务正文外发、challenge 仅驻内存）→
+`/minds-tasks/confirm`（服务端重演并逐摘要重验后，同一事务建立不可变
+Preparation + Action + 原始 Gate receipt，202 返回 `taskId = actionId`）→
+API 进程内 `MindsTaskRunner`（启动扫描 + 响应后唤醒；恢复优先于新发送；
+原子 STARTED-before-POST；应用侧 at-most-once `message.send`；此后 GET-only
+恢复；八个 task variant 各自的原子 finalizer 在一个事务里写领域权威、审计、
+settled Action、Observation 与通知 outbox）→ Task Inbox 投影。旧同步
+`/trust-lens/explain` 固定 410；旧 CLI 直发子命令固定回答 `paid_path_moved`；
+静态门禁 `tests/minds-single-sender.test.ts` 强制生产源码恰好一个
+`sendMessage` 调用点（Runner）。付费尝试上限默认 0（`PAID_MINDS_DISABLED`），
+由 `CONTINUUM_MINDS_PAID_ATTEMPT_CAP`（0–8）显式配置并逐 Preparation 记录。
 
-远端回复与本地事务之间崩溃可能留下 STARTED-only。默认 preflight 阻止盲重试；
-浏览器路径没有环境变量重试绕过。操作者必须用 CLI 检查持久审计与 Minds 历史，再对
-精确旧 interaction 执行恢复流程；该确认不删除或伪造 completion，也不能预先放行
-未来调用。
+发送与结算之间的崩溃由耐久状态恢复：`STARTED` 落盘即永久禁止该 effect key 的
+第二次 POST，重启后 Runner 只做 GET 归属与幂等 finalizer（崩溃矩阵由
+`pnpm smoke:minds-task` 以假 Broker 全程验证）。长期未知进入 attention/
+熔断/24 小时 horizon 语义；`check-once` 是 horizon 后唯一的有界继续手段。
 
 桌面启动器 `Continuum.app` 不读取秘密，因此默认只启动上述无消耗公开面并打开
 浏览器；拒绝停止端口上非 Continuum API 的进程；Store 完整性非 verified 时

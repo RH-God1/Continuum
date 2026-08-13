@@ -2,16 +2,26 @@
  * Live Minds connection entry (server-side, operator-invoked).
  *
  * Subcommands:
- *   doctor        Read-only list/get/balance probe: GETs only, no spend.
- *   capture-once  One real capture. Requires --consent-cognition-spend.
- *   recall-once   One real grounded recall. Requires --consent-cognition-spend
- *                 AND --consent-memory-egress (after reviewing the printed
- *                 egress manifest, which names the exact payload hash).
+ *   doctor  Read-only list/get/balance probe: GETs only, no spend.
+ *   task    The only paid entry point. Drives the durable Minds Task API
+ *           (POST /api/workspaces/<ws>/minds-tasks/prepare then /confirm):
+ *           the private request travels stdin only, the SEND <last-12-of-
+ *           digest> confirmation happens on this controlling terminal, the
+ *           API-owned Runner performs the single at-most-once send, and the
+ *           result lands in the Continuum Task Inbox.
+ *
+ * The historical synchronous paid subcommands (capture-once, recall-once,
+ * introduce, displacement-probe, and continue-work without --stub) are
+ * permanently closed — their production surfaces throw
+ * LEGACY_SYNC_EXECUTION_DISABLED / PAID_PATH_MOVED — and now answer a fixed
+ * paid_path_moved redirect naming the replacement task variant.
  *
  * Environment (see resolveLiveEnvironment): CONTINUUM_MIND_ID,
  * CONTINUUM_DB_PATH, CONTINUUM_JOURNAL_ANCHOR_PATH,
  * CONTINUUM_OPERATOR_USER_ID, optional CONTINUUM_SECRET_BROKER_SOCKET,
  * CONTINUUM_MIN_COGNITION_FLOOR (>0), CONTINUUM_MAX_LIVE_CALLS_PER_DAY.
+ * The task subcommand additionally requires CONTINUUM_WORKSPACE_ID (wsp_ +
+ * UUIDv4) and honours CONTINUUM_API_PORT (digits 1..65535, default 8787).
  *
  * This script is intentionally NOT part of `pnpm check`: it is the only file
  * that may touch the network. All gating logic it relies on lives in
@@ -30,6 +40,21 @@ import {
   planUnknownExplanationSettlement,
   type SettlementStore,
 } from './lib/settle-unknown-explanation.ts';
+import {
+  argumentValue as argumentValueFromArgv,
+  commaSeparatedArgument,
+} from './lib/live-minds-args.ts';
+import {
+  MINDS_TASK_STDIN_LIMIT_BYTES,
+  parseMindsTaskRequestStdin,
+  runMindsTaskCli,
+  type JsonObject,
+} from './lib/minds-task-cli.ts';
+import {
+  devTtyConfirmationTerminal,
+  loopbackMindsTaskApi,
+  readStdinToEof,
+} from './lib/minds-task-cli-runtime.ts';
 
 // A legacy shell may still export one of these names. This process neither
 // reads nor retains either value: only the separately installed native Broker
@@ -48,18 +73,14 @@ const brokerChannelModule = await import(
 const storageModule = await import(dist('storage-sqlite'));
 const controllerModule = await import(dist('controller'));
 const kernelModule = await import(dist('memory-kernel'));
-const domainModule = await import(dist('continuum-memory-domain'));
 const reconciliationModule = await import(dist('reconciliation'));
 const contractsModule = await import(dist('contracts'));
 
 const {
   BrokerMindsClient,
   MindsApiError,
-  MindsRuntimeControl,
-  VerifiableMindsAdapter,
   conversationAlias,
   createMindsBrokerInvoker,
-  createMindsEgressApproval,
 } = adapterModule;
 const { DEFAULT_BROKER_SOCKET, callBroker } = brokerChannelModule;
 const { ContinuumSQLiteStore } = storageModule;
@@ -68,30 +89,17 @@ const {
   CAPABILITY_MANIFEST_VERSION,
   CaptureToMemoryController,
   ContinueWorkController,
-  GroundedRecallController,
-  MindsBackedCaptureExtractor,
-  MindsBackedContinuationProvider,
-  MindsBackedGroundedAnswerer,
   ProposalGate,
-  SQLiteMindsAuditSink,
   STUB_PRINCIPAL_SERVICE_ID,
   StubContinuationProvider,
   attentionActionPresentation,
-  buildExactEgressManifest,
   resolveLiveEnvironment,
   runLivePreflight,
-  StoreBackedMindsAdmission,
-  sendAuditedOperatorMessage,
 } = controllerModule;
 const { CONTINUUM_POLICY_VERSION, CONTINUUM_PROTOCOL_VERSION } =
   contractsModule;
 const { sha256CanonicalJson } = kernelModule;
-const { scopesOverlap } = domainModule;
-const {
-  buildCognitionUsageReport,
-  buildCorrectionBrief,
-  buildReconciliationObservation,
-} = reconciliationModule;
+const { buildCognitionUsageReport } = reconciliationModule;
 
 const brokerSocketPath =
   process.env['CONTINUUM_SECRET_BROKER_SOCKET'] ?? DEFAULT_BROKER_SOCKET;
@@ -137,9 +145,7 @@ const renderFailure = (error: unknown): Record<string, unknown> => {
 };
 
 const argumentValue = (flag: string): string | undefined => {
-  const index = process.argv.indexOf(flag);
-  if (index === -1) return undefined;
-  return process.argv[index + 1];
+  return argumentValueFromArgv(process.argv, flag);
 };
 const hasFlag = (flag: string): boolean => process.argv.includes(flag);
 
@@ -149,17 +155,27 @@ const windowStartIso = (): string =>
 const freshRequestId = (): string =>
   argumentValue('--request') ?? `req_${randomUUID()}`;
 const acknowledgedDangling = (): readonly string[] =>
-  (argumentValue('--acknowledge-dangling') ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+  commaSeparatedArgument(process.argv, '--acknowledge-dangling');
 
-class ConsentRequiredError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ConsentRequiredError';
-  }
-}
+/**
+ * Fixed redirect for the permanently closed synchronous paid subcommands.
+ * Their production surfaces throw LEGACY_SYNC_EXECUTION_DISABLED /
+ * PAID_PATH_MOVED; this answers with the durable replacement before any
+ * store open or transport construction. The private request never appears
+ * in an argv example — stdin redirect form only.
+ */
+const paidPathMoved = (subcommand: string, taskVariant: string): number => {
+  output({
+    outcome: 'paid_path_moved',
+    subcommand,
+    replacement: 'task',
+    usage: 'node scripts/live-minds.ts task --request-stdin < request.json',
+    requestShape: `JSON object whose taskVariant is ${taskVariant}`,
+    api: '/api/workspaces/<workspace>/minds-tasks/prepare then /minds-tasks/confirm',
+    note: 'the private request travels stdin only; confirmation happens on this terminal with SEND <last 12 digest characters>; results appear in the Continuum Task Inbox',
+  });
+  return EXIT_BLOCKED;
+};
 
 const resolved = resolveLiveEnvironment(process.env);
 if (!resolved.ok) {
@@ -175,37 +191,60 @@ const openStoreAt = (databasePath: string, journalAnchorPath: string) =>
 const openStore = () =>
   openStoreAt(config.databasePath, config.journalAnchorPath);
 
-const buildAdapter = (store: InstanceType<typeof ContinuumSQLiteStore>) => {
-  const client = createBrokerMindsClient();
-  const admission = new StoreBackedMindsAdmission({
-    store,
-    config,
-    windowStartIso,
-    acknowledgedInteractionIds: acknowledgedDangling,
-    cognitionSpendApproved: () => hasFlag('--consent-cognition-spend'),
-    personalMemoryEgressApproved: () => hasFlag('--consent-memory-egress'),
-    observeManifest: (
-      manifest: ReturnType<typeof buildExactEgressManifest>,
-    ) => output({ egressManifest: manifest }),
+const WORKSPACE_ID_SHAPE =
+  /^wsp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
+const API_PORT_DIGITS = /^[0-9]+$/u;
+
+/**
+ * The only paid entry point. Prepare on the loopback Continuum API, full
+ * private preview plus the SEND <last-12-of-digest> phrase on the controlling
+ * terminal, then Confirm; the API-owned Runner performs the single
+ * at-most-once send and the result lands in the Continuum Task Inbox. The
+ * private request travels stdin only — never argv — and both environment
+ * gates run before a single stdin byte is consumed.
+ */
+const task = async (): Promise<number> => {
+  const workspaceId = process.env['CONTINUUM_WORKSPACE_ID'];
+  if (workspaceId === undefined || !WORKSPACE_ID_SHAPE.test(workspaceId)) {
+    output({ outcome: 'not_configured', required: ['CONTINUUM_WORKSPACE_ID'] });
+    return EXIT_BLOCKED;
+  }
+  const portRaw = process.env['CONTINUUM_API_PORT'] ?? '8787';
+  const port = API_PORT_DIGITS.test(portRaw) ? Number(portRaw) : Number.NaN;
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+    output({ outcome: 'not_configured', required: ['CONTINUUM_API_PORT'] });
+    return EXIT_BLOCKED;
+  }
+  const argv = process.argv.slice(3);
+  let request: JsonObject = {};
+  if (argv.length === 1 && argv[0] === '--request-stdin') {
+    try {
+      request = parseMindsTaskRequestStdin(
+        await readStdinToEof(MINDS_TASK_STDIN_LIMIT_BYTES),
+      );
+    } catch (error) {
+      // Both readers throw stable SCREAMING_SNAKE codes; anything else
+      // collapses to the generic stdin code so no cause text can leak.
+      output({
+        outcome: 'failed',
+        code:
+          error instanceof Error &&
+          /^[A-Z][A-Z0-9_]{2,63}$/u.test(error.message)
+            ? error.message
+            : 'MINDS_TASK_STDIN_INVALID',
+      });
+      return EXIT_FAILED;
+    }
+  }
+  const outcome = await runMindsTaskCli({
+    argv,
+    request,
+    terminal: devTtyConfirmationTerminal(),
+    api: loopbackMindsTaskApi({ port, workspaceId }),
   });
-  return {
-    client,
-    adapter: new VerifiableMindsAdapter({
-      mindId: config.mindId,
-      client,
-      audit: new SQLiteMindsAuditSink(store),
-      runtimeControl: new MindsRuntimeControl({
-        maxCallsPerWindow: 4,
-        windowMs: 60_000,
-      }),
-      minimumCognitionBalance: config.minimumCognitionBalance,
-      maxPromptUtf8Bytes: 1_048_576,
-      // minimax-m3 reply latency was observed at ~90-155s live; 180s cut it
-      // close, so the wait runs near the adapter's 300s ceiling.
-      timeoutMs: 280_000,
-      admission,
-    }),
-  };
+  output({ ...outcome.body });
+  return outcome.exitCode;
 };
 
 const doctor = async (): Promise<number> => {
@@ -343,186 +382,15 @@ const doctorReport = (
   }
 };
 
-const spendGate = (
-  store: InstanceType<typeof ContinuumSQLiteStore>,
-): number | null => {
-  const preflight = runLivePreflight(
-    store,
-    config,
-    windowStartIso(),
-    acknowledgedDangling(),
-  );
-  if (preflight.blocked) {
-    output({ outcome: 'blocked', reasons: preflight.reasons, preflight });
-    return EXIT_BLOCKED;
-  }
-  if (!hasFlag('--consent-cognition-spend')) {
-    output({
-      outcome: 'consent_required',
-      consent: '--consent-cognition-spend',
-      detail:
-        'This subcommand sends one real message to your Mind and consumes Cognition. Re-run with --consent-cognition-spend to proceed.',
-      remainingInWindow: preflight.remainingInWindow,
-    });
-    return EXIT_CONSENT_REQUIRED;
-  }
-  return null;
-};
-
-const captureOnce = async (): Promise<number> => {
-  const workspaceId = argumentValue('--workspace');
-  const rawText = argumentValue('--text');
-  if (workspaceId === undefined || rawText === undefined) {
-    output({
-      outcome: 'usage',
-      usage:
-        'live-minds.ts capture-once --workspace <wsp_uuid> --text <source text> [--source-type manual] [--request <req_uuid>] --consent-cognition-spend',
-    });
-    return EXIT_BLOCKED;
-  }
-  const store = openStore();
-  try {
-    const gate = spendGate(store);
-    if (gate !== null) return gate;
-    const { client, adapter } = buildAdapter(store);
-    const extractor = new MindsBackedCaptureExtractor(
-      adapter,
-      async (source: { workspaceId: string }) => ({
-        egressApproval: createMindsEgressApproval({
-          workspaceId: source.workspaceId,
-          task: 'capture',
-          privateInput: source,
-          approvedBy: config.operatorUserId,
-          approvedAt: nowIso(),
-          expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
-        }),
-      }),
-    );
-    const controller = new CaptureToMemoryController({
-      store,
-      extractor,
-      controllerServiceId: 'svc_00000000-0000-4000-8000-000000000101',
-    });
-    const before = await client.getCognitionBalance(config.mindId);
-    const occurredAt = nowIso();
-    const result = await controller.capture({
-      requestId: freshRequestId(),
-      workspaceId,
-      sourceType: argumentValue('--source-type') ?? 'manual',
-      authorId: config.operatorUserId,
-      rawText,
-      occurredAt,
-      createdAt: occurredAt,
-    });
-    const after = await client.getCognitionBalance(config.mindId);
-    output({
-      outcome: 'captured',
-      extractionDisposition: result.extractionDisposition,
-      memories: result.memories.map(
-        (item: { memory: { memoryId: string; status: string } }) => ({
-          memoryId: item.memory.memoryId,
-          status: item.memory.status,
-        }),
-      ),
-      cognition: {
-        before: before.cognition,
-        after: after.cognition,
-        delta: before.cognition - after.cognition,
-      },
-    });
-    return EXIT_OK;
-  } catch (error) {
-    output(renderFailure(error));
-    return EXIT_FAILED;
-  } finally {
-    store.close();
-  }
-};
-
-const recallOnce = async (): Promise<number> => {
-  const workspaceId = argumentValue('--workspace');
-  const question = argumentValue('--question');
-  if (workspaceId === undefined || question === undefined) {
-    output({
-      outcome: 'usage',
-      usage:
-        'live-minds.ts recall-once --workspace <wsp_uuid> --question <text> [--scope /path] [--request <req_uuid>] --consent-cognition-spend --consent-memory-egress',
-    });
-    return EXIT_BLOCKED;
-  }
-  const store = openStore();
-  try {
-    const gate = spendGate(store);
-    if (gate !== null) return gate;
-    const { client, adapter } = buildAdapter(store);
-    const realAnswerer = new MindsBackedGroundedAnswerer(
-      adapter,
-      async (context: unknown) => ({
-        egressApproval: createMindsEgressApproval({
-          workspaceId,
-          task: 'conversation',
-          privateInput: context,
-          approvedBy: config.operatorUserId,
-          approvedAt: nowIso(),
-          expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
-        }),
-      }),
-    );
-    const controller = new GroundedRecallController({
-      store,
-      provider: realAnswerer,
-      contextByteBudget: 900_000,
-    });
-    const before = await client.getCognitionBalance(config.mindId);
-    const result = await controller.answerGrounded({
-      requestId: freshRequestId(),
-      workspaceId,
-      question,
-      ...(argumentValue('--scope') === undefined
-        ? {}
-        : { scopePath: argumentValue('--scope') }),
-      askedAt: nowIso(),
-    });
-    const after = await client.getCognitionBalance(config.mindId);
-    output({
-      outcome: 'answered',
-      disposition: result.disposition,
-      answerOrigin: result.answerOrigin,
-      answer: result.answer.answer,
-      usedMemoryIds: result.answer.usedMemoryIds,
-      uncertainty: result.answer.uncertainty,
-      unsupportedClaims: result.answer.unsupportedClaims,
-      receiptId: result.receipt.receiptId,
-      staleMemoryIds: result.staleMemoryIds,
-      cognition: {
-        before: before.cognition,
-        after: after.cognition,
-        delta: before.cognition - after.cognition,
-      },
-    });
-    return EXIT_OK;
-  } catch (error) {
-    if (error instanceof ConsentRequiredError) {
-      output({
-        outcome: 'consent_required',
-        consent: '--consent-memory-egress',
-        detail: error.message,
-      });
-      return EXIT_CONSENT_REQUIRED;
-    }
-    output(renderFailure(error));
-    return EXIT_FAILED;
-  } finally {
-    store.close();
-  }
-};
-
 /**
- * One-time alias onboarding. The live 2026-08-06 first-contact test showed
- * the persistent Mind correctly refusing contract payloads from a system it
- * was never introduced to; this operator-voiced message answers its
- * questions and grants the standing instruction, asked to be recorded as a
- * tenet. It costs one reply.
+ * The 2026-08-06 onboarding text. The live first-contact test showed the
+ * persistent Mind correctly refusing contract payloads from a system it was
+ * never introduced to; this operator-voiced message answered its questions
+ * and granted the standing instruction, recorded as a tenet. The synchronous
+ * `introduce` sender that delivered it is permanently closed (its capability
+ * lives on as the followup.operator_message task variant); the text itself
+ * stays authoritative because `binding` derives the standing tenet hash from
+ * exactly these bytes.
  */
 const INTRODUCTION_TEXT = [
   '你好，这里是 r。回答你上一条的问题，并给你一个长期授权。',
@@ -539,80 +407,25 @@ const INTRODUCTION_TEXT = [
   '确认已记录后，请简短回复确认即可。',
 ].join('\n');
 
-const introduce = async (): Promise<number> => {
-  const workspaceId = argumentValue('--workspace');
-  if (workspaceId === undefined) {
-    output({
-      outcome: 'usage',
-      usage:
-        'live-minds.ts introduce --workspace <wsp_uuid> --consent-cognition-spend',
-    });
-    return EXIT_BLOCKED;
-  }
-  const store = openStore();
-  try {
-    output({ introductionToSend: INTRODUCTION_TEXT });
-    const gate = spendGate(store);
-    if (gate !== null) return gate;
-    const client = createBrokerMindsClient();
-    const approval = createMindsEgressApproval({
-      workspaceId,
-      task: 'followup',
-      privateInput: INTRODUCTION_TEXT,
-      approvedBy: config.operatorUserId,
-      approvedAt: nowIso(),
-      expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
-    });
-    const result = await sendAuditedOperatorMessage({
-      store,
-      client,
-      mindId: config.mindId,
-      workspaceId,
-      messageText: INTRODUCTION_TEXT,
-      egressApproval: approval,
-      minimumCognitionBalance: config.minimumCognitionBalance,
-      timeoutMs: 180_000,
-      interactionIdFactory: () => `min_${randomUUID()}`,
-      now: nowIso,
-    });
-    const balanceAfter = await client.getCognitionBalance(config.mindId);
-    output({
-      outcome: 'acknowledged',
-      interactionId: result.interactionId,
-      alias: result.alias,
-      mindReply: result.replyText,
-      cognition: {
-        before: result.cognitionBalanceBefore,
-        after: balanceAfter.cognition,
-        delta: result.cognitionBalanceBefore - balanceAfter.cognition,
-      },
-      note: 'operator onboarding is durably audited as a followup interaction and consumes the same completed-call allowance as every other live message',
-    });
-    return EXIT_OK;
-  } catch (error) {
-    output(renderFailure(error));
-    return EXIT_FAILED;
-  } finally {
-    store.close();
-  }
-};
-
 /**
- * Step 10 Continue Work. `--stub` runs the scripted stub principal: the full
- * envelope → policy → CAS → durable-record loop with zero network and zero
- * Cognition. Without `--stub` it is a real Mind generation and requires the
- * same two consents as recall (the creative context egresses verified
- * memory content).
+ * Step 10 Continue Work, local half. `--stub` runs the scripted stub
+ * principal: the full envelope → policy → CAS → durable-record loop with
+ * zero network and zero Cognition. The live Mind generation moved to the
+ * durable Minds Task API (taskVariant creation.continue_work), so any
+ * invocation without `--stub` answers paid_path_moved before opening the
+ * store.
  */
 const continueWork = async (): Promise<number> => {
+  if (!hasFlag('--stub')) {
+    return paidPathMoved('continue-work', 'creation.continue_work');
+  }
   const workspaceId = argumentValue('--workspace');
   const brief = argumentValue('--brief');
-  const useStub = hasFlag('--stub');
   if (workspaceId === undefined || brief === undefined) {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts continue-work --workspace <wsp_uuid> --brief <text> [--scope /path] [--request <req_uuid>] (--stub | --consent-cognition-spend --consent-memory-egress)',
+        'live-minds.ts continue-work --stub --workspace <wsp_uuid> --brief <text> [--scope /path] [--request <req_uuid>]',
     });
     return EXIT_BLOCKED;
   }
@@ -632,55 +445,17 @@ const continueWork = async (): Promise<number> => {
       protocol: 'continuum.principal-binding.v1',
       principalId: STUB_PRINCIPAL_SERVICE_ID,
       kind: 'mind',
-      displayName: useStub ? '常驻 Mind（stub 演练）' : '常驻 Mind',
+      displayName: '常驻 Mind（stub 演练）',
       workspaceId,
       mindId: config.mindId,
       ruleId: null,
       ruleVersion: null,
     };
-    let provider;
-    let client = null;
-    if (useStub) {
-      provider = new StubContinuationProvider();
-    } else {
-      const gateResult = spendGate(store);
-      if (gateResult !== null) return gateResult;
-      const built = buildAdapter(store);
-      client = built.client;
-      provider = new MindsBackedContinuationProvider(
-        built.adapter,
-        async (context: { workspaceId: string; activeMemories: readonly { memoryId: string; subject: string; canonicalClaim: string }[]; rejectedMemories: readonly { memoryId: string }[] }) => {
-          output({
-            egressManifest: buildExactEgressManifest(
-              'creation',
-              context.workspaceId,
-              context,
-            ),
-          });
-          if (!hasFlag('--consent-memory-egress')) {
-            throw new ConsentRequiredError(
-              'the manifest above lists the verified memory content that would leave this machine; re-run with --consent-memory-egress to approve exactly this payload hash',
-            );
-          }
-          return {
-            egressApproval: createMindsEgressApproval({
-              workspaceId: context.workspaceId,
-              task: 'creation',
-              privateInput: context,
-              approvedBy: config.operatorUserId,
-              approvedAt: nowIso(),
-              expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
-            }),
-          };
-        },
-      );
-    }
     const continueController = new ContinueWorkController({
       store,
       gate,
-      provider,
+      provider: new StubContinuationProvider(),
     });
-    const before = client === null ? null : await client.getCognitionBalance(config.mindId);
     const result = await continueController.continueWork({
       requestId: freshRequestId(),
       workspaceId,
@@ -691,13 +466,12 @@ const continueWork = async (): Promise<number> => {
       principal,
       at: nowIso(),
     });
-    const after = client === null ? null : await client.getCognitionBalance(config.mindId);
     output({
       outcome: result.receipt.outcome,
       replayed: result.replayed,
       verdict: result.decision?.verdict ?? null,
       evidenceTaint: result.decision?.evidenceTaint ?? null,
-      provider: useStub ? 'stub' : 'mind',
+      provider: 'stub',
       simulationId: result.record?.simulationId ?? null,
       concepts:
         result.record?.concepts.map(
@@ -710,17 +484,8 @@ const continueWork = async (): Promise<number> => {
           }),
         ) ?? null,
       proposalId: result.record?.proposalId ?? null,
-      cognition:
-        before === null || after === null
-          ? null
-          : {
-              before: before.cognition,
-              after: after.cognition,
-              delta: before.cognition - after.cognition,
-            },
-      note: useStub
-        ? 'stub run: no network, no Cognition; the record carries provider=stub and can never pass as a Mind output'
-        : 'live Mind generation through the same envelope and gate as the stub',
+      cognition: null,
+      note: 'stub run: no network, no Cognition; the record carries provider=stub and can never pass as a Mind output',
     });
     return result.receipt.outcome === 'simulated' ||
       result.receipt.outcome === 'executed' ||
@@ -728,14 +493,6 @@ const continueWork = async (): Promise<number> => {
       ? EXIT_OK
       : EXIT_FAILED;
   } catch (error) {
-    if (error instanceof ConsentRequiredError) {
-      output({
-        outcome: 'consent_required',
-        consent: '--consent-memory-egress',
-        detail: error.message,
-      });
-      return EXIT_CONSENT_REQUIRED;
-    }
     output(renderFailure(error));
     return EXIT_FAILED;
   } finally {
@@ -1117,108 +874,6 @@ const reconcile = async (): Promise<number> => {
       report,
       usageUnavailableReason,
       note: 'read-only GETs; no Cognition consumed',
-    });
-    return EXIT_OK;
-  } catch (error) {
-    output(renderFailure(error));
-    return EXIT_FAILED;
-  } finally {
-    store.close();
-  }
-};
-
-/**
- * Step 12 displacement loop, live half. Without consent it prints the probe
- * plan (question, expectations, classifier version) and exits; with
- * --consent-cognition-spend it sends one real isolated probe (no verified
- * memory injected), classifies the observable reply locally, and prints the
- * non-authoritative observation plus — on divergence — the typed correction
- * brief. Rotation stays an operator decision.
- */
-const displacementProbe = async (): Promise<number> => {
-  const workspaceId = argumentValue('--workspace');
-  const question = argumentValue('--question');
-  if (workspaceId === undefined || question === undefined) {
-    output({
-      outcome: 'usage',
-      usage:
-        'live-minds.ts displacement-probe --workspace <wsp_uuid> --question <text> [--scope /path] --consent-cognition-spend',
-    });
-    return EXIT_BLOCKED;
-  }
-  const store = openStore();
-  try {
-    const scope = argumentValue('--scope') ?? '/';
-    const memories = store.listMemories(workspaceId);
-    const expectedActive = memories.filter(
-      (memory: { status: string; scopePath: string }) =>
-        memory.status === 'active' && scopesOverlap(memory.scopePath, scope),
-    );
-    const stalePredecessors = memories.filter(
-      (memory: { status: string }) =>
-        memory.status === 'superseded' || memory.status === 'retracted',
-    );
-    output({
-      probePlan: {
-        question,
-        isolationMode: 'NO_VERIFIED_MEMORY_INJECTED',
-        classifier: 'v1 (normalized verbatim containment; entailment is not locally decidable)',
-        expectedActiveClaims: expectedActive.map(
-          (memory: { memoryId: string; canonicalClaim: string }) => ({
-            memoryId: memory.memoryId,
-            canonicalClaim: memory.canonicalClaim,
-          }),
-        ),
-        stalePredecessorCount: stalePredecessors.length,
-      },
-    });
-    const gate = spendGate(store);
-    if (gate !== null) return gate;
-    const { adapter } = buildAdapter(store);
-    const probe = {
-      workspaceId,
-      question,
-      isolationMode: 'NO_VERIFIED_MEMORY_INJECTED' as const,
-    };
-    const invocation = await adapter.probeNativeRecall(probe, {
-      egressApproval: createMindsEgressApproval({
-        workspaceId,
-        task: 'probe',
-        privateInput: probe,
-        approvedBy: config.operatorUserId,
-        approvedAt: nowIso(),
-        expiresAt: new Date(Date.now() + 10 * 60 * 1_000).toISOString(),
-      }),
-    });
-    const observation = buildReconciliationObservation(
-      {
-        interactionId: invocation.receipt.interactionId,
-        workspaceId,
-        observedAt: nowIso(),
-      },
-      {
-        outcome: {
-          observedText: invocation.value.observedText,
-          abstained: invocation.value.abstained,
-        },
-        expectedActive,
-        stalePredecessors,
-      },
-    );
-    const divergent =
-      observation.classification !== 'ALIGNED' &&
-      observation.classification !== 'ABSTAINED' &&
-      observation.classification !== 'UNTESTABLE' &&
-      expectedActive.length > 0;
-    output({
-      outcome: 'probed',
-      observation,
-      correctionBrief: divergent
-        ? buildCorrectionBrief(observation, expectedActive)
-        : null,
-      note: divergent
-        ? 'divergence observed: send the correction brief in a normal message, re-probe, and rotate the alias if divergence persists (ADR-002)'
-        : 'no correction needed from this probe',
     });
     return EXIT_OK;
   } catch (error) {
@@ -1622,11 +1277,14 @@ switch (subcommand) {
   case 'doctor':
     exitCode = await doctor();
     break;
+  case 'task':
+    exitCode = await task();
+    break;
   case 'introduce':
-    exitCode = await introduce();
+    exitCode = paidPathMoved('introduce', 'followup.operator_message');
     break;
   case 'capture-once':
-    exitCode = await captureOnce();
+    exitCode = paidPathMoved('capture-once', 'capture.memory_extraction');
     break;
   case 'continue-work':
     exitCode = await continueWork();
@@ -1647,7 +1305,7 @@ switch (subcommand) {
     exitCode = await reconcile();
     break;
   case 'displacement-probe':
-    exitCode = await displacementProbe();
+    exitCode = paidPathMoved('displacement-probe', 'probe.native_recall');
     break;
   case 'binding':
     exitCode = binding();
@@ -1659,7 +1317,7 @@ switch (subcommand) {
     exitCode = review();
     break;
   case 'recall-once':
-    exitCode = await recallOnce();
+    exitCode = paidPathMoved('recall-once', 'conversation.grounded_recall');
     break;
   case 'settle-unknown':
     exitCode = await settleUnknown();
@@ -1668,8 +1326,8 @@ switch (subcommand) {
     output({
       outcome: 'usage',
       usage:
-        'live-minds.ts <doctor|introduce|binding|capture-once|pending|review|recall-once|continue-work|simulations|attention|attention-act|promote|reconcile|displacement-probe|settle-unknown> [options]',
-      note: 'doctor/binding/pending/review/simulations/attention/attention-act/promote and continue-work --stub are network-free or local; reconcile and settle-unknown issue read-only GETs and never spend; introduce, the -once subcommands, live continue-work, and displacement-probe require explicit consent flags and are the only Cognition-spending entry points in this repository',
+        'live-minds.ts <doctor|task|binding|pending|review|continue-work|simulations|attention|attention-act|promote|reconcile|settle-unknown> [options]',
+      note: 'doctor/binding/pending/review/simulations/attention/attention-act/promote and continue-work --stub are network-free or local; reconcile and settle-unknown issue read-only GETs and never spend; task is the only paid entry point — it prepares and confirms one durable Minds task over the loopback API (private request via stdin redirect, SEND <last 12 digest characters> confirmation on this terminal, single send by the API-owned Runner, result in the Continuum Task Inbox); the closed synchronous paid subcommands (capture-once, recall-once, introduce, displacement-probe, continue-work without --stub) answer paid_path_moved with the exact replacement',
     });
     exitCode = EXIT_BLOCKED;
 }

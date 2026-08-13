@@ -1,5 +1,6 @@
 import {
   BoundedTextSchema,
+  ActionIdSchema,
   CanonicalTimestampSchema,
   CommitmentSchema,
   GroundedAnswerSchema,
@@ -8,6 +9,11 @@ import {
   MemoryIdSchema,
   MemoryProposalSchema,
   MemoryRecordSchema,
+  MindsAuditPhaseSchema,
+  MindsAliasSchema,
+  MindsTaskPreparationIdSchema,
+  MindsTaskVariantSchema,
+  MindsTransportTaskSchema,
   PersonalTrustLensContextSchema,
   PersonalTrustLensExplanationSchema,
   Sha256DigestSchema,
@@ -23,17 +29,16 @@ import {
   type PersonalTrustLensExplanation,
   type SimulationProposal,
   type SourceEvent,
+  transportTaskForVariant,
 } from '@continuum/contracts';
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import { z } from 'zod';
 
-export const MindsTaskSchema = z.enum([
-  'capture',
-  'conversation',
-  'creation',
-  'explanation',
-  'followup',
-  'probe',
-]);
+import { MindsHistorySnapshotSchema } from './recovery.js';
+
+/** Compatibility name; the protocol authority lives in @continuum/contracts. */
+export const MindsTaskSchema = MindsTransportTaskSchema;
+export { MindsAuditPhaseSchema };
 
 export const MindsEgressApprovalSchema = z
   .object({
@@ -130,6 +135,13 @@ export const FollowUpDraftOutputSchema = z
   })
   .strict();
 
+export const OperatorMessageReplySchema = z
+  .object({
+    protocol: z.literal('continuum.operator-message-reply.v1'),
+    text: BoundedTextSchema,
+  })
+  .strict();
+
 export const NativeRecallProbeSchema = z
   .object({
     workspaceId: WorkspaceIdSchema,
@@ -146,22 +158,14 @@ export const NativeRecallProbeResultSchema = z
   })
   .strict();
 
-export const MindsAuditPhaseSchema = z.enum([
-  'STARTED',
-  'COMPLETION_UNKNOWN',
-  'COMPLETED',
-  'FAILED',
-  'REJECTED',
-]);
-
-export const MindsAuditRecordSchema = z
+export const MindsAuditRecordV1Schema = z
   .object({
     protocol: z.literal('continuum.minds-audit.v1'),
     interactionId: InteractionIdSchema,
     phase: MindsAuditPhaseSchema,
     task: MindsTaskSchema,
     workspaceId: WorkspaceIdSchema,
-    alias: z.string().regex(/^ctm-[0-9a-f]{20}-(?:capture|conversation|creation|explanation|followup|probe)$/u),
+    alias: MindsAliasSchema,
     requestSha256: Sha256DigestSchema,
     replySha256: Sha256DigestSchema.nullable(),
     replyFingerprint: Sha256DigestSchema.nullable(),
@@ -173,6 +177,83 @@ export const MindsAuditRecordSchema = z
     occurredAt: CanonicalTimestampSchema,
   })
   .strict();
+
+export const MindsAuditRecordV2Schema = z
+  .object({
+    protocol: z.literal('continuum.minds-audit.v2'),
+    interactionId: InteractionIdSchema,
+    actionId: ActionIdSchema,
+    preparationId: MindsTaskPreparationIdSchema,
+    phase: MindsAuditPhaseSchema,
+    task: MindsTaskSchema,
+    taskVariant: MindsTaskVariantSchema,
+    workspaceId: WorkspaceIdSchema,
+    alias: MindsAliasSchema,
+    requestSha256: Sha256DigestSchema,
+    responseNonceSha256: Sha256DigestSchema,
+    historySnapshotBefore: MindsHistorySnapshotSchema.nullable(),
+    historySnapshotBeforeSha256: Sha256DigestSchema,
+    replySha256: Sha256DigestSchema.nullable(),
+    replyFingerprint: Sha256DigestSchema.nullable(),
+    deliveryPath: z.enum(['none', 'history_recovery']).nullable(),
+    cognitionBalanceBefore: z.number().finite().nonnegative().nullable(),
+    errorCode: z.string().min(1).max(128).nullable(),
+    occurredAt: CanonicalTimestampSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const issue = (path: string, message: string): void => {
+      context.addIssue({
+        code: 'custom',
+        path: [path],
+        message,
+      });
+    };
+    if (transportTaskForVariant(value.taskVariant) !== value.task) {
+      issue('task', 'transport task does not match task variant');
+    }
+    if (!value.alias.endsWith(`-${value.task}`)) {
+      issue('alias', 'alias suffix does not match transport task');
+    }
+    const hasReplySha = value.replySha256 !== null;
+    const hasReplyFingerprint = value.replyFingerprint !== null;
+    if (hasReplySha !== hasReplyFingerprint) {
+      issue('replySha256', 'reply digest and fingerprint must be present together');
+    }
+    if (value.phase === 'STARTED') {
+      if (value.historySnapshotBefore === null) {
+        issue('historySnapshotBefore', 'STARTED v2 audit requires its full pre-send snapshot');
+      } else if (
+        sha256CanonicalJson(value.historySnapshotBefore) !==
+        value.historySnapshotBeforeSha256
+      ) {
+        issue('historySnapshotBeforeSha256', 'STARTED snapshot digest does not match snapshot');
+      }
+      if (hasReplySha || value.deliveryPath !== 'none' || value.errorCode !== null) {
+        issue('phase', 'STARTED v2 audit cannot carry reply or error fields');
+      }
+    } else {
+      if (value.historySnapshotBefore !== null) {
+        issue('historySnapshotBefore', 'only STARTED v2 audits may carry the full history snapshot');
+      }
+      if (value.phase === 'COMPLETED') {
+        if (
+          !hasReplySha ||
+          value.deliveryPath !== 'history_recovery' ||
+          value.errorCode !== null
+        ) {
+          issue('phase', 'COMPLETED v2 audit requires one successful recovery reply');
+        }
+      } else if (hasReplySha || value.deliveryPath === 'history_recovery') {
+        issue('phase', 'only COMPLETED v2 audits may carry a recovered reply');
+      }
+    }
+  });
+
+export const MindsAuditRecordSchema = z.discriminatedUnion('protocol', [
+  MindsAuditRecordV1Schema,
+  MindsAuditRecordV2Schema,
+]);
 
 export const MindsInvocationReceiptSchema = z
   .object({
@@ -257,6 +338,9 @@ export type { PersonalTrustLensContext, PersonalTrustLensExplanation };
 export type CreativeContext = z.infer<typeof CreativeContextSchema>;
 export type FollowUpContext = z.infer<typeof FollowUpContextSchema>;
 export type NativeRecallProbe = z.infer<typeof NativeRecallProbeSchema>;
+export type OperatorMessageReply = z.infer<
+  typeof OperatorMessageReplySchema
+>;
 export type NativeRecallProbeResult = z.infer<
   typeof NativeRecallProbeResultSchema
 >;

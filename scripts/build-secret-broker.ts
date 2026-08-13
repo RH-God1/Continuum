@@ -80,6 +80,8 @@ try {
     moduleCacheRoot,
     '-framework',
     'Security',
+    '-framework',
+    'LocalAuthentication',
     '-o',
     brokerBuilding,
     resolve(nativeRoot, 'SecretBroker.swift'),

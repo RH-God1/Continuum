@@ -21,19 +21,24 @@
 `archive/2026-08-11-live-v12-retirement/` 保存切换前的 v12 数据库及精确归档清单；
 匹配 Anchor 位于
 `/Users/r/Backups/Continuum/journal-anchors/archive/2026-08-11-live-v12-retirement/`。
-该数据对仅供所有者审计和成对恢复，不参与运行、构建或验证。ADR-004 的更早历史证据束
+该数据对仅供所有者审计和成对恢复，不参与运行、构建或验证。
+`archive/2026-08-13-legacy-sync-paid-path/` 保存 Gate C 关闭后按「归档而非删除」
+移入的旧同步付费 Trust Lens Provider 工厂源码（原 `apps/api/src/live-trust-lens.ts`），
+恢复条件见其 `README.md` 与根 `ARCHIVE_MANIFEST.md`；它不参与构建、验证或运行时，
+静态单发送者门禁（`tests/minds-single-sender.test.ts`）阻止其回到产品面。ADR-004 的更早历史证据束
 仍按其 `ARCHIVE_MANIFEST.md` 登记保留于外部位置，也不参与当前产品。
 
 根门禁要求下列由当前正式文件推导的一、二级目录全部在本图中明示：
 `apps`, `apps/api`, `apps/colophon-verifier`, `apps/desktop`,
 `apps/secret-broker`, `apps/web`, `apps/worker`, `data`, `docs`, `docs/adr`,
 `docs/colophon-seal`, `docs/project-map`, `docs/superpowers`,
-`docs/superpowers/specs`, `packages`, `packages/agency`,
+`docs/superpowers/specs`, `docs/superpowers/plans`, `packages`, `packages/agency`,
 `packages/bazaar-trust-lens`, `packages/colophon`, `packages/colophon-seal`,
 `packages/continuum-memory-domain`, `packages/contracts`, `packages/controller`,
 `packages/demo-data`, `packages/memory-kernel`, `packages/minds-adapter`,
 `packages/reconciliation`, `packages/storage-sqlite`, `scripts`, `scripts/lib`,
-`tests`, `archive`, `archive/2026-08-11-live-v12-retirement`。逐文件精确投影位于
+`tests`, `archive`, `archive/2026-08-11-live-v12-retirement`,
+`archive/2026-08-13-legacy-sync-paid-path`。逐文件精确投影位于
 `docs/project-map/file-registry.json`。
 
 ## Package Map

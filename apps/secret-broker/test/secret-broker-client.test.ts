@@ -293,7 +293,7 @@ describe('agent-opaque Keychain API channel', () => {
     expect(response).toMatchObject({ outcome: 'ok', keyExposed: false });
   });
 
-  it('advertises separate read-only and admitted-effect tools', async () => {
+  it('advertises only status and read-only calls to MCP agents', async () => {
     const response = await handleMcpRequest({
       jsonrpc: '2.0',
       id: 1,
@@ -305,18 +305,16 @@ describe('agent-opaque Keychain API channel', () => {
     expect(tools.map((tool) => tool['name'])).toEqual([
       'keychain_api_status',
       'keychain_api_call',
-      'keychain_api_execute',
     ]);
-    for (const tool of tools.slice(0, 2)) {
+    for (const tool of tools) {
       expect((tool['annotations'] as Record<string, unknown>)['readOnlyHint']).toBe(true);
       expect((tool['annotations'] as Record<string, unknown>)['destructiveHint']).toBe(false);
     }
-    expect((tools[2]?.['annotations'] as Record<string, unknown>)['readOnlyHint']).toBe(
-      false,
+    expect(() => brokerCallForTool('keychain_api_execute', {})).toThrow(
+      'UNKNOWN_TOOL',
     );
-    expect((tools[2]?.['annotations'] as Record<string, unknown>)['destructiveHint']).toBe(
-      false,
-    );
+    // The native lane remains available only to the in-process durable
+    // Runner through callBroker; hiding it from MCP is not deleting it.
     expect(BROKER_ACTIONS).toEqual([
       'channel.status',
       'channel.call',
@@ -324,7 +322,7 @@ describe('agent-opaque Keychain API channel', () => {
     ]);
   });
 
-  it('maps read-only and authorized-effect tools into distinct native lanes', () => {
+  it('maps only the read-only MCP tool and rejects an agent effect request', () => {
     expect(
       brokerCallForTool('keychain_api_call', {
         provider: 'minds',
@@ -348,47 +346,16 @@ describe('agent-opaque Keychain API channel', () => {
       }),
     ).toThrow('INVALID_TOOL_ARGUMENTS');
 
-    const authorization = {
-      protocol: 'continuum.minds-broker-execution.v1',
-      interactionId: 'min_00000000-0000-0000-0000-000000000000',
-      workspaceId: 'wsp_00000000-0000-0000-0000-000000000000',
-      task: 'probe',
-      requestSha256: `sha256:${'1'.repeat(64)}`,
-      egressPayloadSha256: `sha256:${'2'.repeat(64)}`,
-      argumentsSha256: `sha256:${'3'.repeat(64)}`,
-      approvedBy: 'usr_00000000-0000-0000-0000-000000000000',
-      approvedAt: '2026-08-11T00:00:00.000Z',
-      expiresAt: '2026-08-11T00:05:00.000Z',
-    };
-    expect(
-      brokerCallForTool('keychain_api_execute', {
-        provider: 'minds',
-        operation: 'message.send',
-        arguments: {
-          alias: 'ctm-00000000000000000000-probe',
-          messageText: 'hello',
-        },
-        authorization,
-      }),
-    ).toEqual({
-      action: 'channel.execute',
-      parameters: {
-        providerId: 'minds',
-        operationId: 'message.send',
-        arguments: {
-          alias: 'ctm-00000000000000000000-probe',
-          messageText: 'hello',
-        },
-        authorization,
-      },
-    });
     expect(() =>
       brokerCallForTool('keychain_api_execute', {
         provider: 'minds',
         operation: 'message.send',
-        arguments: {},
+        arguments: {
+          alias: 'ctm-00000000000000000000-probe',
+          messageText: 'hello',
+        },
       }),
-    ).toThrow('INVALID_TOOL_ARGUMENTS');
+    ).toThrow('UNKNOWN_TOOL');
   });
 
   it('cancels an in-flight socket request through AbortSignal', async () => {

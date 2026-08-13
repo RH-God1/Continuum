@@ -401,60 +401,6 @@ export const TOOL_DEFINITIONS = Object.freeze([
       openWorldHint: true,
     },
   },
-  {
-    name: 'keychain_api_execute',
-    title: 'Execute an admitted fixed API effect',
-    description:
-      'Execute only a compiled external-effect operation through the native Broker. Requires a short-lived Continuum authorization bound to Workspace, task, request, egress payload, and exact operation arguments. Routing and credentials remain unavailable.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ...providerOperationProperties,
-        authorization: {
-          type: 'object',
-          properties: {
-            protocol: { const: 'continuum.minds-broker-execution.v1' },
-            interactionId: { type: 'string' },
-            workspaceId: { type: 'string' },
-            task: { type: 'string' },
-            requestSha256: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' },
-            egressPayloadSha256: {
-              type: 'string',
-              pattern: '^sha256:[0-9a-f]{64}$',
-            },
-            argumentsSha256: {
-              type: 'string',
-              pattern: '^sha256:[0-9a-f]{64}$',
-            },
-            approvedBy: { type: 'string' },
-            approvedAt: { type: 'string' },
-            expiresAt: { type: 'string' },
-          },
-          required: [
-            'protocol',
-            'interactionId',
-            'workspaceId',
-            'task',
-            'requestSha256',
-            'egressPayloadSha256',
-            'argumentsSha256',
-            'approvedBy',
-            'approvedAt',
-            'expiresAt',
-          ],
-          additionalProperties: false,
-        },
-      },
-      required: ['provider', 'operation', 'arguments', 'authorization'],
-      additionalProperties: false,
-    },
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true,
-    },
-  },
 ]);
 
 export const brokerCallForTool = (
@@ -479,27 +425,6 @@ export const brokerCallForTool = (
         providerId: requiredIdentifier(args, 'provider'),
         operationId: requiredIdentifier(args, 'operation'),
         arguments: asRecord(args['arguments']),
-      },
-    };
-  }
-  if (name === 'keychain_api_execute') {
-    if (
-      !hasExactKeys(args, [
-        'arguments',
-        'authorization',
-        'operation',
-        'provider',
-      ])
-    ) {
-      throw new Error('INVALID_TOOL_ARGUMENTS');
-    }
-    return {
-      action: 'channel.execute',
-      parameters: {
-        providerId: requiredIdentifier(args, 'provider'),
-        operationId: requiredIdentifier(args, 'operation'),
-        arguments: asRecord(args['arguments']),
-        authorization: asRecord(args['authorization']),
       },
     };
   }

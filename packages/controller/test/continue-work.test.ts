@@ -259,6 +259,38 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
     expect(record.concepts[0]!.respectsMemoryIds).toContain(harness.memoryId);
     expect(record.concepts.every((concept) => concept.simulation)).toBe(true);
 
+    const citedMemoryIds = [
+      ...new Set(
+        record.concepts.flatMap((concept) => [
+          ...concept.respectsMemoryIds,
+          ...concept.challengesMemoryIds,
+        ]),
+      ),
+    ].sort();
+    const citationEdges = harness.store
+      .listImpactEdges(record.workspaceId)
+      .filter(
+        (edge) =>
+          edge.from.kind === 'simulation' &&
+          edge.from.id === record.simulationId &&
+          edge.edgeKind === 'depends_on',
+      );
+    expect(citationEdges).toHaveLength(citedMemoryIds.length);
+    expect(
+      citationEdges.map((edge) => edge.to).sort((left, right) =>
+        left.id.localeCompare(right.id),
+      ),
+    ).toEqual(
+      citedMemoryIds.map((memoryId) => ({ kind: 'memory', id: memoryId })),
+    );
+    expect(
+      citationEdges.every(
+        (edge) =>
+          edge.workspaceId === record.workspaceId &&
+          edge.proposalId === record.proposalId,
+      ),
+    ).toBe(true);
+
     const stored = harness.store.getSimulationByRequestId(
       record.workspaceId,
       record.requestId,
@@ -628,7 +660,10 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
     harness.store.close();
 
     const reopened = ContinuumSQLiteStore.open({ databasePath });
-    expect(reopened.status().mode).toBe('READ_WRITE');
+    expect(
+      reopened.status().mode,
+      reopened.status().issues.join('\n'),
+    ).toBe('READ_WRITE');
     expect(
       reopened.getSimulationByRequestId(
         request.workspaceId,
@@ -636,6 +671,36 @@ describe('Step 10: the stub principal drives the whole loop at zero spend', () =
       )?.record.simulationId,
     ).toBe(result.record?.simulationId);
     reopened.close();
+
+    const missingEdge = new DatabaseSync(databasePath);
+    missingEdge.exec('DROP TRIGGER impact_edges_no_delete');
+    missingEdge.exec(
+      `DELETE FROM impact_edges WHERE from_kind = 'simulation' AND from_id = '${result.record!.simulationId}'`,
+    );
+    missingEdge.close();
+    const missingLineage = ContinuumSQLiteStore.open({ databasePath });
+    expect(missingLineage.status().mode).toBe(
+      'READ_ONLY_INTEGRITY_FAILURE',
+    );
+    expect(
+      missingLineage
+        .status()
+        .issues.some((issue) =>
+          issue.includes('required managed impact relationship'),
+        ),
+    ).toBe(true);
+    missingLineage.close();
+
+    // Restore only the disposable test pair by recreating the fixture. The
+    // missing-lineage assertion above already proved open-time failure; the
+    // existing gate-receipt tamper below remains a separate corruption case.
+    rmSync(databasePath, { force: true });
+    const replacement = await openHarness(databasePath);
+    const replacementResult = await replacement.continueWork.continueWork(
+      continuationRequest('mind'),
+    );
+    expect(replacementResult.receipt.outcome).toBe('simulated');
+    replacement.store.close();
 
     const raw = new DatabaseSync(databasePath);
     raw.exec('DROP TRIGGER gate_receipts_no_delete');

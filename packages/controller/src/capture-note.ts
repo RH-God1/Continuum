@@ -19,9 +19,6 @@ import {
   type ManualCandidatePlan,
 } from './manual-candidate.js';
 
-export const NOTE_CAPTURE_CONTROLLER_SERVICE_ID =
-  'svc_00000000-0000-4000-8000-000000000101';
-
 export const CaptureNoteInputSchema = z
   .object({
     requestId: RequestIdSchema,

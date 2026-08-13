@@ -14,6 +14,8 @@ import {
   MemoryTypeSchema,
   NullableRationaleSchema,
   MemoryIdSchema,
+  MindsTaskGateExecutionReferenceSchema,
+  ConfirmedMindsTaskPreparationSchema,
   PolicyDecisionSchema,
   PrincipalBindingSchema,
   ProposalEnvelopeSchema,
@@ -27,6 +29,7 @@ import {
   WorkspaceIdSchema,
   agencyRecordId,
   agencyRecordKind,
+  mindsCapabilityIdForVariant,
   type ActionEvent,
   type AgencyRecord,
   type ConstraintRecord,
@@ -43,6 +46,7 @@ import {
   type ProvenanceLabel,
   type SimulationRecord,
   type SourceEvent,
+  type ConfirmedMindsTaskPreparation,
 } from '@continuum/contracts';
 import {
   cloneAndFreezeJson,
@@ -88,11 +92,11 @@ import {
   type ColophonSealImportPlan,
 } from './colophon-seal-controller.js';
 import { assembleCreativeSlice } from './creative-slice.js';
-import {
-  NOTE_CAPTURE_CONTROLLER_SERVICE_ID,
-  buildNoteCapturePlan,
-} from './capture-note.js';
+import { buildNoteCapturePlan } from './capture-note.js';
 import { deterministicId } from './ids.js';
+import { buildMindsTaskConfirmationPresentation } from './minds-task-coordinator.js';
+import type { MindsTaskPreparationPreview } from './minds-task-preparation.js';
+import { NOTE_CAPTURE_CONTROLLER_SERVICE_ID } from './service-identities.js';
 import { evaluateProposal, type PolicyStoredInputs } from './policy.js';
 import {
   actionExecutionPresentation,
@@ -440,6 +444,22 @@ export const GateConfirmationSchema = z
   .strict();
 
 export type GateConfirmation = z.infer<typeof GateConfirmationSchema>;
+
+const GateDeferredMindsActionRequestSchema = z
+  .object({
+    current: z.unknown(),
+    preparation: ConfirmedMindsTaskPreparationSchema,
+    principal: PrincipalBindingSchema,
+    at: CanonicalTimestampSchema,
+  })
+  .strict();
+
+export interface GateDeferredMindsActionRequest {
+  readonly current: MindsTaskPreparationPreview;
+  readonly preparation: ConfirmedMindsTaskPreparation;
+  readonly principal: PrincipalBinding;
+  readonly at: string;
+}
 
 export interface GateExecution {
   readonly receipt: ExecutionReceipt;
@@ -1026,6 +1046,104 @@ export class ProposalGate {
     });
   }
 
+  /**
+   * Compile one already confirmed Minds Preparation into the generic Action
+   * plane without putting its private Provider request into Gate authority.
+   */
+  compileDeferredMindsActionRequest(
+    rawRequest: GateDeferredMindsActionRequest,
+  ): CompiledProposal {
+    const request = GateDeferredMindsActionRequestSchema.parse(rawRequest);
+    const preparation = request.preparation;
+    const current = request.current as MindsTaskPreparationPreview;
+    const capability =
+      findCapability(
+        mindsCapabilityIdForVariant(preparation.taskVariant),
+      ) ?? fail('deferred Minds target capability is absent');
+    if (
+      capability.dispatch !== 'deferred-action' ||
+      capability.effectDomain !== 'external_egress' ||
+      capability.requiredApprover !== 'owner_human' ||
+      !capability.allowedPrincipals.includes('human')
+    ) {
+      fail('deferred Minds target capability is not admissible');
+    }
+    if (
+      request.principal.kind !== 'human' ||
+      request.principal.workspaceId !== preparation.workspaceId ||
+      current.workspaceId !== preparation.workspaceId ||
+      current.requestId !== preparation.requestId ||
+      current.taskVariant !== preparation.taskVariant ||
+      current.requestSha256 !== preparation.requestSha256 ||
+      request.at !== preparation.confirmedAt
+    ) {
+      fail('deferred Minds request does not bind the exact confirmed Preparation');
+    }
+    const input = MindsTaskGateExecutionReferenceSchema.parse({
+      kind: 'action.request',
+      requestId: preparation.requestId,
+      actionId: preparation.actionId,
+      capabilityId: capability.capabilityId,
+      params: {
+        protocol: 'continuum.minds-task-action-params.v1',
+        preparationId: preparation.preparationId,
+        preparationSha256: sha256CanonicalJson(preparation),
+        transportTask: preparation.transportTask,
+        taskVariant: preparation.taskVariant,
+        payloadSha256: preparation.payloadSha256,
+        prepareRequestSha256: preparation.prepareRequestSha256,
+        requestSha256: preparation.requestSha256,
+        renderedManifestSha256: preparation.renderedManifestSha256,
+        sendBy: preparation.sendBy,
+      },
+      effectKey: `minds-task:${preparation.actionId}`,
+      goalId: null,
+      taskId: null,
+      scopePath: '/',
+    });
+    const evidenceMemoryIds = preparation.selectedMemoryBindings.map(
+      ({ memoryId }) => memoryId,
+    );
+    const evidence = this.#continuationEvidence(
+      preparation.workspaceId,
+      evidenceMemoryIds,
+    );
+    const compiled = this.#compile({
+      request: {
+        requestId: preparation.requestId,
+        workspaceId: preparation.workspaceId,
+        principal: request.principal,
+        at: request.at,
+      },
+      capabilityId: 'action.request',
+      input: input as unknown as JsonValue,
+      evidenceMemoryIds,
+      evidence,
+    });
+    const confirmationPresentation = buildMindsTaskConfirmationPresentation({
+      current,
+      safetyPolicy: preparation.safetyPolicy,
+    }) as unknown as ConfirmationPresentation;
+    const confirmationPresentationSha256 = sha256CanonicalJson(
+      confirmationPresentation,
+    );
+    if (
+      confirmationPresentationSha256 !== preparation.renderedManifestSha256 ||
+      sha256CanonicalJson(
+        (confirmationPresentation as unknown as {
+          readonly runtimeAuthorization: JsonValue;
+        }).runtimeAuthorization,
+      ) !== sha256CanonicalJson(preparation.runtimeAuthorization)
+    ) {
+      fail('deferred Minds request does not bind the exact confirmation presentation');
+    }
+    return Object.freeze({
+      ...compiled,
+      confirmationPresentation,
+      confirmationPresentationSha256,
+    });
+  }
+
   /** Executing an authorized action: attempt, effect, independent verify. */
   compileActionExecution(
     rawRequest: GateActionExecutionRequest,
@@ -1275,14 +1393,19 @@ export class ProposalGate {
         `proposal taint ${proposal.evidenceTaint} does not re-derive from stored evidence (${rederived})`,
       );
     }
+    const effectiveCapabilityId = this.#effectivePolicyCapabilityId(
+      proposal,
+      compiled.input,
+    );
     return evaluateProposal(
       proposal,
       decidedAtIso,
       this.#storedInputs(
-        proposal,
+        { ...proposal, capabilityId: effectiveCapabilityId },
         this.#scopeForProposal(compiled.input),
         decidedAtIso,
       ),
+      { effectiveCapabilityId },
     );
   }
 
@@ -1334,8 +1457,12 @@ export class ProposalGate {
      * ordinary operational drift, so it voids (re-derivable) instead of
      * throwing (corruption).
      */
-    const currentStoredInputs = this.#storedInputs(
+    const effectiveCapabilityId = this.#effectivePolicyCapabilityId(
       proposal,
+      executionInput,
+    );
+    const currentStoredInputs = this.#storedInputs(
+      { ...proposal, capabilityId: effectiveCapabilityId },
       this.#scopeForProposal(executionInput),
       now,
     );
@@ -1343,6 +1470,7 @@ export class ProposalGate {
       proposal,
       decision.decidedAt,
       currentStoredInputs,
+      { effectiveCapabilityId },
     );
     /**
      * Drift and forgery are different failures and must stay distinguishable.
@@ -2925,9 +3053,44 @@ export class ProposalGate {
       createdAt: now,
     } as unknown as SimulationRecord);
     const built = parts.receipt(outcome, `simulation ${record.simulationId}`);
+    const citedMemoryIds = [
+      ...new Set(
+        record.concepts.flatMap((concept) => [
+          ...concept.respectsMemoryIds,
+          ...concept.challengesMemoryIds,
+        ]),
+      ),
+    ].sort((left, right) => left.localeCompare(right));
+    if (citedMemoryIds.length > 64) {
+      return parts.finish(
+        parts.receipt(
+          'failed',
+          `simulation cites ${String(citedMemoryIds.length)} memories; the exact impact lineage limit is 64 and citations cannot be truncated`,
+        ),
+      );
+    }
+    const impactEdges = citedMemoryIds.map((memoryId) =>
+      ImpactEdgeSchema.parse({
+        protocol: 'continuum.impact-edge.v1',
+        impactEdgeId: deterministicId('ime', 'continuum.impact-edge.v1', [
+          proposal.proposalId,
+          'simulation-memory',
+          record.simulationId,
+          memoryId,
+        ]),
+        workspaceId: proposal.workspaceId,
+        from: { kind: 'simulation', id: record.simulationId },
+        to: { kind: 'memory', id: memoryId },
+        edgeKind: 'depends_on',
+        detail: 'the simulation explicitly cited this active memory',
+        proposalId: proposal.proposalId,
+        createdAt: now,
+      }),
+    );
     try {
       this.#store.commitSimulationRecord({
         record,
+        impactEdges,
         proposal,
         decision,
         receipt: built,
@@ -3110,10 +3273,89 @@ export class ProposalGate {
         eventIds,
       );
       if (plan.events.length === 0) {
+        const expectedRelationships = [
+          {
+            from: { kind: 'memory', id: plan.result.memoryId },
+            to: { kind: 'source', id: plan.result.sourceEventId },
+            edgeKind: 'derived_from',
+          },
+          ...(isNote
+            ? []
+            : [
+                {
+                  from: { kind: 'source', id: plan.result.sourceEventId },
+                  to: {
+                    kind: 'simulation',
+                    id: record['simulationId'] as string,
+                  },
+                  edgeKind: 'derived_from',
+                },
+              ]),
+        ] as const;
+        const storedEdges = this.#store.listImpactEdges(
+          parts.proposal.workspaceId,
+        );
+        for (const expected of expectedRelationships) {
+          const matches = storedEdges.filter(
+            (edge) =>
+              edge.from.kind === expected.from.kind &&
+              edge.from.id === expected.from.id &&
+              edge.to.kind === expected.to.kind &&
+              edge.to.id === expected.to.id &&
+              edge.edgeKind === expected.edgeKind,
+          );
+          if (matches.length !== 1) {
+            return fail(
+              `${what} replay is missing its exact impact lineage; integrity recovery is required`,
+            );
+          }
+        }
         return parts.finish(built, plan.result);
+      }
+      const impactEdges: ImpactEdge[] = [
+        ImpactEdgeSchema.parse({
+          protocol: 'continuum.impact-edge.v1',
+          impactEdgeId: deterministicId('ime', 'continuum.impact-edge.v1', [
+            parts.proposal.proposalId,
+            'manual-memory-source',
+            plan.result.memoryId,
+            plan.result.sourceEventId,
+          ]),
+          workspaceId: parts.proposal.workspaceId,
+          from: { kind: 'memory', id: plan.result.memoryId },
+          to: { kind: 'source', id: plan.result.sourceEventId },
+          edgeKind: 'derived_from',
+          detail: 'the memory candidate is derived from this owner-authored source',
+          proposalId: parts.proposal.proposalId,
+          createdAt: built.completedAt,
+        }),
+      ];
+      if (!isNote) {
+        impactEdges.push(
+          ImpactEdgeSchema.parse({
+            protocol: 'continuum.impact-edge.v1',
+            impactEdgeId: deterministicId('ime', 'continuum.impact-edge.v1', [
+              parts.proposal.proposalId,
+              'promotion-source-simulation',
+              plan.result.sourceEventId,
+              record['simulationId'] as string,
+            ]),
+            workspaceId: parts.proposal.workspaceId,
+            from: { kind: 'source', id: plan.result.sourceEventId },
+            to: {
+              kind: 'simulation',
+              id: record['simulationId'] as string,
+            },
+            edgeKind: 'derived_from',
+            detail: 'the owner-authored source adopts a concept from this simulation',
+            proposalId: parts.proposal.proposalId,
+            createdAt: built.completedAt,
+          }),
+        );
       }
       this.#store.commitDomainEventsWithGateReceipt({
         events: plan.events,
+        impactEdges,
         proposal: parts.proposal,
         decision: parts.decision,
         receipt: built,
@@ -3687,6 +3929,28 @@ export class ProposalGate {
     return simulation.provider === 'mind' || simulation.provider === 'stateless'
       ? 'external_untrusted'
       : sourceTaint;
+  }
+
+  #effectivePolicyCapabilityId(
+    proposal: ProposalEnvelope,
+    input: JsonValue,
+  ): string {
+    if (proposal.capabilityId !== 'action.request') {
+      return proposal.capabilityId;
+    }
+    const deferred = MindsTaskGateExecutionReferenceSchema.safeParse(input);
+    if (!deferred.success) return proposal.capabilityId;
+    const target = findCapability(deferred.data.capabilityId);
+    if (target === null) {
+      return fail('bounded deferred Minds Action names an absent capability');
+    }
+    if (
+      target.dispatch !== 'deferred-action' ||
+      target.effectDomain !== 'external_egress'
+    ) {
+      fail('bounded deferred Minds Action names an inadmissible capability');
+    }
+    return target.capabilityId;
   }
 
   #simulationRecordTaint(

@@ -17,6 +17,8 @@ import { DatabaseSync, constants } from 'node:sqlite';
 
 import {
   ActionEventSchema,
+  ActionIdSchema,
+  ActionStateSchema,
   AgencyEventSchema,
   AgencyRecordSchema,
   MANUAL_CANDIDATE_RECEIPT_VERBS,
@@ -28,6 +30,7 @@ import {
   ColophonProjectIdSchema,
   ColophonProjectProjectionSchema,
   ConflictKeySchema,
+  ConfirmedMindsTaskPreparationSchema,
   EventIdSchema,
   EvidenceBindingSchema,
   ExecutionReceiptSchema,
@@ -40,16 +43,24 @@ import {
   MemoryRecordSchema,
   ImpactEdgeSchema,
   MindsPrincipalBindingSchema,
+  MindsOperationalResultSchema,
+  MindsTaskControlKindSchema,
+  MindsTaskControlEventSchema,
+  MindsTaskGateExecutionReferenceSchema,
+  MindsTaskNotificationEventSchema,
   OperationIdSchema,
   OutcomeObservationSchema,
   PolicyDecisionSchema,
+  AnyPersonalTrustLensRecordSchema,
   PersonalTrustLensExplanationRecordSchema,
+  type AnyPersonalTrustLensRecord,
   PrincipalIdSchema,
   ProposalIdSchema,
   ProposalEnvelopeSchema,
   RequestIdSchema,
   ServiceIdSchema,
   Sha256DigestSchema,
+  SimulationIdSchema,
   SimulationRecordSchema,
   SourceEventIdSchema,
   SourceEventSchema,
@@ -60,7 +71,9 @@ import {
   agencyRecordKind,
   agencyRecordStatus,
   agencyStatusTransitionAllowed,
+  mindsCapabilityIdForVariant,
   type ActionEvent,
+  type ActionState,
   type AgencyEvent,
   type AgencyRecord,
   type AgencyRecordKind,
@@ -77,14 +90,27 @@ import {
   type MemoryConflict,
   type MemoryRecord,
   type MindsPrincipalBinding,
+  type CanonicalJsonObject,
+  type ConfirmedMindsTaskPreparation,
+  type MindsTaskControlEvent,
+  type MindsTaskControlKind,
+  type MindsTaskGateExecutionReference,
+  type MindsTaskNotificationEvent,
   type OutcomeObservation,
   type PolicyDecision,
-  type PersonalTrustLensExplanationRecord,
   type ProposalEnvelope,
   type SimulationRecord,
   type SourceEvent,
   type WorkspaceOperatorBinding,
+  GROUNDED_TASK_SELECTION_POLICY,
+  GroundedMemoryContextSchema,
+  MemoryProposalSchema,
+  PersonalTrustLensExplanationSchema,
+  PersonalTrustLensTaskDisclosureSchema,
+  PersonalTrustLensTaskRecordSchema,
+  SimulationProposalSchema,
 } from '@continuum/contracts';
+import { z } from 'zod';
 import {
   assertColophonLineageEventIntegrity,
   reduceColophonLineageEvent,
@@ -105,6 +131,7 @@ import {
   cloneAndFreezeJson,
   createJournalEvent,
   sha256CanonicalJson,
+  sha256Utf8,
   type AppendResult,
   type JournalEvent,
   type JsonValue,
@@ -124,9 +151,16 @@ import {
   type MemoryDomainEventType,
 } from './domain-event.js';
 import {
+  verifyLegacyImpactLineageRepairAnchorAuthority,
+  verifyLegacyImpactLineageRepairPrimaryAuthority,
+} from './legacy-impact-lineage-repair.js';
+import {
   CONTINUUM_SQLITE_APPLICATION_ID,
   CONTINUUM_SQLITE_SCHEMA,
+  CONTINUUM_SQLITE_SCHEMA_V14_TASK_AUTHORITY,
   CONTINUUM_SQLITE_SCHEMA_VERSION,
+  CONTINUUM_SQLITE_V13_TO_V14,
+  CONTINUUM_SQLITE_V13_TO_V14_BODY,
   CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK,
   CONTINUUM_SQLITE_V3_TO_V4,
   CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION,
@@ -167,6 +201,9 @@ const jsonObject = (value: string, context: string): JsonValue => {
   }
   return cloneAndFreezeJson(parsed) as JsonValue;
 };
+
+const canonicalEquals = (left: unknown, right: unknown): boolean =>
+  canonicalJson(left as JsonValue) === canonicalJson(right as JsonValue);
 
 export interface GateReceiptBundle {
   readonly proposal: ProposalEnvelope;
@@ -268,6 +305,88 @@ const SIMULATION_DISPATCH_OUTCOMES: ReadonlySet<string> = new Set([
   'executed',
   'confirmed_executed',
 ]);
+
+interface ExpectedImpactRelationship {
+  readonly fromKind: ImpactEdge['from']['kind'];
+  readonly fromId: string;
+  readonly toKind: ImpactEdge['to']['kind'];
+  readonly toId: string;
+  readonly edgeKind: ImpactEdge['edgeKind'];
+}
+
+interface VerifiedManualCandidateReceipt {
+  readonly disposition: 'fresh' | 'replayed';
+  readonly memoryId: string;
+  readonly sourceEventId: string;
+}
+
+interface ExpectedManagedLineage extends ExpectedImpactRelationship {
+  readonly workspaceId: string;
+  readonly proposalId: string;
+  readonly capabilityId: string;
+  readonly createdAt: string;
+}
+
+const impactRelationshipKey = (
+  relationship: ExpectedImpactRelationship,
+): string =>
+  [
+    relationship.fromKind,
+    relationship.fromId,
+    relationship.toKind,
+    relationship.toId,
+    relationship.edgeKind,
+  ].join('\0');
+
+const isManagedLineageRelationship = (
+  relationship: ExpectedImpactRelationship,
+): boolean =>
+  (relationship.fromKind === 'simulation' &&
+    relationship.toKind === 'memory' &&
+    relationship.edgeKind === 'depends_on') ||
+  (relationship.fromKind === 'memory' &&
+    relationship.toKind === 'source' &&
+    relationship.edgeKind === 'derived_from') ||
+  (relationship.fromKind === 'source' &&
+    relationship.toKind === 'simulation' &&
+    relationship.edgeKind === 'derived_from');
+
+const assertExactImpactRelationships = (
+  edges: readonly ImpactEdge[],
+  expected: readonly ExpectedImpactRelationship[],
+  proposal: ProposalEnvelope,
+  context: string,
+): void => {
+  if (edges.length !== expected.length) {
+    fail(
+      `${context} requires exactly ${String(expected.length)} impact edge(s), received ${String(edges.length)}`,
+    );
+  }
+  const expectedKeys = new Set(expected.map(impactRelationshipKey));
+  if (expectedKeys.size !== expected.length) {
+    fail(`${context} expected relationship set contains duplicates`);
+  }
+  const actualKeys = new Set<string>();
+  for (const edge of edges) {
+    if (
+      edge.workspaceId !== proposal.workspaceId ||
+      edge.proposalId !== proposal.proposalId
+    ) {
+      fail(`${context} impact edge crosses its proposal or Workspace`);
+    }
+    const key = impactRelationshipKey({
+      fromKind: edge.from.kind,
+      fromId: edge.from.id,
+      toKind: edge.to.kind,
+      toId: edge.to.id,
+      edgeKind: edge.edgeKind,
+    });
+    if (!expectedKeys.has(key) || actualKeys.has(key)) {
+      fail(`${context} impact edge set is not the exact causal relationship set`);
+    }
+    actualKeys.add(key);
+  }
+};
 
 /** Which current states each lifecycle transition may legally leave. */
 const ATTENTION_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -386,6 +505,16 @@ const V4_AUTHORITY_JOURNALS: readonly (readonly [string, string])[] =
     ['workspace_operator_bindings', 'binding_sequence'] as const,
   ]);
 
+/** Schema-v14 anchor payload: v4 plus all durable Minds task journals. */
+const V5_AUTHORITY_JOURNALS: readonly (readonly [string, string])[] =
+  Object.freeze([
+    ...V4_AUTHORITY_JOURNALS,
+    ['minds_task_preparations', 'preparation_sequence'] as const,
+    ['minds_task_control_events', 'control_sequence'] as const,
+    ['minds_task_notification_events', 'notification_sequence'] as const,
+    ['minds_operational_results', 'result_sequence'] as const,
+  ]);
+
 /**
  * Tables whose rows are authoritative or append-only security evidence.
  * Their writes must originate from a narrow store-controlled section and
@@ -404,6 +533,10 @@ const AUTHORITY_WRITE_TABLES = new Set([
   'attention_events',
   'minds_principal_bindings',
   'workspace_operator_bindings',
+  'minds_task_preparations',
+  'minds_task_control_events',
+  'minds_task_notification_events',
+  'minds_operational_results',
   'continuum_instance',
   'journal_anchor_bindings',
   'agency_events',
@@ -613,6 +746,180 @@ export interface StoredActionState {
   readonly updatedAt: string;
 }
 
+export interface ConfirmedMindsTaskAuthorizationInput {
+  readonly preparation: ConfirmedMindsTaskPreparation;
+  readonly actionEvents: readonly [ActionEvent, ActionEvent];
+  readonly overrideEvent: MindsTaskControlEvent | null;
+  readonly proposal: ProposalEnvelope;
+  readonly decision: PolicyDecision;
+  readonly receipt: ExecutionReceipt;
+  readonly executionInput: MindsTaskGateExecutionReference;
+}
+
+export interface MindsTaskControlCommandBase {
+  readonly workspaceId: string;
+  readonly actionId: string;
+  readonly actorId: string;
+  readonly occurredAt: string;
+}
+
+export interface MindsTaskUserControlCommandBase
+  extends MindsTaskControlCommandBase {
+  readonly requestId: string;
+}
+
+export type MindsTaskPauseCommand = MindsTaskUserControlCommandBase;
+export type MindsTaskResumeCommand = MindsTaskUserControlCommandBase;
+export type MindsTaskCheckOnceCommand = MindsTaskUserControlCommandBase;
+export type MindsTaskDispatchExpiredCommand = MindsTaskControlCommandBase;
+export interface MindsTaskDispatchBlockedCommand
+  extends MindsTaskControlCommandBase {
+  readonly reasonCode: 'MIND_BINDING_MISMATCH' | 'NONCE_PREEXISTED';
+}
+export interface MindsTaskPreflightWaitingCommand
+  extends MindsTaskControlCommandBase {
+  readonly reasonCode:
+    | 'PREFLIGHT_UNAVAILABLE'
+    | 'BALANCE_BELOW_FLOOR'
+    | 'HISTORY_SNAPSHOT_UNUSABLE';
+}
+export interface MindsTaskRecoveryWindowExhaustedCommand
+  extends MindsTaskControlCommandBase {
+  readonly startedEventId: string;
+}
+export interface MindsTaskAttentionCommand extends MindsTaskControlCommandBase {
+  readonly kind: 'attention_due' | 'circuit_opened';
+  readonly startedEventId: string;
+}
+export interface MindsTaskNotificationReadCommand
+  extends MindsTaskControlCommandBase {
+  readonly enqueuedNotificationEventIds: readonly string[];
+}
+export interface MindsTaskNotificationClaimCommand
+  extends MindsTaskControlCommandBase {
+  readonly enqueuedNotificationEventId: string;
+}
+export interface MindsTaskNotificationDeliveryCommand
+  extends MindsTaskControlCommandBase {
+  readonly claimedNotificationEventId: string;
+}
+export interface MindsTaskControlCommitResult {
+  readonly disposition: 'committed' | 'already_committed';
+}
+
+export interface MindsTaskProjection {
+  readonly preparation: ConfirmedMindsTaskPreparation;
+  readonly actionState: ActionState;
+  readonly latestAudit: CanonicalJsonObject | null;
+  readonly latestControlKind: MindsTaskControlKind | null;
+  readonly paused: boolean;
+  readonly dispatchEligibility:
+    | 'eligible'
+    | 'waiting'
+    | 'expired'
+    | 'blocked'
+    | 'not_applicable';
+  readonly recoveryAutomation:
+    | 'not_started'
+    | 'running'
+    | 'paused'
+    | 'exhausted'
+    | 'terminal';
+  readonly resultRef: { readonly kind: string; readonly id: string } | null;
+  readonly unread: boolean;
+  readonly revisionVector: readonly number[];
+}
+
+export interface MindsTaskProjectionCursor {
+  readonly createdAt: string;
+  readonly actionId: string;
+}
+
+export interface BeginConfirmedMindsTaskAttemptInput {
+  readonly event: ActionEvent;
+  readonly startedAudit: AppendMindsAuditInput;
+}
+
+/**
+ * Storage-shaped Runner claim, structurally identical to the controller's
+ * MindsTaskClaim so the API can hand the Store to the Runner directly. The
+ * recovered task's `startedAudit` is the raw durable v2 record; the
+ * controller re-parses it with the adapter schema before trusting it.
+ */
+export interface StoredRecoverableMindsTask {
+  readonly projection: MindsTaskProjection;
+  readonly authorizationProposalId: string;
+  readonly startedEventId: string;
+  readonly startedAt: string;
+  readonly interactionId: string;
+  readonly startedAudit: CanonicalJsonObject;
+  /** Count of durable reconciling events so far — the next cycle ordinal. */
+  readonly recoveryCycleOrdinal: number;
+  readonly recoveryMode?: 'automatic' | 'check_once';
+  readonly checkOnceRequestId?: string;
+}
+
+export type StoredMindsTaskClaim =
+  | {
+      readonly disposition: 'dispatch_allowed';
+      readonly task: {
+        readonly projection: MindsTaskProjection;
+        readonly authorizationProposalId: string;
+      };
+    }
+  | {
+      readonly disposition: 'recover_only';
+      readonly task: StoredRecoverableMindsTask;
+    }
+  | { readonly disposition: 'none' };
+
+export interface CommitInitialMindsTaskUnknownStoreInput {
+  readonly actionId: string;
+  readonly interactionId: string;
+  readonly unknownSettlementEvent: ActionEvent;
+  readonly unknownAudit: AppendMindsAuditInput;
+}
+
+export interface BeginMindsTaskReconciliationStoreInput {
+  readonly actionId: string;
+  readonly reconcilingEvent: ActionEvent;
+}
+
+export interface FinishMindsTaskReconciliationUnknownStoreInput {
+  readonly actionId: string;
+  readonly unknownSettlementEvent: ActionEvent;
+}
+
+export interface CommitMindsTaskRecoveryCandidateStoreInput {
+  readonly task: {
+    readonly projection: MindsTaskProjection;
+    readonly authorizationProposalId: string;
+    readonly interactionId: string;
+    readonly startedAudit: unknown;
+  };
+  readonly result: JsonValue;
+  readonly replySha256: string;
+  readonly replyFingerprint: string;
+  readonly completedAudit: AppendMindsAuditInput;
+  readonly settledEvent: ActionEvent;
+  readonly observation: unknown;
+  readonly recoveredAt: string;
+}
+
+export interface CommitMindsTaskRecoveryInvalidStoreInput {
+  readonly task: {
+    readonly projection: MindsTaskProjection;
+    readonly authorizationProposalId: string;
+    readonly interactionId: string;
+    readonly startedAudit: unknown;
+  };
+  readonly replySha256: string;
+  readonly replyFingerprint: string;
+  readonly failedAudit: AppendMindsAuditInput;
+  readonly settledEvent: ActionEvent;
+  readonly recoveredAt: string;
+}
+
 const HUMAN_EVENT_TYPES = new Set<MemoryDomainEventType>([
   'MEMORY_APPROVED',
   'MEMORY_REJECTED',
@@ -647,6 +954,12 @@ export interface SQLiteStoreOptions {
    * schema. Ordinary opens fail before any writable connection is created.
    */
   readonly allowSchemaMigration?: boolean;
+  /**
+   * Fail before a writable SQLite handle is created unless Schema 14 task
+   * authority is already available. This is stronger than merely opening a
+   * compatible v13 store and discovering a missing table later.
+   */
+  readonly requireMindsTaskAuthority?: boolean;
   readonly timeoutMs?: number;
   /** Trusted host clock; injectable only for deterministic offline tests. */
   readonly clock?: () => string;
@@ -716,6 +1029,9 @@ interface ParsedMindsAuditInput {
   readonly workspaceId: string;
   readonly replyFingerprint: string | null;
   readonly createdAt: string;
+  readonly actionId: string | null;
+  readonly preparationId: string | null;
+  readonly taskVariant: string | null;
   readonly record: JsonValue;
   readonly recordDigest: string;
 }
@@ -749,6 +1065,10 @@ export interface AppendMindsAuditInput {
   readonly workspaceId: string;
   readonly replyFingerprint: string | null;
   readonly createdAt: string;
+  /** Schema-14 v2 indexes. They must be supplied together or all omitted. */
+  readonly actionId?: string;
+  readonly preparationId?: string;
+  readonly taskVariant?: string;
   readonly record: JsonValue;
 }
 
@@ -807,7 +1127,7 @@ export interface CommitPersonalTrustLensExplanationInput {
 
 export interface StoredPersonalTrustLensExplanation {
   readonly explanationSequence: number;
-  readonly record: PersonalTrustLensExplanationRecord;
+  readonly record: AnyPersonalTrustLensRecord;
 }
 
 export interface PersonalTrustLensCommitResult {
@@ -901,6 +1221,11 @@ export interface StoreStatus {
   readonly mode: StoreMode;
   readonly databasePath: string;
   readonly authorityIntegrity: 'verified' | 'failed' | 'closed';
+  readonly schemaCapabilities: {
+    readonly mindsTaskAuthority:
+      | 'available_schema_14'
+      | 'unavailable_schema_13';
+  };
   readonly issues: readonly string[];
   readonly eventCount: number;
   readonly workspaceCount: number;
@@ -963,13 +1288,186 @@ export interface RawAuthorityRow {
 }
 
 const MIGRATABLE_SCHEMA_VERSIONS = new Set([
-  2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+  2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
 ]);
+
+type SQLiteSchemaProfile =
+  | 'existing_v13_compat'
+  | 'current_v14'
+  | 'migrate_v13_to_v14';
 
 type V3MigrationShape =
   | 'released_v3'
   | 'committed_v4_with_stale_v3_stamp'
   | 'inconsistent';
+
+type V14MigrationShape =
+  | 'released_pre_v14'
+  | 'committed_v14_with_stale_stamp'
+  | 'inconsistent';
+
+interface V14TaskSchemaObject {
+  readonly type: string;
+  readonly name: string;
+  readonly tableName: string;
+  readonly sql: string | null;
+}
+
+const V14_TASK_AUTHORITY_TABLES = Object.freeze([
+  'minds_task_preparations',
+  'minds_task_control_events',
+  'minds_task_notification_events',
+  'minds_operational_results',
+] as const);
+
+let expectedV14TaskSchemaObjects: readonly V14TaskSchemaObject[] | null = null;
+
+const readV14TaskSchemaObjects = (
+  database: DatabaseSync,
+): readonly V14TaskSchemaObject[] =>
+  (
+    database
+      .prepare(
+        `SELECT type, name, tbl_name, sql
+         FROM sqlite_schema
+         WHERE tbl_name IN (
+           'minds_task_preparations', 'minds_task_control_events',
+           'minds_task_notification_events', 'minds_operational_results'
+         ) OR name = 'mind_audit_v2_action_phase'
+         ORDER BY type, name`,
+      )
+      .all() as SQLiteRow[]
+  ).map((row) => ({
+    type: rowString(row, 'type'),
+    name: rowString(row, 'name'),
+    tableName: rowString(row, 'tbl_name'),
+    // SQLite preserves harmless authoring indentation in sqlite_schema. The
+    // security-relevant shape is the token stream, so compare a stable
+    // whitespace-normalized form while retaining every keyword, predicate,
+    // CHECK expression, column and RAISE body.
+    sql:
+      row['sql'] === null
+        ? null
+        : rowString(row, 'sql').replace(/\s+/gu, ' ').trim(),
+  }));
+
+const referenceV14TaskSchemaObjects = (): readonly V14TaskSchemaObject[] => {
+  if (expectedV14TaskSchemaObjects !== null) {
+    return expectedV14TaskSchemaObjects;
+  }
+  const reference = new DatabaseSync(':memory:');
+  try {
+    reference.exec(`
+      CREATE TABLE mind_audit_events (
+        audit_sequence INTEGER PRIMARY KEY,
+        interaction_id TEXT NOT NULL,
+        phase TEXT NOT NULL,
+        task TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        reply_fingerprint TEXT,
+        action_id TEXT,
+        preparation_id TEXT,
+        task_variant TEXT,
+        record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+        record_digest TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (interaction_id, phase)
+      ) STRICT;
+      CREATE UNIQUE INDEX mind_audit_v2_action_phase
+        ON mind_audit_events (workspace_id, action_id, phase)
+        WHERE action_id IS NOT NULL;
+      ${CONTINUUM_SQLITE_SCHEMA_V14_TASK_AUTHORITY}
+    `);
+    expectedV14TaskSchemaObjects = readV14TaskSchemaObjects(reference);
+    return expectedV14TaskSchemaObjects;
+  } finally {
+    reference.close();
+  }
+};
+
+const v14TaskAuthoritySchemaIssues = (
+  database: DatabaseSync,
+): readonly string[] => {
+  const issues: string[] = [];
+  const auditColumns = new Map(
+    (
+      database
+        .prepare("PRAGMA table_xinfo('mind_audit_events')")
+        .all() as SQLiteRow[]
+    ).map((row) => [rowString(row, 'name'), row] as const),
+  );
+  for (const columnName of ['action_id', 'preparation_id', 'task_variant']) {
+    const column = auditColumns.get(columnName);
+    if (
+      column === undefined ||
+      rowString(column, 'type').toUpperCase() !== 'TEXT' ||
+      rowNumber(column, 'notnull') !== 0 ||
+      rowNumber(column, 'pk') !== 0 ||
+      rowNumber(column, 'hidden') !== 0
+    ) {
+      issues.push(`mind_audit_events.${columnName} shape mismatch`);
+    }
+  }
+  const auditTable = database
+    .prepare(
+      `SELECT sql FROM sqlite_schema
+       WHERE type = 'table' AND name = 'mind_audit_events'`,
+    )
+    .get() as SQLiteRow | undefined;
+  const auditTableSql =
+    auditTable === undefined || auditTable['sql'] === null
+      ? ''
+      : rowString(auditTable, 'sql').replace(/\s+/gu, ' ').trim();
+  const v2IndexCoherenceConstraint =
+    'CHECK ( (action_id IS NULL AND preparation_id IS NULL AND task_variant IS NULL) OR (action_id IS NOT NULL AND preparation_id IS NOT NULL AND task_variant IS NOT NULL) )';
+  if (!auditTableSql.includes(v2IndexCoherenceConstraint)) {
+    issues.push('mind_audit_events v2 all-or-none index constraint is missing');
+  }
+  const expectedObjects = referenceV14TaskSchemaObjects();
+  const actualObjects = readV14TaskSchemaObjects(database);
+  if (canonicalJson(actualObjects) !== canonicalJson(expectedObjects)) {
+    issues.push('task journal table/index/trigger manifest mismatch');
+  }
+  return issues;
+};
+
+const v14MigrationShape = (database: DatabaseSync): V14MigrationShape => {
+  const auditColumns = new Set(
+    (
+      database
+        .prepare("PRAGMA table_info('mind_audit_events')")
+        .all() as SQLiteRow[]
+    ).map((row) => rowString(row, 'name')),
+  );
+  const v14AuditColumns = ['action_id', 'preparation_id', 'task_variant'];
+  const auditColumnCount = v14AuditColumns.filter((column) =>
+    auditColumns.has(column),
+  ).length;
+  const taskTables = new Set(
+    (
+      database
+        .prepare(
+          `SELECT name FROM sqlite_schema
+           WHERE type = 'table' AND name IN (
+             'minds_task_preparations', 'minds_task_control_events',
+             'minds_task_notification_events', 'minds_operational_results'
+           )`,
+        )
+        .all() as SQLiteRow[]
+    ).map((row) => rowString(row, 'name')),
+  );
+  if (auditColumnCount === 0 && taskTables.size === 0) {
+    return 'released_pre_v14';
+  }
+  if (
+    auditColumnCount === v14AuditColumns.length &&
+    taskTables.size === V14_TASK_AUTHORITY_TABLES.length &&
+    v14TaskAuthoritySchemaIssues(database).length === 0
+  ) {
+    return 'committed_v14_with_stale_stamp';
+  }
+  return 'inconsistent';
+};
 
 const v3MigrationShape = (database: DatabaseSync): V3MigrationShape => {
   const gateColumns = new Set(
@@ -1201,6 +1699,10 @@ const preflightExistingDatabase = (
   }
   if (userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION) {
     if (inspectOnly) return header;
+    // Schema 13 remains an intentionally supported compatibility profile.
+    // Ordinary local development and existing product capabilities may keep
+    // using it; only Schema-14 task authority is unavailable.
+    if (userVersion === 13 && !allowSchemaMigration) return header;
     if (!allowSchemaMigration) {
       fail(
         `SQLite schema migration from version ${String(userVersion)} requires explicit allowSchemaMigration authorization`,
@@ -1372,6 +1874,217 @@ BEGIN
 END;
 `;
 
+/**
+ * Read-only v13 pair verification used before an explicitly authorized
+ * migration opens the source writable. The normal Store verifier rehearses
+ * all primary authority in an in-memory clone; this companion check binds
+ * that exact primary instance/head vector to its existing external v4
+ * Anchor. It deliberately does not upgrade, checkpoint, rebuild, or change
+ * journal mode.
+ */
+const verifyV13JournalAnchorPairBeforeMigration = (
+  databasePath: string,
+  anchorPath: string,
+): void => {
+  const database = new DatabaseSync(databasePath, { readOnly: true });
+  const anchor = new DatabaseSync(anchorPath, { readOnly: true });
+  try {
+    const anchorApplication = anchor.prepare('PRAGMA application_id').get() as
+      | SQLiteRow
+      | undefined;
+    if (
+      anchorApplication === undefined ||
+      rowNumber(anchorApplication, 'application_id') !==
+        JOURNAL_ANCHOR_APPLICATION_ID
+    ) {
+      fail('journal anchor belongs to a different product');
+    }
+    const instance = database
+      .prepare('SELECT instance_id FROM continuum_instance WHERE singleton = 1')
+      .get() as SQLiteRow | undefined;
+    const requiredInstance =
+      instance ?? fail('primary database has no instance identity');
+    const instanceId = rowString(requiredInstance, 'instance_id');
+    const bindingCount = rowNumber(
+      database
+        .prepare(
+          `SELECT COUNT(*) AS binding_count FROM journal_anchor_bindings
+           WHERE database_instance_id = ?`,
+        )
+        .get(instanceId) as SQLiteRow,
+      'binding_count',
+    );
+    if (bindingCount < 1) fail('primary database has no Anchor binding');
+    const meta = anchor
+      .prepare(
+        `SELECT database_instance_id FROM anchor_meta WHERE singleton = 1`,
+      )
+      .get() as SQLiteRow | undefined;
+    if (
+      meta === undefined ||
+      rowString(meta, 'database_instance_id') !== instanceId
+    ) {
+      fail('journal anchor is bound to a different database instance');
+    }
+    const checkpoint = anchor
+      .prepare(
+        `SELECT database_instance_id, heads_json, heads_digest
+         FROM anchor_checkpoints
+         ORDER BY checkpoint_sequence DESC LIMIT 1`,
+      )
+      .get() as SQLiteRow | undefined;
+    if (
+      checkpoint === undefined ||
+      rowString(checkpoint, 'database_instance_id') !== instanceId
+    ) {
+      fail('journal anchor checkpoint has a foreign instance identity');
+    }
+    const requiredCheckpoint =
+      checkpoint ?? fail('journal anchor contains no checkpoint');
+    const storedJson = rowString(requiredCheckpoint, 'heads_json');
+    const storedDigest = rowString(requiredCheckpoint, 'heads_digest');
+    const payload = jsonObject(storedJson, 'pre-migration journal anchor');
+    if (
+      canonicalJson(payload) !== storedJson ||
+      sha256CanonicalJson(payload) !== storedDigest
+    ) {
+      fail('journal anchor checkpoint digest mismatch');
+    }
+    const migrationAnchorVersion = Array.isArray(payload)
+      ? 1
+      : (payload as Record<string, JsonValue>)['version'];
+    if (migrationAnchorVersion !== 4) {
+      fail(
+        'Schema 13 migration requires an existing Anchor v4 checkpoint covering every v13 authority journal',
+      );
+    }
+
+    const workspaceHeads = (
+      database
+        .prepare(
+          `SELECT event.workspace_id, event.sequence, event.digest
+           FROM memory_events AS event
+           WHERE event.sequence = (
+             SELECT MAX(candidate.sequence)
+             FROM memory_events AS candidate
+             WHERE candidate.workspace_id = event.workspace_id
+           )
+           ORDER BY event.workspace_id`,
+        )
+        .all() as SQLiteRow[]
+    ).map((row) => ({
+      workspaceId: rowString(row, 'workspace_id'),
+      sequence: rowNumber(row, 'sequence'),
+      digest: rowString(row, 'digest'),
+    }));
+    const authorityHeads = (
+      journals: readonly (readonly [string, string])[],
+    ): readonly JsonValue[] =>
+      journals
+        .map(([table, sequenceColumn]) => {
+          const count = rowNumber(
+            database
+              .prepare(`SELECT COUNT(*) AS row_count FROM ${table}`)
+              .get() as SQLiteRow,
+            'row_count',
+          );
+          if (count === 0) {
+            return {
+              journal: table,
+              rows: 0,
+              tailDigest: GENESIS_DIGEST,
+            } as JsonValue;
+          }
+          const tail = database
+            .prepare(
+              sequenceColumn === 'rowid'
+                ? `SELECT rowid AS anchor_order, * FROM ${table} ORDER BY rowid DESC LIMIT 1`
+                : `SELECT * FROM ${table} ORDER BY ${sequenceColumn} DESC LIMIT 1`,
+            )
+            .get() as SQLiteRow | undefined;
+          if (tail === undefined) fail(`authority journal ${table} lost its tail`);
+          return {
+            journal: table,
+            rows: count,
+            tailDigest: sha256CanonicalJson(tail as unknown as JsonValue),
+          } as JsonValue;
+        })
+        .sort((left, right) =>
+          compareCanonicalStrings(
+            (left as Record<string, JsonValue>)['journal'] as string,
+            (right as Record<string, JsonValue>)['journal'] as string,
+          ),
+        );
+    const v2Heads = (): readonly JsonValue[] => {
+      const heads: JsonValue[] = [];
+      for (const [table, sequenceColumn, digestColumn] of V2_AUXILIARY_JOURNALS) {
+        const row = database
+          .prepare(
+            `SELECT COUNT(*) AS row_count,
+                    (SELECT ${digestColumn} FROM ${table}
+                      ORDER BY ${sequenceColumn} DESC LIMIT 1) AS tail_digest
+             FROM ${table}`,
+          )
+          .get() as SQLiteRow;
+        const count = rowNumber(row, 'row_count');
+        if (count === 0) continue;
+        heads.push({
+          journal: table,
+          rows: count,
+          tailDigest: rowString(row, 'tail_digest'),
+        });
+      }
+      return heads.sort((left, right) =>
+        compareCanonicalStrings(
+          (left as Record<string, JsonValue>)['journal'] as string,
+          (right as Record<string, JsonValue>)['journal'] as string,
+        ),
+      );
+    };
+
+    const currentPayload: JsonValue = Array.isArray(payload)
+      ? (workspaceHeads as unknown as JsonValue)
+      : ((): JsonValue => {
+          const object = payload as Record<string, JsonValue>;
+          const version = object['version'];
+          if (version === 2) {
+            return {
+              version: 2,
+              heads: workspaceHeads,
+              journals: v2Heads(),
+            } as unknown as JsonValue;
+          }
+          if (version === 3) {
+            return {
+              version: 3,
+              heads: workspaceHeads,
+              journals: authorityHeads(V3_AUTHORITY_JOURNALS),
+            } as unknown as JsonValue;
+          }
+          if (version === 4) {
+            return {
+              version: 4,
+              heads: workspaceHeads,
+              journals: authorityHeads(V4_AUTHORITY_JOURNALS),
+            } as unknown as JsonValue;
+          }
+          return fail(
+            'v13 migration requires an Anchor payload in the v1-v4 range',
+          );
+        })();
+    if (sha256CanonicalJson(currentPayload) !== storedDigest) {
+      fail('journal anchor does not match the current v13 authority heads');
+    }
+  } catch (error) {
+    fail(
+      `pre-migration v13 database/Anchor verification failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  } finally {
+    database.close();
+    anchor.close();
+  }
+};
+
 interface JournalAnchorHead {
   readonly workspaceId: string;
   readonly sequence: number;
@@ -1383,6 +2096,7 @@ export class ContinuumSQLiteStore {
   readonly #database: DatabaseSync;
   readonly #clock: () => string;
   readonly #journalAnchorPath: string | null;
+  readonly #schemaProfile: SQLiteSchemaProfile;
   #mode: StoreMode = 'READ_WRITE';
   #issues: string[] = [];
   #fts5 = false;
@@ -1395,6 +2109,7 @@ export class ContinuumSQLiteStore {
     | 'registered_authority_journals_v2'
     | 'registered_authority_journals_v3'
     | 'all_authority_journals' = 'not_configured';
+  #journalAnchorPayloadVersion: 1 | 2 | 3 | 4 | 5 = 5;
   #transactionDepth = 0;
   #authorityWritePermitDepth = 0;
   readonly #inspectOnly: boolean;
@@ -1406,6 +2121,7 @@ export class ContinuumSQLiteStore {
     database: DatabaseSync,
     clock: () => string,
     journalAnchorPath: string | null,
+    schemaProfile: SQLiteSchemaProfile,
     inspectOnly = false,
     migrationRehearsal = false,
   ) {
@@ -1413,6 +2129,7 @@ export class ContinuumSQLiteStore {
     this.#database = database;
     this.#clock = clock;
     this.#journalAnchorPath = journalAnchorPath;
+    this.#schemaProfile = schemaProfile;
     this.#inspectOnly = inspectOnly;
     this.#migrationRehearsal = migrationRehearsal;
   }
@@ -1462,6 +2179,23 @@ export class ContinuumSQLiteStore {
       );
     }
     if (
+      options.requireMindsTaskAuthority === true &&
+      existingHeader !== null &&
+      existingHeader.userVersion < 14
+    ) {
+      throw new Error(
+        'MINDS_TASK_MIGRATION_REQUIRED: Schema 14 Minds task authority is unavailable',
+      );
+    }
+    const schemaProfile: SQLiteSchemaProfile =
+      existingHeader !== null &&
+      existingHeader.userVersion === 13 &&
+      options.allowSchemaMigration !== true
+        ? 'existing_v13_compat'
+        : existingHeader !== null && existingHeader.userVersion < 14
+          ? 'migrate_v13_to_v14'
+          : 'current_v14';
+    if (
       !inspectOnly &&
       options.allowSchemaMigration === true &&
       existingHeader !== null &&
@@ -1487,6 +2221,24 @@ export class ContinuumSQLiteStore {
       });
       let serialized: Uint8Array;
       try {
+        if (
+          existingHeader.userVersion === 13 &&
+          options.journalAnchorPath === undefined
+        ) {
+          const bindingCount = rowNumber(
+            source
+              .prepare(
+                'SELECT COUNT(*) AS binding_count FROM journal_anchor_bindings',
+              )
+              .get() as SQLiteRow,
+            'binding_count',
+          );
+          if (bindingCount > 0) {
+            fail(
+              'Anchor-bound Schema 13 migration requires its existing Anchor path',
+            );
+          }
+        }
         serialized = Uint8Array.from(
           (
             source as DatabaseSync & { serialize(): Uint8Array }
@@ -1524,6 +2276,7 @@ export class ContinuumSQLiteStore {
         rehearsalDatabase,
         options.clock ?? (() => new Date().toISOString()),
         null,
+        'migrate_v13_to_v14',
         false,
         true,
       );
@@ -1539,6 +2292,27 @@ export class ContinuumSQLiteStore {
       } finally {
         rehearsal.close();
       }
+    }
+    if (
+      options.allowSchemaMigration === true &&
+      existingHeader?.userVersion === 13 &&
+      options.journalAnchorPath !== undefined &&
+      existsSync(options.journalAnchorPath)
+    ) {
+      const preflightAnchorPath = canonicalJournalAnchorPath(
+        options.journalAnchorPath,
+        databasePath,
+        false,
+        true,
+      );
+      if (preflightAnchorPath === null) {
+        fail('pre-migration v13 Anchor path unexpectedly resolved to null');
+      }
+      verifyV13JournalAnchorPairBeforeMigration(
+        databasePath,
+        preflightAnchorPath ??
+          fail('pre-migration v13 Anchor path unexpectedly resolved to null'),
+      );
     }
     const journalAnchorPath = canonicalJournalAnchorPath(
       options.journalAnchorPath,
@@ -1580,6 +2354,7 @@ export class ContinuumSQLiteStore {
       database,
       options.clock ?? (() => new Date().toISOString()),
       journalAnchorPath,
+      schemaProfile,
       inspectOnly,
     );
     try {
@@ -1683,7 +2458,17 @@ export class ContinuumSQLiteStore {
       this.#database.exec('PRAGMA query_only = ON');
       this.#mode = 'READ_ONLY_INTEGRITY_FAILURE';
       this.#fts5 = this.#detectFts5();
-      const inspectIssues = this.#verifyAuthority();
+      const v14SchemaIssues =
+        userVersion === 14
+          ? v14TaskAuthoritySchemaIssues(this.#database).map(
+              (issue) =>
+                `Schema 14 Minds task authority schema shape is incomplete: ${issue}`,
+            )
+          : [];
+      const inspectIssues = [
+        ...v14SchemaIssues,
+        ...this.#verifyAuthority(),
+      ];
       if (userVersion === 3) {
         const migrationShape = v3MigrationShape(this.#database);
         if (migrationShape === 'committed_v4_with_stale_v3_stamp') {
@@ -1702,13 +2487,25 @@ export class ContinuumSQLiteStore {
       if (inspectIssues.length === 0) this.#mode = 'INSPECTION';
       return;
     }
+    if (
+      userVersion === 14 &&
+      v14TaskAuthoritySchemaIssues(this.#database).length > 0
+    ) {
+      fail(
+        `Schema 14 Minds task authority schema shape is incomplete: ${v14TaskAuthoritySchemaIssues(this.#database).join('; ')}`,
+      );
+    }
     if (applicationId === 0 && !databaseCreatedByThisOpen) {
       fail(
         'an existing unclaimed SQLite database cannot be adopted by an ordinary Continuum open',
       );
     }
     if (userVersion < CONTINUUM_SQLITE_SCHEMA_VERSION) {
-      if (userVersion !== 0 && !allowSchemaMigration) {
+      if (
+        userVersion !== 0 &&
+        !allowSchemaMigration &&
+        this.#schemaProfile !== 'existing_v13_compat'
+      ) {
         fail(
           `SQLite schema migration from version ${String(userVersion)} requires explicit allowSchemaMigration authorization`,
         );
@@ -1737,51 +2534,86 @@ export class ContinuumSQLiteStore {
     // the rebuildable agency_records projection with a Workspace-scoped key;
     // v10 adds the Colophon lineage authority and rebuildable projection;
     // v11 adds only the gated append-only Seal verification archive.
-    if (applicationId === 0) {
-      this.#database.exec(
-        `PRAGMA application_id = ${String(CONTINUUM_SQLITE_APPLICATION_ID)}`,
-      );
-    }
-    if (userVersion === 3) {
-      const migrationShape = v3MigrationShape(this.#database);
-      if (migrationShape === 'released_v3') {
-        this.#withAuthorityWritePermit(() =>
-          this.#database.exec(CONTINUUM_SQLITE_V3_TO_V4),
-        );
-      } else if (migrationShape === 'committed_v4_with_stale_v3_stamp') {
-        // Historical builds committed the v4 shape and stamped user_version
-        // afterwards. Recover only that exact, fully committed shape; a mixed
-        // shape is not safe to guess about.
-        this.#database.exec('BEGIN IMMEDIATE; PRAGMA user_version = 4; COMMIT;');
-      } else {
-        fail(
-          'SQLite schema v3 has an inconsistent gate/simulation migration shape',
+    let v13PairMigratedAtomically = false;
+    if (this.#schemaProfile === 'existing_v13_compat') {
+      if (
+        applicationId !== CONTINUUM_SQLITE_APPLICATION_ID ||
+        userVersion !== 13
+      ) {
+        fail('the Schema 13 compatibility profile received a non-v13 database');
+      }
+      // Deliberately execute no schema/bootstrap/migration SQL here. The
+      // frozen v13 verifier below proves the released shape while preserving
+      // user_version 13 and Anchor payload v4.
+    } else {
+      if (applicationId === 0) {
+        this.#database.exec(
+          `PRAGMA application_id = ${String(CONTINUUM_SQLITE_APPLICATION_ID)}`,
         );
       }
-    }
-    if (userVersion >= 6 && userVersion <= 8) {
+      if (userVersion === 3) {
+        const migrationShape = v3MigrationShape(this.#database);
+        if (migrationShape === 'released_v3') {
+          this.#withAuthorityWritePermit(() =>
+            this.#database.exec(CONTINUUM_SQLITE_V3_TO_V4),
+          );
+        } else if (migrationShape === 'committed_v4_with_stale_v3_stamp') {
+          // Historical builds committed the v4 shape and stamped user_version
+          // afterwards. Recover only that exact, fully committed shape; a mixed
+          // shape is not safe to guess about.
+          this.#database.exec('BEGIN IMMEDIATE; PRAGMA user_version = 4; COMMIT;');
+        } else {
+          fail(
+            'SQLite schema v3 has an inconsistent gate/simulation migration shape',
+          );
+        }
+      }
+      if (userVersion >= 6 && userVersion <= 8) {
+        this.#withAuthorityWritePermit(() =>
+          this.#database.exec(CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION),
+        );
+        this.#database.exec(CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK);
+      } else if (userVersion >= 9 && userVersion <= 12) {
+        this.#database.exec(CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK);
+      }
+      if (userVersion !== 0 && userVersion < 14) {
+        const migrationShape = v14MigrationShape(this.#database);
+        if (migrationShape === 'released_pre_v14') {
+          if (
+            userVersion === 13 &&
+            this.#schemaProfile === 'migrate_v13_to_v14' &&
+            this.#journalAnchorPath !== null &&
+            !this.#migrationRehearsal
+          ) {
+            this.#migrateV13PairToV14Atomically();
+            v13PairMigratedAtomically = true;
+          } else {
+            this.#database.exec(CONTINUUM_SQLITE_V13_TO_V14);
+          }
+        } else if (migrationShape !== 'committed_v14_with_stale_stamp') {
+          fail(
+            'SQLite schema has an inconsistent partial v14 Minds task migration shape',
+          );
+        }
+      }
+      if (!v13PairMigratedAtomically) {
+        this.#database.exec(CONTINUUM_SQLITE_SCHEMA);
+      }
+      if (this.#pragmaInteger('user_version') !== CONTINUUM_SQLITE_SCHEMA_VERSION) {
+        this.#database.exec(
+          `PRAGMA user_version = ${String(CONTINUUM_SQLITE_SCHEMA_VERSION)}`,
+        );
+      }
       this.#withAuthorityWritePermit(() =>
-        this.#database.exec(CONTINUUM_SQLITE_V6_TO_V9_AGENCY_PROJECTION),
-      );
-      this.#database.exec(CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK);
-    } else if (userVersion >= 9 && userVersion <= 12) {
-      this.#database.exec(CONTINUUM_SQLITE_V12_TO_V13_AGENCY_STATUS_CHECK);
-    }
-    this.#database.exec(CONTINUUM_SQLITE_SCHEMA);
-    if (userVersion !== CONTINUUM_SQLITE_SCHEMA_VERSION) {
-      this.#database.exec(
-        `PRAGMA user_version = ${String(CONTINUUM_SQLITE_SCHEMA_VERSION)}`,
+        this.#database
+          .prepare(
+            `INSERT OR IGNORE INTO continuum_instance (
+               singleton, instance_id, created_at
+             ) VALUES (1, ?, ?)`,
+          )
+          .run(`cdb_${randomUUID()}`, new Date().toISOString()),
       );
     }
-    this.#withAuthorityWritePermit(() =>
-      this.#database
-        .prepare(
-          `INSERT OR IGNORE INTO continuum_instance (
-             singleton, instance_id, created_at
-           ) VALUES (1, ?, ?)`,
-        )
-        .run(`cdb_${randomUUID()}`, new Date().toISOString()),
-    );
     const anchorBindingCount = rowNumber(
       this.#database
         .prepare(
@@ -1868,6 +2700,234 @@ export class ContinuumSQLiteStore {
       this.#database.exec('PRAGMA query_only = ON');
     }
 
+  }
+
+  /**
+   * Upgrade an Anchor-bound v13 pair without ever committing a v14 primary
+   * beside a v4 Anchor. Both files are forced into rollback-journal mode and
+   * written by one ATTACHed SQLite transaction; that is the configuration in
+   * which SQLite's super-journal makes a multi-database commit atomic across
+   * a process or host interruption. Any DDL, checkpoint, trigger, or COMMIT
+   * failure rolls both artifacts back to their complete v13/v4 pair.
+   */
+  #migrateV13PairToV14Atomically(): void {
+    const anchorPath =
+      this.#journalAnchorPath ??
+      fail('an Anchor-bound Schema 13 migration requires its Anchor path');
+    assertSafeExistingSQLiteFile(anchorPath, 'journal anchor file');
+
+    const previousPayloadVersion = this.#journalAnchorPayloadVersion;
+    const previousCoverage = this.#journalAnchorCoverage;
+    let attached = false;
+    try {
+      this.#database
+        .prepare('ATTACH DATABASE ? AS journal_anchor')
+        .run(anchorPath);
+      attached = true;
+
+      const anchorApplication = this.#database
+        .prepare('PRAGMA journal_anchor.application_id')
+        .get() as SQLiteRow | undefined;
+      if (
+        anchorApplication === undefined ||
+        rowNumber(anchorApplication, 'application_id') !==
+          JOURNAL_ANCHOR_APPLICATION_ID
+      ) {
+        fail('journal anchor belongs to a different product');
+      }
+
+      // An ATTACHed commit is crash-atomic only when main is a real file and
+      // neither participating database uses WAL. Journal-mode conversion is
+      // deliberately completed before BEGIN; failure here leaves a valid
+      // v13/v4 pair and never enters the schema transaction.
+      const mainJournal = this.#database
+        .prepare('PRAGMA main.journal_mode = DELETE')
+        .get() as SQLiteRow | undefined;
+      const anchorJournal = this.#database
+        .prepare('PRAGMA journal_anchor.journal_mode = DELETE')
+        .get() as SQLiteRow | undefined;
+      if (
+        mainJournal === undefined ||
+        anchorJournal === undefined ||
+        rowString(mainJournal, 'journal_mode').toLowerCase() !== 'delete' ||
+        rowString(anchorJournal, 'journal_mode').toLowerCase() !== 'delete'
+      ) {
+        fail(
+          'atomic Schema 13 migration requires DELETE journal mode for primary and Anchor',
+        );
+      }
+      this.#database.exec('PRAGMA main.synchronous = FULL');
+      this.#database.exec('PRAGMA journal_anchor.synchronous = FULL');
+      // Acquire both write reservations before the final pair verification.
+      // A concurrent v13 writer therefore cannot advance either artifact in
+      // the verification-to-migration interval.
+      this.#database.exec('BEGIN IMMEDIATE');
+
+      const integrityMessages = (
+        this.#database
+          .prepare('PRAGMA journal_anchor.integrity_check')
+          .all() as SQLiteRow[]
+      ).map((row) => rowString(row, 'integrity_check'));
+      if (
+        integrityMessages.length !== 1 ||
+        integrityMessages[0] !== 'ok'
+      ) {
+        fail(
+          `journal anchor integrity_check failed: ${integrityMessages.join('; ')}`,
+        );
+      }
+
+      const instance = this.#database
+        .prepare(
+          'SELECT instance_id FROM continuum_instance WHERE singleton = 1',
+        )
+        .get() as SQLiteRow | undefined;
+      if (instance === undefined) {
+        fail('primary database has no Continuum instance identity');
+      }
+      const requiredInstance =
+        instance ?? fail('primary database has no Continuum instance identity');
+      const instanceId = rowString(requiredInstance, 'instance_id');
+      const bindingCount = rowNumber(
+        this.#database
+          .prepare(
+            `SELECT COUNT(*) AS binding_count FROM journal_anchor_bindings
+             WHERE database_instance_id = ?`,
+          )
+          .get(instanceId) as SQLiteRow,
+        'binding_count',
+      );
+      if (bindingCount < 1) {
+        fail('primary database has no binding to its journal anchor');
+      }
+      const meta = this.#database
+        .prepare(
+          `SELECT database_instance_id FROM journal_anchor.anchor_meta
+           WHERE singleton = 1`,
+        )
+        .get() as SQLiteRow | undefined;
+      if (
+        meta === undefined ||
+        rowString(meta, 'database_instance_id') !== instanceId
+      ) {
+        fail('journal anchor is bound to a different database instance');
+      }
+      const checkpoint = this.#database
+        .prepare(
+          `SELECT database_instance_id, heads_json, heads_digest
+           FROM journal_anchor.anchor_checkpoints
+           ORDER BY checkpoint_sequence DESC LIMIT 1`,
+        )
+        .get() as SQLiteRow | undefined;
+      if (
+        checkpoint === undefined ||
+        rowString(checkpoint, 'database_instance_id') !== instanceId
+      ) {
+        fail('journal anchor checkpoint has a foreign database instance');
+      }
+      const requiredCheckpoint =
+        checkpoint ?? fail('journal anchor contains no checkpoint');
+      const storedJson = rowString(requiredCheckpoint, 'heads_json');
+      const storedDigest = rowString(requiredCheckpoint, 'heads_digest');
+      const storedPayload = jsonObject(
+        storedJson,
+        'atomic v13 migration Anchor payload',
+      );
+      const isV1 = Array.isArray(storedPayload);
+      const payloadVersion = isV1
+        ? 1
+        : (storedPayload as Record<string, unknown>)['version'];
+      if (
+        isV1 ||
+        Object.keys(storedPayload as Record<string, unknown>)
+          .sort()
+          .join(',') !== 'heads,journals,version' ||
+        payloadVersion !== 4
+      ) {
+        fail(
+          'Schema 13 migration requires an existing Anchor v4 checkpoint covering every v13 authority journal',
+        );
+      }
+      this.#parseJournalAnchorHeads(
+        isV1
+          ? storedJson
+          : canonicalJson(
+              (storedPayload as Record<string, unknown>)['heads'] as JsonValue,
+            ),
+      );
+      if (
+        canonicalJson(storedPayload) !== storedJson ||
+        sha256CanonicalJson(storedPayload) !== storedDigest
+      ) {
+        fail('journal anchor checkpoint digest mismatch');
+      }
+      const heads = this.#currentJournalAnchorHeads();
+      const currentPayload: JsonValue =
+        payloadVersion === 1
+          ? (heads as unknown as JsonValue)
+          : payloadVersion === 2
+            ? this.#journalAnchorPayloadV2(heads)
+            : payloadVersion === 3
+              ? this.#journalAnchorPayloadV3(heads)
+              : this.#journalAnchorPayloadV4(heads);
+      if (sha256CanonicalJson(currentPayload) !== storedDigest) {
+        fail('journal anchor does not match the current Schema 13 authority heads');
+      }
+
+      try {
+        this.#database.exec(CONTINUUM_SQLITE_V13_TO_V14_BODY);
+        if (v14MigrationShape(this.#database) !== 'committed_v14_with_stale_stamp') {
+          fail('Schema 14 migration did not produce the complete released shape');
+        }
+
+        this.#journalAnchorCoverage = 'all_authority_journals';
+        this.#journalAnchorPayloadVersion = 5;
+        const createdAt = CanonicalTimestampSchema.parse(this.#clock());
+        const v5Heads = this.#currentJournalAnchorHeads();
+        const expectedPayload = this.#journalAnchorPayloadV5(v5Heads);
+        const expectedJson = canonicalJson(expectedPayload);
+        const expectedDigest = sha256CanonicalJson(expectedPayload);
+        this.#withAuthorityWritePermit(() =>
+          this.#appendJournalAnchorCheckpointInTransaction(
+            instanceId,
+            createdAt,
+            true,
+          ),
+        );
+        const appended = this.#database
+          .prepare(
+            `SELECT database_instance_id, heads_json, heads_digest
+             FROM journal_anchor.anchor_checkpoints
+             ORDER BY checkpoint_sequence DESC LIMIT 1`,
+          )
+          .get() as SQLiteRow | undefined;
+        if (
+          appended === undefined ||
+          rowString(appended, 'database_instance_id') !== instanceId ||
+          rowString(appended, 'heads_json') !== expectedJson ||
+          rowString(appended, 'heads_digest') !== expectedDigest
+        ) {
+          fail('Anchor v5 checkpoint was not durably staged with Schema 14');
+        }
+        this.#database.exec('COMMIT');
+      } catch (error) {
+        if (this.#database.isTransaction) this.#database.exec('ROLLBACK');
+        this.#journalAnchorPayloadVersion = previousPayloadVersion;
+        this.#journalAnchorCoverage = previousCoverage;
+        throw error;
+      }
+    } catch (error) {
+      throw new Error(
+        `atomic Schema 13 database/Anchor migration failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      if (this.#database.isTransaction) {
+        this.#database.exec('ROLLBACK');
+      }
+      if (attached) {
+        this.#database.exec('DETACH DATABASE journal_anchor');
+      }
+    }
   }
 
   #appendJournalAnchorBindingInTransaction(
@@ -1998,6 +3058,8 @@ export class ContinuumSQLiteStore {
         try {
           const createdAt = CanonicalTimestampSchema.parse(this.#clock());
           this.#journalAnchorCoverage = 'all_authority_journals';
+          this.#journalAnchorPayloadVersion =
+            this.#schemaProfile === 'existing_v13_compat' ? 4 : 5;
           this.#withAuthorityWritePermit(() => {
             this.#database
               .prepare(
@@ -2068,11 +3130,19 @@ export class ContinuumSQLiteStore {
         : (rawPayload as Record<string, unknown>)['version'];
       if (
         !isV1 &&
-        (Object.keys(rawPayload as Record<string, unknown>).sort().join(',') !==
-          'heads,journals,version' ||
+        ((payloadVersion === 5
+          ? Object.keys(rawPayload as Record<string, unknown>)
+              .sort()
+              .join(',') !== 'heads,journals,protocol,version' ||
+            (rawPayload as Record<string, unknown>)['protocol'] !==
+              'continuum.journal-anchor.v5'
+          : Object.keys(rawPayload as Record<string, unknown>)
+              .sort()
+              .join(',') !== 'heads,journals,version') ||
           (payloadVersion !== 2 &&
             payloadVersion !== 3 &&
-            payloadVersion !== 4))
+            payloadVersion !== 4 &&
+            payloadVersion !== 5))
       ) {
         return fail('journal anchor payload version or shape is unsupported');
       }
@@ -2097,8 +3167,9 @@ export class ContinuumSQLiteStore {
           : payloadVersion === 2
             ? 'registered_authority_journals_v2'
             : payloadVersion === 3
-              ? 'registered_authority_journals_v3'
-              : 'all_authority_journals';
+            ? 'registered_authority_journals_v3'
+            : 'all_authority_journals';
+      this.#journalAnchorPayloadVersion = payloadVersion as 1 | 2 | 3 | 4 | 5;
       const currentHeads = this.#currentJournalAnchorHeads();
       const currentPayload: JsonValue =
         payloadVersion === 1
@@ -2107,17 +3178,26 @@ export class ContinuumSQLiteStore {
             ? this.#journalAnchorPayloadV2(currentHeads)
             : payloadVersion === 3
               ? this.#journalAnchorPayloadV3(currentHeads)
-              : this.#journalAnchorPayloadV4(currentHeads);
+              : payloadVersion === 4
+                ? this.#journalAnchorPayloadV4(currentHeads)
+                : this.#journalAnchorPayloadV5(currentHeads);
       const currentDigest = sha256CanonicalJson(currentPayload);
+      const incompleteSchema14Pair =
+        this.#pragmaInteger('user_version') === 14 && payloadVersion !== 5;
       if (currentDigest !== storedDigest) {
         issues.push(
           'external journal anchor does not match the current authority heads; tail truncation, an unanchored write, or the wrong database copy is present',
+        );
+      } else if (incompleteSchema14Pair && !allowBootstrap) {
+        issues.push(
+          `Schema 14 primary with Anchor v${String(payloadVersion)} is an incomplete migration pair; task authority remains disabled until the complete pre-migration pair is restored and migrated atomically`,
         );
       } else if (bindingCount === 0 && !allowBootstrap) {
         issues.push(
           'the external journal anchor verifies, but the primary database has no append-only anchor binding; run the explicit bootstrap to bind it before enabling writes',
         );
       } else {
+        verifyLegacyImpactLineageRepairAnchorAuthority(this.#database);
         this.#journalAnchorVerified = true;
         /**
          * Upgrade a v1 anchor in place, under the same explicit
@@ -2139,16 +3219,25 @@ export class ContinuumSQLiteStore {
          * rewritten. The same transaction writes the primary binding when
          * upgrading a pre-v12 database for the first time.
          */
+        const targetAnchorPayloadVersion =
+          this.#schemaProfile === 'existing_v13_compat' ? 4 : 5;
+        const migrationRequiresV5 =
+          this.#schemaProfile === 'migrate_v13_to_v14' &&
+          this.#journalAnchorPayloadVersion < 5;
         if (
-          allowBootstrap &&
-          (bindingCount === 0 ||
-            this.#journalAnchorCoverage !== 'all_authority_journals') &&
-          !this.#inspectOnly
+          !this.#inspectOnly &&
+          (migrationRequiresV5 ||
+            (allowBootstrap &&
+              (bindingCount === 0 ||
+                this.#journalAnchorPayloadVersion !==
+                  targetAnchorPayloadVersion)))
         ) {
           const previousCoverage = this.#journalAnchorCoverage;
+          const previousPayloadVersion = this.#journalAnchorPayloadVersion;
           this.#database.exec('BEGIN IMMEDIATE');
           try {
             this.#journalAnchorCoverage = 'all_authority_journals';
+            this.#journalAnchorPayloadVersion = targetAnchorPayloadVersion;
             this.#withAuthorityWritePermit(() => {
               if (bindingCount === 0) {
                 this.#appendJournalAnchorBindingInTransaction(
@@ -2167,6 +3256,7 @@ export class ContinuumSQLiteStore {
           } catch (error) {
             if (this.#database.isTransaction) this.#database.exec('ROLLBACK');
             this.#journalAnchorCoverage = previousCoverage;
+            this.#journalAnchorPayloadVersion = previousPayloadVersion;
             this.#journalAnchorVerified = false;
             issues.push(
               `journal anchor coverage upgrade failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -2330,6 +3420,15 @@ export class ContinuumSQLiteStore {
     } as unknown as JsonValue;
   }
 
+  #journalAnchorPayloadV5(heads: readonly JournalAnchorHead[]): JsonValue {
+    return {
+      protocol: 'continuum.journal-anchor.v5',
+      version: 5,
+      heads,
+      journals: this.#authorityJournalHeads(V5_AUTHORITY_JOURNALS),
+    } as unknown as JsonValue;
+  }
+
   #parseJournalAnchorHeads(rawJson: string): readonly JournalAnchorHead[] {
     const parsed = jsonObject(rawJson, 'journal anchor heads');
     if (!Array.isArray(parsed)) {
@@ -2375,13 +3474,15 @@ export class ContinuumSQLiteStore {
     // Keep writing whichever payload version this anchor was created with;
     // silently switching formats would break its own next verification.
     const payload: JsonValue =
-      this.#journalAnchorCoverage === 'memory_journal_only'
+      this.#journalAnchorPayloadVersion === 1
         ? (heads as unknown as JsonValue)
-        : this.#journalAnchorCoverage === 'registered_authority_journals_v2'
+        : this.#journalAnchorPayloadVersion === 2
           ? this.#journalAnchorPayloadV2(heads)
-          : this.#journalAnchorCoverage === 'registered_authority_journals_v3'
+          : this.#journalAnchorPayloadVersion === 3
             ? this.#journalAnchorPayloadV3(heads)
-            : this.#journalAnchorPayloadV4(heads);
+            : this.#journalAnchorPayloadVersion === 4
+              ? this.#journalAnchorPayloadV4(heads)
+              : this.#journalAnchorPayloadV5(heads);
     const headsDigest = sha256CanonicalJson(payload);
     const latest = this.#database
       .prepare(
@@ -2550,6 +3651,660 @@ export class ContinuumSQLiteStore {
     return statement.all(...parameters) as SQLiteRow[];
   }
 
+  /**
+   * Reconstruct one memory's status at the immutable authority cursor/time a
+   * Gate proposal actually used. Current memory_current is intentionally not
+   * consulted: a later retract, supersession, or expiry cannot make an
+   * earlier simulation citation historically false.
+   */
+  #memoryStatusAtAuthorityCursor(
+    rawWorkspaceId: string,
+    rawMemoryId: string,
+    rawSequence: number,
+    rawAt: string,
+  ): MemoryRecord['status'] | null {
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const memoryId = MemoryIdSchema.parse(rawMemoryId);
+    const at = CanonicalTimestampSchema.parse(rawAt);
+    if (!Number.isSafeInteger(rawSequence) || rawSequence < 0) {
+      fail('historical authority cursor sequence must be a non-negative integer');
+    }
+    const rows = this.#database
+      .prepare(
+        `SELECT event_type, created_at, payload_json
+         FROM memory_events
+         WHERE workspace_id = ? AND sequence <= ?
+         ORDER BY sequence`,
+      )
+      .all(workspaceId, rawSequence) as SQLiteRow[];
+    let status: MemoryRecord['status'] | null = null;
+    for (const row of rows) {
+      const eventType = MemoryDomainEventTypeSchema.parse(
+        rowString(row, 'event_type'),
+      );
+      const createdAt = CanonicalTimestampSchema.parse(
+        rowString(row, 'created_at'),
+      );
+      if (createdAt > at) continue;
+      const payload = parseDomainEventPayload(
+        eventType,
+        jsonObject(
+          rowString(row, 'payload_json'),
+          `historical ${eventType} payload`,
+        ),
+      );
+      if (payloadWorkspaceId(eventType, payload) !== workspaceId) {
+        fail(`historical ${eventType} payload crosses its Workspace`);
+      }
+      const candidate = (payload as Record<string, unknown>)['memory'];
+      if (candidate === undefined) continue;
+      const memory = MemoryRecordSchema.parse(candidate);
+      if (memory.memoryId === memoryId) status = memory.status;
+    }
+    return status;
+  }
+
+  #verifyMindsTaskAuthorityRows(): void {
+    const parseRecord = (
+      row: SQLiteRow,
+      context: string,
+      protocol: string,
+    ): Record<string, unknown> => {
+      const record = jsonObject(rowString(row, 'record_json'), context);
+      if (record === null || typeof record !== 'object' || Array.isArray(record)) {
+        fail(`${context} must be an object`);
+      }
+      if (sha256CanonicalJson(record) !== rowString(row, 'record_digest')) {
+        fail(`${context} digest mismatch`);
+      }
+      const object = record as Record<string, unknown>;
+      if (object['protocol'] !== protocol) {
+        fail(`${context} protocol mismatch`);
+      }
+      return object;
+    };
+    const matches = (
+      row: SQLiteRow,
+      record: Record<string, unknown>,
+      bindings: readonly (readonly [string, string])[],
+      context: string,
+    ): void => {
+      for (const [column, field] of bindings) {
+        if (row[column] !== record[field]) {
+          fail(`${context} index ${column} does not match record field ${field}`);
+        }
+      }
+    };
+    const verifySequence = (
+      rows: readonly SQLiteRow[],
+      sequenceColumn: string,
+      context: string,
+    ): void => {
+      rows.forEach((row, index) => {
+        if (rowNumber(row, sequenceColumn) !== index + 1) {
+          fail(`${context} sequence gap at ${String(index + 1)}`);
+        }
+      });
+    };
+
+    const preparationRows = this.#database
+      .prepare(
+        `SELECT preparation_sequence, preparation_id, action_id, request_id,
+                workspace_id, task_variant, alias, payload_sha256,
+                rendered_manifest_sha256, send_by, record_json,
+                record_digest, created_at
+         FROM minds_task_preparations ORDER BY preparation_sequence`,
+      )
+      .all() as SQLiteRow[];
+    verifySequence(
+      preparationRows,
+      'preparation_sequence',
+      'Minds task preparation',
+    );
+    for (const row of preparationRows) {
+      const sequence = rowNumber(row, 'preparation_sequence');
+      const context = `Minds task preparation ${String(sequence)}`;
+      const record = ConfirmedMindsTaskPreparationSchema.parse(
+        parseRecord(
+          row,
+          context,
+          'continuum.confirmed-minds-task-preparation.v1',
+        ),
+      );
+      matches(
+        row,
+        record as unknown as Record<string, unknown>,
+        [
+          ['preparation_id', 'preparationId'],
+          ['action_id', 'actionId'],
+          ['request_id', 'requestId'],
+          ['workspace_id', 'workspaceId'],
+          ['task_variant', 'taskVariant'],
+          ['alias', 'alias'],
+          ['payload_sha256', 'payloadSha256'],
+          ['rendered_manifest_sha256', 'renderedManifestSha256'],
+          ['send_by', 'sendBy'],
+          ['created_at', 'confirmedAt'],
+        ],
+        context,
+      );
+      CanonicalTimestampSchema.parse(record['confirmedAt']);
+      CanonicalTimestampSchema.parse(record['sendBy']);
+    }
+
+    const controlRows = this.#database
+      .prepare(
+        `SELECT control_sequence, control_event_id, action_id, workspace_id,
+                event_kind, reason_code, request_id, preparation_id,
+                related_action_id, source_action_event_id, record_json,
+                record_digest, created_at
+         FROM minds_task_control_events ORDER BY control_sequence`,
+      )
+      .all() as SQLiteRow[];
+    verifySequence(controlRows, 'control_sequence', 'Minds task control');
+    for (const row of controlRows) {
+      const sequence = rowNumber(row, 'control_sequence');
+      const context = `Minds task control ${String(sequence)}`;
+      const record = MindsTaskControlEventSchema.parse(
+        parseRecord(
+          row,
+          context,
+          'continuum.minds-task-control-event.v1',
+        ),
+      );
+      matches(
+        row,
+        record as unknown as Record<string, unknown>,
+        [
+          ['control_event_id', 'controlEventId'],
+          ['action_id', 'actionId'],
+          ['workspace_id', 'workspaceId'],
+          ['event_kind', 'kind'],
+          ['reason_code', 'reasonCode'],
+          ['request_id', 'requestId'],
+          ['preparation_id', 'preparationId'],
+          ['related_action_id', 'relatedActionId'],
+          ['source_action_event_id', 'sourceActionEventId'],
+          ['created_at', 'occurredAt'],
+        ],
+        context,
+      );
+      CanonicalTimestampSchema.parse(record['occurredAt']);
+    }
+
+    const notificationRows = this.#database
+      .prepare(
+        `SELECT notification_sequence, notification_event_id, action_id,
+                workspace_id, event_kind, source_event_id,
+                related_notification_event_id, channel, record_json,
+                record_digest, created_at
+         FROM minds_task_notification_events ORDER BY notification_sequence`,
+      )
+      .all() as SQLiteRow[];
+    verifySequence(
+      notificationRows,
+      'notification_sequence',
+      'Minds task notification',
+    );
+    for (const row of notificationRows) {
+      const sequence = rowNumber(row, 'notification_sequence');
+      const context = `Minds task notification ${String(sequence)}`;
+      const record = MindsTaskNotificationEventSchema.parse(
+        parseRecord(
+          row,
+          context,
+          'continuum.minds-task-notification-event.v1',
+        ),
+      );
+      matches(
+        row,
+        record as unknown as Record<string, unknown>,
+        [
+          ['notification_event_id', 'notificationEventId'],
+          ['action_id', 'actionId'],
+          ['workspace_id', 'workspaceId'],
+          ['event_kind', 'kind'],
+          ['source_event_id', 'sourceEventId'],
+          ['related_notification_event_id', 'relatedNotificationEventId'],
+          ['channel', 'channel'],
+          ['created_at', 'occurredAt'],
+        ],
+        context,
+      );
+      CanonicalTimestampSchema.parse(record['occurredAt']);
+    }
+
+    const resultRows = this.#database
+      .prepare(
+        `SELECT result_sequence, result_id, action_id, workspace_id,
+                task_variant, result_kind, authority_effect, interaction_id,
+                reply_fingerprint, record_json, record_digest, created_at
+         FROM minds_operational_results ORDER BY result_sequence`,
+      )
+      .all() as SQLiteRow[];
+    verifySequence(resultRows, 'result_sequence', 'Minds operational result');
+    for (const row of resultRows) {
+      const sequence = rowNumber(row, 'result_sequence');
+      const context = `Minds operational result ${String(sequence)}`;
+      const record = MindsOperationalResultSchema.parse(
+        parseRecord(
+          row,
+          context,
+          'continuum.minds-operational-result.v1',
+        ),
+      );
+      matches(
+        row,
+        record as unknown as Record<string, unknown>,
+        [
+          ['result_id', 'resultId'],
+          ['action_id', 'actionId'],
+          ['workspace_id', 'workspaceId'],
+          ['task_variant', 'taskVariant'],
+          ['result_kind', 'resultKind'],
+          ['authority_effect', 'authorityEffect'],
+          ['interaction_id', 'interactionId'],
+          ['reply_fingerprint', 'replyFingerprint'],
+          ['created_at', 'createdAt'],
+        ],
+        context,
+      );
+      CanonicalTimestampSchema.parse(record['createdAt']);
+    }
+  }
+
+  /**
+   * Schema 14 stores one private Preparation beside generic Action/Gate
+   * journals. Integrity of each row in isolation is insufficient: a copied
+   * Preparation, an ordinary authorized Action, or an orphan STARTED marker
+   * must never be mistaken for the exact owner-confirmed paid task. Rebuild
+   * that cross-journal proof on every open without changing any bytes.
+   */
+  #verifyPreparedMindsTaskCrossAuthority(): void {
+    const assertExactKeys = (
+      value: Record<string, unknown>,
+      expected: readonly string[],
+      context: string,
+    ): void => {
+      const actual = Object.keys(value).sort();
+      const canonicalExpected = [...expected].sort();
+      if (
+        actual.length !== canonicalExpected.length ||
+        actual.some((key, index) => key !== canonicalExpected[index])
+      ) {
+        fail(`${context} is not strict-object shaped`);
+      }
+    };
+    const assertHistorySnapshot: (
+      value: unknown,
+      context: string,
+    ) => asserts value is Record<string, unknown> = (value, context) => {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        fail(`${context} must be an object`);
+      }
+      const snapshot = value as Record<string, unknown>;
+      assertExactKeys(
+        snapshot,
+        [
+          'protocol',
+          'capturedAt',
+          'rowCount',
+          'fingerprintDigests',
+          'firstCursor',
+          'lastCursor',
+          'windowMayBeTruncated',
+        ],
+        context,
+      );
+      if (snapshot['protocol'] !== 'continuum.minds-history-snapshot.v1') {
+        fail(`${context} protocol mismatch`);
+      }
+      CanonicalTimestampSchema.parse(snapshot['capturedAt']);
+      const rawRowCount = snapshot['rowCount'];
+      if (
+        typeof rawRowCount !== 'number' ||
+        !Number.isSafeInteger(rawRowCount) ||
+        rawRowCount < 0 ||
+        rawRowCount > 200
+      ) {
+        fail(`${context} rowCount is outside 0..200`);
+      }
+      const rowCount = rawRowCount as number;
+      const rawFingerprints = snapshot['fingerprintDigests'];
+      if (
+        !Array.isArray(rawFingerprints) ||
+        rawFingerprints.length !== rowCount
+      ) {
+        fail(`${context} requires exactly one fingerprint per row`);
+      }
+      const fingerprints = rawFingerprints as unknown[];
+      const parsedFingerprints = fingerprints.map((digest: unknown) =>
+        Sha256DigestSchema.parse(digest),
+      );
+      if (
+        new Set(parsedFingerprints).size !== parsedFingerprints.length ||
+        [...parsedFingerprints]
+          .sort()
+          .some((digest, index) => digest !== parsedFingerprints[index])
+      ) {
+        fail(`${context} fingerprints must be unique and sorted`);
+      }
+      const cursors = [snapshot['firstCursor'], snapshot['lastCursor']];
+      for (const cursor of cursors) {
+        if (
+          cursor !== null &&
+          (typeof cursor !== 'string' ||
+            cursor.length < 1 ||
+            new TextEncoder().encode(cursor).byteLength > 256)
+        ) {
+          fail(`${context} cursor is invalid`);
+        }
+      }
+      if (
+        (rowCount === 0 && cursors.some((cursor) => cursor !== null)) ||
+        (rowCount > 0 && cursors.some((cursor) => cursor === null))
+      ) {
+        fail(`${context} cursor cardinality does not match its rows`);
+      }
+      if (rowCount > 0) {
+        const digestSet = new Set(parsedFingerprints);
+        for (const cursor of cursors) {
+          if (
+            typeof cursor !== 'string' ||
+            !digestSet.has(`sha256:${sha256Utf8(cursor)}`)
+          ) {
+            fail(`${context} boundary cursor is absent from fingerprints`);
+          }
+        }
+      }
+      if (snapshot['windowMayBeTruncated'] !== (rowCount === 200)) {
+        fail(`${context} truncation flag does not match the bounded page`);
+      }
+    };
+    const preparationRows = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_preparations
+         ORDER BY preparation_sequence`,
+      )
+      .all() as SQLiteRow[];
+    const preparedActions = new Set<string>();
+    for (const preparationRow of preparationRows) {
+      const preparation = ConfirmedMindsTaskPreparationSchema.parse(
+        jsonObject(
+          rowString(preparationRow, 'record_json'),
+          'Prepared Minds task',
+        ),
+      );
+      preparedActions.add(preparation.actionId);
+      const context = `Prepared Minds task ${preparation.actionId}`;
+      const actionRows = this.#database
+        .prepare(
+          `SELECT action_sequence, event_json FROM action_events
+           WHERE workspace_id = ? AND action_id = ?
+           ORDER BY action_sequence`,
+        )
+        .all(preparation.workspaceId, preparation.actionId) as SQLiteRow[];
+      if (actionRows.length < 2) {
+        fail(`${context} requires exact requested then authorized Actions`);
+      }
+      const actions = actionRows.map((row) => ({
+        sequence: rowNumber(row, 'action_sequence'),
+        event: ActionEventSchema.parse(
+          jsonObject(rowString(row, 'event_json'), `${context} Action`),
+        ),
+      }));
+      const requested = actions[0]!.event;
+      const authorized = actions[1]!.event;
+      if (
+        requested.kind !== 'requested' ||
+        authorized.kind !== 'authorized' ||
+        requested.proposalId !== authorized.proposalId ||
+        requested.actionId !== preparation.actionId ||
+        authorized.actionId !== preparation.actionId ||
+        requested.workspaceId !== preparation.workspaceId ||
+        authorized.workspaceId !== preparation.workspaceId ||
+        requested.attemptNumber !== 1 ||
+        authorized.attemptNumber !== 1 ||
+        requested.actorPrincipalId !== preparation.confirmedBy ||
+        authorized.actorPrincipalId !== preparation.confirmedBy ||
+        requested.occurredAt !== preparation.confirmedAt ||
+        authorized.occurredAt !== preparation.confirmedAt ||
+        requested.adapterId !== null ||
+        authorized.adapterId !== null ||
+        requested.settlement !== null ||
+        authorized.settlement !== null ||
+        authorized.request !== null
+      ) {
+        fail(`${context} requested/authorized Action sequence drifts authority`);
+      }
+
+      const gateRows = this.#database
+        .prepare(
+          `SELECT receipt_format_version, proposal_json, decision_json,
+                  receipt_json, execution_input_json
+           FROM gate_receipts
+           WHERE proposal_id = ? AND workspace_id = ?
+             AND capability_id = 'action.request'
+             AND outcome = 'confirmed_executed'`,
+        )
+        .all(
+          requested.proposalId,
+          preparation.workspaceId,
+        ) as SQLiteRow[];
+      if (gateRows.length !== 1) {
+        fail(`${context} requires exactly one original action.request receipt`);
+      }
+      const gateRow = gateRows[0]!;
+      if (rowNumber(gateRow, 'receipt_format_version') !== 2) {
+        fail(`${context} original action.request receipt is not format 2`);
+      }
+      const executionInput = MindsTaskGateExecutionReferenceSchema.parse(
+        jsonObject(
+          rowString(gateRow, 'execution_input_json'),
+          `${context} Gate reference`,
+        ),
+      );
+      const bundle = parseGateReceiptBundle({
+        proposal: jsonObject(
+          rowString(gateRow, 'proposal_json'),
+          `${context} proposal`,
+        ) as unknown as ProposalEnvelope,
+        decision: jsonObject(
+          rowString(gateRow, 'decision_json'),
+          `${context} decision`,
+        ) as unknown as PolicyDecision,
+        receipt: jsonObject(
+          rowString(gateRow, 'receipt_json'),
+          `${context} receipt`,
+        ) as unknown as ExecutionReceipt,
+        executionInput: executionInput as unknown as JsonValue,
+      });
+      this.#validateMindsTaskGateReference(preparation, executionInput);
+      this.#validateConfirmedMindsTaskAuthorization({
+        preparation,
+        actionEvents: [requested, authorized],
+        overrideEvent: null,
+        bundle,
+        executionInput,
+      });
+
+      const started = actions.filter(({ event }) => event.kind === 'started');
+      if (started.length > 1) {
+        fail(`${context} has more than one STARTED Action`);
+      }
+      const startedAudits = this.#database
+        .prepare(
+          `SELECT interaction_id, task, task_variant, preparation_id,
+                  record_json, created_at
+           FROM mind_audit_events
+           WHERE workspace_id = ? AND action_id = ? AND phase = 'STARTED'`,
+        )
+        .all(preparation.workspaceId, preparation.actionId) as SQLiteRow[];
+      if (started.length === 0) {
+        if (startedAudits.length !== 0) {
+          fail(`${context} has a v2 STARTED audit without its Action`);
+        }
+        if (actions.length !== 2) {
+          fail(`${context} has an illegal pre-STARTED Action transition`);
+        }
+        continue;
+      }
+      if (startedAudits.length !== 1) {
+        fail(`${context} STARTED requires exactly one paired v2 audit`);
+      }
+      const startedAction = started[0]!.event;
+      if (
+        actions[2]?.event.actionEventId !== startedAction.actionEventId ||
+        startedAction.attemptNumber !== 1 ||
+        startedAction.proposalId !== requested.proposalId ||
+        startedAction.workspaceId !== preparation.workspaceId ||
+        startedAction.actionId !== preparation.actionId ||
+        startedAction.capabilityId !==
+          mindsCapabilityIdForVariant(preparation.taskVariant) ||
+        startedAction.effectKey !== `minds-task:${preparation.actionId}` ||
+        startedAction.actorPrincipalId !==
+          preparation.runtimeAuthorization.servicePrincipalId ||
+        startedAction.request !== null ||
+        startedAction.settlement !== null ||
+        startedAction.adapterId === null ||
+        startedAction.occurredAt < preparation.confirmedAt ||
+        startedAction.occurredAt >= preparation.sendBy
+      ) {
+        fail(`${context} STARTED Action drifts its fixed authority`);
+      }
+      for (const { event } of actions) {
+        if (event.attemptNumber !== 1) {
+          fail(`${context} Action history may only carry attempt 1`);
+        }
+        if (
+          event.kind === 'cancelled' ||
+          event.kind === 'compensation_started' ||
+          event.kind === 'compensation_settled'
+        ) {
+          fail(`${context} contains an illegal prepared-task transition`);
+        }
+      }
+      const auditRow = startedAudits[0]!;
+      const audit = jsonObject(
+        rowString(auditRow, 'record_json'),
+        `${context} v2 STARTED audit`,
+      );
+      if (audit === null || typeof audit !== 'object' || Array.isArray(audit)) {
+        fail(`${context} v2 STARTED audit must be an object`);
+      }
+      const record = audit as Record<string, unknown>;
+      const historySnapshot = record['historySnapshotBefore'];
+      assertExactKeys(
+        record,
+        [
+          'protocol',
+          'interactionId',
+          'actionId',
+          'preparationId',
+          'phase',
+          'task',
+          'taskVariant',
+          'workspaceId',
+          'alias',
+          'requestSha256',
+          'responseNonceSha256',
+          'historySnapshotBefore',
+          'historySnapshotBeforeSha256',
+          'replySha256',
+          'replyFingerprint',
+          'deliveryPath',
+          'cognitionBalanceBefore',
+          'errorCode',
+          'occurredAt',
+        ],
+        `${context} STARTED v2 audit`,
+      );
+      assertHistorySnapshot(
+        historySnapshot,
+        `${context} STARTED history snapshot`,
+      );
+      const cognitionBalance = record['cognitionBalanceBefore'];
+      if (
+        record['protocol'] !== 'continuum.minds-audit.v2' ||
+        record['phase'] !== 'STARTED' ||
+        record['interactionId'] !== rowString(auditRow, 'interaction_id') ||
+        record['actionId'] !== preparation.actionId ||
+        record['preparationId'] !== preparation.preparationId ||
+        record['taskVariant'] !== preparation.taskVariant ||
+        record['task'] !== preparation.transportTask ||
+        record['workspaceId'] !== preparation.workspaceId ||
+        record['alias'] !== preparation.alias ||
+        record['requestSha256'] !== preparation.requestSha256 ||
+        record['responseNonceSha256'] !== preparation.responseNonceSha256 ||
+        record['replySha256'] !== null ||
+        record['replyFingerprint'] !== null ||
+        record['deliveryPath'] !== 'none' ||
+        record['errorCode'] !== null ||
+        record['occurredAt'] !== startedAction.occurredAt ||
+        rowString(auditRow, 'created_at') !== startedAction.occurredAt ||
+        rowString(auditRow, 'preparation_id') !== preparation.preparationId ||
+        rowString(auditRow, 'task_variant') !== preparation.taskVariant ||
+        rowString(auditRow, 'task') !== preparation.transportTask ||
+        (cognitionBalance !== null &&
+          (typeof cognitionBalance !== 'number' ||
+            !Number.isFinite(cognitionBalance) ||
+            cognitionBalance < 0)) ||
+        sha256CanonicalJson(historySnapshot as JsonValue) !==
+          record['historySnapshotBeforeSha256']
+      ) {
+        fail(`${context} STARTED v2 audit drifts Preparation or Action`);
+      }
+    }
+
+    // A v2 audit is not allowed to invent Prepared-task identity when no
+    // matching private Preparation exists.
+    for (const row of this.#database
+      .prepare(
+        `SELECT action_id FROM mind_audit_events
+         WHERE action_id IS NOT NULL GROUP BY action_id`,
+      )
+      .all() as SQLiteRow[]) {
+      const actionId = rowString(row, 'action_id');
+      if (!preparedActions.has(actionId)) {
+        fail(`Minds audit v2 action ${actionId} has no confirmed Preparation`);
+      }
+    }
+    for (const row of this.#database
+      .prepare(
+        `SELECT action_id FROM action_events
+         WHERE effect_key GLOB 'minds-task:*'
+         GROUP BY action_id`,
+      )
+      .all() as SQLiteRow[]) {
+      const actionId = rowString(row, 'action_id');
+      if (!preparedActions.has(actionId)) {
+        fail(`Minds task Action ${actionId} has no confirmed Preparation`);
+      }
+    }
+    for (const row of this.#database
+      .prepare(
+        `SELECT execution_input_json FROM gate_receipts
+         WHERE receipt_format_version = 2
+           AND json_extract(
+                 execution_input_json,
+                 '$.params.protocol'
+               ) = 'continuum.minds-task-action-params.v1'`,
+      )
+      .all() as SQLiteRow[]) {
+      const reference = MindsTaskGateExecutionReferenceSchema.parse(
+        jsonObject(
+          rowString(row, 'execution_input_json'),
+          'Minds task Gate reference',
+        ),
+      );
+      if (!preparedActions.has(reference.actionId)) {
+        fail(
+          `Minds task Gate reference ${reference.actionId} has no confirmed Preparation`,
+        );
+      }
+    }
+  }
+
   #verifyAuthority(): string[] {
     const issues: string[] = [];
     try {
@@ -2642,10 +4397,18 @@ export class ContinuumSQLiteStore {
           }
         }
       }
+      const hasMindsTaskAuditIndexes =
+        this.#pragmaInteger('user_version') >= 14;
+      if (hasMindsTaskAuditIndexes) {
+        this.#verifyMindsTaskAuthorityRows();
+        this.#verifyPreparedMindsTaskCrossAuthority();
+      }
       const auditRows = this.#database
         .prepare(
           `SELECT audit_sequence, interaction_id, phase, task, workspace_id,
-                  reply_fingerprint, record_json, record_digest, created_at
+                  reply_fingerprint,
+                  ${hasMindsTaskAuditIndexes ? 'action_id, preparation_id, task_variant' : 'NULL AS action_id, NULL AS preparation_id, NULL AS task_variant'},
+                  record_json, record_digest, created_at
            FROM mind_audit_events ORDER BY audit_sequence`,
         )
         .all() as SQLiteRow[];
@@ -2701,6 +4464,34 @@ export class ContinuumSQLiteStore {
           recordObject['occurredAt'] !== rowString(row, 'created_at')
         ) {
           fail(`Minds audit index mismatch at sequence ${String(sequence)}`);
+        }
+        const actionId = row['action_id'];
+        const preparationId = row['preparation_id'];
+        const taskVariant = row['task_variant'];
+        if (recordObject['protocol'] === 'continuum.minds-audit.v1') {
+          if (
+            actionId !== null ||
+            preparationId !== null ||
+            taskVariant !== null ||
+            recordObject['actionId'] !== undefined ||
+            recordObject['preparationId'] !== undefined ||
+            recordObject['taskVariant'] !== undefined
+          ) {
+            fail(`Minds audit v1 index mismatch at sequence ${String(sequence)}`);
+          }
+        } else if (recordObject['protocol'] === 'continuum.minds-audit.v2') {
+          if (
+            typeof actionId !== 'string' ||
+            typeof preparationId !== 'string' ||
+            typeof taskVariant !== 'string' ||
+            recordObject['actionId'] !== actionId ||
+            recordObject['preparationId'] !== preparationId ||
+            recordObject['taskVariant'] !== taskVariant
+          ) {
+            fail(`Minds audit v2 index mismatch at sequence ${String(sequence)}`);
+          }
+        } else {
+          fail(`Minds audit ${String(sequence)} has unsupported protocol`);
         }
         InteractionIdSchema.parse(recordObject['interactionId']);
         WorkspaceIdSchema.parse(recordObject['workspaceId']);
@@ -2971,20 +4762,49 @@ export class ContinuumSQLiteStore {
           ) {
             fail(`Trust Lens explanation ${String(sequence)} digest mismatch`);
           }
-          const record = PersonalTrustLensExplanationRecordSchema.parse(recordJson);
-          const contextDigest = sha256CanonicalJson(
-            cloneAndFreezeJson(record.context) as JsonValue,
-          );
+          const record = AnyPersonalTrustLensRecordSchema.parse(recordJson);
           const explanationDigest = sha256CanonicalJson(
             cloneAndFreezeJson(record.explanation) as JsonValue,
           );
-          if (
-            record.receipt.contextSha256 !== contextDigest ||
-            record.receipt.explanationSha256 !== explanationDigest
-          ) {
-            fail(
-              `Trust Lens explanation ${String(sequence)} content binding mismatch`,
+          if (record.protocol === 'continuum.personal-trust-lens-record.v1') {
+            const contextDigest = sha256CanonicalJson(
+              cloneAndFreezeJson(record.context) as JsonValue,
             );
+            if (
+              record.receipt.contextSha256 !== contextDigest ||
+              record.receipt.explanationSha256 !== explanationDigest
+            ) {
+              fail(
+                `Trust Lens explanation ${String(sequence)} content binding mismatch`,
+              );
+            }
+          } else {
+            // v2: the durable-task settlement. Its contextSha256 is the
+            // confirmed Preparation's payloadSha256 — re-prove that binding
+            // against the preparation journal instead of a duplicated
+            // context object, and require the settlement lineage to exist.
+            const preparationRow =
+              this.#pragmaInteger('user_version') >= 14
+                ? (this.#database
+                    .prepare(
+                      `SELECT payload_sha256 FROM minds_task_preparations
+                       WHERE workspace_id = ? AND request_id = ?`,
+                    )
+                    .get(
+                      record.receipt.workspaceId,
+                      record.receipt.requestId,
+                    ) as SQLiteRow | undefined)
+                : undefined;
+            if (
+              preparationRow === undefined ||
+              rowString(preparationRow, 'payload_sha256') !==
+                record.receipt.contextSha256 ||
+              record.receipt.explanationSha256 !== explanationDigest
+            ) {
+              fail(
+                `Trust Lens explanation ${String(sequence)} task binding mismatch`,
+              );
+            }
           }
           if (
             rowString(row, 'explanation_id') !== record.receipt.explanationId ||
@@ -3043,6 +4863,49 @@ export class ContinuumSQLiteStore {
         }
       }
 
+      /**
+       * Impact edges contain a proposal id but no capability field. Collect
+       * the exact successful capability that justified each proposal before
+       * replaying any edge-producing journal. Agency/action events refine the
+       * same map below; simulation/manual-candidate lineage is Gate-born
+       * directly beside its record/domain batch.
+       */
+      const expectedCapabilitiesByProposal = new Map<string, Set<string>>();
+      const expectedManagedLineage = new Map<string, ExpectedManagedLineage>();
+      const replayRequiredLineage = new Set<string>();
+      const simulationAuthorityByProposal = new Map<
+        string,
+        {
+          readonly proposal: ProposalEnvelope;
+          readonly receipt: ExecutionReceipt;
+        }
+      >();
+      const addExpectedManagedLineage = (
+        expected: ExpectedManagedLineage,
+      ): void => {
+        const key = impactRelationshipKey(expected);
+        const prior = expectedManagedLineage.get(key);
+        if (
+          prior !== undefined &&
+          (prior.proposalId !== expected.proposalId ||
+            prior.capabilityId !== expected.capabilityId ||
+            prior.createdAt !== expected.createdAt)
+        ) {
+          fail(`managed impact relationship ${key} has conflicting authority`);
+        }
+        expectedManagedLineage.set(key, expected);
+      };
+      const rememberAuthorizingCapability = (
+        workspaceId: string,
+        proposalId: string,
+        capabilityId: string,
+      ): void => {
+        const key = scopedIdentity(workspaceId, proposalId);
+        const capabilities = expectedCapabilitiesByProposal.get(key) ?? new Set();
+        capabilities.add(capabilityId);
+        expectedCapabilitiesByProposal.set(key, capabilities);
+      };
+
       // Principal-system trail (v3): digests, schema validity, index-column
       // truth, and the bidirectional simulation ↔ gate-receipt pairing.
       const gateRows = this.#database
@@ -3093,6 +4956,7 @@ export class ContinuumSQLiteStore {
           row,
           'receipt_format_version',
         );
+        let parsedBundle: ParsedGateReceiptBundle | null = null;
         if (receiptFormatVersion === 1) {
           if (
             row['execution_input_json'] !== null ||
@@ -3113,7 +4977,7 @@ export class ContinuumSQLiteStore {
           ) {
             fail(`gate execution input ${String(sequence)} digest mismatch`);
           }
-          parseGateReceiptBundle({
+          parsedBundle = parseGateReceiptBundle({
             ...core,
             executionInput,
           });
@@ -3137,7 +5001,79 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`gate receipt ${String(sequence)} index mismatch`);
         }
-        this.#verifyPromotionReceiptEvents(core, sequence);
+        const manualCandidate = this.#verifyPromotionReceiptEvents(
+          core,
+          sequence,
+        );
+        if (
+          SIMULATION_DISPATCH_OUTCOMES.has(core.receipt.outcome) &&
+          (core.proposal.capabilityId === 'simulation.continue' ||
+            MANUAL_CANDIDATE_RECEIPT_VERBS[core.proposal.capabilityId] !==
+              undefined)
+        ) {
+          rememberAuthorizingCapability(
+            core.proposal.workspaceId,
+            core.proposal.proposalId,
+            core.proposal.capabilityId,
+          );
+        }
+        if (
+          core.proposal.capabilityId === 'simulation.continue' &&
+          SIMULATION_DISPATCH_OUTCOMES.has(core.receipt.outcome)
+        ) {
+          if (simulationAuthorityByProposal.has(core.proposal.proposalId)) {
+            fail(
+              `simulation proposal ${core.proposal.proposalId} has more than one successful Gate receipt`,
+            );
+          }
+          simulationAuthorityByProposal.set(core.proposal.proposalId, {
+            proposal: core.proposal,
+            receipt: core.receipt,
+          });
+        }
+        if (manualCandidate !== null) {
+          const boundBundle =
+            parsedBundle ??
+            fail(
+              `manual candidate receipt ${String(sequence)} lacks its bound execution input`,
+            );
+          const relationships: ExpectedImpactRelationship[] = [
+            {
+              fromKind: 'memory',
+              fromId: manualCandidate.memoryId,
+              toKind: 'source',
+              toId: manualCandidate.sourceEventId,
+              edgeKind: 'derived_from',
+            },
+          ];
+          if (core.proposal.capabilityId === 'simulation.promote') {
+            const execution = boundBundle.executionInput as Record<
+              string,
+              unknown
+            >;
+            relationships.push({
+              fromKind: 'source',
+              fromId: manualCandidate.sourceEventId,
+              toKind: 'simulation',
+              toId: SimulationIdSchema.parse(execution['simulationId']),
+              edgeKind: 'derived_from',
+            });
+          }
+          for (const relationship of relationships) {
+            const key = impactRelationshipKey(relationship);
+            if (manualCandidate.disposition === 'replayed') {
+              replayRequiredLineage.add(key);
+            } else {
+              addExpectedManagedLineage({
+                ...relationship,
+                workspaceId: core.proposal.workspaceId,
+                proposalId: core.proposal.proposalId,
+                capabilityId: core.proposal.capabilityId,
+                createdAt: core.receipt.completedAt,
+              });
+            }
+          }
+        }
       }
       const consumptionRows = this.#database
         .prepare(
@@ -3253,17 +5189,62 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`simulation record ${String(sequence)} index mismatch`);
         }
-        const pairedGate = this.#database
-          .prepare(
-            `SELECT 1 AS found FROM gate_receipts
-             WHERE proposal_id = ?
-               AND outcome IN ('simulated', 'executed', 'confirmed_executed')`,
-          )
-          .get(record.proposalId);
-        if (pairedGate === undefined) {
-          fail(
-            `simulation record ${record.simulationId} lacks its dispatching gate receipt`,
-          );
+        // A durable Minds task's creation settlement reuses the ORIGINAL
+        // action.request authority (ADR-012); only legacy simulations pair
+        // with a simulation.continue dispatch receipt.
+        const taskPreparationRow =
+          record.interactionId !== null &&
+          this.#pragmaInteger('user_version') >= 14
+            ? (this.#database
+                .prepare(
+                  `SELECT preparations.action_id AS action_id
+                   FROM minds_task_preparations AS preparations
+                   JOIN mind_audit_events AS audits
+                     ON audits.action_id = preparations.action_id
+                   WHERE preparations.workspace_id = ?
+                     AND preparations.request_id = ?
+                     AND audits.interaction_id = ?
+                   LIMIT 1`,
+                )
+                .get(
+                  record.workspaceId,
+                  record.requestId,
+                  record.interactionId,
+                ) as SQLiteRow | undefined)
+            : undefined;
+        let pairedGate: {
+          readonly proposal: ProposalEnvelope;
+          readonly receipt: ExecutionReceipt;
+        } | null = null;
+        if (taskPreparationRow !== undefined) {
+          const originalReceipt = this.#database
+            .prepare(
+              `SELECT 1 AS found FROM gate_receipts
+               WHERE proposal_id = ? AND workspace_id = ?
+                 AND capability_id = 'action.request'
+                 AND outcome = 'confirmed_executed'`,
+            )
+            .get(record.proposalId, record.workspaceId);
+          if (originalReceipt === undefined) {
+            fail(
+              `simulation record ${record.simulationId} lacks its original action.request authority`,
+            );
+          }
+        } else {
+          pairedGate =
+            simulationAuthorityByProposal.get(record.proposalId) ??
+            fail(
+              `simulation record ${record.simulationId} lacks its exact dispatching Gate authority`,
+            );
+          if (
+            pairedGate.proposal.requestId !== record.requestId ||
+            pairedGate.proposal.workspaceId !== record.workspaceId ||
+            pairedGate.receipt.completedAt !== record.createdAt
+          ) {
+            fail(
+              `simulation record ${record.simulationId} lacks its exact dispatching Gate authority`,
+            );
+          }
         }
         const interactionColumn = row['interaction_id'];
         if ((interactionColumn ?? null) !== record.interactionId) {
@@ -3282,6 +5263,48 @@ export class ContinuumSQLiteStore {
               `live simulation ${record.simulationId} lacks its creation completion audit`,
             );
           }
+        }
+        const citedMemoryIds = [
+          ...new Set(
+            record.concepts.flatMap((concept) => [
+              ...concept.respectsMemoryIds,
+              ...concept.challengesMemoryIds,
+            ]),
+          ),
+        ];
+        if (citedMemoryIds.length > 64) {
+          fail(
+            `simulation record ${record.simulationId} exceeds the 64-edge lineage limit`,
+          );
+        }
+        for (const memoryId of citedMemoryIds) {
+          if (pairedGate !== null) {
+            const historicalStatus = this.#memoryStatusAtAuthorityCursor(
+              record.workspaceId,
+              memoryId,
+              pairedGate.proposal.basedOnProjectionCursor.sequence,
+              pairedGate.receipt.completedAt,
+            );
+            if (historicalStatus !== 'active') {
+              fail(
+                `simulation record ${record.simulationId} cites memory ${memoryId} that was absent, cross-Workspace, or inactive at its Gate receipt`,
+              );
+            }
+          }
+          addExpectedManagedLineage({
+            workspaceId: record.workspaceId,
+            proposalId: record.proposalId,
+            capabilityId:
+              pairedGate !== null
+                ? 'simulation.continue'
+                : mindsCapabilityIdForVariant('creation.continue_work'),
+            createdAt: record.createdAt,
+            fromKind: 'simulation',
+            fromId: record.simulationId,
+            toKind: 'memory',
+            toId: memoryId,
+            edgeKind: 'depends_on',
+          });
         }
       }
       const bindingRows = this.#database
@@ -3418,14 +5441,30 @@ export class ContinuumSQLiteStore {
         )
         .all() as SQLiteRow[];
       for (const row of creationCompletions) {
+        const interactionId = rowString(row, 'interaction_id');
         const pairedRecord = this.#database
           .prepare(
             'SELECT 1 AS found FROM simulation_records WHERE interaction_id = ?',
           )
-          .get(rowString(row, 'interaction_id'));
-        if (pairedRecord === undefined) {
+          .get(interactionId);
+        if (pairedRecord !== undefined) continue;
+        // Durable-task creation whose authority binding drifted before
+        // settlement keeps its paid reply as a non-authoritative recovered
+        // draft instead of a simulation record — exactly one of the two.
+        const driftedDraft =
+          this.#pragmaInteger('user_version') >= 14
+            ? this.#database
+                .prepare(
+                  `SELECT 1 AS found FROM minds_operational_results
+                   WHERE interaction_id = ?
+                     AND task_variant = 'creation.continue_work'
+                     AND result_kind = 'authority_drifted_draft'`,
+                )
+                .get(interactionId)
+            : undefined;
+        if (driftedDraft === undefined) {
           fail(
-            `creation completion ${rowString(row, 'interaction_id')} lacks its simulation record`,
+            `creation completion ${interactionId} lacks its simulation record`,
           );
         }
       }
@@ -3512,37 +5551,27 @@ export class ContinuumSQLiteStore {
         }
         const rows = this.#database
           .prepare(
-            `SELECT capability_id FROM gate_receipts
+            `SELECT capability_id, outcome FROM gate_receipts
              WHERE proposal_id = ? AND workspace_id = ?
-               AND outcome IN ('executed', 'confirmed_executed')`,
+               AND outcome IN ('simulated', 'executed', 'confirmed_executed')`,
           )
           .all(proposalId, workspaceId) as SQLiteRow[];
         const allowed = new Set(expectedCapabilities);
-        const paired = rows.some((row) =>
-          allowed.has(rowString(row, 'capability_id')),
-        );
+        const paired = rows.some((row) => {
+          const capabilityId = rowString(row, 'capability_id');
+          const outcome = rowString(row, 'outcome');
+          return (
+            allowed.has(capabilityId) &&
+            (outcome === 'executed' ||
+              outcome === 'confirmed_executed' ||
+              (capabilityId === 'simulation.continue' && outcome === 'simulated'))
+          );
+        });
         if (!paired) {
           fail(
             `${what} lacks a successful gate receipt for ${expectedCapabilities.join(' or ')}`,
           );
         }
-      };
-
-      /**
-       * Impact edges contain a proposal id but no capability field. Remember
-       * the capability justified by the agency/action event from the same
-       * atomic transition, then require the edge's receipt to match it.
-       */
-      const expectedCapabilitiesByProposal = new Map<string, Set<string>>();
-      const rememberAuthorizingCapability = (
-        workspaceId: string,
-        proposalId: string,
-        capabilityId: string,
-      ): void => {
-        const key = scopedIdentity(workspaceId, proposalId);
-        const capabilities = expectedCapabilitiesByProposal.get(key) ?? new Set();
-        capabilities.add(capabilityId);
-        expectedCapabilitiesByProposal.set(key, capabilities);
       };
 
       // v6 agency journal: contiguous, digest-bound, gate-born, declared
@@ -3835,19 +5864,69 @@ export class ContinuumSQLiteStore {
            * The action's own capability authorizes its forward lifecycle;
            * reversing a completed effect is a different act with its own
            * capability, so compensation events pair with that one instead.
+           *
+           * Narrow ADR-012 branch: a prepared Minds task's derived
+           * settled/reconciling events run under the ORIGINAL confirmed
+           * action.request receipt and the fixed service principal — the
+           * durable Runner must not forge a fresh human receipt per cycle.
+           * The branch exists only for events whose Action carries a
+           * confirmed Preparation; an identically shaped ordinary Action
+           * still requires its own capability receipt, and the prepared
+           * cross-authority verifier separately re-proves the receipt ↔
+           * Preparation byte binding.
            */
-          const authorizingCapability = authorizingCapabilityFor(event);
-          rememberAuthorizingCapability(
-            event.workspaceId,
-            event.proposalId,
-            authorizingCapability,
-          );
-          requireSuccessfulReceipt(
-            event.proposalId,
-            event.workspaceId,
-            `action event ${event.actionEventId}`,
-            [authorizingCapability],
-          );
+          const mindsDerivedShape =
+            (event.kind === 'settled' || event.kind === 'reconciling') &&
+            event.effectKey === `minds-task:${event.actionId}` &&
+            event.request === null &&
+            event.attemptNumber === 1;
+          const mindsPreparationRow =
+            mindsDerivedShape && hasMindsTaskAuditIndexes
+              ? (this.#database
+                  .prepare(
+                    `SELECT record_json FROM minds_task_preparations
+                     WHERE workspace_id = ? AND action_id = ?`,
+                  )
+                  .get(event.workspaceId, event.actionId) as
+                  | SQLiteRow
+                  | undefined)
+              : undefined;
+          if (mindsPreparationRow !== undefined) {
+            const mindsPreparation =
+              ConfirmedMindsTaskPreparationSchema.parse(
+                jsonObject(
+                  rowString(mindsPreparationRow, 'record_json'),
+                  `prepared Minds task ${event.actionId}`,
+                ),
+              );
+            if (
+              event.actorPrincipalId !==
+              mindsPreparation.runtimeAuthorization.servicePrincipalId
+            ) {
+              fail(
+                `Minds task event ${event.actionEventId} was not written by the fixed service principal`,
+              );
+            }
+            requireSuccessfulReceipt(
+              event.proposalId,
+              event.workspaceId,
+              `Minds task event ${event.actionEventId}`,
+              ['action.request'],
+            );
+          } else {
+            const authorizingCapability = authorizingCapabilityFor(event);
+            rememberAuthorizingCapability(
+              event.workspaceId,
+              event.proposalId,
+              authorizingCapability,
+            );
+            requireSuccessfulReceipt(
+              event.proposalId,
+              event.workspaceId,
+              `action event ${event.actionEventId}`,
+              [authorizingCapability],
+            );
+          }
         }
         const nextVerified =
           event.kind === 'settled' &&
@@ -3968,6 +6047,7 @@ export class ContinuumSQLiteStore {
 
       // v6 impact edges: contiguous, digest-bound, gate-born.
       let expectedImpactSequence = 1;
+      const observedManagedLineage = new Set<string>();
       for (const row of this.#database
         .prepare(
           `SELECT impact_sequence, impact_edge_id, workspace_id, from_kind,
@@ -4002,6 +6082,39 @@ export class ContinuumSQLiteStore {
         ) {
           fail(`impact edge ${String(sequence)} index mismatch`);
         }
+        const relationship: ExpectedImpactRelationship = {
+          fromKind: edge.from.kind,
+          fromId: edge.from.id,
+          toKind: edge.to.kind,
+          toId: edge.to.id,
+          edgeKind: edge.edgeKind,
+        };
+        if (isManagedLineageRelationship(relationship)) {
+          const key = impactRelationshipKey(relationship);
+          const expected =
+            expectedManagedLineage.get(key) ??
+            fail(
+              `managed impact edge ${edge.impactEdgeId} has no exact simulation/manual-candidate authority`,
+            );
+          if (
+            edge.workspaceId !== expected.workspaceId ||
+            edge.proposalId !== expected.proposalId ||
+            edge.createdAt !== expected.createdAt ||
+            !(
+              expected.capabilityId === 'simulation.continue' ||
+              expected.capabilityId === 'simulation.promote' ||
+              expected.capabilityId === 'memory.note.capture'
+            )
+          ) {
+            fail(
+              `managed impact edge ${edge.impactEdgeId} drifts its Workspace, proposal, or creation time`,
+            );
+          }
+          if (observedManagedLineage.has(key)) {
+            fail(`managed impact relationship ${key} is recorded more than once`);
+          }
+          observedManagedLineage.add(key);
+        }
         const expectedCapabilities =
           expectedCapabilitiesByProposal.get(
             scopedIdentity(edge.workspaceId, edge.proposalId),
@@ -4015,6 +6128,18 @@ export class ContinuumSQLiteStore {
           `impact edge ${edge.impactEdgeId}`,
           [...expectedCapabilities],
         );
+      }
+      for (const key of expectedManagedLineage.keys()) {
+        if (!observedManagedLineage.has(key)) {
+          fail(`required managed impact relationship ${key} is missing`);
+        }
+      }
+      for (const key of replayRequiredLineage) {
+        if (!observedManagedLineage.has(key)) {
+          fail(
+            `manual candidate replay requires missing impact relationship ${key}`,
+          );
+        }
       }
 
       // Schema v10 Colophon: the journal is globally contiguous, each
@@ -4338,6 +6463,7 @@ export class ContinuumSQLiteStore {
           }
         }
       }
+      verifyLegacyImpactLineageRepairPrimaryAuthority(this.#database);
     } catch (error) {
       issues.push(
         `event authority verification failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -4349,10 +6475,10 @@ export class ContinuumSQLiteStore {
   #verifyPromotionReceiptEvents(
     core: Omit<ParsedGateReceiptBundle, 'executionInput'>,
     receiptSequence: number,
-  ): void {
+  ): VerifiedManualCandidateReceipt | null {
     const verbs = MANUAL_CANDIDATE_RECEIPT_VERBS[core.proposal.capabilityId];
-    if (verbs === undefined) return;
-    if (core.receipt.outcome !== 'confirmed_executed') return;
+    if (verbs === undefined) return null;
+    if (core.receipt.outcome !== 'confirmed_executed') return null;
 
     /**
      * The receipt detail is a wire format the gate and this verifier share;
@@ -4384,6 +6510,7 @@ export class ContinuumSQLiteStore {
            ORDER BY sequence`,
         )
         .all(core.proposal.workspaceId) as SQLiteRow[];
+      let sourceEventId: string | null = null;
       const found = proposedRows.some((row) => {
         const payload = parseDomainEventPayload(
           'MEMORY_PROPOSED',
@@ -4391,15 +6518,28 @@ export class ContinuumSQLiteStore {
             rowString(row, 'payload_json'),
             `promotion replay receipt ${String(receiptSequence)}`,
           ),
-        ) as unknown as { memory: { memoryId: string } };
-        return payload.memory.memoryId === memoryId;
+        ) as unknown as {
+          sourceEventId: string;
+          memory: { memoryId: string };
+        };
+        if (payload.memory.memoryId !== memoryId) return false;
+        sourceEventId = SourceEventIdSchema.parse(payload.sourceEventId);
+        return true;
       });
       if (!found) {
         fail(
           `manual candidate replay ${String(receiptSequence)} names an absent memory`,
         );
       }
-      return;
+      return {
+        disposition: 'replayed',
+        memoryId,
+        sourceEventId:
+          sourceEventId ??
+          fail(
+            `manual candidate replay ${String(receiptSequence)} lacks its source`,
+          ),
+      };
     }
 
     if (detailMatch[1] !== verbs.fresh || eventIds.length !== 4) {
@@ -4414,6 +6554,7 @@ export class ContinuumSQLiteStore {
       'MEMORY_SUBMITTED_FOR_REVIEW',
     ];
     let previousSequence: number | null = null;
+    let sourceEventId: string | null = null;
     for (const [index, eventId] of eventIds.entries()) {
       const row = this.#database
         .prepare(
@@ -4437,6 +6578,16 @@ export class ContinuumSQLiteStore {
         );
       }
       previousSequence = sequence;
+      if (expectedTypes[index] === 'SOURCE_CAPTURED') {
+        const payload = parseDomainEventPayload(
+          'SOURCE_CAPTURED',
+          jsonObject(
+            rowString(row, 'payload_json'),
+            `manual candidate receipt ${String(receiptSequence)}`,
+          ),
+        ) as unknown as { source: SourceEvent };
+        sourceEventId = SourceEventIdSchema.parse(payload.source.sourceEventId);
+      }
       if (expectedTypes[index] === 'MEMORY_PROPOSED') {
         const payload = parseDomainEventPayload(
           'MEMORY_PROPOSED',
@@ -4444,14 +6595,34 @@ export class ContinuumSQLiteStore {
             rowString(row, 'payload_json'),
             `promotion receipt ${String(receiptSequence)}`,
           ),
-        ) as unknown as { memory: { memoryId: string } };
+        ) as unknown as {
+          sourceEventId: string;
+          memory: { memoryId: string };
+        };
         if (payload.memory.memoryId !== memoryId) {
           fail(
             `simulation promotion receipt ${String(receiptSequence)} names the wrong memory`,
           );
         }
+        if (
+          sourceEventId === null ||
+          SourceEventIdSchema.parse(payload.sourceEventId) !== sourceEventId
+        ) {
+          fail(
+            `manual candidate receipt ${String(receiptSequence)} memory does not bind its source`,
+          );
+        }
       }
     }
+    return {
+      disposition: 'fresh',
+      memoryId,
+      sourceEventId:
+        sourceEventId ??
+        fail(
+          `manual candidate receipt ${String(receiptSequence)} lacks its source`,
+        ),
+    };
   }
 
   #validateActor(
@@ -4567,6 +6738,7 @@ export class ContinuumSQLiteStore {
    */
   commitDomainEventsWithGateReceipt(input: {
     readonly events: readonly AppendDomainEventInput[];
+    readonly impactEdges?: readonly ImpactEdge[];
     readonly proposal: ProposalEnvelope;
     readonly decision: PolicyDecision;
     readonly receipt: ExecutionReceipt;
@@ -4579,6 +6751,12 @@ export class ContinuumSQLiteStore {
     const events = input.events.map((event) =>
       this.#parseAppendDomainEventInput(event),
     );
+    const edges = (input.impactEdges ?? []).map((edge) =>
+      ImpactEdgeSchema.parse(edge),
+    );
+    if (edges.length > 64) {
+      fail('gated domain event batch carries at most 64 impact edges');
+    }
     const bundle = parseGateReceiptBundle(input);
     if (
       !events.every(
@@ -4601,6 +6779,69 @@ export class ContinuumSQLiteStore {
     ) {
       fail('authority events require a successful gate receipt outcome');
     }
+    const verbs = MANUAL_CANDIDATE_RECEIPT_VERBS[bundle.proposal.capabilityId];
+    if (verbs === undefined) {
+      if (edges.length !== 0) {
+        fail('this gated domain event capability cannot append impact lineage');
+      }
+    } else {
+      const sourceEvent = events[0];
+      const proposedEvent = events[1];
+      if (
+        events.length !== 4 ||
+        sourceEvent?.eventType !== 'SOURCE_CAPTURED' ||
+        proposedEvent?.eventType !== 'MEMORY_PROPOSED' ||
+        events[2]?.eventType !== 'EVIDENCE_BOUND' ||
+        events[3]?.eventType !== 'MEMORY_SUBMITTED_FOR_REVIEW'
+      ) {
+        fail('manual candidate lineage requires the exact four-event transition');
+      }
+      const source = (sourceEvent!.payload as unknown as { source: SourceEvent })
+        .source;
+      const memory = (
+        proposedEvent!.payload as unknown as { memory: MemoryRecord }
+      ).memory;
+      const expected: ExpectedImpactRelationship[] = [
+        {
+          fromKind: 'memory',
+          fromId: memory.memoryId,
+          toKind: 'source',
+          toId: source.sourceEventId,
+          edgeKind: 'derived_from',
+        },
+      ];
+      if (bundle.proposal.capabilityId === 'simulation.promote') {
+        const execution = bundle.executionInput as Record<string, unknown>;
+        const simulationId = SimulationIdSchema.parse(execution['simulationId']);
+        const simulation = this.#database
+          .prepare(
+            `SELECT workspace_id FROM simulation_records
+             WHERE simulation_id = ?`,
+          )
+          .get(simulationId) as SQLiteRow | undefined;
+        if (
+          simulation === undefined ||
+          rowString(simulation, 'workspace_id') !== bundle.proposal.workspaceId
+        ) {
+          fail('simulation promotion lineage names an absent or cross-Workspace simulation');
+        }
+        expected.push({
+          fromKind: 'source',
+          fromId: source.sourceEventId,
+          toKind: 'simulation',
+          toId: simulationId,
+          edgeKind: 'derived_from',
+        });
+      } else if (bundle.proposal.capabilityId !== 'memory.note.capture') {
+        fail('manual candidate lineage has an unsupported capability');
+      }
+      assertExactImpactRelationships(
+        edges,
+        expected,
+        bundle.proposal,
+        'manual candidate transition',
+      );
+    }
     return cloneAndFreezeJson(
       this.#transaction(() => {
         const results = events.map((event) =>
@@ -4609,6 +6850,8 @@ export class ContinuumSQLiteStore {
         this.#assertConflictAdmissionInvariant(
           events.map((event) => event.workspaceId),
         );
+        this.#assertImpactRelationshipsAbsent(edges);
+        this.#insertImpactEdgesInTransaction(edges);
         this.#insertGateReceiptInTransaction(bundle);
         return results;
       }),
@@ -4972,6 +7215,656 @@ export class ContinuumSQLiteStore {
     );
   }
 
+  #assertMindsTaskAuthorityAvailable(): void {
+    if (this.#schemaProfile === 'existing_v13_compat') {
+      fail(
+        'MINDS_TASK_MIGRATION_REQUIRED: Schema 14 Minds task authority is unavailable',
+      );
+    }
+  }
+
+  commitConfirmedMindsTaskAuthorization(
+    rawInput: ConfirmedMindsTaskAuthorizationInput,
+  ): {
+    readonly disposition: 'committed' | 'already_committed';
+    readonly actionId: string;
+  } {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const preparation = ConfirmedMindsTaskPreparationSchema.parse(
+      rawInput.preparation,
+    );
+    const executionInput = MindsTaskGateExecutionReferenceSchema.parse(
+      rawInput.executionInput,
+    );
+    const actionEvents = rawInput.actionEvents.map((event) =>
+      ActionEventSchema.parse(event),
+    ) as [ActionEvent, ActionEvent];
+    const overrideEvent =
+      rawInput.overrideEvent === null
+        ? null
+        : MindsTaskControlEventSchema.parse(rawInput.overrideEvent);
+    const existing = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_preparations
+         WHERE preparation_id = ? OR action_id = ? OR
+               (workspace_id = ? AND request_id = ?)
+         LIMIT 1`,
+      )
+      .get(
+        preparation.preparationId,
+        preparation.actionId,
+        preparation.workspaceId,
+        preparation.requestId,
+      ) as SQLiteRow | undefined;
+    if (existing !== undefined) {
+      const stored = ConfirmedMindsTaskPreparationSchema.parse(
+        jsonObject(
+          rowString(existing, 'record_json'),
+          'confirmed Minds task preparation',
+        ),
+      );
+      if (!canonicalEquals(stored, preparation)) {
+        fail('confirmed Minds task request identity drift');
+      }
+    }
+    this.#validateMindsTaskGateReference(preparation, executionInput);
+    const bundle = parseGateReceiptBundle({
+      proposal: rawInput.proposal,
+      decision: rawInput.decision,
+      receipt: rawInput.receipt,
+      executionInput: executionInput as unknown as JsonValue,
+    });
+    this.#validateConfirmedMindsTaskAuthorization({
+      preparation,
+      actionEvents,
+      overrideEvent,
+      bundle,
+      executionInput,
+    });
+
+    if (existing !== undefined) {
+      if (
+        !this.#confirmedMindsAuthorizationReplayMatches(
+          preparation,
+          actionEvents,
+          overrideEvent,
+          bundle,
+          executionInput,
+        )
+      ) {
+        fail('confirmed Minds task request identity drift');
+      }
+      return cloneAndFreezeJson({
+        disposition: 'already_committed' as const,
+        actionId: preparation.actionId,
+      });
+    }
+
+    this.#transaction(() => {
+      if (
+        this.#actionStateRow(preparation.actionId) !== null ||
+        this.#database
+          .prepare('SELECT 1 FROM gate_receipts WHERE proposal_id = ?')
+          .get(bundle.proposal.proposalId) !== undefined
+      ) {
+        fail('confirmed Minds task request identity drift');
+      }
+      this.#appendConfirmedMindsTaskPreparationInTransaction(preparation);
+      if (overrideEvent !== null) {
+        this.#insertMindsTaskControlEventInTransaction(overrideEvent);
+      }
+      let state: StoredActionState | null = null;
+      for (const event of actionEvents) {
+        this.#insertActionEventInTransaction(event);
+        state = this.#applyActionProjection(event, null, state);
+      }
+      this.#insertGateReceiptInTransaction(bundle);
+    });
+    return cloneAndFreezeJson({
+      disposition: 'committed' as const,
+      actionId: preparation.actionId,
+    });
+  }
+
+  getMindsTaskProjection(
+    rawWorkspaceId: string,
+    rawActionId: string,
+  ): MindsTaskProjection | null {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const actionId = ActionIdSchema.parse(rawActionId);
+    const row = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_preparations
+         WHERE workspace_id = ? AND action_id = ?`,
+      )
+      .get(workspaceId, actionId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    const preparation = ConfirmedMindsTaskPreparationSchema.parse(
+      jsonObject(rowString(row, 'record_json'), 'Minds task preparation'),
+    );
+    return this.#projectMindsTask(preparation);
+  }
+
+  listMindsTaskProjections(
+    rawWorkspaceId: string,
+    options: {
+      readonly view: 'open_or_unread' | 'all';
+      readonly limit: number;
+      readonly before: MindsTaskProjectionCursor | null;
+    },
+  ): {
+    readonly revisionVector: readonly number[];
+    readonly tasks: readonly MindsTaskProjection[];
+    readonly nextBefore: MindsTaskProjectionCursor | null;
+  } {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    if (options.view !== 'all' && options.view !== 'open_or_unread') {
+      fail('Minds task projection view is invalid');
+    }
+    if (
+      !Number.isSafeInteger(options.limit) ||
+      options.limit < 1 ||
+      options.limit > 100
+    ) {
+      fail('Minds task projection limit must be between 1 and 100');
+    }
+    const before =
+      options.before === null
+        ? null
+        : {
+            createdAt: CanonicalTimestampSchema.parse(options.before.createdAt),
+            actionId: ActionIdSchema.parse(options.before.actionId),
+          };
+    const terminalStates = [
+      'settled_succeeded',
+      'settled_failed',
+      'compensated',
+      'cancelled',
+    ] as const;
+    const openFilter =
+      options.view === 'all'
+        ? ''
+        : `AND (
+             state.state NOT IN (${terminalStates.map(() => '?').join(', ')})
+             OR EXISTS (
+               SELECT 1 FROM minds_task_notification_events AS enqueued
+               WHERE enqueued.workspace_id = preparation.workspace_id
+                 AND enqueued.action_id = preparation.action_id
+                 AND enqueued.event_kind IN ('attention_enqueued','terminal_enqueued')
+                 AND NOT EXISTS (
+                   SELECT 1 FROM minds_task_notification_events AS observed
+                   WHERE observed.workspace_id = enqueued.workspace_id
+                     AND observed.action_id = enqueued.action_id
+                     AND observed.event_kind = 'read'
+                     AND observed.related_notification_event_id =
+                         enqueued.notification_event_id
+                 )
+             )
+           )`;
+    const cursorFilter =
+      before === null
+        ? ''
+        : `AND (
+             preparation.created_at < ? OR
+             (preparation.created_at = ? AND preparation.action_id < ?)
+           )`;
+    const parameters: (number | string)[] = [workspaceId];
+    if (options.view === 'open_or_unread') parameters.push(...terminalStates);
+    if (before !== null) {
+      parameters.push(before.createdAt, before.createdAt, before.actionId);
+    }
+    parameters.push(options.limit + 1);
+    const rows = this.#database
+      .prepare(
+        `SELECT preparation.record_json, preparation.created_at,
+                preparation.action_id
+         FROM minds_task_preparations AS preparation
+         JOIN action_state AS state
+           ON state.action_id = preparation.action_id
+          AND state.workspace_id = preparation.workspace_id
+         WHERE preparation.workspace_id = ?
+           ${openFilter}
+           ${cursorFilter}
+         ORDER BY preparation.created_at DESC, preparation.action_id DESC
+         LIMIT ?`,
+      )
+      .all(...parameters) as SQLiteRow[];
+    const hasMore = rows.length > options.limit;
+    const selected = hasMore ? rows.slice(0, options.limit) : rows;
+    const tasks = selected.map((row) =>
+      this.#projectMindsTask(
+        ConfirmedMindsTaskPreparationSchema.parse(
+          jsonObject(rowString(row, 'record_json'), 'Minds task preparation'),
+        ),
+      ),
+    );
+    const last = selected.at(-1);
+    return cloneAndFreezeJson({
+      revisionVector: this.#mindsTaskRevisionVector(workspaceId),
+      tasks,
+      nextBefore:
+        hasMore && last !== undefined
+          ? {
+              createdAt: rowString(last, 'created_at'),
+              actionId: rowString(last, 'action_id'),
+            }
+          : null,
+    });
+  }
+
+  countCredentialWideAttemptedMindsSendsSince(sinceIso: string): number {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const since = CanonicalTimestampSchema.parse(sinceIso);
+    const row = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS attempted_count FROM mind_audit_events
+         WHERE action_id IS NOT NULL AND phase = 'STARTED' AND created_at >= ?`,
+      )
+      .get(since) as SQLiteRow;
+    return rowNumber(row, 'attempted_count');
+  }
+
+  listUnresolvedMindsTaskProjectionsForMind(
+    rawWorkspaceId: string,
+    rawMindId: string,
+  ): readonly MindsTaskProjection[] {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const mindId = ConfirmedMindsTaskPreparationSchema.shape.mindId.parse(
+      rawMindId,
+    );
+    const rows = this.#database
+      .prepare(
+        `SELECT preparation.record_json
+         FROM minds_task_preparations AS preparation
+         JOIN action_state AS state
+           ON state.action_id = preparation.action_id
+          AND state.workspace_id = preparation.workspace_id
+         WHERE preparation.workspace_id = ?
+           AND json_extract(preparation.record_json, '$.mindId') = ?
+           AND state.state NOT IN
+               ('settled_succeeded','settled_failed','compensated','cancelled')
+           AND NOT EXISTS (
+             SELECT 1 FROM minds_task_control_events AS control
+             WHERE control.workspace_id = preparation.workspace_id
+               AND control.action_id = preparation.action_id
+               AND control.event_kind IN ('dispatch_expired','dispatch_blocked')
+           )
+         ORDER BY preparation.created_at, preparation.action_id`,
+      )
+      .all(workspaceId, mindId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        this.#projectMindsTask(
+          ConfirmedMindsTaskPreparationSchema.parse(
+            jsonObject(rowString(row, 'record_json'), 'Minds task preparation'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  commitMindsTaskPause(
+    input: MindsTaskPauseCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: 'paused',
+      reasonCode: 'USER_PAUSED',
+      requestId: input.requestId,
+      sourceActionEventId: null,
+      actorKind: 'user',
+      allowedStates: ['started', 'completion_unknown', 'reconciling'],
+      requiresPaused: false,
+      enqueueAttention: false,
+    });
+  }
+
+  commitMindsTaskResume(
+    input: MindsTaskResumeCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: 'resumed',
+      reasonCode: 'USER_RESUMED',
+      requestId: input.requestId,
+      sourceActionEventId: null,
+      actorKind: 'user',
+      allowedStates: ['started', 'completion_unknown', 'reconciling'],
+      requiresPaused: true,
+      enqueueAttention: false,
+    });
+  }
+
+  commitMindsTaskCheckOnce(
+    input: MindsTaskCheckOnceCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: 'check_once_requested',
+      reasonCode: 'USER_CHECK_ONCE',
+      requestId: input.requestId,
+      sourceActionEventId: null,
+      actorKind: 'user',
+      allowedStates: ['started', 'completion_unknown', 'reconciling'],
+      requiresExhausted: true,
+      enqueueAttention: false,
+    });
+  }
+
+  commitMindsTaskDispatchExpired(
+    input: MindsTaskDispatchExpiredCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: 'dispatch_expired',
+      reasonCode: 'SEND_WINDOW_EXPIRED',
+      requestId: null,
+      sourceActionEventId: null,
+      actorKind: 'service',
+      allowedStates: ['authorized'],
+      requiresSendWindowExpiry: true,
+      enqueueAttention: true,
+    });
+  }
+
+  commitMindsTaskDispatchBlocked(
+    input: MindsTaskDispatchBlockedCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: 'dispatch_blocked',
+      reasonCode: input.reasonCode,
+      requestId: null,
+      sourceActionEventId: null,
+      actorKind: 'service',
+      allowedStates: ['authorized'],
+      enqueueAttention: true,
+    });
+  }
+
+  commitMindsTaskPreflightWaiting(
+    input: MindsTaskPreflightWaitingCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: 'preflight_waiting',
+      reasonCode: input.reasonCode,
+      requestId: null,
+      sourceActionEventId: null,
+      actorKind: 'service',
+      allowedStates: ['authorized'],
+      enqueueAttention: false,
+    });
+  }
+
+  commitMindsRecoveryWindowExhausted(
+    input: MindsTaskRecoveryWindowExhaustedCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: 'recovery_window_exhausted',
+      reasonCode: 'RECOVERY_WINDOW_EXHAUSTED',
+      requestId: null,
+      sourceActionEventId: input.startedEventId,
+      actorKind: 'service',
+      allowedStates: ['started', 'completion_unknown', 'reconciling'],
+      enqueueAttention: true,
+    });
+  }
+
+  commitMindsTaskAttention(
+    input: MindsTaskAttentionCommand,
+  ): MindsTaskControlCommitResult {
+    return this.#commitMindsTaskControl({
+      ...input,
+      kind: input.kind,
+      reasonCode:
+        input.kind === 'attention_due' ? 'ATTENTION_DUE' : 'CIRCUIT_OPEN',
+      requestId: null,
+      sourceActionEventId: input.startedEventId,
+      actorKind: 'service',
+      allowedStates: ['started', 'completion_unknown', 'reconciling'],
+      enqueueAttention: true,
+    });
+  }
+
+  commitMindsTaskNotificationRead(
+    input: MindsTaskNotificationReadCommand,
+  ): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(input.workspaceId);
+    const actionId = ActionIdSchema.parse(input.actionId);
+    const actorId = UserIdSchema.parse(input.actorId);
+    const occurredAt = CanonicalTimestampSchema.parse(input.occurredAt);
+    if (
+      input.enqueuedNotificationEventIds.length < 1 ||
+      input.enqueuedNotificationEventIds.length > 100 ||
+      new Set(input.enqueuedNotificationEventIds).size !==
+        input.enqueuedNotificationEventIds.length
+    ) {
+      fail('notification read requires 1..100 unique enqueue IDs');
+    }
+    const { preparation } = this.#mindsTaskContext(workspaceId, actionId);
+    if (actorId !== preparation.confirmedBy) {
+      fail('notification read actor is not the confirmed Workspace owner');
+    }
+    const enqueues = input.enqueuedNotificationEventIds.map((rawId) =>
+      this.#mindsTaskEnqueue(workspaceId, actionId, rawId),
+    );
+    const existing = enqueues.map((enqueue) =>
+      this.#mindsNotificationByRelation(
+        workspaceId,
+        actionId,
+        enqueue.notificationEventId,
+        'read',
+      ),
+    );
+    existing.forEach((event) => {
+      if (
+        event !== null &&
+        (event.actorId !== actorId || event.occurredAt !== occurredAt)
+      ) {
+        fail('notification read identity drift');
+      }
+    });
+    if (existing.every((event) => event !== null)) {
+      return cloneAndFreezeJson({ disposition: 'already_committed' as const });
+    }
+    this.#transaction(() => {
+      enqueues.forEach((enqueue, index) => {
+        if (existing[index] !== null) return;
+        this.#insertMindsTaskNotificationEventInTransaction(
+          MindsTaskNotificationEventSchema.parse({
+            protocol: 'continuum.minds-task-notification-event.v1',
+            notificationEventId: `mtn_${randomUUID()}`,
+            actionId,
+            workspaceId,
+            kind: 'read',
+            sourceEventId: enqueue.sourceEventId,
+            relatedNotificationEventId: enqueue.notificationEventId,
+            channel: 'inbox',
+            actorId,
+            occurredAt,
+          }),
+        );
+      });
+    });
+    return cloneAndFreezeJson({ disposition: 'committed' as const });
+  }
+
+  /** Unread terminal/attention enqueues for one task, oldest first. */
+  listOpenMindsTaskNotificationEnqueues(
+    rawWorkspaceId: string,
+    rawActionId: string,
+  ): readonly {
+    readonly notificationEventId: string;
+    readonly kind: 'attention_enqueued' | 'terminal_enqueued';
+    readonly occurredAt: string;
+  }[] {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const actionId = ActionIdSchema.parse(rawActionId);
+    const rows = this.#database
+      .prepare(
+        `SELECT enqueued.notification_event_id AS notification_event_id,
+                enqueued.event_kind AS event_kind,
+                enqueued.created_at AS created_at
+         FROM minds_task_notification_events AS enqueued
+         WHERE enqueued.workspace_id = ? AND enqueued.action_id = ?
+           AND enqueued.event_kind IN ('attention_enqueued','terminal_enqueued')
+           AND NOT EXISTS (
+             SELECT 1 FROM minds_task_notification_events AS observed
+             WHERE observed.workspace_id = enqueued.workspace_id
+               AND observed.action_id = enqueued.action_id
+               AND observed.event_kind = 'read'
+               AND observed.related_notification_event_id =
+                   enqueued.notification_event_id
+           )
+         ORDER BY enqueued.notification_sequence`,
+      )
+      .all(workspaceId, actionId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) => ({
+        notificationEventId: rowString(row, 'notification_event_id'),
+        kind: rowString(row, 'event_kind') as
+          | 'attention_enqueued'
+          | 'terminal_enqueued',
+        occurredAt: rowString(row, 'created_at'),
+      })),
+    );
+  }
+
+  claimMindsTaskNotificationDelivery(
+    input: MindsTaskNotificationClaimCommand,
+  ): MindsTaskControlCommitResult & {
+    readonly claimEventId: string | null;
+  } {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(input.workspaceId);
+    const actionId = ActionIdSchema.parse(input.actionId);
+    const occurredAt = CanonicalTimestampSchema.parse(input.occurredAt);
+    const { preparation } = this.#mindsTaskContext(workspaceId, actionId);
+    const actorId = ServiceIdSchema.parse(input.actorId);
+    if (actorId !== preparation.runtimeAuthorization.servicePrincipalId) {
+      fail('notification delivery actor is not the authorized Minds service');
+    }
+    const enqueue = this.#mindsTaskEnqueue(
+      workspaceId,
+      actionId,
+      input.enqueuedNotificationEventId,
+    );
+    if (
+      this.#mindsNotificationByRelation(
+        workspaceId,
+        actionId,
+        enqueue.notificationEventId,
+        'read',
+      ) !== null
+    ) {
+      fail('a read notification cannot be claimed for delivery');
+    }
+    const prior = this.#mindsNotificationByRelation(
+      workspaceId,
+      actionId,
+      enqueue.notificationEventId,
+      'delivery_claimed',
+    );
+    if (prior !== null) {
+      if (prior.actorId !== actorId || prior.occurredAt !== occurredAt) {
+        fail('notification delivery claim identity drift');
+      }
+      return cloneAndFreezeJson({
+        disposition: 'already_committed' as const,
+        claimEventId: prior.notificationEventId,
+      });
+    }
+    const claim = MindsTaskNotificationEventSchema.parse({
+      protocol: 'continuum.minds-task-notification-event.v1',
+      notificationEventId: `mtn_${randomUUID()}`,
+      actionId,
+      workspaceId,
+      kind: 'delivery_claimed',
+      sourceEventId: enqueue.sourceEventId,
+      relatedNotificationEventId: enqueue.notificationEventId,
+      channel: 'browser_local',
+      actorId,
+      occurredAt,
+    });
+    this.#transaction(() =>
+      this.#insertMindsTaskNotificationEventInTransaction(claim),
+    );
+    return cloneAndFreezeJson({
+      disposition: 'committed' as const,
+      claimEventId: claim.notificationEventId,
+    });
+  }
+
+  commitMindsTaskNotificationDelivery(
+    input: MindsTaskNotificationDeliveryCommand,
+  ): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(input.workspaceId);
+    const actionId = ActionIdSchema.parse(input.actionId);
+    const occurredAt = CanonicalTimestampSchema.parse(input.occurredAt);
+    const { preparation } = this.#mindsTaskContext(workspaceId, actionId);
+    const actorId = ServiceIdSchema.parse(input.actorId);
+    if (actorId !== preparation.runtimeAuthorization.servicePrincipalId) {
+      fail('notification delivery actor is not the authorized Minds service');
+    }
+    const claim =
+      this.#mindsNotificationById(
+        workspaceId,
+        actionId,
+        input.claimedNotificationEventId,
+      ) ?? fail('notification delivery requires its same-task claim');
+    if (claim.kind !== 'delivery_claimed') {
+      fail('notification delivery requires its same-task claim');
+    }
+    const relatedNotificationEventId =
+      claim.relatedNotificationEventId ??
+      fail('notification delivery claim omits its enqueue relation');
+    const prior = this.#mindsNotificationByRelation(
+      workspaceId,
+      actionId,
+      relatedNotificationEventId,
+      'delivered',
+    );
+    if (prior !== null) {
+      if (prior.actorId !== actorId || prior.occurredAt !== occurredAt) {
+        fail('notification delivery identity drift');
+      }
+      return cloneAndFreezeJson({ disposition: 'already_committed' as const });
+    }
+    const delivered = MindsTaskNotificationEventSchema.parse({
+      protocol: 'continuum.minds-task-notification-event.v1',
+      notificationEventId: `mtn_${randomUUID()}`,
+      actionId,
+      workspaceId,
+      kind: 'delivered',
+      sourceEventId: claim.sourceEventId,
+      relatedNotificationEventId,
+      channel: 'browser_local',
+      actorId,
+      occurredAt,
+    });
+    this.#transaction(() =>
+      this.#insertMindsTaskNotificationEventInTransaction(delivered),
+    );
+    return cloneAndFreezeJson({ disposition: 'committed' as const });
+  }
+
   #parseMindsAuditInput(rawInput: AppendMindsAuditInput): ParsedMindsAuditInput {
     const interactionId = InteractionIdSchema.parse(rawInput.interactionId);
     const phase = rawInput.phase;
@@ -5023,6 +7916,68 @@ export class ContinuumSQLiteStore {
     ) {
       fail('Minds audit index fields do not match its canonical record');
     }
+    const hasAllV2Indexes =
+      rawInput.actionId !== undefined &&
+      rawInput.preparationId !== undefined &&
+      rawInput.taskVariant !== undefined;
+    const hasAnyV2Index =
+      rawInput.actionId !== undefined ||
+      rawInput.preparationId !== undefined ||
+      rawInput.taskVariant !== undefined;
+    if (hasAnyV2Index && !hasAllV2Indexes) {
+      fail('Minds audit v2 index fields must be supplied together');
+    }
+    let actionId: string | null = null;
+    let preparationId: string | null = null;
+    let taskVariant: string | null = null;
+    if (recordObject['protocol'] === 'continuum.minds-audit.v1') {
+      if (
+        hasAnyV2Index ||
+        recordObject['actionId'] !== undefined ||
+        recordObject['preparationId'] !== undefined ||
+        recordObject['taskVariant'] !== undefined
+      ) {
+        fail('Minds audit v1 cannot carry Schema 14 task indexes');
+      }
+    } else if (recordObject['protocol'] === 'continuum.minds-audit.v2') {
+      if (!hasAllV2Indexes) {
+        fail('Minds audit v2 requires Action, Preparation, and variant indexes');
+      }
+      actionId = rawInput.actionId ?? fail('Minds audit v2 action is missing');
+      preparationId =
+        rawInput.preparationId ?? fail('Minds audit v2 preparation is missing');
+      taskVariant =
+        rawInput.taskVariant ?? fail('Minds audit v2 variant is missing');
+      if (
+        !/^acn_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+          actionId,
+        ) ||
+        !/^mtp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+          preparationId,
+        ) ||
+        ![
+          'capture.memory_extraction',
+          'conversation.grounded_recall',
+          'creation.continue_work',
+          'explanation.personal_trust_lens',
+          'explanation.memory_conflict',
+          'followup.operator_message',
+          'followup.commitment_draft',
+          'probe.native_recall',
+        ].includes(taskVariant)
+      ) {
+        fail('Minds audit v2 contains an invalid task identity index');
+      }
+      if (
+        recordObject['actionId'] !== actionId ||
+        recordObject['preparationId'] !== preparationId ||
+        recordObject['taskVariant'] !== taskVariant
+      ) {
+        fail('Minds audit v2 indexes do not match its canonical record');
+      }
+    } else {
+      fail('Minds audit record protocol is unsupported');
+    }
     return {
       interactionId,
       phase,
@@ -5030,6 +7985,9 @@ export class ContinuumSQLiteStore {
       workspaceId,
       replyFingerprint,
       createdAt,
+      actionId,
+      preparationId,
+      taskVariant,
       record,
       recordDigest: sha256CanonicalJson(record),
     };
@@ -5097,23 +8055,47 @@ export class ContinuumSQLiteStore {
         .get(parsed.task, parsed.replyFingerprint);
       if (duplicate !== undefined) return { disposition: 'duplicate' as const };
     }
-    this.#database
-      .prepare(
-        `INSERT INTO mind_audit_events (
-           interaction_id, phase, task, workspace_id, reply_fingerprint,
-           record_json, record_digest, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        parsed.interactionId,
-        parsed.phase,
-        parsed.task,
-        parsed.workspaceId,
-        parsed.replyFingerprint,
-        canonicalJson(parsed.record),
-        parsed.recordDigest,
-        parsed.createdAt,
-      );
+    if (this.#schemaProfile === 'existing_v13_compat') {
+      this.#database
+        .prepare(
+          `INSERT INTO mind_audit_events (
+             interaction_id, phase, task, workspace_id, reply_fingerprint,
+             record_json, record_digest, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          parsed.interactionId,
+          parsed.phase,
+          parsed.task,
+          parsed.workspaceId,
+          parsed.replyFingerprint,
+          canonicalJson(parsed.record),
+          parsed.recordDigest,
+          parsed.createdAt,
+        );
+    } else {
+      this.#database
+        .prepare(
+          `INSERT INTO mind_audit_events (
+             interaction_id, phase, task, workspace_id, reply_fingerprint,
+             action_id, preparation_id, task_variant,
+             record_json, record_digest, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          parsed.interactionId,
+          parsed.phase,
+          parsed.task,
+          parsed.workspaceId,
+          parsed.replyFingerprint,
+          parsed.actionId,
+          parsed.preparationId,
+          parsed.taskVariant,
+          canonicalJson(parsed.record),
+          parsed.recordDigest,
+          parsed.createdAt,
+        );
+    }
     return { disposition: 'appended' as const };
   }
 
@@ -5122,6 +8104,7 @@ export class ContinuumSQLiteStore {
   ): AppendAuxiliaryResult {
     this.#assertWritable();
     const parsed = this.#parseMindsAuditInput(rawInput);
+    if (parsed.actionId !== null) this.#assertMindsTaskAuthorityAvailable();
     if (parsed.phase === 'COMPLETED' && parsed.task === 'capture') {
       fail(
         'capture completion audit must be committed atomically with its validated extraction via commitCaptureCompletion',
@@ -5157,6 +8140,34 @@ export class ContinuumSQLiteStore {
     return cloneAndFreezeJson(
       rows.map((row) =>
         jsonObject(rowString(row, 'record_json'), 'Minds audit record'),
+      ),
+    );
+  }
+
+  listMindsAuditRecordsForAction(
+    workspaceId: string,
+    actionId: string,
+  ): readonly JsonValue[] {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId);
+    if (
+      !/^acn_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+        actionId,
+      )
+    ) {
+      fail('Minds audit Action ID is invalid');
+    }
+    const rows = this.#database
+      .prepare(
+        `SELECT record_json FROM mind_audit_events
+         WHERE workspace_id = ? AND action_id = ?
+         ORDER BY audit_sequence`,
+      )
+      .all(parsedWorkspaceId, actionId) as SQLiteRow[];
+    return cloneAndFreezeJson(
+      rows.map((row) =>
+        jsonObject(rowString(row, 'record_json'), 'Minds audit v2 record'),
       ),
     );
   }
@@ -5499,7 +8510,9 @@ export class ContinuumSQLiteStore {
   ): StoredPersonalTrustLensExplanation {
     return cloneAndFreezeJson({
       explanationSequence: rowNumber(row, 'explanation_sequence'),
-      record: PersonalTrustLensExplanationRecordSchema.parse(
+      // v1 = legacy synchronous records; v2 = durable-task settlements. Both
+      // live in one table and every reader must accept both generations.
+      record: AnyPersonalTrustLensRecordSchema.parse(
         jsonObject(rowString(row, 'record_json'), 'Trust Lens explanation'),
       ),
     }) as StoredPersonalTrustLensExplanation;
@@ -6884,6 +9897,7 @@ export class ContinuumSQLiteStore {
    */
   commitSimulationRecord(input: {
     readonly record: SimulationRecord;
+    readonly impactEdges?: readonly ImpactEdge[];
     readonly proposal: ProposalEnvelope;
     readonly decision: PolicyDecision;
     readonly receipt: ExecutionReceipt;
@@ -6893,6 +9907,12 @@ export class ContinuumSQLiteStore {
   }): void {
     this.#assertWritable();
     const record = SimulationRecordSchema.parse(input.record);
+    const edges = (input.impactEdges ?? []).map((edge) =>
+      ImpactEdgeSchema.parse(edge),
+    );
+    if (edges.length > 64) {
+      fail('a simulation record carries at most 64 impact edges');
+    }
     const bundle = parseGateReceiptBundle(input);
     if (
       record.proposalId !== bundle.proposal.proposalId ||
@@ -6905,6 +9925,44 @@ export class ContinuumSQLiteStore {
       fail(
         `simulation record cannot commit under outcome ${bundle.receipt.outcome}`,
       );
+    }
+    if (bundle.proposal.capabilityId !== 'simulation.continue') {
+      fail('simulation record requires the simulation.continue capability');
+    }
+    const citedMemoryIds = [
+      ...new Set(
+        record.concepts.flatMap((concept) => [
+          ...concept.respectsMemoryIds,
+          ...concept.challengesMemoryIds,
+        ]),
+      ),
+    ].sort();
+    if (citedMemoryIds.length > 64) {
+      fail('simulation citations exceed the exact 64-edge lineage limit');
+    }
+    assertExactImpactRelationships(
+      edges,
+      citedMemoryIds.map((memoryId) => ({
+        fromKind: 'simulation' as const,
+        fromId: record.simulationId,
+        toKind: 'memory' as const,
+        toId: memoryId,
+        edgeKind: 'depends_on' as const,
+      })),
+      bundle.proposal,
+      'simulation record',
+    );
+    for (const memoryId of citedMemoryIds) {
+      const memory = this.getMemory(memoryId);
+      if (
+        memory === null ||
+        memory.workspaceId !== record.workspaceId ||
+        memory.status !== 'active'
+      ) {
+        fail(
+          `simulation citation ${memoryId} is absent, cross-Workspace, or not active`,
+        );
+      }
     }
     const audit =
       input.completedAudit === null
@@ -6968,6 +10026,8 @@ export class ContinuumSQLiteStore {
           );
         }
       }
+      this.#assertImpactRelationshipsAbsent(edges);
+      this.#insertImpactEdgesInTransaction(edges);
       this.#insertGateReceiptInTransaction(bundle);
     });
   }
@@ -8024,6 +11084,19 @@ export class ContinuumSQLiteStore {
   ): void {
     this.#assertWritable();
     const event = ActionEventSchema.parse(rawEvent);
+    if (
+      this.#schemaProfile !== 'existing_v13_compat' &&
+      this.#database
+        .prepare(
+          `SELECT 1 FROM minds_task_preparations
+           WHERE workspace_id = ? AND action_id = ?`,
+        )
+        .get(event.workspaceId, event.actionId) !== undefined
+    ) {
+      fail(
+        'Prepared Minds task attempts require beginConfirmedMindsTaskAttempt',
+      );
+    }
     if (!PRE_EFFECT_ACTION_KINDS.has(event.kind)) {
       fail(
         'only a pre-effect marker (started, compensation_started) may be appended ahead of its gate receipt',
@@ -8113,6 +11186,1244 @@ export class ContinuumSQLiteStore {
       this.#insertActionEventInTransaction(event);
       this.#applyActionProjection(event, null, authorized);
     });
+  }
+
+  beginConfirmedMindsTaskAttempt(
+    input: BeginConfirmedMindsTaskAttemptInput,
+  ): { readonly disposition: 'committed' | 'already_committed' } {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const event = ActionEventSchema.parse(input.event);
+    const audit = this.#parseMindsAuditInput(input.startedAudit);
+    if (event.kind !== 'started') {
+      fail('confirmed Minds task attempt requires a STARTED Action event');
+    }
+    return this.#transaction(() => {
+      // Every decision that depends on mutable authority is deliberately read
+      // after BEGIN IMMEDIATE. A second Store cannot cancel/block the Action,
+      // open the spend circuit, or consume the credential-wide reservation
+      // between validation and the durable STARTED + audit pair.
+      const { preparation, action } = this.#mindsTaskContext(
+        event.workspaceId,
+        event.actionId,
+      );
+      if (
+        action.state === 'started' &&
+        action.lastActionEventId === event.actionEventId
+      ) {
+        const priorAudit = this.#database
+          .prepare(
+            `SELECT record_digest FROM mind_audit_events
+             WHERE workspace_id = ? AND action_id = ? AND phase = 'STARTED'`,
+          )
+          .get(event.workspaceId, event.actionId) as SQLiteRow | undefined;
+        if (
+          priorAudit !== undefined &&
+          rowString(priorAudit, 'record_digest') === audit.recordDigest
+        ) {
+          return cloneAndFreezeJson({
+            disposition: 'already_committed' as const,
+          });
+        }
+        fail('confirmed Minds task STARTED identity drift');
+      }
+      if (action.state !== 'authorized') {
+        fail(`confirmed Minds task STARTED cannot leave state ${action.state}`);
+      }
+      if (
+        event.workspaceId !== preparation.workspaceId ||
+        event.capabilityId !==
+          mindsCapabilityIdForVariant(preparation.taskVariant) ||
+        event.effectKey !== `minds-task:${preparation.actionId}` ||
+        event.attemptNumber !== 1 ||
+        event.proposalId !== this.#mindsAuthorizationProposalId(preparation) ||
+        event.actorPrincipalId !==
+          preparation.runtimeAuthorization.servicePrincipalId ||
+        event.request !== null ||
+        event.settlement !== null ||
+        event.adapterId === null ||
+        event.occurredAt < preparation.confirmedAt ||
+        event.occurredAt >= preparation.sendBy
+      ) {
+        fail('confirmed Minds task STARTED drifts its fixed authority');
+      }
+      const record = audit.record as Record<string, unknown>;
+      if (
+        audit.phase !== 'STARTED' ||
+        audit.actionId !== preparation.actionId ||
+        audit.preparationId !== preparation.preparationId ||
+        audit.taskVariant !== preparation.taskVariant ||
+        audit.task !== preparation.transportTask ||
+        audit.workspaceId !== preparation.workspaceId ||
+        audit.createdAt !== event.occurredAt ||
+        record['alias'] !== preparation.alias ||
+        record['requestSha256'] !== preparation.requestSha256 ||
+        record['responseNonceSha256'] !== preparation.responseNonceSha256 ||
+        record['deliveryPath'] !== 'none' ||
+        record['replySha256'] !== null ||
+        record['errorCode'] !== null ||
+        record['historySnapshotBefore'] === null ||
+        sha256CanonicalJson(record['historySnapshotBefore'] as JsonValue) !==
+          record['historySnapshotBeforeSha256']
+      ) {
+        fail('confirmed Minds task STARTED audit does not match Preparation');
+      }
+      const permanentBlock = this.#database
+        .prepare(
+          `SELECT event_kind FROM minds_task_control_events
+           WHERE workspace_id = ? AND action_id = ?
+             AND event_kind IN ('dispatch_expired','dispatch_blocked')
+           ORDER BY control_sequence DESC LIMIT 1`,
+        )
+        .get(preparation.workspaceId, preparation.actionId) as
+        | SQLiteRow
+        | undefined;
+      if (permanentBlock !== undefined) {
+        fail(
+          `confirmed Minds task is permanently blocked by ${rowString(permanentBlock, 'event_kind')}`,
+        );
+      }
+      const circuit = this.#database
+        .prepare(
+          `SELECT 1 AS found
+           FROM minds_task_control_events AS control
+           JOIN action_state AS state
+             ON state.workspace_id = control.workspace_id
+            AND state.action_id = control.action_id
+           WHERE control.event_kind = 'circuit_opened'
+             AND state.state NOT IN
+                 ('settled_succeeded','settled_failed','compensated','cancelled')
+           LIMIT 1`,
+        )
+        .get();
+      if (circuit !== undefined) {
+        fail('confirmed Minds task spend circuit is open');
+      }
+      const attemptWindowStart = new Date(
+        Date.parse(event.occurredAt) - preparation.safetyPolicy.attemptWindowMs,
+      ).toISOString();
+      const attempted = rowNumber(
+        this.#database
+          .prepare(
+            `SELECT COUNT(*) AS attempted_count FROM mind_audit_events
+             WHERE action_id IS NOT NULL AND phase = 'STARTED'
+               AND created_at >= ?`,
+          )
+          .get(attemptWindowStart) as SQLiteRow,
+        'attempted_count',
+      );
+      if (
+        attempted >= preparation.safetyPolicy.maxAttemptedSendsPerWindow
+      ) {
+        fail('confirmed Minds task attempted-send budget is exhausted');
+      }
+      this.#insertActionEventInTransaction(event);
+      this.#appendMindsAuditInTransaction(audit);
+      this.#applyActionProjection(event, null, action);
+      return cloneAndFreezeJson({ disposition: 'committed' as const });
+    });
+  }
+
+  /**
+   * Confirmed-task idempotent replay lookup: the exact durable answer for a
+   * Confirm whose HTTP response was lost. Absence is only meaningful on a
+   * Schema-14 store; v13 callers must gate on schema capabilities first.
+   */
+  findConfirmedMindsTaskByRequest(
+    rawWorkspaceId: string,
+    rawRequestId: string,
+  ): ConfirmedMindsTaskPreparation | null {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const requestId = RequestIdSchema.parse(rawRequestId);
+    const row = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_preparations
+         WHERE workspace_id = ? AND request_id = ?`,
+      )
+      .get(workspaceId, requestId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return ConfirmedMindsTaskPreparationSchema.parse(
+      jsonObject(rowString(row, 'record_json'), 'Minds task preparation'),
+    );
+  }
+
+  /**
+   * One durable claim per Runner tick. Recoverable tasks come first —
+   * money is possibly already spent there, and no new dispatch should run
+   * while a paid outcome is unresolved — then dispatchable authorized
+   * tasks, oldest first. Exhausted tasks are claimable only while an
+   * unconsumed check_once_requested control is the latest control; a
+   * reconciling event written strictly after that control consumes it.
+   * Concurrency safety does not live here: beginConfirmedMindsTaskAttempt
+   * and the settlement bundles are the compare-and-set authorities.
+   */
+  claimNextMindsTask(): StoredMindsTaskClaim {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const candidateRows = this.#database
+      .prepare(
+        `SELECT preparations.workspace_id AS workspace_id,
+                preparations.action_id AS action_id,
+                state.state AS action_state
+         FROM minds_task_preparations AS preparations
+         JOIN action_state AS state
+           ON state.action_id = preparations.action_id
+          AND state.workspace_id = preparations.workspace_id
+         WHERE state.state IN
+               ('authorized','started','completion_unknown','reconciling')
+         ORDER BY CASE WHEN state.state = 'authorized' THEN 1 ELSE 0 END,
+                  preparations.preparation_sequence`,
+      )
+      .all() as SQLiteRow[];
+    for (const row of candidateRows) {
+      const workspaceId = rowString(row, 'workspace_id');
+      const actionId = rowString(row, 'action_id');
+      const projection = this.getMindsTaskProjection(workspaceId, actionId);
+      if (projection === null || projection.paused) continue;
+      const { preparation } = this.#mindsTaskContext(workspaceId, actionId);
+      if (projection.actionState === 'authorized') {
+        if (
+          projection.dispatchEligibility !== 'eligible' &&
+          projection.dispatchEligibility !== 'waiting'
+        ) {
+          continue;
+        }
+        return cloneAndFreezeJson({
+          disposition: 'dispatch_allowed' as const,
+          task: {
+            projection,
+            authorizationProposalId:
+              this.#mindsAuthorizationProposalId(preparation),
+          },
+        }) as StoredMindsTaskClaim;
+      }
+      let recoveryMode: 'automatic' | 'check_once' = 'automatic';
+      let checkOnceRequestId: string | null = null;
+      if (projection.recoveryAutomation === 'exhausted') {
+        if (projection.latestControlKind !== 'check_once_requested') continue;
+        const control = this.#database
+          .prepare(
+            `SELECT request_id, created_at FROM minds_task_control_events
+             WHERE workspace_id = ? AND action_id = ?
+               AND event_kind = 'check_once_requested'
+             ORDER BY control_sequence DESC LIMIT 1`,
+          )
+          .get(workspaceId, actionId) as SQLiteRow | undefined;
+        if (control === undefined) continue;
+        const consumed = this.#database
+          .prepare(
+            `SELECT 1 FROM action_events
+             WHERE workspace_id = ? AND action_id = ?
+               AND event_kind = 'reconciling' AND created_at > ?
+             LIMIT 1`,
+          )
+          .get(workspaceId, actionId, rowString(control, 'created_at'));
+        if (consumed !== undefined) continue;
+        recoveryMode = 'check_once';
+        checkOnceRequestId = rowString(control, 'request_id');
+      }
+      const binding = this.#mindsTaskStartedBinding(workspaceId, actionId);
+      const cycleRow = this.#database
+        .prepare(
+          `SELECT COUNT(*) AS reconciling_count FROM action_events
+           WHERE workspace_id = ? AND action_id = ?
+             AND event_kind = 'reconciling'`,
+        )
+        .get(workspaceId, actionId) as SQLiteRow;
+      return cloneAndFreezeJson({
+        disposition: 'recover_only' as const,
+        task: {
+          projection,
+          authorizationProposalId:
+            this.#mindsAuthorizationProposalId(preparation),
+          startedEventId: binding.startedEventId,
+          startedAt: binding.startedAt,
+          interactionId: binding.interactionId,
+          startedAudit: binding.auditRecord,
+          recoveryCycleOrdinal: rowNumber(cycleRow, 'reconciling_count'),
+          ...(recoveryMode === 'check_once'
+            ? { recoveryMode, checkOnceRequestId }
+            : {}),
+        },
+      }) as StoredMindsTaskClaim;
+    }
+    return cloneAndFreezeJson({
+      disposition: 'none' as const,
+    }) as StoredMindsTaskClaim;
+  }
+
+  /** Latest durable pause intent; a late result must not settle past it. */
+  #mindsTaskIsPaused(workspaceId: string, actionId: string): boolean {
+    const rows = this.#database
+      .prepare(
+        `SELECT event_kind FROM minds_task_control_events
+         WHERE workspace_id = ? AND action_id = ?
+           AND event_kind IN ('paused','resumed')
+         ORDER BY control_sequence`,
+      )
+      .all(workspaceId, actionId) as SQLiteRow[];
+    let paused = false;
+    for (const row of rows) {
+      paused = rowString(row, 'event_kind') === 'paused';
+    }
+    return paused;
+  }
+
+  /** Durable STARTED facts for one prepared task, or fail closed. */
+  #mindsTaskStartedBinding(
+    workspaceId: string,
+    actionId: string,
+  ): {
+    readonly startedEventId: string;
+    readonly startedAt: string;
+    readonly interactionId: string;
+    readonly auditRecord: CanonicalJsonObject;
+    readonly auditDigest: string;
+  } {
+    const startedEventRow =
+      (this.#database
+        .prepare(
+          `SELECT action_event_id, created_at FROM action_events
+           WHERE workspace_id = ? AND action_id = ? AND event_kind = 'started'`,
+        )
+        .get(workspaceId, actionId) as SQLiteRow | undefined) ??
+      fail('Minds task has no durable STARTED event');
+    const auditRow =
+      (this.#database
+        .prepare(
+          `SELECT interaction_id, record_json, record_digest
+           FROM mind_audit_events
+           WHERE workspace_id = ? AND action_id = ? AND phase = 'STARTED'`,
+        )
+        .get(workspaceId, actionId) as SQLiteRow | undefined) ??
+      fail('Minds task STARTED event has no paired v2 audit');
+    return {
+      startedEventId: rowString(startedEventRow, 'action_event_id'),
+      startedAt: rowString(startedEventRow, 'created_at'),
+      interactionId: rowString(auditRow, 'interaction_id'),
+      auditRecord: jsonObject(
+        rowString(auditRow, 'record_json'),
+        'Minds task STARTED audit',
+      ) as CanonicalJsonObject,
+      auditDigest: rowString(auditRow, 'record_digest'),
+    };
+  }
+
+  /** Shared fixed-authority binding for every service-derived task event. */
+  #validateMindsTaskServiceEvent(
+    preparation: ConfirmedMindsTaskPreparation,
+    proposalId: string,
+    event: ActionEvent,
+    expectation: {
+      readonly kind: 'settled' | 'reconciling';
+      readonly settlementOutcome:
+        | 'completion_unknown'
+        | 'succeeded'
+        | 'failed'
+        | null;
+      readonly reconciled: boolean | null;
+    },
+  ): void {
+    if (
+      event.kind !== expectation.kind ||
+      event.actionId !== preparation.actionId ||
+      event.workspaceId !== preparation.workspaceId ||
+      event.capabilityId !==
+        mindsCapabilityIdForVariant(preparation.taskVariant) ||
+      event.effectKey !== `minds-task:${preparation.actionId}` ||
+      event.attemptNumber !== 1 ||
+      event.proposalId !== proposalId ||
+      event.actorPrincipalId !==
+        preparation.runtimeAuthorization.servicePrincipalId ||
+      event.request !== null ||
+      event.adapterId === null ||
+      event.occurredAt < preparation.confirmedAt
+    ) {
+      fail('Minds task derived event drifts its fixed authority');
+    }
+    if (expectation.settlementOutcome === null) {
+      if (event.settlement !== null) {
+        fail('Minds task reconciling event must not carry a settlement');
+      }
+      return;
+    }
+    if (
+      event.settlement === null ||
+      event.settlement.outcome !== expectation.settlementOutcome ||
+      (expectation.reconciled !== null &&
+        event.settlement.reconciled !== expectation.reconciled)
+    ) {
+      fail('Minds task settlement event drifts its expected outcome');
+    }
+  }
+
+  /**
+   * COMPLETION_UNKNOWN after a dispatch whose effect cannot be proven. The
+   * unknown settlement and its one v2 audit commit together; replays of the
+   * same deterministic event return already_committed and write nothing.
+   */
+  commitInitialMindsTaskUnknown(
+    input: CommitInitialMindsTaskUnknownStoreInput,
+  ): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const event = ActionEventSchema.parse(input.unknownSettlementEvent);
+    const audit = this.#parseMindsAuditInput(input.unknownAudit);
+    if (event.actionId !== input.actionId) {
+      fail('Minds task unknown settlement names a different Action');
+    }
+    return this.#transaction(() => {
+      const { preparation, action } = this.#mindsTaskContext(
+        event.workspaceId,
+        event.actionId,
+      );
+      const proposalId = this.#mindsAuthorizationProposalId(preparation);
+      this.#validateMindsTaskServiceEvent(preparation, proposalId, event, {
+        kind: 'settled',
+        settlementOutcome: 'completion_unknown',
+        reconciled: false,
+      });
+      const binding = this.#mindsTaskStartedBinding(
+        preparation.workspaceId,
+        preparation.actionId,
+      );
+      if (
+        binding.interactionId !== input.interactionId ||
+        audit.interactionId !== input.interactionId
+      ) {
+        fail('Minds task unknown audit names a different interaction');
+      }
+      if (
+        action.state === 'completion_unknown' &&
+        action.lastActionEventId === event.actionEventId
+      ) {
+        const prior = this.#database
+          .prepare(
+            `SELECT record_digest FROM mind_audit_events
+             WHERE workspace_id = ? AND action_id = ?
+               AND phase = 'COMPLETION_UNKNOWN'`,
+          )
+          .get(preparation.workspaceId, preparation.actionId) as
+          | SQLiteRow
+          | undefined;
+        if (
+          prior !== undefined &&
+          rowString(prior, 'record_digest') === audit.recordDigest
+        ) {
+          return cloneAndFreezeJson({
+            disposition: 'already_committed' as const,
+          });
+        }
+        fail('Minds task unknown settlement identity drift');
+      }
+      if (action.state !== 'started') {
+        fail(
+          `Minds task initial unknown cannot leave state ${action.state}`,
+        );
+      }
+      const record = audit.record as Record<string, unknown>;
+      if (
+        audit.phase !== 'COMPLETION_UNKNOWN' ||
+        audit.actionId !== preparation.actionId ||
+        audit.preparationId !== preparation.preparationId ||
+        audit.taskVariant !== preparation.taskVariant ||
+        audit.task !== preparation.transportTask ||
+        audit.workspaceId !== preparation.workspaceId ||
+        audit.createdAt !== event.occurredAt ||
+        record['alias'] !== preparation.alias ||
+        record['requestSha256'] !== preparation.requestSha256 ||
+        record['responseNonceSha256'] !== preparation.responseNonceSha256 ||
+        record['replySha256'] !== null ||
+        record['errorCode'] === null
+      ) {
+        fail('Minds task unknown audit does not match its Preparation');
+      }
+      this.#insertActionEventInTransaction(event);
+      const auditResult = this.#appendMindsAuditInTransaction(audit);
+      if (auditResult.disposition === 'duplicate') {
+        fail('Minds task unknown audit collides with another interaction');
+      }
+      this.#applyActionProjection(event, null, action);
+      return cloneAndFreezeJson({ disposition: 'committed' as const });
+    });
+  }
+
+  /** completion_unknown → reconciling under the original authorization. */
+  beginMindsTaskReconciliation(
+    input: BeginMindsTaskReconciliationStoreInput,
+  ): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const event = ActionEventSchema.parse(input.reconcilingEvent);
+    if (event.actionId !== input.actionId) {
+      fail('Minds task reconciling event names a different Action');
+    }
+    return this.#transaction(() => {
+      const { preparation, action } = this.#mindsTaskContext(
+        event.workspaceId,
+        event.actionId,
+      );
+      const proposalId = this.#mindsAuthorizationProposalId(preparation);
+      this.#validateMindsTaskServiceEvent(preparation, proposalId, event, {
+        kind: 'reconciling',
+        settlementOutcome: null,
+        reconciled: null,
+      });
+      if (
+        action.state === 'reconciling' &&
+        action.lastActionEventId === event.actionEventId
+      ) {
+        return cloneAndFreezeJson({
+          disposition: 'already_committed' as const,
+        });
+      }
+      if (action.state !== 'completion_unknown') {
+        fail(
+          `Minds task reconciliation cannot leave state ${action.state}`,
+        );
+      }
+      this.#insertActionEventInTransaction(event);
+      this.#applyActionProjection(event, null, action);
+      return cloneAndFreezeJson({ disposition: 'committed' as const });
+    });
+  }
+
+  /** reconciling → completion_unknown when a cycle ends without a verdict. */
+  finishMindsTaskReconciliationUnknown(
+    input: FinishMindsTaskReconciliationUnknownStoreInput,
+  ): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const event = ActionEventSchema.parse(input.unknownSettlementEvent);
+    if (event.actionId !== input.actionId) {
+      fail('Minds task unknown settlement names a different Action');
+    }
+    return this.#transaction(() => {
+      const { preparation, action } = this.#mindsTaskContext(
+        event.workspaceId,
+        event.actionId,
+      );
+      const proposalId = this.#mindsAuthorizationProposalId(preparation);
+      this.#validateMindsTaskServiceEvent(preparation, proposalId, event, {
+        kind: 'settled',
+        settlementOutcome: 'completion_unknown',
+        reconciled: true,
+      });
+      if (
+        action.state === 'completion_unknown' &&
+        action.lastActionEventId === event.actionEventId
+      ) {
+        return cloneAndFreezeJson({
+          disposition: 'already_committed' as const,
+        });
+      }
+      if (action.state !== 'reconciling') {
+        fail(
+          `Minds task reconciliation finish cannot leave state ${action.state}`,
+        );
+      }
+      this.#insertActionEventInTransaction(event);
+      this.#applyActionProjection(event, null, action);
+      return cloneAndFreezeJson({ disposition: 'committed' as const });
+    });
+  }
+
+  /**
+   * The strict success finalizer: one transaction commits the task-specific
+   * domain result, the COMPLETED v2 audit, the settled_succeeded Action
+   * event with its paired outcome observation, the original-authorization
+   * revalidation, and the terminal notification outbox row. Any missing leg
+   * aborts the whole bundle — a domain result without its settlement (or
+   * the reverse) must be unrepresentable.
+   */
+  commitMindsTaskRecoveryCandidate(
+    input: CommitMindsTaskRecoveryCandidateStoreInput,
+  ): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const settledEvent = ActionEventSchema.parse(input.settledEvent);
+    const observation = OutcomeObservationSchema.parse(input.observation);
+    const completedAudit = this.#parseMindsAuditInput(input.completedAudit);
+    const replySha256 = Sha256DigestSchema.parse(input.replySha256);
+    const replyFingerprint = Sha256DigestSchema.parse(input.replyFingerprint);
+    const recoveredAt = CanonicalTimestampSchema.parse(input.recoveredAt);
+    return this.#transaction(() => {
+      const { preparation, action } = this.#mindsTaskContext(
+        settledEvent.workspaceId,
+        settledEvent.actionId,
+      );
+      const proposalId = this.#mindsAuthorizationProposalId(preparation);
+      if (proposalId !== input.task.authorizationProposalId) {
+        fail('Minds task finalizer cites a different authorization proposal');
+      }
+      this.#revalidateMindsTaskOriginalAuthorization(preparation);
+      this.#validateMindsTaskServiceEvent(
+        preparation,
+        proposalId,
+        settledEvent,
+        { kind: 'settled', settlementOutcome: 'succeeded', reconciled: null },
+      );
+      if (
+        settledEvent.settlement?.observationId !== observation.observationId ||
+        observation.actionId !== preparation.actionId ||
+        observation.workspaceId !== preparation.workspaceId ||
+        observation.method !== 'reconciliation_read' ||
+        observation.matchesExpected !== true ||
+        observation.observedSha256 !== replySha256 ||
+        observation.observedAt !== settledEvent.occurredAt
+      ) {
+        fail('Minds task settlement does not bind its outcome observation');
+      }
+      const binding = this.#mindsTaskStartedBinding(
+        preparation.workspaceId,
+        preparation.actionId,
+      );
+      if (binding.interactionId !== input.task.interactionId) {
+        fail('Minds task finalizer names a different interaction');
+      }
+      if (
+        action.state === 'settled_succeeded' &&
+        action.lastActionEventId === settledEvent.actionEventId
+      ) {
+        const prior = this.#database
+          .prepare(
+            `SELECT record_digest FROM mind_audit_events
+             WHERE workspace_id = ? AND action_id = ? AND phase = 'COMPLETED'`,
+          )
+          .get(preparation.workspaceId, preparation.actionId) as
+          | SQLiteRow
+          | undefined;
+        if (
+          prior !== undefined &&
+          rowString(prior, 'record_digest') === completedAudit.recordDigest
+        ) {
+          return cloneAndFreezeJson({
+            disposition: 'already_committed' as const,
+          });
+        }
+        fail('Minds task success finalizer identity drift');
+      }
+      if (action.state !== 'started' && action.state !== 'reconciling') {
+        fail(
+          `Minds task success finalizer cannot leave state ${action.state}`,
+        );
+      }
+      if (
+        this.#mindsTaskIsPaused(preparation.workspaceId, preparation.actionId)
+      ) {
+        // A durable pause wins the race against an in-flight GET's late
+        // result: zero terminal writes until the user resumes checking.
+        fail('Minds task settlement is blocked by an active pause');
+      }
+      if (
+        settledEvent.settlement?.reconciled !==
+        (action.state === 'reconciling')
+      ) {
+        fail('Minds task settlement misstates its reconciliation lineage');
+      }
+      const auditRecord = completedAudit.record as Record<string, unknown>;
+      if (
+        completedAudit.phase !== 'COMPLETED' ||
+        completedAudit.actionId !== preparation.actionId ||
+        completedAudit.preparationId !== preparation.preparationId ||
+        completedAudit.taskVariant !== preparation.taskVariant ||
+        completedAudit.task !== preparation.transportTask ||
+        completedAudit.workspaceId !== preparation.workspaceId ||
+        completedAudit.interactionId !== binding.interactionId ||
+        completedAudit.createdAt !== settledEvent.occurredAt ||
+        completedAudit.replyFingerprint !== replyFingerprint ||
+        auditRecord['alias'] !== preparation.alias ||
+        auditRecord['requestSha256'] !== preparation.requestSha256 ||
+        auditRecord['responseNonceSha256'] !==
+          preparation.responseNonceSha256 ||
+        auditRecord['replySha256'] !== replySha256 ||
+        auditRecord['errorCode'] !== null
+      ) {
+        fail('Minds task COMPLETED audit does not match its Preparation');
+      }
+      const result = cloneAndFreezeJson(input.result) as JsonValue;
+      this.#insertActionEventInTransaction(settledEvent);
+      const auditResult = this.#appendMindsAuditInTransaction(completedAudit);
+      if (auditResult.disposition === 'duplicate') {
+        fail('Minds reply fingerprint was already recorded by another interaction');
+      }
+      this.#insertOutcomeObservationInTransaction(
+        observation,
+        settledEvent.actionEventId,
+      );
+      this.#commitMindsTaskDomainResultInTransaction({
+        preparation,
+        binding,
+        result,
+        replySha256,
+        replyFingerprint,
+        recoveredAt: settledEvent.occurredAt,
+        cognitionBalanceBefore:
+          typeof (binding.auditRecord as Record<string, unknown>)[
+            'cognitionBalanceBefore'
+          ] === 'number'
+            ? ((binding.auditRecord as Record<string, unknown>)[
+                'cognitionBalanceBefore'
+              ] as number)
+            : fail('Minds task STARTED audit lost its balance observation'),
+      });
+      this.#insertMindsTaskNotificationEventInTransaction(
+        MindsTaskNotificationEventSchema.parse({
+          protocol: 'continuum.minds-task-notification-event.v1',
+          notificationEventId: `mtn_${randomUUID()}`,
+          actionId: preparation.actionId,
+          workspaceId: preparation.workspaceId,
+          kind: 'terminal_enqueued',
+          sourceEventId: settledEvent.actionEventId,
+          relatedNotificationEventId: null,
+          channel: 'inbox',
+          actorId: preparation.runtimeAuthorization.servicePrincipalId,
+          occurredAt: settledEvent.occurredAt,
+        }),
+      );
+      this.#applyActionProjection(settledEvent, observation, action);
+      void recoveredAt;
+      return cloneAndFreezeJson({ disposition: 'committed' as const });
+    });
+  }
+
+  /**
+   * The strict deterministic-failure finalizer: settled_failed, FAILED v2
+   * audit, and the failure notification commit together. Transient recovery
+   * problems must never reach this path — they stay completion_unknown.
+   */
+  commitMindsTaskRecoveryInvalid(
+    input: CommitMindsTaskRecoveryInvalidStoreInput,
+  ): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const settledEvent = ActionEventSchema.parse(input.settledEvent);
+    const failedAudit = this.#parseMindsAuditInput(input.failedAudit);
+    Sha256DigestSchema.parse(input.replySha256);
+    Sha256DigestSchema.parse(input.replyFingerprint);
+    return this.#transaction(() => {
+      const { preparation, action } = this.#mindsTaskContext(
+        settledEvent.workspaceId,
+        settledEvent.actionId,
+      );
+      const proposalId = this.#mindsAuthorizationProposalId(preparation);
+      if (proposalId !== input.task.authorizationProposalId) {
+        fail('Minds task finalizer cites a different authorization proposal');
+      }
+      this.#revalidateMindsTaskOriginalAuthorization(preparation);
+      this.#validateMindsTaskServiceEvent(
+        preparation,
+        proposalId,
+        settledEvent,
+        { kind: 'settled', settlementOutcome: 'failed', reconciled: null },
+      );
+      if (settledEvent.settlement?.observationId !== null) {
+        fail('Minds task failed settlement must not claim an observation');
+      }
+      const binding = this.#mindsTaskStartedBinding(
+        preparation.workspaceId,
+        preparation.actionId,
+      );
+      if (binding.interactionId !== input.task.interactionId) {
+        fail('Minds task finalizer names a different interaction');
+      }
+      // Audit-phase truth depends on lineage. From `started`, a violating
+      // reply closes the interaction FAILED. From `reconciling`, the
+      // interaction already recorded COMPLETION_UNKNOWN, whose only legal
+      // later phase is COMPLETED: the Provider *did* reply — with bytes
+      // that break the contract — so the interaction closes COMPLETED with
+      // the reply digest while the Action still settles failed, carrying
+      // the violation in its settlement detail. Anything else would either
+      // fabricate a FAILED-after-UNKNOWN chain or leave the task wedged in
+      // reconciling with no writer for any exit edge.
+      const reconciledLineage = settledEvent.settlement?.reconciled === true;
+      const expectedAuditPhase = reconciledLineage ? 'COMPLETED' : 'FAILED';
+      if (
+        action.state === 'settled_failed' &&
+        action.lastActionEventId === settledEvent.actionEventId
+      ) {
+        const prior = this.#database
+          .prepare(
+            `SELECT record_digest FROM mind_audit_events
+             WHERE workspace_id = ? AND action_id = ? AND phase = ?`,
+          )
+          .get(
+            preparation.workspaceId,
+            preparation.actionId,
+            expectedAuditPhase,
+          ) as SQLiteRow | undefined;
+        if (
+          prior !== undefined &&
+          rowString(prior, 'record_digest') === failedAudit.recordDigest
+        ) {
+          return cloneAndFreezeJson({
+            disposition: 'already_committed' as const,
+          });
+        }
+        fail('Minds task failure finalizer identity drift');
+      }
+      if (action.state !== 'started' && action.state !== 'reconciling') {
+        fail(
+          `Minds task failure finalizer cannot leave state ${action.state}`,
+        );
+      }
+      if (
+        this.#mindsTaskIsPaused(preparation.workspaceId, preparation.actionId)
+      ) {
+        fail('Minds task settlement is blocked by an active pause');
+      }
+      if (
+        settledEvent.settlement?.reconciled !==
+        (action.state === 'reconciling')
+      ) {
+        fail('Minds task settlement misstates its reconciliation lineage');
+      }
+      const auditRecord = failedAudit.record as Record<string, unknown>;
+      if (
+        failedAudit.phase !== expectedAuditPhase ||
+        failedAudit.actionId !== preparation.actionId ||
+        failedAudit.preparationId !== preparation.preparationId ||
+        failedAudit.taskVariant !== preparation.taskVariant ||
+        failedAudit.task !== preparation.transportTask ||
+        failedAudit.workspaceId !== preparation.workspaceId ||
+        failedAudit.interactionId !== binding.interactionId ||
+        failedAudit.createdAt !== settledEvent.occurredAt ||
+        auditRecord['alias'] !== preparation.alias ||
+        auditRecord['requestSha256'] !== preparation.requestSha256 ||
+        (reconciledLineage
+          ? auditRecord['errorCode'] !== null ||
+            auditRecord['replySha256'] !== input.replySha256 ||
+            failedAudit.replyFingerprint !== input.replyFingerprint
+          : auditRecord['errorCode'] === null)
+      ) {
+        fail('Minds task terminal audit does not match its Preparation');
+      }
+      this.#insertActionEventInTransaction(settledEvent);
+      const auditResult = this.#appendMindsAuditInTransaction(failedAudit);
+      if (auditResult.disposition === 'duplicate') {
+        fail('Minds task FAILED audit collides with another interaction');
+      }
+      this.#insertMindsTaskNotificationEventInTransaction(
+        MindsTaskNotificationEventSchema.parse({
+          protocol: 'continuum.minds-task-notification-event.v1',
+          notificationEventId: `mtn_${randomUUID()}`,
+          actionId: preparation.actionId,
+          workspaceId: preparation.workspaceId,
+          kind: 'terminal_enqueued',
+          sourceEventId: settledEvent.actionEventId,
+          relatedNotificationEventId: null,
+          channel: 'inbox',
+          actorId: preparation.runtimeAuthorization.servicePrincipalId,
+          occurredAt: settledEvent.occurredAt,
+        }),
+      );
+      this.#applyActionProjection(settledEvent, null, action);
+      return cloneAndFreezeJson({ disposition: 'committed' as const });
+    });
+  }
+
+  /**
+   * Re-prove the original human authorization inside the settlement
+   * transaction: the exact action.request Gate receipt must still exist,
+   * still be format 2, and still bind this exact Preparation. Settlement
+   * never mints a new receipt (ADR-012); it must also never proceed if the
+   * one it relies on stopped verifying.
+   */
+  #revalidateMindsTaskOriginalAuthorization(
+    preparation: ConfirmedMindsTaskPreparation,
+  ): void {
+    const proposalId = this.#mindsAuthorizationProposalId(preparation);
+    const gateRow =
+      (this.#database
+        .prepare(
+          `SELECT receipt_format_version, execution_input_json
+           FROM gate_receipts
+           WHERE proposal_id = ? AND workspace_id = ?
+             AND capability_id = 'action.request'
+             AND outcome = 'confirmed_executed'`,
+        )
+        .get(proposalId, preparation.workspaceId) as SQLiteRow | undefined) ??
+      fail('Minds task original action.request receipt is missing');
+    if (rowNumber(gateRow, 'receipt_format_version') !== 2) {
+      fail('Minds task original receipt is not format 2');
+    }
+    const executionInput = MindsTaskGateExecutionReferenceSchema.parse(
+      jsonObject(
+        rowString(gateRow, 'execution_input_json'),
+        'Minds task Gate reference',
+      ),
+    );
+    this.#validateMindsTaskGateReference(preparation, executionInput);
+  }
+
+  /**
+   * Task-variant dispatch of the domain-authority write. Every branch runs
+   * inside the caller's settlement transaction; the variant table mapping is
+   * fixed by the recovery design (§6.2) and one Action never writes two
+   * result tables.
+   */
+  #commitMindsTaskDomainResultInTransaction(input: {
+    readonly preparation: ConfirmedMindsTaskPreparation;
+    readonly binding: {
+      readonly interactionId: string;
+      readonly auditRecord: CanonicalJsonObject;
+    };
+    readonly result: JsonValue;
+    readonly replySha256: string;
+    readonly replyFingerprint: string;
+    readonly recoveredAt: string;
+    readonly cognitionBalanceBefore: number;
+  }): void {
+    const { preparation, result } = input;
+    const privateInput = preparation.canonicalProviderRequest
+      .privateInput as Record<string, unknown>;
+    const invocationReceipt = {
+      protocol: 'continuum.minds-invocation-receipt.v1' as const,
+      interactionId: input.binding.interactionId,
+      task: preparation.transportTask,
+      alias: preparation.alias,
+      requestSha256: preparation.requestSha256,
+      replySha256: input.replySha256,
+      replyFingerprint: input.replyFingerprint,
+      deliveryPath: 'history_recovery' as const,
+      historyFingerprintBefore: null,
+      cognitionBalanceBefore: input.cognitionBalanceBefore,
+      completedAt: input.recoveredAt,
+    };
+    switch (preparation.taskVariant) {
+      case 'capture.memory_extraction': {
+        const proposal = MemoryProposalSchema.parse(result);
+        const taskInput = privateInput['taskInput'] as
+          | Record<string, unknown>
+          | undefined;
+        const rawSourceEventId = taskInput?.['sourceEventId'];
+        const sourceEventId =
+          typeof rawSourceEventId === 'string' &&
+          proposal.sourceEventId === rawSourceEventId
+            ? rawSourceEventId
+            : fail('capture result does not bind the confirmed source event');
+        const extraction = this.#parseValidatedExtractionInput({
+          sourceEventId,
+          workspaceId: preparation.workspaceId,
+          replyFingerprint: input.replyFingerprint,
+          proposal,
+          receipt: invocationReceipt,
+          createdAt: input.recoveredAt,
+        });
+        const saved = this.#saveValidatedExtractionInTransaction(extraction);
+        if (saved.disposition === 'duplicate') {
+          fail('Minds reply fingerprint was already used by another source');
+        }
+        return;
+      }
+      case 'conversation.grounded_recall': {
+        const answer = GroundedAnswerSchema.parse(result);
+        const context = GroundedMemoryContextSchema.parse(privateInput);
+        const receipt = GroundedContextReceiptSchema.parse({
+          protocol: 'continuum.grounded-context-receipt.v1',
+          receiptId: `gcr_${randomUUID()}`,
+          requestId: preparation.requestId,
+          workspaceId: preparation.workspaceId,
+          scopePath: context.scopePath,
+          askedAt: preparation.confirmedAt,
+          contextNonce: context.contextNonce,
+          questionSha256: sha256CanonicalJson(context.question),
+          contextSha256: preparation.payloadSha256,
+          answerSha256: sha256CanonicalJson(
+            cloneAndFreezeJson(answer) as JsonValue,
+          ),
+          answerOrigin:
+            answer.usedMemoryIds.length > 0 ? 'mind' : 'mind_abstention',
+          interactionId: input.binding.interactionId,
+          replyFingerprint: input.replyFingerprint,
+          aliasHistoryFingerprintBefore: null,
+          journalSequence: preparation.authorityHead.sequence,
+          journalHeadDigest: preparation.authorityHead.digest,
+          eligibleMemoryCount: context.activeMemories.length,
+          selectionPolicy: GROUNDED_TASK_SELECTION_POLICY,
+          exclusionSummary: [],
+          activeMemoryVersions: context.activeMemories.map((memory) => ({
+            memoryId: memory.memoryId,
+            version: memory.version,
+            memoryDigest: memory.memoryDigest,
+          })),
+          prohibitedMemoryIds: context.prohibitedMemoryIds,
+          unresolvedConflictIds: [],
+          createdAt: input.recoveredAt,
+        });
+        const parsed = this.#parseGroundedArtifact({ receipt, answer });
+        const saved = this.#insertGroundedReceiptInTransaction(parsed);
+        if (saved.disposition === 'superseded_by_prior') {
+          fail('grounded request identity was already settled differently');
+        }
+        return;
+      }
+      case 'explanation.personal_trust_lens': {
+        const explanation = PersonalTrustLensExplanationSchema.parse(result);
+        const disclosure = PersonalTrustLensTaskDisclosureSchema.parse({
+          candidateKind: privateInput['candidateKind'],
+          candidateId: privateInput['candidateId'],
+          candidateFingerprint: privateInput['candidateFingerprint'],
+          publicEvidenceSha256: sha256CanonicalJson(
+            cloneAndFreezeJson(
+              privateInput['publicEvidence'] as JsonValue,
+            ) as JsonValue,
+          ),
+        });
+        const record = PersonalTrustLensTaskRecordSchema.parse({
+          protocol: 'continuum.personal-trust-lens-record.v2',
+          disclosure,
+          explanation,
+          invocationReceipt: {
+            ...invocationReceipt,
+            task: 'explanation',
+          },
+          receipt: {
+            protocol: 'continuum.personal-trust-lens-receipt.v1',
+            explanationId: `tle_${randomUUID()}`,
+            requestId: preparation.requestId,
+            workspaceId: preparation.workspaceId,
+            candidateKind: disclosure.candidateKind,
+            candidateId: disclosure.candidateId,
+            candidateFingerprint: disclosure.candidateFingerprint,
+            reportSha256: disclosure.publicEvidenceSha256,
+            contextSha256: preparation.payloadSha256,
+            explanationSha256: sha256CanonicalJson(
+              cloneAndFreezeJson(explanation) as JsonValue,
+            ),
+            interactionId: input.binding.interactionId,
+            replyFingerprint: input.replyFingerprint,
+            createdAt: input.recoveredAt,
+          },
+        });
+        const prior = this.#trustLensRowByRequestId(
+          preparation.workspaceId,
+          preparation.requestId,
+        );
+        if (prior !== undefined) {
+          fail('Personal Trust Lens request was already settled');
+        }
+        this.#database
+          .prepare(
+            `INSERT INTO trust_lens_explanations (
+               explanation_id, request_id, workspace_id, candidate_kind,
+               candidate_id, candidate_fingerprint, report_digest,
+               context_digest, interaction_id, reply_fingerprint, record_json,
+               record_digest, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            record.receipt.explanationId,
+            record.receipt.requestId,
+            record.receipt.workspaceId,
+            record.receipt.candidateKind,
+            record.receipt.candidateId,
+            record.receipt.candidateFingerprint,
+            record.receipt.reportSha256,
+            record.receipt.contextSha256,
+            record.receipt.interactionId,
+            record.receipt.replyFingerprint,
+            canonicalJson(record as unknown as JsonValue),
+            sha256CanonicalJson(record as unknown as JsonValue),
+            record.receipt.createdAt,
+          );
+        return;
+      }
+      case 'creation.continue_work': {
+        const list = z
+          .object({
+            protocol: z.literal('continuum.simulation-list.v1'),
+            concepts: z.array(SimulationProposalSchema).length(3),
+          })
+          .strict()
+          .parse(result);
+        const bindingByMemoryId = new Map(
+          preparation.selectedMemoryBindings.map((memoryBinding) => [
+            memoryBinding.memoryId,
+            memoryBinding,
+          ]),
+        );
+        const citedMemoryIds = [
+          ...new Set(
+            list.concepts.flatMap((concept) => [
+              ...concept.respectsMemoryIds,
+              ...concept.challengesMemoryIds,
+            ]),
+          ),
+        ].sort();
+        let drifted = false;
+        for (const memoryId of citedMemoryIds) {
+          const memoryBinding = bindingByMemoryId.get(memoryId);
+          const memory = this.getMemory(memoryId);
+          if (
+            memoryBinding === undefined ||
+            memory === null ||
+            memory.workspaceId !== preparation.workspaceId ||
+            memory.status !== 'active' ||
+            memory.version !== memoryBinding.version
+          ) {
+            drifted = true;
+            break;
+          }
+        }
+        if (drifted) {
+          this.#insertMindsOperationalResultInTransaction({
+            preparation,
+            interactionId: input.binding.interactionId,
+            replyFingerprint: input.replyFingerprint,
+            resultKind: 'authority_drifted_draft',
+            result: result as CanonicalJsonObject,
+            createdAt: input.recoveredAt,
+          });
+          return;
+        }
+        const taskInput = privateInput['taskInput'] as
+          | Record<string, unknown>
+          | undefined;
+        const brief = taskInput?.['brief'];
+        const scopePath = taskInput?.['scopePath'];
+        if (typeof brief !== 'string' || typeof scopePath !== 'string') {
+          fail('creation task input lost its brief or scope');
+        }
+        const record = SimulationRecordSchema.parse({
+          protocol: 'continuum.simulation-record.v1',
+          simulationId: `sim_${randomUUID()}`,
+          requestId: preparation.requestId,
+          proposalId: this.#mindsAuthorizationProposalId(preparation),
+          workspaceId: preparation.workspaceId,
+          provider: 'mind',
+          principal: {
+            protocol: 'continuum.principal-binding.v1',
+            principalId: preparation.runtimeAuthorization.servicePrincipalId,
+            kind: 'mind',
+            displayName: 'Minds task runner (durable creation)',
+            workspaceId: preparation.workspaceId,
+            mindId: preparation.mindId,
+            ruleId: null,
+            ruleVersion: null,
+          },
+          brief,
+          scopePath,
+          concepts: list.concepts,
+          interactionId: input.binding.interactionId,
+          createdAt: input.recoveredAt,
+        });
+        const priorSimulation = this.#database
+          .prepare(
+            `SELECT record_digest FROM simulation_records
+             WHERE workspace_id = ? AND request_id = ?`,
+          )
+          .get(preparation.workspaceId, preparation.requestId) as
+          | SQLiteRow
+          | undefined;
+        if (priorSimulation !== undefined) {
+          fail('creation request was already settled');
+        }
+        const lineageEdges = citedMemoryIds.map((memoryId) =>
+          ImpactEdgeSchema.parse({
+            protocol: 'continuum.impact-edge.v1',
+            impactEdgeId: `ime_${randomUUID()}`,
+            workspaceId: preparation.workspaceId,
+            from: { kind: 'simulation', id: record.simulationId },
+            to: { kind: 'memory', id: memoryId },
+            edgeKind: 'depends_on',
+            detail: null,
+            proposalId: record.proposalId,
+            createdAt: input.recoveredAt,
+          }),
+        );
+        this.#assertImpactRelationshipsAbsent(lineageEdges);
+        this.#database
+          .prepare(
+            `INSERT INTO simulation_records (
+               simulation_id, request_id, proposal_id, workspace_id, provider,
+               principal_kind, principal_id, brief_sha256, interaction_id,
+               record_json, record_digest, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            record.simulationId,
+            record.requestId,
+            record.proposalId,
+            record.workspaceId,
+            record.provider,
+            record.principal.kind,
+            record.principal.principalId,
+            sha256CanonicalJson(record.brief),
+            record.interactionId,
+            canonicalJson(record as unknown as JsonValue),
+            sha256CanonicalJson(record),
+            record.createdAt,
+          );
+        this.#insertImpactEdgesInTransaction(lineageEdges);
+        return;
+      }
+      case 'explanation.memory_conflict':
+      case 'followup.operator_message':
+      case 'followup.commitment_draft':
+      case 'probe.native_recall': {
+        this.#insertMindsOperationalResultInTransaction({
+          preparation,
+          interactionId: input.binding.interactionId,
+          replyFingerprint: input.replyFingerprint,
+          resultKind: 'non_authoritative_output',
+          result: result as CanonicalJsonObject,
+          createdAt: input.recoveredAt,
+        });
+        return;
+      }
+      default: {
+        fail(
+          `Minds task variant ${preparation.taskVariant} has no domain finalizer`,
+        );
+      }
+    }
+  }
+
+  #insertMindsOperationalResultInTransaction(input: {
+    readonly preparation: ConfirmedMindsTaskPreparation;
+    readonly interactionId: string;
+    readonly replyFingerprint: string;
+    readonly resultKind: 'authority_drifted_draft' | 'non_authoritative_output';
+    readonly result: CanonicalJsonObject;
+    readonly createdAt: string;
+  }): void {
+    const record = MindsOperationalResultSchema.parse({
+      protocol: 'continuum.minds-operational-result.v1',
+      resultId: `mor_${randomUUID()}`,
+      actionId: input.preparation.actionId,
+      workspaceId: input.preparation.workspaceId,
+      taskVariant: input.preparation.taskVariant,
+      interactionId: input.interactionId,
+      replyFingerprint: input.replyFingerprint,
+      resultKind: input.resultKind,
+      authorityEffect: 'none',
+      result: input.result,
+      createdAt: input.createdAt,
+    });
+    this.#database
+      .prepare(
+        `INSERT INTO minds_operational_results (
+           result_id, action_id, workspace_id, task_variant, result_kind,
+           authority_effect, interaction_id, reply_fingerprint, record_json,
+           record_digest, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        record.resultId,
+        record.actionId,
+        record.workspaceId,
+        record.taskVariant,
+        record.resultKind,
+        record.authorityEffect,
+        record.interactionId,
+        record.replyFingerprint,
+        canonicalJson(record as unknown as JsonValue),
+        sha256CanonicalJson(record as unknown as JsonValue),
+        record.createdAt,
+      );
   }
 
   /**
@@ -8569,6 +12880,708 @@ export class ContinuumSQLiteStore {
     };
   }
 
+  #validateConfirmedMindsTaskAuthorization(parts: {
+    readonly preparation: ConfirmedMindsTaskPreparation;
+    readonly actionEvents: readonly [ActionEvent, ActionEvent];
+    readonly overrideEvent: MindsTaskControlEvent | null;
+    readonly bundle: ParsedGateReceiptBundle;
+    readonly executionInput: MindsTaskGateExecutionReference;
+  }): void {
+    const { preparation, actionEvents, overrideEvent, bundle, executionInput } =
+      parts;
+    this.#validateMindsTaskGateReference(preparation, executionInput);
+    if (
+      bundle.proposal.capabilityId !== 'action.request' ||
+      bundle.proposal.requestId !== preparation.requestId ||
+      bundle.proposal.workspaceId !== preparation.workspaceId ||
+      bundle.proposal.principal.kind !== 'human' ||
+      bundle.proposal.principal.principalId !== preparation.confirmedBy ||
+      bundle.decision.verdict !== 'CONFIRM_REQUIRED' ||
+      bundle.decision.axes.effectDomain !== 'external_egress' ||
+      bundle.decision.axes.requiredApprover !== 'owner_human' ||
+      bundle.receipt.outcome !== 'confirmed_executed' ||
+      bundle.receipt.completedAt !== preparation.confirmedAt ||
+      bundle.receipt.renderedContextSha256 !==
+        preparation.renderedManifestSha256 ||
+      !canonicalEquals(
+        [...bundle.proposal.evidenceMemoryIds].sort(),
+        preparation.selectedMemoryBindings.map(({ memoryId }) => memoryId),
+      )
+    ) {
+      fail('confirmed Minds task Gate authority does not match Preparation');
+    }
+    const [requested, authorized] = actionEvents;
+    if (requested.kind !== 'requested' || authorized.kind !== 'authorized') {
+      fail('confirmed Minds task authorization requires requested then authorized');
+    }
+    for (const event of actionEvents) {
+      if (
+        event.actionId !== preparation.actionId ||
+        event.workspaceId !== preparation.workspaceId ||
+        event.capabilityId !== executionInput.capabilityId ||
+        event.effectKey !== executionInput.effectKey ||
+        event.attemptNumber !== 1 ||
+        event.proposalId !== bundle.proposal.proposalId ||
+        event.actorPrincipalId !== preparation.confirmedBy ||
+        event.occurredAt !== preparation.confirmedAt ||
+        event.adapterId !== null ||
+        event.settlement !== null
+      ) {
+        fail('confirmed Minds task Action event drifts its exact authority');
+      }
+    }
+    if (
+      requested.request === null ||
+      requested.request.actionId !== preparation.actionId ||
+      requested.request.workspaceId !== preparation.workspaceId ||
+      requested.request.capabilityId !== executionInput.capabilityId ||
+      requested.request.effectKey !== executionInput.effectKey ||
+      requested.request.scopePath !== executionInput.scopePath ||
+      requested.request.goalId !== null ||
+      requested.request.taskId !== null ||
+      requested.request.expectedOutcomeSha256 !== null ||
+      requested.request.requestedByPrincipalId !== preparation.confirmedBy ||
+      requested.request.createdAt !== preparation.confirmedAt ||
+      !canonicalEquals(requested.request.params, executionInput.params) ||
+      authorized.request !== null
+    ) {
+      fail('confirmed Minds task Action request does not match Gate reference');
+    }
+    if (overrideEvent !== null) {
+      if (
+        overrideEvent.kind !== 'override_granted' ||
+        overrideEvent.workspaceId !== preparation.workspaceId ||
+        overrideEvent.actionId !== preparation.actionId ||
+        overrideEvent.preparationId !== preparation.preparationId ||
+        overrideEvent.relatedActionId === preparation.actionId ||
+        overrideEvent.actorId !== preparation.confirmedBy ||
+        overrideEvent.occurredAt !== preparation.confirmedAt
+      ) {
+        fail('Minds task override does not bind this authorization');
+      }
+      const related = this.#database
+        .prepare(
+          `SELECT 1 FROM minds_task_preparations
+           WHERE workspace_id = ? AND action_id = ?`,
+        )
+        .get(preparation.workspaceId, overrideEvent.relatedActionId);
+      if (related === undefined) {
+        fail('Minds task override names no related task in this Workspace');
+      }
+    }
+  }
+
+  #validateMindsTaskGateReference(
+    preparation: ConfirmedMindsTaskPreparation,
+    executionInput: MindsTaskGateExecutionReference,
+  ): void {
+    const recomputedPayloadSha256 = sha256CanonicalJson(
+      preparation.canonicalProviderRequest.privateInput,
+    );
+    if (preparation.payloadSha256 !== recomputedPayloadSha256) {
+      fail('Minds task payload digest does not match privateInput');
+    }
+    const recomputedRequestSha256 = sha256CanonicalJson(
+      preparation.canonicalProviderRequest,
+    );
+    if (preparation.requestSha256 !== recomputedRequestSha256) {
+      fail('Minds task request digest does not match canonicalProviderRequest');
+    }
+    const recomputedNonceSha256 =
+      `sha256:${sha256Utf8(preparation.canonicalProviderRequest.responseNonce)}`;
+    if (preparation.responseNonceSha256 !== recomputedNonceSha256) {
+      fail('Minds task response nonce digest does not match responseNonce');
+    }
+    if (executionInput.effectKey !== `minds-task:${preparation.actionId}`) {
+      fail('Minds task canonical effect key does not match its Action');
+    }
+    if (executionInput.scopePath !== '/') {
+      fail('Minds task canonical scope path must be root');
+    }
+    const expectedParams = {
+      protocol: 'continuum.minds-task-action-params.v1' as const,
+      preparationId: preparation.preparationId,
+      preparationSha256: sha256CanonicalJson(preparation),
+      transportTask: preparation.transportTask,
+      taskVariant: preparation.taskVariant,
+      payloadSha256: preparation.payloadSha256,
+      prepareRequestSha256: preparation.prepareRequestSha256,
+      requestSha256: preparation.requestSha256,
+      renderedManifestSha256: preparation.renderedManifestSha256,
+      sendBy: preparation.sendBy,
+    };
+    if (executionInput.params.preparationSha256 !== expectedParams.preparationSha256) {
+      fail('Minds task preparation digest does not bind the exact Preparation');
+    }
+    if (
+      !canonicalEquals(executionInput.params, expectedParams) ||
+      executionInput.requestId !== preparation.requestId ||
+      executionInput.actionId !== preparation.actionId ||
+      executionInput.capabilityId !==
+        mindsCapabilityIdForVariant(preparation.taskVariant) ||
+      executionInput.goalId !== null ||
+      executionInput.taskId !== null
+    ) {
+      fail('Minds task Gate reference does not bind the exact Preparation');
+    }
+  }
+
+  #confirmedMindsAuthorizationReplayMatches(
+    preparation: ConfirmedMindsTaskPreparation,
+    actionEvents: readonly [ActionEvent, ActionEvent],
+    overrideEvent: MindsTaskControlEvent | null,
+    bundle: ParsedGateReceiptBundle,
+    executionInput: MindsTaskGateExecutionReference,
+  ): boolean {
+    const storedActionRows = this.#database
+      .prepare(
+        `SELECT event_json FROM action_events
+         WHERE workspace_id = ? AND action_id = ? ORDER BY action_sequence`,
+      )
+      .all(preparation.workspaceId, preparation.actionId) as SQLiteRow[];
+    if (
+      storedActionRows.length !== 2 ||
+      storedActionRows.some((row, index) =>
+        !canonicalEquals(
+          ActionEventSchema.parse(
+            jsonObject(rowString(row, 'event_json'), 'Minds task Action event'),
+          ),
+          actionEvents[index],
+        ),
+      )
+    ) {
+      return false;
+    }
+    const gateRow = this.#database
+      .prepare(
+        `SELECT proposal_json, decision_json, receipt_json, execution_input_json
+         FROM gate_receipts WHERE proposal_id = ?`,
+      )
+      .get(bundle.proposal.proposalId) as SQLiteRow | undefined;
+    if (
+      gateRow === undefined ||
+      !canonicalEquals(
+        jsonObject(rowString(gateRow, 'proposal_json'), 'Minds Gate proposal'),
+        bundle.proposal,
+      ) ||
+      !canonicalEquals(
+        jsonObject(rowString(gateRow, 'decision_json'), 'Minds Gate decision'),
+        bundle.decision,
+      ) ||
+      !canonicalEquals(
+        jsonObject(rowString(gateRow, 'receipt_json'), 'Minds Gate receipt'),
+        bundle.receipt,
+      ) ||
+      !canonicalEquals(
+        jsonObject(
+          rowString(gateRow, 'execution_input_json'),
+          'Minds Gate execution input',
+        ),
+        executionInput,
+      )
+    ) {
+      return false;
+    }
+    const overrideRow = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_control_events
+         WHERE preparation_id = ? AND event_kind = 'override_granted'`,
+      )
+      .get(preparation.preparationId) as SQLiteRow | undefined;
+    return overrideEvent === null
+      ? overrideRow === undefined
+      : overrideRow !== undefined &&
+          canonicalEquals(
+            MindsTaskControlEventSchema.parse(
+              jsonObject(rowString(overrideRow, 'record_json'), 'Minds override'),
+            ),
+            overrideEvent,
+          );
+  }
+
+  #appendConfirmedMindsTaskPreparationInTransaction(
+    preparation: ConfirmedMindsTaskPreparation,
+  ): void {
+    this.#database
+      .prepare(
+        `INSERT INTO minds_task_preparations (
+           preparation_id, action_id, request_id, workspace_id,
+           task_variant, alias, payload_sha256, rendered_manifest_sha256,
+           send_by, record_json, record_digest, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        preparation.preparationId,
+        preparation.actionId,
+        preparation.requestId,
+        preparation.workspaceId,
+        preparation.taskVariant,
+        preparation.alias,
+        preparation.payloadSha256,
+        preparation.renderedManifestSha256,
+        preparation.sendBy,
+        canonicalJson(preparation as unknown as JsonValue),
+        sha256CanonicalJson(preparation),
+        preparation.confirmedAt,
+      );
+  }
+
+  #insertMindsTaskControlEventInTransaction(
+    event: MindsTaskControlEvent,
+  ): void {
+    this.#database
+      .prepare(
+        `INSERT INTO minds_task_control_events (
+           control_event_id, action_id, workspace_id, event_kind,
+           reason_code, request_id, preparation_id, related_action_id,
+           source_action_event_id, record_json, record_digest, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.controlEventId,
+        event.actionId,
+        event.workspaceId,
+        event.kind,
+        event.reasonCode,
+        event.requestId,
+        event.preparationId,
+        event.relatedActionId,
+        event.sourceActionEventId,
+        canonicalJson(event as unknown as JsonValue),
+        sha256CanonicalJson(event),
+        event.occurredAt,
+      );
+  }
+
+  #mindsTaskRevisionVector(workspaceId: string): readonly number[] {
+    const head = (query: string): number => {
+      const row = this.#database.prepare(query).get(workspaceId) as SQLiteRow;
+      return rowNumber(row, 'head');
+    };
+    return [
+      head(
+        `SELECT COALESCE(MAX(preparation_sequence), 0) AS head
+         FROM minds_task_preparations WHERE workspace_id = ?`,
+      ),
+      head(
+        `SELECT COALESCE(MAX(action_sequence), 0) AS head
+         FROM action_events WHERE workspace_id = ?`,
+      ),
+      head(
+        `SELECT COALESCE(MAX(audit_sequence), 0) AS head
+         FROM mind_audit_events WHERE workspace_id = ? AND action_id IS NOT NULL`,
+      ),
+      head(
+        `SELECT COALESCE(MAX(control_sequence), 0) AS head
+         FROM minds_task_control_events WHERE workspace_id = ?`,
+      ),
+      head(
+        `SELECT COALESCE(MAX(notification_sequence), 0) AS head
+         FROM minds_task_notification_events WHERE workspace_id = ?`,
+      ),
+      head(
+        `SELECT COALESCE(MAX(result_sequence), 0) AS head
+         FROM minds_operational_results WHERE workspace_id = ?`,
+      ),
+    ];
+  }
+
+  #projectMindsTask(
+    preparation: ConfirmedMindsTaskPreparation,
+  ): MindsTaskProjection {
+    const action =
+      this.#actionStateRow(preparation.actionId) ??
+      fail(`Minds task ${preparation.actionId} has no Action projection`);
+    if (action.workspaceId !== preparation.workspaceId) {
+      fail(`Minds task ${preparation.actionId} crosses its Action Workspace`);
+    }
+    const latestAuditRow = this.#database
+      .prepare(
+        `SELECT record_json FROM mind_audit_events
+         WHERE workspace_id = ? AND action_id = ?
+         ORDER BY audit_sequence DESC LIMIT 1`,
+      )
+      .get(preparation.workspaceId, preparation.actionId) as
+      | SQLiteRow
+      | undefined;
+    const latestControlRow = this.#database
+      .prepare(
+        `SELECT event_kind FROM minds_task_control_events
+         WHERE workspace_id = ? AND action_id = ?
+         ORDER BY control_sequence DESC LIMIT 1`,
+      )
+      .get(preparation.workspaceId, preparation.actionId) as
+      | SQLiteRow
+      | undefined;
+    const controls = this.#database
+      .prepare(
+        `SELECT event_kind FROM minds_task_control_events
+         WHERE workspace_id = ? AND action_id = ? ORDER BY control_sequence`,
+      )
+      .all(preparation.workspaceId, preparation.actionId) as SQLiteRow[];
+    let paused = false;
+    let dispatchEligibility: MindsTaskProjection['dispatchEligibility'] =
+      action.state === 'authorized' ? 'eligible' : 'not_applicable';
+    let exhausted = false;
+    for (const row of controls) {
+      const kind = MindsTaskControlKindSchema.parse(
+        rowString(row, 'event_kind'),
+      );
+      if (kind === 'paused') paused = true;
+      if (kind === 'resumed') paused = false;
+      if (kind === 'preflight_waiting') dispatchEligibility = 'waiting';
+      if (kind === 'dispatch_expired') dispatchEligibility = 'expired';
+      if (kind === 'dispatch_blocked') dispatchEligibility = 'blocked';
+      if (kind === 'recovery_window_exhausted') exhausted = true;
+    }
+    const terminal = [
+      'settled_succeeded',
+      'settled_failed',
+      'compensated',
+      'cancelled',
+    ].includes(action.state);
+    const resultRow = this.#database
+      .prepare(
+        `SELECT result_id, result_kind FROM minds_operational_results
+         WHERE workspace_id = ? AND action_id = ?`,
+      )
+      .get(preparation.workspaceId, preparation.actionId) as
+      | SQLiteRow
+      | undefined;
+    const unreadRow = this.#database
+      .prepare(
+        `SELECT 1 FROM minds_task_notification_events AS enqueued
+         WHERE enqueued.workspace_id = ? AND enqueued.action_id = ?
+           AND enqueued.event_kind IN ('attention_enqueued','terminal_enqueued')
+           AND NOT EXISTS (
+             SELECT 1 FROM minds_task_notification_events AS observed
+             WHERE observed.workspace_id = enqueued.workspace_id
+               AND observed.action_id = enqueued.action_id
+               AND observed.event_kind = 'read'
+               AND observed.related_notification_event_id =
+                   enqueued.notification_event_id
+           ) LIMIT 1`,
+      )
+      .get(preparation.workspaceId, preparation.actionId);
+    return cloneAndFreezeJson({
+      preparation,
+      actionState: ActionStateSchema.parse(action.state),
+      latestAudit:
+        latestAuditRow === undefined
+          ? null
+          : (jsonObject(
+              rowString(latestAuditRow, 'record_json'),
+              'Minds task audit',
+            ) as CanonicalJsonObject),
+      latestControlKind:
+        latestControlRow === undefined
+          ? null
+          : MindsTaskControlKindSchema.parse(
+              rowString(latestControlRow, 'event_kind'),
+            ),
+      paused,
+      dispatchEligibility,
+      recoveryAutomation: terminal
+        ? 'terminal'
+        : exhausted
+          ? 'exhausted'
+          : paused
+            ? 'paused'
+            : action.state === 'authorized'
+              ? 'not_started'
+              : 'running',
+      resultRef:
+        resultRow === undefined
+          ? null
+          : {
+              kind: rowString(resultRow, 'result_kind'),
+              id: rowString(resultRow, 'result_id'),
+            },
+      unread: unreadRow !== undefined,
+      revisionVector: this.#mindsTaskRevisionVector(preparation.workspaceId),
+    });
+  }
+
+  #commitMindsTaskControl(input: MindsTaskControlCommandBase & {
+    readonly kind: Exclude<MindsTaskControlKind, 'override_granted'>;
+    readonly reasonCode: MindsTaskControlEvent['reasonCode'];
+    readonly requestId: string | null;
+    readonly sourceActionEventId: string | null;
+    readonly actorKind: 'user' | 'service';
+    readonly allowedStates: readonly ActionState[];
+    readonly requiresPaused?: boolean;
+    readonly requiresExhausted?: boolean;
+    readonly requiresSendWindowExpiry?: boolean;
+    readonly enqueueAttention: boolean;
+  }): MindsTaskControlCommitResult {
+    this.#assertWritable();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(input.workspaceId);
+    const actionId = ActionIdSchema.parse(input.actionId);
+    const occurredAt = CanonicalTimestampSchema.parse(input.occurredAt);
+    const { preparation, action } = this.#mindsTaskContext(
+      workspaceId,
+      actionId,
+    );
+    const actorId =
+      input.actorKind === 'user'
+        ? UserIdSchema.parse(input.actorId)
+        : ServiceIdSchema.parse(input.actorId);
+    if (
+      (input.actorKind === 'user' && actorId !== preparation.confirmedBy) ||
+      (input.actorKind === 'service' &&
+        actorId !== preparation.runtimeAuthorization.servicePrincipalId)
+    ) {
+      fail(`Minds task ${input.kind} actor is not authorized`);
+    }
+    if (occurredAt < preparation.confirmedAt) {
+      fail(`Minds task ${input.kind} predates confirmation`);
+    }
+    if (!input.allowedStates.includes(ActionStateSchema.parse(action.state))) {
+      fail(`Minds task ${input.kind} cannot leave state ${action.state}`);
+    }
+    if (
+      input.requiresSendWindowExpiry === true &&
+      occurredAt < preparation.sendBy
+    ) {
+      fail('Minds task send window has not expired');
+    }
+    if (input.sourceActionEventId !== null) {
+      const started = this.#database
+        .prepare(
+          `SELECT 1 FROM action_events
+           WHERE action_event_id = ? AND workspace_id = ? AND action_id = ?
+             AND event_kind = 'started'`,
+        )
+        .get(input.sourceActionEventId, workspaceId, actionId);
+      if (started === undefined) {
+        fail('Minds task control does not cite its same-task STARTED event');
+      }
+    }
+    const controls = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_control_events
+         WHERE workspace_id = ? AND action_id = ? ORDER BY control_sequence`,
+      )
+      .all(workspaceId, actionId)
+      .map((row) =>
+        MindsTaskControlEventSchema.parse(
+          jsonObject(
+            rowString(row as SQLiteRow, 'record_json'),
+            'Minds task control',
+          ),
+        ),
+      );
+    let paused = false;
+    for (const control of controls) {
+      if (control.kind === 'paused') paused = true;
+      if (control.kind === 'resumed') paused = false;
+    }
+    if (input.requiresPaused === true && !paused) {
+      fail('Minds task resume requires a paused task');
+    }
+    if (input.kind === 'paused' && paused) {
+      fail('Minds task is already paused');
+    }
+    if (
+      input.requiresExhausted === true &&
+      !controls.some((control) => control.kind === 'recovery_window_exhausted')
+    ) {
+      fail('Minds task check-once requires exhausted recovery');
+    }
+    const requestId =
+      input.requestId === null ? null : RequestIdSchema.parse(input.requestId);
+    const prior = controls.find((control) =>
+      requestId !== null
+        ? control.requestId === requestId
+        : control.kind === input.kind &&
+          (input.kind !== 'preflight_waiting' ||
+            control.reasonCode === input.reasonCode),
+    );
+    if (prior !== undefined) {
+      if (
+        prior.kind !== input.kind ||
+        prior.reasonCode !== input.reasonCode ||
+        prior.actorId !== actorId ||
+        prior.occurredAt !== occurredAt ||
+        prior.sourceActionEventId !== input.sourceActionEventId
+      ) {
+        fail(`Minds task ${input.kind} identity drift`);
+      }
+      return cloneAndFreezeJson({ disposition: 'already_committed' as const });
+    }
+    const control = MindsTaskControlEventSchema.parse({
+      protocol: 'continuum.minds-task-control-event.v1',
+      controlEventId: `mtc_${randomUUID()}`,
+      actionId,
+      workspaceId,
+      kind: input.kind,
+      requestId,
+      preparationId: null,
+      relatedActionId: null,
+      sourceActionEventId: input.sourceActionEventId,
+      reasonCode: input.reasonCode,
+      actorId,
+      occurredAt,
+    });
+    this.#transaction(() => {
+      this.#insertMindsTaskControlEventInTransaction(control);
+      if (input.enqueueAttention) {
+        this.#insertMindsTaskNotificationEventInTransaction(
+          MindsTaskNotificationEventSchema.parse({
+            protocol: 'continuum.minds-task-notification-event.v1',
+            notificationEventId: `mtn_${randomUUID()}`,
+            actionId,
+            workspaceId,
+            kind: 'attention_enqueued',
+            sourceEventId: control.controlEventId,
+            relatedNotificationEventId: null,
+            channel: 'inbox',
+            actorId,
+            occurredAt,
+          }),
+        );
+      }
+    });
+    return cloneAndFreezeJson({ disposition: 'committed' as const });
+  }
+
+  #mindsTaskContext(
+    workspaceId: string,
+    actionId: string,
+  ): {
+    readonly preparation: ConfirmedMindsTaskPreparation;
+    readonly action: StoredActionState;
+  } {
+    const row = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_preparations
+         WHERE workspace_id = ? AND action_id = ?`,
+      )
+      .get(workspaceId, actionId) as SQLiteRow | undefined;
+    const preparationRow =
+      row ?? fail('Minds task is not available in this Workspace');
+    const action =
+      this.#actionStateRow(actionId) ??
+      fail('Minds task is not available in this Workspace');
+    if (action.workspaceId !== workspaceId) {
+      fail('Minds task is not available in this Workspace');
+    }
+    return {
+      preparation: ConfirmedMindsTaskPreparationSchema.parse(
+        jsonObject(
+          rowString(preparationRow, 'record_json'),
+          'Minds task preparation',
+        ),
+      ),
+      action,
+    };
+  }
+
+  #mindsAuthorizationProposalId(
+    preparation: ConfirmedMindsTaskPreparation,
+  ): string {
+    const row = this.#database
+      .prepare(
+        `SELECT events.proposal_id
+         FROM action_events AS events
+         JOIN gate_receipts AS receipts
+           ON receipts.proposal_id = events.proposal_id
+          AND receipts.workspace_id = events.workspace_id
+          AND receipts.capability_id = 'action.request'
+          AND receipts.outcome = 'confirmed_executed'
+         WHERE events.workspace_id = ? AND events.action_id = ?
+           AND events.event_kind = 'authorized'
+         ORDER BY events.action_sequence LIMIT 1`,
+      )
+      .get(preparation.workspaceId, preparation.actionId) as
+      | SQLiteRow
+      | undefined;
+    return row === undefined
+      ? fail('Minds task has no confirmed action.request authority')
+      : rowString(row, 'proposal_id');
+  }
+
+  #mindsNotificationById(
+    workspaceId: string,
+    actionId: string,
+    rawNotificationId: string,
+  ): MindsTaskNotificationEvent | null {
+    if (!/^mtn_[0-9a-f-]{36}$/u.test(rawNotificationId)) {
+      fail('Minds task notification ID is invalid');
+    }
+    const row = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_notification_events
+         WHERE workspace_id = ? AND action_id = ? AND notification_event_id = ?`,
+      )
+      .get(workspaceId, actionId, rawNotificationId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return MindsTaskNotificationEventSchema.parse(
+      jsonObject(rowString(row, 'record_json'), 'Minds task notification'),
+    );
+  }
+
+  #mindsTaskEnqueue(
+    workspaceId: string,
+    actionId: string,
+    notificationId: string,
+  ): MindsTaskNotificationEvent {
+    const event =
+      this.#mindsNotificationById(workspaceId, actionId, notificationId) ??
+      fail('notification relation requires its same-task enqueue');
+    if (event.kind !== 'attention_enqueued' && event.kind !== 'terminal_enqueued') {
+      fail('notification relation requires its same-task enqueue');
+    }
+    return event;
+  }
+
+  #mindsNotificationByRelation(
+    workspaceId: string,
+    actionId: string,
+    relatedNotificationId: string,
+    kind: 'delivery_claimed' | 'delivered' | 'read',
+  ): MindsTaskNotificationEvent | null {
+    const row = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_notification_events
+         WHERE workspace_id = ? AND action_id = ?
+           AND related_notification_event_id = ? AND event_kind = ?`,
+      )
+      .get(workspaceId, actionId, relatedNotificationId, kind) as
+      | SQLiteRow
+      | undefined;
+    if (row === undefined) return null;
+    return MindsTaskNotificationEventSchema.parse(
+      jsonObject(rowString(row, 'record_json'), 'Minds task notification'),
+    );
+  }
+
+  #insertMindsTaskNotificationEventInTransaction(
+    event: MindsTaskNotificationEvent,
+  ): void {
+    this.#database
+      .prepare(
+        `INSERT INTO minds_task_notification_events (
+           notification_event_id, action_id, workspace_id, event_kind,
+           source_event_id, related_notification_event_id, channel,
+           record_json, record_digest, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.notificationEventId,
+        event.actionId,
+        event.workspaceId,
+        event.kind,
+        event.sourceEventId,
+        event.relatedNotificationEventId,
+        event.channel,
+        canonicalJson(event as unknown as JsonValue),
+        sha256CanonicalJson(event),
+        event.occurredAt,
+      );
+  }
+
   /** Whether this proposal already wrote a pre-effect marker for the action. */
   #hasPreEffectMarker(actionId: string, proposalId: string): boolean {
     const row = this.#database
@@ -8816,6 +13829,36 @@ export class ContinuumSQLiteStore {
     }
   }
 
+  /**
+   * Exact lineage commits must never rely on the graph table's historical
+   * relationship-level `ON CONFLICT DO NOTHING`: swallowing a different edge
+   * identity/proposal would let a fresh authority transition claim lineage it
+   * did not actually append. Idempotent replays are handled before this path.
+   */
+  #assertImpactRelationshipsAbsent(edges: readonly ImpactEdge[]): void {
+    for (const edge of edges) {
+      const existing = this.#database
+        .prepare(
+          `SELECT impact_edge_id FROM impact_edges
+           WHERE workspace_id = ? AND from_kind = ? AND from_id = ?
+             AND to_kind = ? AND to_id = ? AND edge_kind = ?`,
+        )
+        .get(
+          edge.workspaceId,
+          edge.from.kind,
+          edge.from.id,
+          edge.to.kind,
+          edge.to.id,
+          edge.edgeKind,
+        ) as SQLiteRow | undefined;
+      if (existing !== undefined) {
+        fail(
+          `impact relationship already exists as ${rowString(existing, 'impact_edge_id')}; a fresh transition cannot reuse it`,
+        );
+      }
+    }
+  }
+
   status(): StoreStatus {
     const open = this.#mode !== 'CLOSED' && this.#database.isOpen;
     let eventCount = 0;
@@ -8921,6 +13964,13 @@ export class ContinuumSQLiteStore {
           : this.#mode === 'READ_WRITE' || this.#mode === 'INSPECTION'
             ? 'verified'
             : 'failed',
+      schemaCapabilities: {
+        mindsTaskAuthority:
+          (this.#inspectedSchemaVersion ??
+            (this.#schemaProfile === 'existing_v13_compat' ? 13 : 14)) >= 14
+            ? 'available_schema_14'
+            : 'unavailable_schema_13',
+      },
       issues: this.#issues,
       eventCount,
       workspaceCount,

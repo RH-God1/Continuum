@@ -626,7 +626,7 @@ describe('SQLite authority bootstrap and identity', () => {
     ]);
   });
 
-  it('anchors every registered authority journal in payload v4', () => {
+  it('anchors every Schema 14 authority journal in payload v5', () => {
     const databasePath = join(taskDirectory(), 'continuum.sqlite');
     const anchorPath = join(taskDirectory(), 'continuum-anchor.sqlite');
     const created = openStore(databasePath);
@@ -662,10 +662,12 @@ describe('SQLite authority bootstrap and identity', () => {
       .get() as { heads_json: string };
     anchor.close();
     const payload = JSON.parse(checkpoint.heads_json) as {
+      protocol: string;
       version: number;
       journals: { journal: string }[];
     };
-    expect(payload.version).toBe(4);
+    expect(payload.protocol).toBe('continuum.journal-anchor.v5');
+    expect(payload.version).toBe(5);
     expect(payload.journals.map((head) => head.journal)).toEqual(
       expect.arrayContaining([
         'journal_anchor_bindings',
@@ -677,6 +679,10 @@ describe('SQLite authority bootstrap and identity', () => {
         'attention_events',
         'rate_limit_consumptions',
         'delegation_uses',
+        'minds_task_preparations',
+        'minds_task_control_events',
+        'minds_task_notification_events',
+        'minds_operational_results',
       ]),
     );
 

@@ -11,6 +11,10 @@ import {
 } from 'node:fs';
 
 import { renderDesktopLauncher } from './lib/desktop-artifact.ts';
+import {
+  computeAuthoritativeRootBinding,
+  verifyBundleIdentity,
+} from './lib/product-identity.ts';
 import { resolveNestedPnpm } from './lib/nested-pnpm.ts';
 import { requireNodeTestFiles } from './lib/test-inventory.ts';
 
@@ -348,6 +352,7 @@ const DESKTOP_ARTIFACTS = [
   'Continuum.app/Contents/Info.plist',
   'Continuum.app/Contents/MacOS/Continuum',
   'Continuum.app/Contents/PkgInfo',
+  'Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
 ] as const;
 
 const verifyDesktopArtifacts = (): readonly string[] => {
@@ -382,7 +387,11 @@ const verifyDesktopArtifacts = (): readonly string[] => {
     );
     if (
       readFileSync(launcher, 'utf8') !==
-      renderDesktopLauncher(template, projectRoot)
+      renderDesktopLauncher(
+        template,
+        projectRoot,
+        computeAuthoritativeRootBinding(projectRoot).sha256,
+      )
     ) {
       issues.push('desktop:launcher-template-drift');
     }
@@ -392,6 +401,17 @@ const verifyDesktopArtifacts = (): readonly string[] => {
   } catch (error) {
     issues.push(
       `desktop:launcher-comparison-failed:${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  try {
+    verifyBundleIdentity({
+      authoritativeRoot: projectRoot,
+      bundlePath: resolve(DESKTOP_DIST_ROOT, 'Continuum.app'),
+      bundleRole: 'build_evidence',
+    });
+  } catch (error) {
+    issues.push(
+      `desktop:build-identity-invalid:${error instanceof Error ? error.message : String(error)}`,
     );
   }
   try {

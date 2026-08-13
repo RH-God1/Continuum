@@ -15,20 +15,61 @@ export interface MindsMessage {
   readonly alias?: string;
 }
 
+export interface MindsHistoryOptions {
+  readonly limit: number;
+  readonly after?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface MindsUsageOptions {
+  readonly interval?: string;
+  readonly startTime?: string;
+  readonly endTime?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface MindsMind {
+  readonly mindId: string;
+  readonly isEnabled?: boolean;
+}
+
+export interface MindsBalance {
+  readonly mindId: string;
+  readonly cognition: number;
+}
+
+/**
+ * Post-STARTED recovery receives this deliberately read-only capability view.
+ * Keeping send/ensure/create out of the type surface prevents recovery code
+ * from accidentally manufacturing a second paid task-body POST.
+ */
+export interface MindsRecoveryPort {
+  getMind(mindId: string, signal?: AbortSignal): Promise<MindsMind>;
+  getCognitionBalance(
+    mindId: string,
+    signal?: AbortSignal,
+  ): Promise<MindsBalance>;
+  getHistory(
+    alias: string,
+    options: MindsHistoryOptions,
+  ): Promise<readonly MindsMessage[]>;
+  getCognitionUsage?(
+    mindId: string,
+    options?: MindsUsageOptions,
+  ): Promise<unknown>;
+}
+
 export type MindsWaitOutcome =
   | { readonly timedOut: true }
   | { readonly timedOut: false; readonly reply: MindsMessage };
 
 export interface MindsClientPort {
-  getMind(
-    mindId: string,
-    signal?: AbortSignal,
-  ): Promise<{ readonly mindId: string; readonly isEnabled?: boolean }>;
+  getMind(mindId: string, signal?: AbortSignal): Promise<MindsMind>;
 
   getCognitionBalance(
     mindId: string,
     signal?: AbortSignal,
-  ): Promise<{ readonly mindId: string; readonly cognition: number }>;
+  ): Promise<MindsBalance>;
 
   ensureConversation(
     alias: string,
@@ -57,11 +98,7 @@ export interface MindsClientPort {
 
   getHistory(
     alias: string,
-    options: {
-      readonly limit: number;
-      readonly after?: string;
-      readonly signal?: AbortSignal;
-    },
+    options: MindsHistoryOptions,
   ): Promise<readonly MindsMessage[]>;
 }
 
@@ -70,6 +107,10 @@ export interface MindsClientPort {
  * Continuum invocation that already passed durable admission.
  */
 export interface MindsInvocationTransportContext {
+  /** Durable Action identity; absent only on legacy read/test call paths. */
+  readonly actionId?: string;
+  /** Immutable confirmed Preparation paired with actionId. */
+  readonly preparationId?: string;
   readonly interactionId: string;
   readonly workspaceId: string;
   readonly task: MindsTask;

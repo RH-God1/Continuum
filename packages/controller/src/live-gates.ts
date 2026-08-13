@@ -141,7 +141,9 @@ export const runLivePreflight = (
     reasons.push(
       `unresolved STARTED interactions exist (a retry re-spends Cognition): ${unacknowledged
         .map((entry) => entry.interactionId)
-        .join(', ')}; re-run with --acknowledge-dangling=<id,id> after reviewing them`,
+        .join(', ')}; re-run with --acknowledge-dangling ${unacknowledged
+        .map((entry) => entry.interactionId)
+        .join(',')} after reviewing them`,
     );
   }
   const completedInWindow = store.countCompletedAuditsSince(windowStartIso);

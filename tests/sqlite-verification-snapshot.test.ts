@@ -11,6 +11,7 @@ import test from 'node:test';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 import { createSQLiteVerificationSnapshot } from '../scripts/lib/sqlite-verification-snapshot.ts';
 
@@ -86,6 +87,114 @@ test('verification snapshots are consistent copies and never mutate their source
       assert.equal(existsSync(snapshot.rootPath), false);
     }
   } finally {
+    rmSync(fixtureRoot, { recursive: true, force: false });
+  }
+});
+
+test('verification snapshots cannot mix primary revision N with anchor revision N+1', async () => {
+  mkdirSync(taskTempRoot, { recursive: true });
+  const fixtureRoot = mkdtempSync(
+    resolve(taskTempRoot, 'verification-snapshot-pair-test-'),
+  );
+  const sourceDatabasePath = resolve(fixtureRoot, 'source.sqlite');
+  const sourceAnchorPath = resolve(fixtureRoot, 'source-anchor.sqlite');
+  let worker: Worker | undefined;
+  try {
+    const database = new DatabaseSync(sourceDatabasePath);
+    database.exec(
+      'CREATE TABLE pair_revision (revision INTEGER NOT NULL); INSERT INTO pair_revision VALUES (0)',
+    );
+    database.close();
+
+    const anchor = new DatabaseSync(sourceAnchorPath);
+    anchor.exec(
+      'CREATE TABLE pair_revision (revision INTEGER NOT NULL); INSERT INTO pair_revision VALUES (0); CREATE TABLE slow_backup_payload (payload BLOB NOT NULL)',
+    );
+    anchor
+      .prepare('INSERT INTO slow_backup_payload VALUES (zeroblob(?))')
+      .run(64 * 1024 * 1024);
+    anchor.close();
+
+    worker = new Worker(
+      String.raw`
+        const { DatabaseSync } = require('node:sqlite');
+        const { parentPort, workerData } = require('node:worker_threads');
+        setTimeout(() => {
+          let connection;
+          try {
+            connection = new DatabaseSync(workerData.databasePath);
+            connection.exec('PRAGMA busy_timeout = 15000');
+            connection
+              .prepare('ATTACH DATABASE ? AS journal_anchor')
+              .run(workerData.anchorPath);
+            connection.exec(
+              'BEGIN IMMEDIATE; UPDATE main.pair_revision SET revision = 1; UPDATE journal_anchor.pair_revision SET revision = 1; COMMIT',
+            );
+            parentPort.postMessage({ outcome: 'updated' });
+          } catch (error) {
+            try {
+              connection?.exec('ROLLBACK');
+            } catch {}
+            parentPort.postMessage({
+              outcome: 'failed',
+              message: error instanceof Error ? error.message : String(error),
+            });
+          } finally {
+            connection?.close();
+          }
+        }, workerData.delayMs);
+      `,
+      {
+        eval: true,
+        workerData: {
+          databasePath: sourceDatabasePath,
+          anchorPath: sourceAnchorPath,
+          delayMs: 25,
+        },
+      },
+    );
+    const workerResult = new Promise<
+      { readonly outcome: 'updated' } | { readonly outcome: 'failed'; readonly message: string }
+    >((accept, reject) => {
+      worker?.once('message', accept);
+      worker?.once('error', reject);
+    });
+
+    const [snapshot, update] = await Promise.all([
+      createSQLiteVerificationSnapshot({
+        projectRoot,
+        databasePath: sourceDatabasePath,
+        journalAnchorPath: sourceAnchorPath,
+      }),
+      workerResult,
+    ]);
+    try {
+      assert.deepEqual(update, { outcome: 'updated' });
+      const copiedDatabase = new DatabaseSync(snapshot.databasePath, {
+        readOnly: true,
+      });
+      const databaseRevision = copiedDatabase
+        .prepare('SELECT revision FROM pair_revision')
+        .get()?.['revision'];
+      copiedDatabase.close();
+      const copiedAnchor = new DatabaseSync(snapshot.journalAnchorPath, {
+        readOnly: true,
+      });
+      const anchorRevision = copiedAnchor
+        .prepare('SELECT revision FROM pair_revision')
+        .get()?.['revision'];
+      copiedAnchor.close();
+
+      assert.equal(
+        databaseRevision,
+        anchorRevision,
+        `snapshot mixed primary revision ${String(databaseRevision)} with anchor revision ${String(anchorRevision)}`,
+      );
+    } finally {
+      snapshot.cleanup();
+    }
+  } finally {
+    await worker?.terminate();
     rmSync(fixtureRoot, { recursive: true, force: false });
   }
 });

@@ -67,10 +67,16 @@ export const CONTINUUM_SQLITE_APPLICATION_ID = 0x43544d31;
  * longer derive their owner from a replaceable Minds seat. The migration
  * also rebuilds only the agency_records projection to add a record-kind to
  * status CHECK; append-only agency_events remain byte-identical.
+ *
+ * v14 (2026-08-13, durable Minds task authority): adds four append-only
+ * task journals and three nullable v2 lookup columns to mind_audit_events.
+ * Existing v1 audit JSON and every v13 authority row remain byte-identical.
+ * An ordinary v13 open stays on the frozen v13 profile; migration requires
+ * explicit authorization and advances the external Anchor from v4 to v5.
  */
-export const CONTINUUM_SQLITE_SCHEMA_VERSION = 13;
+export const CONTINUUM_SQLITE_SCHEMA_VERSION = 14;
 
-export const CONTINUUM_SQLITE_SCHEMA = `
+const CONTINUUM_SQLITE_SCHEMA_PREFIX = `
 CREATE TABLE IF NOT EXISTS continuum_instance (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
   instance_id TEXT NOT NULL UNIQUE,
@@ -85,7 +91,64 @@ CREATE TABLE IF NOT EXISTS journal_anchor_bindings (
   record_digest TEXT NOT NULL
 ) STRICT;
 
-CREATE TABLE IF NOT EXISTS memory_events (
+`;
+
+const CONTINUUM_SQLITE_MIND_AUDIT_V13 = `CREATE TABLE IF NOT EXISTS mind_audit_events (
+  audit_sequence INTEGER PRIMARY KEY,
+  interaction_id TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  task TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  reply_fingerprint TEXT,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (interaction_id, phase)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS mind_audit_completed_capture_reply
+  ON mind_audit_events (reply_fingerprint)
+  WHERE phase = 'COMPLETED' AND task = 'capture';
+
+CREATE INDEX IF NOT EXISTS mind_audit_workspace_sequence
+  ON mind_audit_events (workspace_id, audit_sequence);
+
+`;
+
+const CONTINUUM_SQLITE_MIND_AUDIT_V14 = `CREATE TABLE IF NOT EXISTS mind_audit_events (
+  audit_sequence INTEGER PRIMARY KEY,
+  interaction_id TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  task TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  reply_fingerprint TEXT,
+  action_id TEXT,
+  preparation_id TEXT,
+  task_variant TEXT,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (interaction_id, phase),
+  CHECK (
+    (action_id IS NULL AND preparation_id IS NULL AND task_variant IS NULL) OR
+    (action_id IS NOT NULL AND preparation_id IS NOT NULL AND task_variant IS NOT NULL)
+  )
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS mind_audit_completed_capture_reply
+  ON mind_audit_events (reply_fingerprint)
+  WHERE phase = 'COMPLETED' AND task = 'capture';
+
+CREATE INDEX IF NOT EXISTS mind_audit_workspace_sequence
+  ON mind_audit_events (workspace_id, audit_sequence);
+
+CREATE UNIQUE INDEX IF NOT EXISTS mind_audit_v2_action_phase
+  ON mind_audit_events (workspace_id, action_id, phase)
+  WHERE action_id IS NOT NULL;
+
+`;
+
+const CONTINUUM_SQLITE_SCHEMA_MEMORY_PREFIX = `CREATE TABLE IF NOT EXISTS memory_events (
   global_sequence INTEGER PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   sequence INTEGER NOT NULL CHECK (sequence > 0),
@@ -107,27 +170,9 @@ CREATE INDEX IF NOT EXISTS memory_events_workspace_sequence
 CREATE INDEX IF NOT EXISTS memory_events_workspace_type
   ON memory_events (workspace_id, event_type, sequence);
 
-CREATE TABLE IF NOT EXISTS mind_audit_events (
-  audit_sequence INTEGER PRIMARY KEY,
-  interaction_id TEXT NOT NULL,
-  phase TEXT NOT NULL,
-  task TEXT NOT NULL,
-  workspace_id TEXT NOT NULL,
-  reply_fingerprint TEXT,
-  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
-  record_digest TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  UNIQUE (interaction_id, phase)
-) STRICT;
+`;
 
-CREATE UNIQUE INDEX IF NOT EXISTS mind_audit_completed_capture_reply
-  ON mind_audit_events (reply_fingerprint)
-  WHERE phase = 'COMPLETED' AND task = 'capture';
-
-CREATE INDEX IF NOT EXISTS mind_audit_workspace_sequence
-  ON mind_audit_events (workspace_id, audit_sequence);
-
-CREATE TABLE IF NOT EXISTS source_events (
+const CONTINUUM_SQLITE_SCHEMA_SUFFIX = `CREATE TABLE IF NOT EXISTS source_events (
   source_event_id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   source_type TEXT NOT NULL,
@@ -928,6 +973,226 @@ BEFORE DELETE ON colophon_seal_verifications
 BEGIN
   SELECT RAISE(ABORT, 'colophon_seal_verifications is append-only');
 END;
+`;
+
+/** Schema-14-only append-only journals for durable Action-backed Minds tasks. */
+export const CONTINUUM_SQLITE_SCHEMA_V14_TASK_AUTHORITY = `
+CREATE TABLE IF NOT EXISTS minds_task_preparations (
+  preparation_sequence INTEGER PRIMARY KEY,
+  preparation_id TEXT NOT NULL UNIQUE,
+  action_id TEXT NOT NULL UNIQUE,
+  request_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  task_variant TEXT NOT NULL,
+  alias TEXT NOT NULL,
+  payload_sha256 TEXT NOT NULL,
+  rendered_manifest_sha256 TEXT NOT NULL,
+  send_by TEXT NOT NULL,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (workspace_id, request_id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS minds_task_preparations_workspace_created
+  ON minds_task_preparations (workspace_id, created_at, action_id);
+
+CREATE TRIGGER IF NOT EXISTS minds_task_preparations_no_update
+BEFORE UPDATE ON minds_task_preparations
+BEGIN
+  SELECT RAISE(ABORT, 'minds_task_preparations is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS minds_task_preparations_no_delete
+BEFORE DELETE ON minds_task_preparations
+BEGIN
+  SELECT RAISE(ABORT, 'minds_task_preparations is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS minds_task_control_events (
+  control_sequence INTEGER PRIMARY KEY,
+  control_event_id TEXT NOT NULL UNIQUE,
+  action_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_kind TEXT NOT NULL CHECK (event_kind IN
+    ('dispatch_expired','dispatch_blocked','preflight_waiting','paused','resumed','check_once_requested',
+     'attention_due','override_granted','circuit_opened','recovery_window_exhausted')),
+  reason_code TEXT NOT NULL CHECK (
+    (event_kind = 'dispatch_expired' AND reason_code = 'SEND_WINDOW_EXPIRED') OR
+    (event_kind = 'dispatch_blocked' AND reason_code IN ('MIND_BINDING_MISMATCH','NONCE_PREEXISTED')) OR
+    (event_kind = 'preflight_waiting' AND reason_code IN ('PREFLIGHT_UNAVAILABLE','BALANCE_BELOW_FLOOR','HISTORY_SNAPSHOT_UNUSABLE')) OR
+    (event_kind = 'paused' AND reason_code = 'USER_PAUSED') OR
+    (event_kind = 'resumed' AND reason_code = 'USER_RESUMED') OR
+    (event_kind = 'check_once_requested' AND reason_code = 'USER_CHECK_ONCE') OR
+    (event_kind = 'attention_due' AND reason_code = 'ATTENTION_DUE') OR
+    (event_kind = 'override_granted' AND reason_code = 'OWNER_OVERRIDE_GRANTED') OR
+    (event_kind = 'circuit_opened' AND reason_code = 'CIRCUIT_OPEN') OR
+    (event_kind = 'recovery_window_exhausted' AND reason_code = 'RECOVERY_WINDOW_EXHAUSTED')
+  ),
+  request_id TEXT,
+  preparation_id TEXT,
+  related_action_id TEXT,
+  source_action_event_id TEXT,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  CHECK (
+    (event_kind IN ('attention_due','circuit_opened','recovery_window_exhausted') AND source_action_event_id IS NOT NULL) OR
+    (event_kind NOT IN ('attention_due','circuit_opened','recovery_window_exhausted') AND source_action_event_id IS NULL)
+  ),
+  CHECK (
+    (event_kind IN ('paused','resumed','check_once_requested') AND request_id IS NOT NULL) OR
+    (event_kind NOT IN ('paused','resumed','check_once_requested') AND request_id IS NULL)
+  ),
+  CHECK (
+    (event_kind = 'override_granted' AND preparation_id IS NOT NULL AND related_action_id IS NOT NULL) OR
+    (event_kind <> 'override_granted' AND preparation_id IS NULL AND related_action_id IS NULL)
+  )
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS minds_task_singleton_control
+  ON minds_task_control_events (action_id, event_kind)
+  WHERE event_kind IN
+    ('dispatch_expired','dispatch_blocked','attention_due','circuit_opened',
+     'recovery_window_exhausted');
+
+CREATE UNIQUE INDEX IF NOT EXISTS minds_task_preflight_reason
+  ON minds_task_control_events (action_id, event_kind, reason_code)
+  WHERE event_kind = 'preflight_waiting';
+
+CREATE UNIQUE INDEX IF NOT EXISTS minds_task_control_request
+  ON minds_task_control_events (workspace_id, request_id)
+  WHERE request_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS minds_task_override_preparation
+  ON minds_task_control_events (preparation_id)
+  WHERE event_kind = 'override_granted';
+
+CREATE INDEX IF NOT EXISTS minds_task_control_workspace_action
+  ON minds_task_control_events (workspace_id, action_id, control_sequence);
+
+CREATE TRIGGER IF NOT EXISTS minds_task_control_events_no_update
+BEFORE UPDATE ON minds_task_control_events
+BEGIN
+  SELECT RAISE(ABORT, 'minds_task_control_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS minds_task_control_events_no_delete
+BEFORE DELETE ON minds_task_control_events
+BEGIN
+  SELECT RAISE(ABORT, 'minds_task_control_events is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS minds_task_notification_events (
+  notification_sequence INTEGER PRIMARY KEY,
+  notification_event_id TEXT NOT NULL UNIQUE,
+  action_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_kind TEXT NOT NULL CHECK (event_kind IN
+    ('attention_enqueued','terminal_enqueued','delivery_claimed','delivered','read')),
+  source_event_id TEXT NOT NULL,
+  related_notification_event_id TEXT,
+  channel TEXT NOT NULL CHECK (channel IN ('inbox','browser_local')),
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (action_id, source_event_id, event_kind, channel)
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS minds_task_notification_relation
+  ON minds_task_notification_events (
+    related_notification_event_id, event_kind, channel
+  )
+  WHERE related_notification_event_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS minds_task_notification_workspace_action
+  ON minds_task_notification_events (
+    workspace_id, action_id, notification_sequence
+  );
+
+CREATE TRIGGER IF NOT EXISTS minds_task_notification_events_no_update
+BEFORE UPDATE ON minds_task_notification_events
+BEGIN
+  SELECT RAISE(ABORT, 'minds_task_notification_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS minds_task_notification_events_no_delete
+BEFORE DELETE ON minds_task_notification_events
+BEGIN
+  SELECT RAISE(ABORT, 'minds_task_notification_events is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS minds_operational_results (
+  result_sequence INTEGER PRIMARY KEY,
+  result_id TEXT NOT NULL UNIQUE,
+  action_id TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  task_variant TEXT NOT NULL CHECK (task_variant IN
+    ('creation.continue_work','explanation.memory_conflict','followup.operator_message',
+     'followup.commitment_draft','probe.native_recall')),
+  result_kind TEXT NOT NULL CHECK (result_kind IN
+    ('authority_drifted_draft','non_authoritative_output')),
+  authority_effect TEXT NOT NULL CHECK (authority_effect = 'none'),
+  interaction_id TEXT NOT NULL UNIQUE,
+  reply_fingerprint TEXT NOT NULL UNIQUE,
+  record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+  record_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  CHECK ((task_variant = 'creation.continue_work') =
+         (result_kind = 'authority_drifted_draft'))
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS minds_operational_results_workspace_created
+  ON minds_operational_results (workspace_id, created_at, action_id);
+
+CREATE TRIGGER IF NOT EXISTS minds_operational_results_no_update
+BEFORE UPDATE ON minds_operational_results
+BEGIN
+  SELECT RAISE(ABORT, 'minds_operational_results is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS minds_operational_results_no_delete
+BEFORE DELETE ON minds_operational_results
+BEGIN
+  SELECT RAISE(ABORT, 'minds_operational_results is append-only');
+END;
+`;
+
+/** Frozen schema-13 bootstrap used only by the explicit compatibility path. */
+export const CONTINUUM_SQLITE_SCHEMA_V13_COMPAT =
+  `${CONTINUUM_SQLITE_SCHEMA_PREFIX}${CONTINUUM_SQLITE_SCHEMA_MEMORY_PREFIX}` +
+  `${CONTINUUM_SQLITE_MIND_AUDIT_V13}${CONTINUUM_SQLITE_SCHEMA_SUFFIX}`;
+
+/** New databases bootstrap directly with v2 audit columns and task journals. */
+export const CONTINUUM_SQLITE_SCHEMA =
+  `${CONTINUUM_SQLITE_SCHEMA_PREFIX}${CONTINUUM_SQLITE_SCHEMA_MEMORY_PREFIX}` +
+  `${CONTINUUM_SQLITE_MIND_AUDIT_V14}${CONTINUUM_SQLITE_SCHEMA_SUFFIX}` +
+  CONTINUUM_SQLITE_SCHEMA_V14_TASK_AUTHORITY;
+
+/**
+ * Transaction body for the additive v13→v14 migration. Keeping the body
+ * separate lets an Anchor-bound Store execute it inside the same SQLite
+ * multi-database transaction that appends the v5 checkpoint.
+ */
+export const CONTINUUM_SQLITE_V13_TO_V14_BODY = `
+ALTER TABLE mind_audit_events ADD COLUMN action_id TEXT;
+ALTER TABLE mind_audit_events ADD COLUMN preparation_id TEXT;
+ALTER TABLE mind_audit_events ADD COLUMN task_variant TEXT CHECK (
+  (action_id IS NULL AND preparation_id IS NULL AND task_variant IS NULL) OR
+  (action_id IS NOT NULL AND preparation_id IS NOT NULL AND task_variant IS NOT NULL)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS mind_audit_v2_action_phase
+  ON mind_audit_events (workspace_id, action_id, phase)
+  WHERE action_id IS NOT NULL;
+${CONTINUUM_SQLITE_SCHEMA_V14_TASK_AUTHORITY}
+PRAGMA user_version = 14;
+`;
+
+/** Purely additive single-database migration used by rehearsal/unbound DBs. */
+export const CONTINUUM_SQLITE_V13_TO_V14 = `
+BEGIN IMMEDIATE;
+${CONTINUUM_SQLITE_V13_TO_V14_BODY}
+COMMIT;
 `;
 
 /**

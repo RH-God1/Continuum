@@ -640,6 +640,12 @@ describe('live connection gates', () => {
     const blocked = runLivePreflight(store, config, T0, []);
     expect(blocked.blocked).toBe(true);
     expect(blocked.reasons.join('\n')).toContain(startedInteraction);
+    expect(blocked.reasons.join('\n')).toContain(
+      `--acknowledge-dangling ${startedInteraction}`,
+    );
+    expect(blocked.reasons.join('\n')).not.toContain(
+      '--acknowledge-dangling=',
+    );
 
     const acknowledged = runLivePreflight(store, config, T0, [
       startedInteraction,

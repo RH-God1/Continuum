@@ -148,7 +148,7 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
-      "path": "apps/api/src/live-trust-lens.ts",
+      "path": "apps/api/src/main.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by apps/api/src",
       "owner": "apps/api/src",
@@ -159,7 +159,7 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
-      "path": "apps/api/src/main.ts",
+      "path": "apps/api/src/minds-task-routes.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by apps/api/src",
       "owner": "apps/api/src",
@@ -226,6 +226,28 @@
     },
     {
       "path": "apps/api/test/live-trust-lens.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "apps/api/test/minds-task-api-service.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "apps/api/test/minds-task-api.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
       "owner": "apps/api/test",
@@ -698,6 +720,28 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "archive/2026-08-13-legacy-sync-paid-path/README.md",
+      "type": "index",
+      "purpose": "Human-readable boundary and entry map for archive/2026-08-13-legacy-sync-paid-path",
+      "owner": "archive/2026-08-13-legacy-sync-paid-path",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "archive/2026-08-13-legacy-sync-paid-path/apps/api/src/live-trust-lens.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by archive/2026-08-13-legacy-sync-paid-path/apps/api/src",
+      "owner": "archive/2026-08-13-legacy-sync-paid-path/apps/api/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "data/README.md",
       "type": "index",
       "purpose": "Human-readable boundary and entry map for data",
@@ -1072,6 +1116,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "docs/adr/ADR-012-prepared-minds-task-runtime-authorization.md",
+      "type": "architecture-decision",
+      "purpose": "Project evidence or design record: ADR-012-prepared-minds-task-runtime-authorization.md",
+      "owner": "docs/adr",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "docs/colophon-seal/CLARIFICATION_LOG.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: CLARIFICATION_LOG.md",
@@ -1149,9 +1204,130 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "docs/superpowers/plans/2026-08-12-minds-consent-api-cli-implementation.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-12-minds-consent-api-cli-implementation.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-minds-inbox-web-rollout-implementation.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-12-minds-inbox-web-rollout-implementation.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-minds-recovery-settlement-implementation.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-12-minds-recovery-settlement-implementation.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-minds-reliable-task-recovery-program.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-12-minds-reliable-task-recovery-program.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-minds-task-foundation-implementation.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-12-minds-task-foundation-implementation.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-13-continuum-authoritative-root-and-bundle-identity-implementation.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-13-continuum-authoritative-root-and-bundle-identity-implementation.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-13-continuum-impact-lineage-closure-implementation.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-13-continuum-impact-lineage-closure-implementation.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-13-live-authorization-package.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-13-live-authorization-package.md",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/plans/README.md",
+      "type": "index",
+      "purpose": "Human-readable boundary and entry map for docs/superpowers/plans",
+      "owner": "docs/superpowers/plans",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: 2026-08-12-minds-reliable-task-recovery-design.md",
+      "owner": "docs/superpowers/specs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-08-13-continuum-authoritative-root-and-bundle-identity-design.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-13-continuum-authoritative-root-and-bundle-identity-design.md",
+      "owner": "docs/superpowers/specs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-08-13-continuum-impact-lineage-closure-design.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: 2026-08-13-continuum-impact-lineage-closure-design.md",
       "owner": "docs/superpowers/specs",
       "inventorySource": "git-index",
       "generated": false,
@@ -2293,6 +2469,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "packages/contracts/src/minds-task.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/contracts/src",
+      "owner": "packages/contracts/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "packages/contracts/src/primitives.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/contracts/src",
@@ -2689,7 +2876,106 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "packages/controller/src/minds-egress-selection.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "packages/controller/src/minds-grounded.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-authority-port.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-coordinator.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-preparation.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-recovery.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-runner.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-runtime.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-safety.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/minds-task-validation.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/controller/src",
       "owner": "packages/controller/src",
@@ -2745,6 +3031,17 @@
     },
     {
       "path": "packages/controller/src/proposal-gate.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/src/service-identities.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/controller/src",
       "owner": "packages/controller/src",
@@ -2877,6 +3174,61 @@
     },
     {
       "path": "packages/controller/test/grounded-recall.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/test/minds-egress-selection.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/test/minds-task-coordinator.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/test/minds-task-preparation.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/test/minds-task-runner.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/controller/test/minds-task-safety.test.ts",
       "type": "test",
       "purpose": "Executable verification for packages/controller/test",
       "owner": "packages/controller/test",
@@ -3217,6 +3569,28 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "packages/minds-adapter/src/recovery.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/minds-adapter/src",
+      "owner": "packages/minds-adapter/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/minds-adapter/src/task-envelope.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/minds-adapter/src",
+      "owner": "packages/minds-adapter/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "packages/minds-adapter/src/types.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/minds-adapter/src",
@@ -3251,6 +3625,17 @@
     },
     {
       "path": "packages/minds-adapter/test/minds-adapter.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/minds-adapter/test",
+      "owner": "packages/minds-adapter/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/minds-adapter/test/recovery.test.ts",
       "type": "test",
       "purpose": "Executable verification for packages/minds-adapter/test",
       "owner": "packages/minds-adapter/test",
@@ -3437,6 +3822,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "packages/storage-sqlite/src/legacy-impact-lineage-repair.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/storage-sqlite/src",
+      "owner": "packages/storage-sqlite/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "packages/storage-sqlite/src/schema.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/storage-sqlite/src",
@@ -3471,6 +3867,39 @@
     },
     {
       "path": "packages/storage-sqlite/test/colophon-store.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/storage-sqlite/test",
+      "owner": "packages/storage-sqlite/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/storage-sqlite/test/legacy-impact-lineage-repair.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/storage-sqlite/test",
+      "owner": "packages/storage-sqlite/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/storage-sqlite/test/minds-task-authority.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/storage-sqlite/test",
+      "owner": "packages/storage-sqlite/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "packages/storage-sqlite/test/minds-task-finalizer.test.ts",
       "type": "test",
       "purpose": "Executable verification for packages/storage-sqlite/test",
       "owner": "packages/storage-sqlite/test",
@@ -3679,6 +4108,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "scripts/lib/live-minds-args.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: live-minds-args.ts",
+      "owner": "scripts/lib",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "scripts/lib/minds-broker-invoker.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: minds-broker-invoker.ts",
@@ -3690,9 +4130,42 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "scripts/lib/minds-task-cli-runtime.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: minds-task-cli-runtime.ts",
+      "owner": "scripts/lib",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "scripts/lib/minds-task-cli.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: minds-task-cli.ts",
+      "owner": "scripts/lib",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "scripts/lib/nested-pnpm.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: nested-pnpm.ts",
+      "owner": "scripts/lib",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "scripts/lib/product-identity.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: product-identity.ts",
       "owner": "scripts/lib",
       "inventorySource": "git-index",
       "generated": false,
@@ -3767,6 +4240,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "scripts/minds-task-smoke.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: minds-task-smoke.ts",
+      "owner": "scripts",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "scripts/operational-smoke.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: operational-smoke.ts",
@@ -3792,6 +4276,17 @@
       "path": "scripts/schema-migrate.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: schema-migrate.ts",
+      "owner": "scripts",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "scripts/verify-product-identity.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: verify-product-identity.ts",
       "owner": "scripts",
       "inventorySource": "git-index",
       "generated": false,
@@ -3910,6 +4405,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "tests/live-minds-args.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "tests/minds-broker-invoker.test.ts",
       "type": "test",
       "purpose": "Executable verification for tests",
@@ -3921,7 +4427,40 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "tests/minds-single-sender.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "tests/minds-task-cli.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "tests/nested-pnpm.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "tests/product-identity.test.ts",
       "type": "test",
       "purpose": "Executable verification for tests",
       "owner": "tests",

@@ -27,9 +27,11 @@ import {
   ContributionAllowedTaskSchema,
   ContributionCapsuleIdSchema,
   ContributionRecallClaimSchema,
+  ConflictResolutionActionSchema,
   ExcludedContributionContextSchema,
   ImpactNodeSchema,
   LineageDisputeIdSchema,
+  MemoryIdSchema,
   MemoryScopePathSchema,
   MemoryTypeSchema,
   ObservedContributionIdSchema,
@@ -37,9 +39,9 @@ import {
   RequestIdSchema,
   Sha256DigestSchema,
   WorkspaceIdSchema,
+  type ConfirmedMindsTaskPreparation,
   type AgencyRecord,
   type MemoryRecord,
-  type PersonalTrustLensContext,
   type PolicyDecision,
   type PrincipalBinding,
 } from '@continuum/contracts';
@@ -54,14 +56,20 @@ import {
   ContinueWorkController,
   ColophonController,
   ColophonSealController,
+  CONTINUUM_API_CONTROLLER_SERVICE_ID,
   GatePersistenceUnavailableError,
   createContinuityBriefExporter,
   deriveCapabilityRiskLevel,
   ProposalGate,
   PersonalTrustLensController,
-  PersonalTrustLensExecuteSchema,
   PersonalTrustLensRequestSchema,
   StubContinuationProvider,
+  DEFAULT_MINDS_TASK_SAFETY_POLICY,
+  MindsTaskCoordinator,
+  MindsTaskRecovery,
+  MindsTaskRunner,
+  mindsTaskRunnerAuthorityFromStore,
+  prepareMindsTask,
   STUB_PRINCIPAL_SERVICE_ID,
   actionExecutionPresentation,
   actionRequestPresentation,
@@ -78,15 +86,21 @@ import {
   type PersonalTrustLensExplanationProvider,
 } from '@continuum/controller';
 import { sha256CanonicalJson } from '@continuum/memory-kernel';
+import type { MindsInvocationScopedClientPort } from '@continuum/minds-adapter';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
-const CONTROLLER_SERVICE_ID = 'svc_00000000-0000-4000-8000-000000000101';
+import {
+  MindsTaskApiError,
+  MindsTaskApiService,
+  MindsTaskRouteHandler,
+} from './minds-task-routes.js';
+
+const CONTROLLER_SERVICE_ID = CONTINUUM_API_CONTROLLER_SERVICE_ID;
 const MAX_BODY_BYTES = 1_048_576;
 const BAZAAR_CACHE_MAX_ENTRIES = 128;
 const BAZAAR_CACHE_TTL_MS = 5 * 60_000;
 const BAZAAR_REQUEST_TIMEOUT_MS = 15_000;
-const TRUST_LENS_CONFIRMATION_TTL_MS = 10 * 60_000;
 
 /** Stable machine contract. Human-facing status prose must never be readiness. */
 export const CONTINUUM_LOCAL_API_PROTOCOL =
@@ -135,11 +149,6 @@ const TrustLensInspectQuerySchema = z.object({
 });
 const TrustLensPrepareBodySchema = PersonalTrustLensRequestSchema.omit({
   workspaceId: true,
-});
-const TrustLensExecuteBodySchema = PersonalTrustLensExecuteSchema.omit({
-  workspaceId: true,
-}).extend({
-  confirmationToken: z.string().uuid(),
 });
 
 /**
@@ -199,6 +208,72 @@ const ReviewBodySchema = z
 const ReviewPresentationBodySchema = ReviewBodySchema.omit({
   renderedContextSha256: true,
 });
+
+const CONFLICT_RESOLUTION_ACTIONS = Object.freeze([
+  'KEEP_EXISTING',
+  'SUPERSEDE_EXISTING',
+  'MERGE_INTO_NEW',
+  'SPLIT_SCOPE',
+] as const);
+
+const ConflictCorrectionBodySchema = z
+  .object({
+    statement: z.string().min(1).max(8_000),
+    scopePath: MemoryScopePathSchema.optional(),
+  })
+  .strict();
+
+const ConflictResolutionDraftShape = {
+  memoryId: MemoryIdSchema,
+  expectedVersion: z.number().int().positive(),
+  action: ConflictResolutionActionSchema,
+  rationale: z.string().min(1).max(8_000).nullable().default(null),
+  correction: ConflictCorrectionBodySchema.optional(),
+} as const;
+
+const validateConflictResolutionCorrection = (
+  value: {
+    readonly action: z.infer<typeof ConflictResolutionActionSchema>;
+    readonly correction?:
+      | z.infer<typeof ConflictCorrectionBodySchema>
+      | undefined;
+  },
+  context: z.RefinementCtx,
+): void => {
+    const needsCorrection =
+      value.action === 'MERGE_INTO_NEW' || value.action === 'SPLIT_SCOPE';
+    if (needsCorrection !== (value.correction !== undefined)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['correction'],
+        message:
+          'a human correction is required exactly for MERGE_INTO_NEW and SPLIT_SCOPE',
+      });
+    }
+    if (
+      value.action === 'SPLIT_SCOPE' &&
+      value.correction?.scopePath === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['correction', 'scopePath'],
+        message: 'SPLIT_SCOPE requires an explicit narrower scopePath',
+      });
+    }
+};
+
+const ConflictResolutionDraftBodySchema = z
+  .object(ConflictResolutionDraftShape)
+  .strict()
+  .superRefine(validateConflictResolutionCorrection);
+
+const ConflictResolutionBodySchema = z
+  .object({
+    ...ConflictResolutionDraftShape,
+    renderedContextSha256: Sha256DigestSchema,
+  })
+  .strict()
+  .superRefine(validateConflictResolutionCorrection);
 
 const AttentionPresentationBodySchema = z
   .object({
@@ -527,15 +602,6 @@ const colophonSealSummary = (
     preparedAt: verification.prepared_at,
   });
 
-export interface TrustLensConfirmedExecutionGuard {
-  /**
-   * Proves the provider is running inside the one exact, consumed API
-   * confirmation window. A production provider must call this immediately
-   * before minting an egress approval.
-   */
-  assertConfirmed(context: PersonalTrustLensContext): void;
-}
-
 export interface ContinuumApiOptions {
   readonly databasePath: string;
   /** Pre-bootstrapped external authority-head anchor; required by main.ts. */
@@ -555,15 +621,18 @@ export interface ContinuumApiOptions {
   readonly onRuntimeError?: (error: Error) => void;
   /** Public Bazaar transport; injectable so API tests never touch the network. */
   readonly bazaarClient?: BazaarTrustLensPort;
+  /** Trusted local rollout value; HTTP/Web/CLI input can never override it. */
+  readonly mindsTaskPaidAttemptCap?: number;
+  /** Optional scheduler wake; it must not perform Provider work inline. */
+  readonly wakeMindsTaskRunner?: () => void;
   /**
-   * Builds the live explanation provider against this server's exact Store.
-   * Omit it to keep search/inspect/prepare available while Minds explanation reports
-   * that Minds credentials are not configured.
+   * Keychain-Broker-backed Minds transport. When present on a Schema-14
+   * store, the server owns a durable MindsTaskRunner: startup scan, wake
+   * after each authorizing HTTP response, and a clean stop before the Store
+   * closes. Absent transport means no dispatch and no recovery — tasks stay
+   * durably authorized/unknown until a runner-equipped process opens them.
    */
-  readonly trustLensProviderFactory?: (
-    store: ContinuumSQLiteStore,
-    confirmation: TrustLensConfirmedExecutionGuard,
-  ) => PersonalTrustLensExplanationProvider;
+  readonly mindsTaskRunnerTransport?: MindsInvocationScopedClientPort;
 }
 
 export interface ContinuumApiServer {
@@ -671,10 +740,20 @@ export const createContinuumApiServer = (
     options.exportRoot === undefined
       ? []
       : [createContinuityBriefExporter(options.exportRoot)];
+  const actionAdapterRegistry = new ActionAdapterRegistry(actionAdapters);
   const gate = new ProposalGate({
     store,
     controller,
-    adapters: new ActionAdapterRegistry(actionAdapters),
+    adapters: actionAdapterRegistry,
+  });
+  const mindsTaskSafetyPolicy = {
+    ...DEFAULT_MINDS_TASK_SAFETY_POLICY,
+    maxAttemptedSendsPerWindow: options.mindsTaskPaidAttemptCap ?? 0,
+  } as const;
+  const mindsTaskCoordinator = new MindsTaskCoordinator({
+    store,
+    gate,
+    safetyPolicy: mindsTaskSafetyPolicy,
   });
   const colophon = new ColophonController(store);
   const colophonSeal = new ColophonSealController(store);
@@ -685,35 +764,21 @@ export const createContinuumApiServer = (
     gate,
     provider: new StubContinuationProvider(),
   });
-  const trustLensLiveAvailable = options.trustLensProviderFactory !== undefined;
-  let activeTrustLensPayloadSha256: string | null = null;
-  const trustLensConfirmation: TrustLensConfirmedExecutionGuard = {
-    assertConfirmed(context): void {
-      if (
-        activeTrustLensPayloadSha256 === null ||
-        sha256CanonicalJson(context as never) !== activeTrustLensPayloadSha256
-      ) {
-        throw new HttpError(
-          409,
-          'Minds explanation provider is outside the exact consumed confirmation window',
-        );
-      }
-    },
-  };
-  const unavailableTrustLensProvider: PersonalTrustLensExplanationProvider = {
+  // The synchronous paid explanation provider is permanently closed. Public
+  // Bazaar search, deterministic inspection, and the zero-authority prepare
+  // preview stay local; the paid path exists only as a durable Minds task.
+  const closedTrustLensProvider: PersonalTrustLensExplanationProvider = {
     async explain(): Promise<never> {
       throw new HttpError(
-        503,
-        'Minds explanation is not configured; public Bazaar search and deterministic inspection remain available',
+        410,
+        'the synchronous Minds explanation path is closed; prepare and confirm an explanation.personal_trust_lens Minds task instead',
       );
     },
   };
   const trustLens = new PersonalTrustLensController({
     store,
     bazaar: options.bazaarClient ?? new PublicBazaarClient(),
-    provider:
-      options.trustLensProviderFactory?.(store, trustLensConfirmation) ??
-      unavailableTrustLensProvider,
+    provider: closedTrustLensProvider,
   });
   const bazaarSummaryCache = new Map<
     string,
@@ -751,7 +816,6 @@ export const createContinuumApiServer = (
     bazaarSummaryCache.set(key, cached);
     return cached.item;
   };
-  let trustLensSpendInFlight = false;
   const humanPrincipal = (workspaceId: string): PrincipalBinding => ({
     protocol: 'continuum.principal-binding.v1',
     principalId: options.operatorUserId as PrincipalBinding['principalId'],
@@ -762,6 +826,209 @@ export const createContinuumApiServer = (
     ruleId: null,
     ruleVersion: null,
   });
+
+  const findConfirmedMindsTaskByRequest = (
+    workspaceId: string,
+    requestId: string,
+  ): {
+    readonly preparation: ConfirmedMindsTaskPreparation;
+    readonly summary: {
+      readonly actionId: string;
+      readonly taskId: string;
+      readonly state: 'authorized';
+      readonly disposition: 'already_committed';
+    };
+  } | null => {
+    // On a v13 store no task authority can exist by construction, and the
+    // Store method fails closed rather than answering; absent-by-design is
+    // the truthful null here, and Confirm then reports the challenge gone.
+    if (
+      store.status().schemaCapabilities.mindsTaskAuthority !==
+      'available_schema_14'
+    ) {
+      return null;
+    }
+    const preparation = store.findConfirmedMindsTaskByRequest(
+      workspaceId,
+      requestId,
+    );
+    if (preparation === null) return null;
+    const projection = store.getMindsTaskProjection(
+      workspaceId,
+      preparation.actionId,
+    );
+    if (projection === null) {
+      throw new Error('confirmed Minds task has no projection');
+    }
+    return {
+      preparation,
+      summary: {
+        actionId: preparation.actionId,
+        taskId: preparation.actionId,
+        state: 'authorized',
+        disposition: 'already_committed',
+      },
+    };
+  };
+
+  const mindsTaskApi = new MindsTaskApiService({
+    safetyPolicy: mindsTaskSafetyPolicy,
+    assertAvailable: () => {
+      const status = store.status();
+      if (
+        status.schemaCapabilities.mindsTaskAuthority !==
+        'available_schema_14'
+      ) {
+        throw new MindsTaskApiError(503, 'MINDS_TASK_MIGRATION_REQUIRED');
+      }
+      if ((options.mindsTaskPaidAttemptCap ?? 0) <= 0) {
+        throw new MindsTaskApiError(503, 'PAID_MINDS_DISABLED');
+      }
+      if (
+        mindsTaskRunner === null &&
+        options.wakeMindsTaskRunner === undefined
+      ) {
+        throw new MindsTaskApiError(503, 'MINDS_TASK_RUNNER_UNAVAILABLE');
+      }
+      if (options.mindId === null) {
+        throw new MindsTaskApiError(503, 'MINDS_TASK_MIND_UNAVAILABLE');
+      }
+    },
+    getAuthorityHead: (workspaceId) =>
+      store.getWorkspaceJournalHead(workspaceId),
+    prepare: async ({ workspaceId, request, responseNonce, evaluatedAt }) => {
+      if (options.mindId === null) {
+        throw new MindsTaskApiError(503, 'MINDS_TASK_MIND_UNAVAILABLE');
+      }
+      const snapshot = store.readGroundedSnapshot(workspaceId);
+      const taskVariant =
+        typeof request === 'object' && request !== null
+          ? (request as { readonly taskVariant?: unknown }).taskVariant
+          : undefined;
+      let conflictContext = null;
+      let publicEvidence = null;
+      if (taskVariant === 'explanation.memory_conflict') {
+        const conflictId = (request as { readonly conflictId: string })
+          .conflictId;
+        const conflict = snapshot.unresolvedConflicts.find(
+          (candidate) => candidate.conflictId === conflictId,
+        );
+        if (conflict === undefined) {
+          throw new MindsTaskApiError(
+            409,
+            'PREPARATION_CONFLICT_BINDING_INVALID',
+          );
+        }
+        const existingMemory = snapshot.memories.find(
+          (memory) => memory.memoryId === conflict.existingMemoryId,
+        );
+        const proposedMemory = snapshot.memories.find(
+          (memory) => memory.memoryId === conflict.proposedMemoryId,
+        );
+        if (existingMemory === undefined || proposedMemory === undefined) {
+          throw new MindsTaskApiError(
+            409,
+            'PREPARATION_CONFLICT_BINDING_INVALID',
+          );
+        }
+        conflictContext = { conflictId, existingMemory, proposedMemory };
+      } else if (taskVariant === 'explanation.personal_trust_lens') {
+        const candidate = request as {
+          readonly candidateKind: 'app' | 'skill';
+          readonly candidateId: string;
+          readonly candidateFingerprint: string;
+        };
+        const summary = getBazaarSummary(
+          candidate.candidateKind,
+          candidate.candidateId,
+        );
+        const report = await trustLens.inspect(
+          candidate.candidateKind,
+          candidate.candidateId,
+          summary,
+          AbortSignal.timeout(BAZAAR_REQUEST_TIMEOUT_MS),
+        );
+        if (
+          report.observableSurfaceFingerprint !==
+          candidate.candidateFingerprint
+        ) {
+          throw new MindsTaskApiError(
+            409,
+            'PREPARATION_PUBLIC_EVIDENCE_CHANGED',
+          );
+        }
+        publicEvidence = report as never;
+      }
+      return prepareMindsTask({
+        workspaceId,
+        mindId: options.mindId,
+        request,
+        responseNonce,
+        evaluatedAt,
+        authorityHead: snapshot.head,
+        snapshot,
+        conflictContext,
+        publicEvidence,
+      });
+    },
+    confirm: ({
+      current,
+      confirmationToken,
+      renderedContextSha256,
+      overrideForActionId,
+    }) =>
+      mindsTaskCoordinator.confirm({
+        current,
+        confirmationToken,
+        renderedContextSha256,
+        overrideForActionId,
+        principal: humanPrincipal(current.workspaceId),
+      }),
+    findCommitted: findConfirmedMindsTaskByRequest,
+  });
+  const mindsTaskRoutes = new MindsTaskRouteHandler({
+    service: mindsTaskApi,
+    store,
+    operatorUserId: options.operatorUserId,
+  });
+
+  // The API process owns the one durable Runner (design §11): single Store
+  // lifecycle, single Broker trust boundary, no second key-holding process.
+  const mindsTaskRunner =
+    options.mindsTaskRunnerTransport !== undefined &&
+    store.status().schemaCapabilities.mindsTaskAuthority ===
+      'available_schema_14'
+      ? (() => {
+          const transport = options.mindsTaskRunnerTransport;
+          const authority = mindsTaskRunnerAuthorityFromStore(store);
+          return new MindsTaskRunner({
+            authority,
+            transport,
+            recovery: new MindsTaskRecovery({
+              authority,
+              // Post-STARTED recovery hands out a structurally GET-only
+              // port: the send-capable scoped client never reaches it.
+              recoveryPortForInvocation: (context) => {
+                const scoped = transport.forInvocation(context);
+                return {
+                  getMind: (mindId, signal) => scoped.getMind(mindId, signal),
+                  getCognitionBalance: (mindId, signal) =>
+                    scoped.getCognitionBalance(mindId, signal),
+                  getHistory: (alias, historyOptions) =>
+                    scoped.getHistory(alias, historyOptions),
+                };
+              },
+            }),
+          });
+        })()
+      : null;
+  const wakeMindsTaskRunner = (): void => {
+    if (mindsTaskRunner !== null) {
+      mindsTaskRunner.wake();
+      return;
+    }
+    options.wakeMindsTaskRunner?.();
+  };
 
   const mindSeatPrincipal = (workspaceId: string): PrincipalBinding => {
     if (options.mindId === null) {
@@ -805,17 +1072,6 @@ export const createContinuumApiServer = (
       readonly expiresAtMs: number;
     }
   >();
-  const preparedTrustLens = new Map<
-    string,
-    {
-      readonly workspaceId: string;
-      readonly requestId: string;
-      readonly inputSha256: string;
-      readonly payloadSha256: string;
-      readonly renderedContextSha256: string;
-      readonly expiresAtMs: number;
-    }
-  >();
   const capsulePreviews = new Map<
     string,
     {
@@ -837,14 +1093,10 @@ export const createContinuumApiServer = (
     for (const [key, value] of capsulePreviews) {
       if (value.expiresAtMs < now) capsulePreviews.delete(key);
     }
-    for (const [key, value] of preparedTrustLens) {
-      if (value.expiresAtMs < now) preparedTrustLens.delete(key);
-    }
     for (const map of [
       preparedColophon,
       preparedColophonSeals,
       capsulePreviews,
-      preparedTrustLens,
     ] as const) {
       while (map.size > 128) {
         const oldest = map.keys().next().value as string | undefined;
@@ -866,12 +1118,171 @@ export const createContinuumApiServer = (
     ],
   });
 
+  /**
+   * A conflict cannot be honestly adjudicated from two bare memory IDs. This
+   * read model keeps both claims, their original SourceEvents and the exact
+   * quote/offset bindings together. It is a projection only; authority still
+   * moves exclusively through ProposalGate.compileResolution.
+   */
+  const evidenceForConflictMemory = (
+    memory: MemoryRecord,
+  ): Readonly<Record<string, unknown>> => {
+    const proposalSource = store.getProposalSourceEvent(memory.memoryId);
+    if (
+      proposalSource === null ||
+      proposalSource.workspaceId !== memory.workspaceId
+    ) {
+      throw new Error(
+        `conflict memory ${memory.memoryId} has no same-workspace proposal source`,
+      );
+    }
+    const evidenceBindings = store.getEvidenceBindings(memory.memoryId);
+    if (evidenceBindings.length === 0) {
+      throw new Error(`conflict memory ${memory.memoryId} has no evidence`);
+    }
+    const evidenceSources = [
+      ...new Map(
+        evidenceBindings.map((binding) => {
+          const source = store.getSource(binding.sourceEventId);
+          if (source === null || source.workspaceId !== memory.workspaceId) {
+            throw new Error(
+              `conflict evidence ${binding.sourceEventId} is absent or crosses Workspace`,
+            );
+          }
+          return [source.sourceEventId, source] as const;
+        }),
+      ).values(),
+    ];
+    return Object.freeze({
+      memory,
+      proposalSource,
+      evidenceBindings,
+      evidenceSources,
+    });
+  };
+
+  const conflictReviewCase = (
+    workspaceId: string,
+    proposedMemoryId: string,
+  ): Readonly<Record<string, unknown>> | null => {
+    const proposedMemory = store.getMemory(proposedMemoryId);
+    if (
+      proposedMemory === null ||
+      proposedMemory.workspaceId !== workspaceId
+    ) {
+      return null;
+    }
+    const conflictHistory = store.listConflictsForProposedMemory(
+      proposedMemoryId,
+      null,
+    );
+    if (
+      conflictHistory.length === 0 ||
+      conflictHistory.some((conflict) => conflict.workspaceId !== workspaceId)
+    ) {
+      return null;
+    }
+    // The Gate resolves the complete *currently unresolved* set. Keep that
+    // exact set in `conflicts` so the review UI and its confirmation hash
+    // cannot drift if this memory also has older resolved history.
+    const unresolvedConflicts = conflictHistory.filter(
+      (conflict) => conflict.status === 'unresolved',
+    );
+    const conflicts =
+      unresolvedConflicts.length > 0 ? unresolvedConflicts : conflictHistory;
+    const existing = conflicts.map((conflict) => {
+      const memory = store.getMemory(conflict.existingMemoryId);
+      if (memory === null || memory.workspaceId !== workspaceId) {
+        throw new Error(
+          `conflict ${conflict.conflictId} names an absent or cross-workspace existing memory`,
+        );
+      }
+      return Object.freeze({
+        conflict,
+        evidence: evidenceForConflictMemory(memory),
+      });
+    });
+    const availableActions =
+      unresolvedConflicts.length > 0 && proposedMemory.status === 'conflicted'
+        ? CONFLICT_RESOLUTION_ACTIONS.filter(
+            (action) =>
+              action !== 'SPLIT_SCOPE' || unresolvedConflicts.length === 1,
+          )
+        : [];
+    return Object.freeze({
+      protocol: 'continuum.conflict-review-case.v1',
+      workspaceId,
+      proposed: evidenceForConflictMemory(proposedMemory),
+      existing,
+      conflicts,
+      conflictHistory,
+      availableActions,
+    });
+  };
+
+  const actionOperationFields = (
+    state: Parameters<typeof actionExecutionPresentation>[0],
+  ): Readonly<Record<string, unknown>> => {
+    const adapter = actionAdapterRegistry.find(state.capabilityId);
+    const canExecute =
+      adapter !== null &&
+      (state.state === 'authorized' || state.state === 'settled_failed');
+    const canCancel = state.state === 'authorized';
+    const canReconcile =
+      adapter !== null &&
+      (state.state === 'completion_unknown' ||
+        state.state === 'started' ||
+        state.state === 'compensation_started');
+    const canCompensate =
+      state.state === 'settled_succeeded' &&
+      adapter?.compensate !== undefined;
+    const availableOperations = [
+      ...(canExecute ? (['execute'] as const) : []),
+      ...(canCancel ? (['cancel'] as const) : []),
+      ...(canReconcile ? (['reconcile'] as const) : []),
+      ...(canCompensate ? (['compensate'] as const) : []),
+    ];
+    const rendered = (
+      operation: 'execute' | 'reconcile' | 'compensate' | 'cancel',
+    ) => {
+      const presentation = actionExecutionPresentation(state, operation);
+      return {
+        [`${operation}ContextSha256`]: sha256CanonicalJson(presentation),
+        [`${operation}Presentation`]: presentation,
+      };
+    };
+    return Object.freeze({
+      availableOperations,
+      ...(canExecute ? rendered('execute') : {}),
+      ...(canCancel ? rendered('cancel') : {}),
+      ...(canReconcile ? rendered('reconcile') : {}),
+      ...(canCompensate ? rendered('compensate') : {}),
+    });
+  };
+
+  const assertReviewOperationIsCurrent = (
+    memory: MemoryRecord,
+    action: 'APPROVE' | 'REJECT' | 'RETRACT',
+  ): void => {
+    const requiredStatus = action === 'RETRACT' ? 'active' : 'pending_review';
+    if (memory.status !== requiredStatus) {
+      // In particular, a conflicted candidate must travel through the
+      // evidence-backed conflict Gate. Publishing a generic review hash for
+      // it would offer the owner a confirmation that can only fail later.
+      throw new HttpError(409, 'state_conflict');
+    }
+  };
+
   const handle = async (
     method: string,
     pathname: string,
     searchParams: URLSearchParams,
     body: () => Promise<unknown>,
-  ): Promise<{ status: number; payload: unknown } | null> => {
+  ): Promise<{
+    status: number;
+    payload: unknown;
+    wakeRunnerAfterResponse?: boolean;
+  } | null> => {
     if (method === 'GET' && pathname === '/api/bazaar/search') {
       const parsed = TrustLensSearchQuerySchema.parse({
         kind: searchParams.get('kind'),
@@ -971,15 +1382,12 @@ export const createContinuumApiServer = (
                   options.defaultWorkspaceId,
                 ),
           pushBudget: ATTENTION_PUSH_BUDGET,
-          liveCallsFromApi: trustLensLiveAvailable
-            ? 'Personal Trust Lens Ask Mind only; all other Cognition-spending entry points remain CLI-only'
-            : 'none; Minds explanation requires configured server-side credentials; all other Cognition-spending entry points remain CLI-only',
+          liveCallsFromApi:
+            'confirmed durable Minds tasks only; every legacy synchronous Cognition-spending entry point is closed',
           trustLens: {
             publicBazaar: 'available',
-            mindsExplanation: trustLensLiveAvailable ? 'configured' : 'not_configured',
-            liveCallsFromApi: trustLensLiveAvailable
-              ? 'Ask Mind only; two-step exact egress confirmation required'
-              : 'none',
+            mindsExplanation: 'paid_path_moved',
+            liveCallsFromApi: 'none outside confirmed durable Minds tasks',
           },
         },
       };
@@ -992,6 +1400,17 @@ export const createContinuumApiServer = (
       decodePathSegment(workspaceMatch[1] ?? ''),
     );
     const rest = workspaceMatch[2] ?? '';
+
+    const mindsTaskResult = await mindsTaskRoutes.handle(
+      method,
+      workspaceId,
+      rest,
+      searchParams,
+      body,
+    );
+    if (mindsTaskResult !== null) {
+      return mindsTaskResult;
+    }
 
     if (method === 'GET') {
       if (rest === '/colophon') {
@@ -1046,6 +1465,17 @@ export const createContinuumApiServer = (
               },
             }
           : { status: 200, payload: { project } };
+      }
+      const conflictCaseMatch = /^\/conflicts\/([^/]+)$/u.exec(rest);
+      if (conflictCaseMatch !== null) {
+        const memoryId = MemoryIdSchema.parse(
+          decodePathSegment(conflictCaseMatch[1] ?? ''),
+        );
+        const conflictCase = conflictReviewCase(workspaceId, memoryId);
+        if (conflictCase === null) {
+          throw new HttpError(404, 'conflict case not found');
+        }
+        return { status: 200, payload: { conflictCase } };
       }
       switch (rest) {
         case '/memories':
@@ -1109,19 +1539,54 @@ export const createContinuumApiServer = (
                 )
                 .map((memory) => ({
                   ...withEvidence(memory),
-                  reviewContextSha256: {
-                    APPROVE: reviewPresentationSha256(memory, 'APPROVE', null),
-                    REJECT: reviewPresentationSha256(memory, 'REJECT', null),
-                  },
-                  reviewPresentation: {
-                    APPROVE: reviewPresentation(memory, 'APPROVE', null),
-                    REJECT: reviewPresentation(memory, 'REJECT', null),
-                  },
+                  ...(memory.status === 'pending_review'
+                    ? {
+                        reviewContextSha256: {
+                          APPROVE: reviewPresentationSha256(
+                            memory,
+                            'APPROVE',
+                            null,
+                          ),
+                          REJECT: reviewPresentationSha256(
+                            memory,
+                            'REJECT',
+                            null,
+                          ),
+                        },
+                        reviewPresentation: {
+                          APPROVE: reviewPresentation(memory, 'APPROVE', null),
+                          REJECT: reviewPresentation(memory, 'REJECT', null),
+                        },
+                      }
+                    : {}),
                 })),
             },
           };
-        case '/conflicts':
-          return { status: 200, payload: { conflicts: store.listConflicts(workspaceId) } };
+        case '/conflicts': {
+          const conflicts = store.listConflicts(workspaceId);
+          const proposedMemoryIds = [
+            ...new Set(
+              conflicts
+                .filter((conflict) => conflict.status === 'unresolved')
+                .map((conflict) => conflict.proposedMemoryId),
+            ),
+          ].sort();
+          return {
+            status: 200,
+            payload: {
+              conflicts,
+              cases: proposedMemoryIds.map((memoryId) => {
+                const conflictCase = conflictReviewCase(workspaceId, memoryId);
+                if (conflictCase === null) {
+                  throw new Error(
+                    `unresolved conflict set for ${memoryId} has no review case`,
+                  );
+                }
+                return conflictCase;
+              }),
+            },
+          };
+        }
         case '/simulations':
           return {
             status: 200,
@@ -1170,30 +1635,10 @@ export const createContinuumApiServer = (
             payload: {
               actions: store.listActionStates(workspaceId).map((state) => ({
                 ...state,
-                // The hash the client must echo to confirm executing this
-                // action; it moves whenever the action's state moves.
-                executeContextSha256: sha256CanonicalJson(
-                  actionExecutionPresentation(state, 'execute'),
-                ),
-                executePresentation: actionExecutionPresentation(state, 'execute'),
-                reconcileContextSha256: sha256CanonicalJson(
-                  actionExecutionPresentation(state, 'reconcile'),
-                ),
-                reconcilePresentation: actionExecutionPresentation(
-                  state,
-                  'reconcile',
-                ),
-                compensateContextSha256: sha256CanonicalJson(
-                  actionExecutionPresentation(state, 'compensate'),
-                ),
-                compensatePresentation: actionExecutionPresentation(
-                  state,
-                  'compensate',
-                ),
-                cancelContextSha256: sha256CanonicalJson(
-                  actionExecutionPresentation(state, 'cancel'),
-                ),
-                cancelPresentation: actionExecutionPresentation(state, 'cancel'),
+                // Publish only operations the current state machine and
+                // installed adapter can actually admit. A hash for an
+                // impossible operation is a broken promise to the owner.
+                ...actionOperationFields(state),
               })),
               unsettled: agencyDesk.unsettledActions(workspaceId),
             },
@@ -1685,120 +2130,153 @@ export const createContinuumApiServer = (
         };
       }
       case rest === '/trust-lens/prepare': {
+        // Zero-authority local preview only. It deliberately mints no
+        // confirmation token: the paid explanation is confirmed exclusively
+        // through the durable Minds task Prepare/Confirm flow.
         const parsed = TrustLensPrepareBodySchema.parse(await body());
         const summary = getBazaarSummary(parsed.kind, parsed.candidateId);
         const prepared = await trustLens.prepare(
           { ...parsed, workspaceId },
           summary,
         );
-        if (prepared.disposition !== 'prepared') {
-          return {
-            status: 200,
-            payload: {
-              ...prepared,
-              mindsExplanation: trustLensLiveAvailable
-                ? 'configured'
-                : 'not_configured',
-            },
-          };
-        }
-        pruneColophonEphemera();
-        const confirmationToken = randomUUID();
-        const expiresAtMs = Date.now() + TRUST_LENS_CONFIRMATION_TTL_MS;
-        preparedTrustLens.set(confirmationToken, {
-          workspaceId,
-          requestId: parsed.requestId,
-          inputSha256: sha256CanonicalJson(parsed as never),
-          payloadSha256: prepared.egressManifest.payloadSha256,
-          renderedContextSha256: prepared.renderedContextSha256,
-          expiresAtMs,
-        });
-        pruneColophonEphemera();
         return {
           status: 200,
           payload: {
             ...prepared,
-            confirmationToken,
-            confirmationExpiresAt: new Date(expiresAtMs).toISOString(),
-            mindsExplanation: trustLensLiveAvailable ? 'configured' : 'not_configured',
+            mindsExplanation: 'paid_path_moved',
+            paidPreparePath: `/api/workspaces/${encodeURIComponent(workspaceId)}/minds-tasks/prepare`,
+            paidConfirmPath: `/api/workspaces/${encodeURIComponent(workspaceId)}/minds-tasks/confirm`,
           },
         };
       }
       case rest === '/trust-lens/explain': {
-        if (!trustLensLiveAvailable) {
-          throw new HttpError(
-            503,
-            'Minds explanation is not configured; configure the native Broker and live identity settings, then restart Continuum',
-          );
-        }
-        const parsed = TrustLensExecuteBodySchema.parse(await body());
-        const { confirmationToken, ...executionInput } = parsed;
-        const {
-          payloadSha256: _payloadSha256,
-          renderedContextSha256: _renderedContextSha256,
-          ...requestInput
-        } = executionInput;
-        pruneColophonEphemera();
-        const prepared = preparedTrustLens.get(confirmationToken);
-        if (
-          prepared === undefined ||
-          prepared.workspaceId !== workspaceId ||
-          prepared.requestId !== executionInput.requestId
-        ) {
-          throw new HttpError(
-            410,
-            'Trust Lens confirmation is absent, expired, already used, belongs to another Workspace, or was lost on restart; prepare again',
-          );
-        }
-        if (
-          prepared.inputSha256 !==
-            sha256CanonicalJson(
-              PersonalTrustLensRequestSchema.omit({ workspaceId: true }).parse(
-                requestInput,
-              ) as never,
-            ) ||
-          prepared.payloadSha256 !== executionInput.payloadSha256 ||
-          prepared.renderedContextSha256 !==
-            executionInput.renderedContextSha256
-        ) {
-          throw new HttpError(
-            409,
-            'Trust Lens confirmation does not match the exact prepared request and outbound context',
-          );
-        }
-        const summary = getBazaarSummary(
-          executionInput.kind,
-          executionInput.candidateId,
-        );
-        // The check and set must share one synchronous block after body
-        // parsing. Checking before `await body()` let multiple slow-body
-        // requests all observe false and enter the paid provider together.
-        if (trustLensSpendInFlight) {
-          throw new HttpError(
-            429,
-            'another Ask Mind invocation is in flight; wait for its receipt before spending again',
-          );
-        }
-        // Consume before any provider interaction. A timeout or disconnect is
-        // an unknown remote outcome and must never make the same consent plan
-        // replayable for another paid attempt.
-        preparedTrustLens.delete(confirmationToken);
-        trustLensSpendInFlight = true;
-        activeTrustLensPayloadSha256 = executionInput.payloadSha256;
-        try {
-          const result = await trustLens.explain(
-            { ...executionInput, workspaceId },
-            summary,
-          );
-          return { status: 200, payload: result };
-        } finally {
-          activeTrustLensPayloadSha256 = null;
-          trustLensSpendInFlight = false;
-        }
+        // The old synchronous path waited on a non-idempotent Provider POST
+        // inside this request. It is permanently incapable of satisfying the
+        // durable STARTED-before-POST and GET-only recovery contract.
+        return {
+          status: 410,
+          payload: {
+            error: 'paid_path_moved',
+            preparePath: `/api/workspaces/${encodeURIComponent(workspaceId)}/minds-tasks/prepare`,
+            confirmPath: `/api/workspaces/${encodeURIComponent(workspaceId)}/minds-tasks/confirm`,
+          },
+        };
       }
       case rest === '/attention/sweep': {
         const sweep = desk.sweep(workspaceId, nowIso());
         return { status: 200, payload: { sweep } };
+      }
+      case rest === '/conflicts/presentation': {
+        const parsed = ConflictResolutionDraftBodySchema.parse(await body());
+        const rendered = store.getMemory(parsed.memoryId);
+        if (rendered === null || rendered.workspaceId !== workspaceId) {
+          throw new HttpError(404, 'conflicted memory not found');
+        }
+        if (
+          rendered.status !== 'conflicted' ||
+          store.listConflictsForProposedMemory(
+            parsed.memoryId,
+            'unresolved',
+          ).length === 0
+        ) {
+          throw new HttpError(409, 'conflict set is no longer unresolved');
+        }
+        if (rendered.version !== parsed.expectedVersion) {
+          throw new HttpError(409, 'conflict resolution version is stale');
+        }
+        const at = nowIso();
+        const compiled = gate.compileResolution({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          memoryId: parsed.memoryId,
+          expectedVersion: parsed.expectedVersion,
+          action: parsed.action,
+          principal: humanPrincipal(workspaceId),
+          at,
+          rationale: parsed.rationale,
+          ...(parsed.correction === undefined
+            ? {}
+            : { correction: parsed.correction }),
+        });
+        const presentation = compiled.confirmationPresentation;
+        if (presentation === null) {
+          throw new HttpError(
+            500,
+            'conflict resolution has no confirmation presentation',
+          );
+        }
+        return {
+          status: 200,
+          payload: {
+            presentation,
+            renderedContextSha256: sha256CanonicalJson(presentation),
+          },
+        };
+      }
+      case rest === '/conflicts/resolve': {
+        const parsed = ConflictResolutionBodySchema.parse(await body());
+        const rendered = store.getMemory(parsed.memoryId);
+        if (rendered === null || rendered.workspaceId !== workspaceId) {
+          throw new HttpError(404, 'conflicted memory not found');
+        }
+        if (
+          rendered.status !== 'conflicted' ||
+          store.listConflictsForProposedMemory(
+            parsed.memoryId,
+            'unresolved',
+          ).length === 0
+        ) {
+          throw new HttpError(409, 'conflict set is no longer unresolved');
+        }
+        if (rendered.version !== parsed.expectedVersion) {
+          throw new HttpError(409, 'conflict resolution version is stale');
+        }
+        const at = nowIso();
+        const compiled = gate.compileResolution({
+          requestId: freshRequestId() as `req_${string}`,
+          workspaceId,
+          memoryId: parsed.memoryId,
+          expectedVersion: parsed.expectedVersion,
+          action: parsed.action,
+          principal: humanPrincipal(workspaceId),
+          at,
+          rationale: parsed.rationale,
+          ...(parsed.correction === undefined
+            ? {}
+            : { correction: parsed.correction }),
+        });
+        const presentation = compiled.confirmationPresentation;
+        if (presentation === null) {
+          throw new HttpError(
+            500,
+            'conflict resolution has no confirmation presentation',
+          );
+        }
+        const confirmedHash = requireConfirmedPresentation(
+          parsed.renderedContextSha256,
+          presentation,
+          'conflict resolution',
+        );
+        const decision = gate.decide(compiled, at);
+        const execution = gate.execute(compiled, decision, {
+          now: at,
+          confirmation: {
+            confirmedBy: options.operatorUserId as `usr_${string}`,
+            confirmedAt: at,
+            renderedContextSha256: confirmedHash,
+          },
+        });
+        return {
+          status: 200,
+          payload: {
+            outcome: execution.receipt.outcome,
+            verdict: decision.verdict,
+            evidenceTaint: decision.evidenceTaint,
+            receipt: execution.receipt,
+            result: execution.result,
+            conflictCase: conflictReviewCase(workspaceId, parsed.memoryId),
+          },
+        };
       }
       case rest === '/review/presentation': {
         const parsed = ReviewPresentationBodySchema.parse(await body());
@@ -1806,6 +2284,7 @@ export const createContinuumApiServer = (
         if (rendered === null || rendered.workspaceId !== workspaceId) {
           throw new HttpError(404, 'memory not found');
         }
+        assertReviewOperationIsCurrent(rendered, parsed.action);
         if (rendered.version !== parsed.expectedVersion) {
           throw new HttpError(409, 'memory review version is stale');
         }
@@ -1834,6 +2313,7 @@ export const createContinuumApiServer = (
         if (rendered === null || rendered.workspaceId !== workspaceId) {
           throw new HttpError(404, 'memory not found');
         }
+        assertReviewOperationIsCurrent(rendered, parsed.action);
         const expectedRenderedContextSha256 = reviewPresentationSha256(
           rendered,
           parsed.action,
@@ -2221,6 +2701,12 @@ export const createContinuumApiServer = (
         if (state === null || state.workspaceId !== workspaceId) {
           throw new HttpError(404, 'action not found');
         }
+        if (
+          (state.state !== 'authorized' && state.state !== 'settled_failed') ||
+          actionAdapterRegistry.find(state.capabilityId) === null
+        ) {
+          throw new HttpError(409, 'state_conflict');
+        }
         const confirmedHash = requireConfirmedPresentation(
           parsed.renderedContextSha256,
           actionExecutionPresentation(state, 'execute'),
@@ -2260,6 +2746,9 @@ export const createContinuumApiServer = (
         const state = store.getActionState(parsed.actionId);
         if (state === null || state.workspaceId !== workspaceId) {
           throw new HttpError(404, 'action not found');
+        }
+        if (state.state !== 'authorized') {
+          throw new HttpError(409, 'state_conflict');
         }
         const confirmedHash = requireConfirmedPresentation(
           parsed.renderedContextSha256,
@@ -2302,6 +2791,27 @@ export const createContinuumApiServer = (
         const state = store.getActionState(parsed.actionId);
         if (state === null || state.workspaceId !== workspaceId) {
           throw new HttpError(404, 'action not found');
+        }
+        if (
+          rest === '/actions/reconcile' &&
+          (state.state !== 'completion_unknown' &&
+            state.state !== 'started' &&
+            state.state !== 'compensation_started')
+        ) {
+          // The action exists and the presentation can be current, but a
+          // terminal/settled state is not an internal server failure. Mirror
+          // the Controller's unresolved-state invariant as a stable HTTP
+          // conflict before compiling anything or appending authority.
+          throw new HttpError(409, 'state_conflict');
+        }
+        const adapter = actionAdapterRegistry.find(state.capabilityId);
+        if (
+          (rest === '/actions/reconcile' && adapter === null) ||
+          (rest === '/actions/compensate' &&
+            (state.state !== 'settled_succeeded' ||
+              adapter?.compensate === undefined))
+        ) {
+          throw new HttpError(409, 'state_conflict');
         }
         const confirmedHash = requireConfirmedPresentation(
           parsed.renderedContextSha256,
@@ -2629,10 +3139,19 @@ export const createContinuumApiServer = (
         send(404, { error: 'not_found', path: url.pathname });
         return;
       }
+      if (result.wakeRunnerAfterResponse === true) {
+        response.once('finish', () => {
+          queueMicrotask(() => wakeMindsTaskRunner());
+        });
+      }
       send(result.status, result.payload);
     } catch (error) {
       if (error instanceof HttpError) {
         send(error.status, { error: error.message });
+        return;
+      }
+      if (error instanceof MindsTaskApiError) {
+        send(error.status, { error: error.code });
         return;
       }
       if (error instanceof GatePersistenceUnavailableError) {
@@ -2667,6 +3186,9 @@ export const createContinuumApiServer = (
         // binding is this surface's entire trust boundary.
         server.listen(port, '127.0.0.1', () => {
           server.off('error', startupError);
+          // Startup scan: recover durable started/unknown tasks and pick up
+          // authorized-but-undispatched work from a previous process life.
+          mindsTaskRunner?.start();
           server.on('error', (error) => {
             if (options.onRuntimeError !== undefined) {
               options.onRuntimeError(error);
@@ -2684,10 +3206,21 @@ export const createContinuumApiServer = (
       }),
     stop: () =>
       new Promise<void>((resolve, reject) => {
+        // Shutdown order (design §11): stop accepting first, then stop the
+        // Runner claiming/dispatching and drain its in-flight recovery,
+        // then drain HTTP, and only then release the Store. Authorized but
+        // not-yet-STARTED tasks stay authorized for the next startup scan.
+        mindsTaskApi.clear();
         server.close((error) => {
-          store.close();
-          if (error) reject(error);
-          else resolve();
+          void (async () => {
+            try {
+              await mindsTaskRunner?.stop();
+            } finally {
+              store.close();
+            }
+            if (error) reject(error);
+            else resolve();
+          })();
         });
         // Idle keep-alive sockets from the operator's browser must not hold
         // the close callback (and therefore the Store) open indefinitely.

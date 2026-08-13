@@ -3,14 +3,24 @@
 > packet_version: `0.2.3-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-11T22:58:00+08:00`
-> refrozen_by_task: `CONTINUUM-MINDS-LIVE-CONVERSATION-20260811`
+> refrozen_at: `2026-08-13T19:40:00+08:00`
+> refrozen_by_task: `CONTINUUM-TRUE-LANDING-20260813`
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> **Re-freeze notice (0.2.4, 2026-08-13 晚).** 本次重冻结来自耐久 Minds 任务
+> 落地轮（`CONTINUUM-TRUE-LANDING-20260813`）。变更均为集成面而非 Seal 本体：
+> `packages/colophon-seal`、`apps/colophon-verifier`、冻结规格与 conformance
+> 向量的字节全部未变。改变的钉定文件是 Minds 任务协议的宿主集成
+> （server/main/routes、storage schema v14 任务权威、controller gate/runner、
+> web 收件箱、lock 文件等）。逐文件差异已按 Seal 集成合同复核：只读 verify
+> 仍是 0 authority writes、Seal 路由与确认语义未被触碰、schema 演进未改动
+> Seal 相关表。`independent_crypto_review` 仍为 `none`，因此本次重冻结与既往
+> 一样不覆盖任何外部审查——它把审查目标移到当前字节。
+>
 > **Re-freeze notice (0.2.3, 2026-08-11 晚).** Exactly one pinned file changed
 > since 0.2.2: `pnpm-lock.yaml`, because `zod@4.4.3` was added to the ROOT
 > `devDependencies` so root operator tools/tests can consume the typed
@@ -171,8 +181,8 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 <!-- SOURCE_MANIFEST_BEGIN -->
 ```text
 05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
-03f5679ea45b5e773df2120dc7d76d571bd32c03cfb916d6999a329019e25a36  apps/api/src/main.ts
-f8abb7295e01d2aff2f6c2c7b4af2aa365867a4f058f45d5736e6de5dfa5c968  apps/api/src/server.ts
+449fd794c35cdccef87560d9e5023f7b1ee596c91f4acb5924c4ed5857d51256  apps/api/src/main.ts
+5f1e49a5e8a1a29b461e884816eb7f003d347b74be0c3b9d8da90eb71bb23c61  apps/api/src/server.ts
 87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md
@@ -182,7 +192,7 @@ be25d24cd3649c8f284724d6aa87e733b91c3a1475d8a2cc2076d11a7edb566e  apps/colophon-
 649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  apps/colophon-verifier/tsconfig.build.json
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  apps/colophon-verifier/tsconfig.json
 096b8d1fb438e2b53e00b7cc90f0b5c195c4870983e9a6d2918591ea54f4bb5c  apps/colophon-verifier/vitest.config.ts
-1988453b3cbf9477b3d412992f4ccb3c5d31875bbe38b544ea9d8c1b1f1983e0  apps/web/index.html
+9f16a506ca9267f828228b430a237bc0167456aaf0259a545a072d9784f54b75  apps/web/index.html
 a93587fd7b78a1597a44739b3ab136449628f1324edc1a05805e11c676495f66  docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md
 e6a0ef5d79c358c3030a71f980a70e516d149a2551283c960c0bd9b80a6c12d7  docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md
 d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010  docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md
@@ -230,23 +240,23 @@ eff2a6660190b3418d53c628a74af806283b9c47e67d4b2ad72259632de54174  packages/colop
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  packages/colophon-seal/tsconfig.json
 590744d52560a9c72fcb1924b528b9e266fad059da58d636dfe718e08e779995  packages/colophon-seal/vitest.config.ts
 120e2fc9757a60ac92bc9b73f6af1ca8bc153baf8407d4a5ef411de94d3c2ef1  packages/controller/package.json
-99b1c517e99110206967b198b268367d9682be76bcdc9d5d7330cf4dbbfc4687  packages/controller/src/capabilities.ts
+2f41fd031ba13aac750ec32be0ac27dc2f7e5b4da8546e61030c5a4c064acdff  packages/controller/src/capabilities.ts
 4b9ce71f9a59ee066997451454fb97137548733f445fe71999768dbc95b097f8  packages/controller/src/colophon-seal-controller.ts
-608ce2981dc99aa874c7d718ef028f6cc5d8a0ef36c917b10bed35d6ba3ee999  packages/controller/src/proposal-gate.ts
+db34ecaf0d357efe81a1d81ad2283bdacc3237312519f8114cd162deebea6172  packages/controller/src/proposal-gate.ts
 acbc0ced4c703dbb1b00cf9edc8ba52da157fcaf546e416543668f69e37c3746  packages/controller/test/proposal-gate.test.ts
 3c62d6fd811792a5676608832a52b4a41c82c15333537ccf085dea350b3584bf  packages/storage-sqlite/package.json
-919568448f0682370d605cc4a04587f73b49d64e8e04fedb36d493abe08f3b2b  packages/storage-sqlite/src/schema.ts
-a3aa1221b99527858863a6861a123148069c013d56adcbe5aebd69de3b3e7f3a  packages/storage-sqlite/src/store.ts
-9eb2dc6ae2351f693145a069aa815df2114a7b212baf5fcdea4d48824e9b5ce7  packages/storage-sqlite/test/agency-store.test.ts
+7a3d942c63c218a3e609472c44bfd0e5e8eddc0f19f5cea6252b2c599e4fc161  packages/storage-sqlite/src/schema.ts
+06bbca2954839f78acd7e8cd5ef2463e13d5af98fb8b85272be32298b9372d27  packages/storage-sqlite/src/store.ts
+c9ae9314e6a75fd712352fad28078b3ec8972f589b71114cf3f475be89525d40  packages/storage-sqlite/test/agency-store.test.ts
 ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/storage-sqlite/test/colophon-store.test.ts
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
 51167e8179133166e370523535b716baf868f8423a1468badeb46e3cd027799d  pnpm-lock.yaml
 d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace.yaml
-43393862acdecaa811d6891db170e4cc638e89c4786cf26dcc8bfbbbad8ba990  scripts/check.ts
+924f41aabcfce144936d8d814d456bb6d827138d200f0f1967137c2d49ec0b68  scripts/check.ts
 43f8a94d57c0414a80725d333e749a7752e011dcd6abe13e15eaa00c6727524b  scripts/verify-project-structure.ts
 eed9715a7d9e91773b900215c4d30404aac10c51584756bc5499424b50207548  tests/colophon-seal-implementation-review.test.ts
 92047a62391e03958979ebb40f89d882f87bef63caa1dae4fc2bb57f6204c31f  tests/colophon-seal-spec.test.ts
-b81337b93f38636b42c25af4cc939af4161a3efa279e385b22fd325aea7aecf5  tests/web-accessibility.test.ts
+341c6e7f19fefccce36f6b0720fcbc1a3c8f2c341534aff2bc7fd7e6aa395717  tests/web-accessibility.test.ts
 e8ba612a976d63acda589adae2a58bc001588133f4353b2faea0b5dd224ecc6a  tsconfig.base.json
 ```
 <!-- SOURCE_MANIFEST_END -->

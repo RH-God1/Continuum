@@ -17,8 +17,14 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 | `memory.review.reject` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `memory.retract` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `conflict.resolve` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
-| `source.capture` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
-| `recall.answer` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | dedicated-flow |
+| `source.capture` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
+| `recall.answer` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
+| `minds.creation.continue-work` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
+| `minds.explanation.personal-trust-lens` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
+| `minds.explanation.memory-conflict` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
+| `minds.followup.operator-message` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
+| `minds.followup.commitment-draft` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
+| `minds.probe.native-recall` | high | external_egress | irreversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | deferred-action |
 | `simulation.continue` | low | simulation | reversible | none | human, mind | — | 15m | 64 | gate |
 | `memory.note.capture` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `simulation.promote` | high | memory_authority | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
@@ -111,8 +117,8 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 - 前置状态：双同意（Cognition 消耗 + 出站批准）；无未确认的悬空 STARTED；每日上限有余量
 - 预期持久记录：source_events + memory_events：候选批；mind_audit_events：STARTED/COMPLETED；validated_extractions（与 COMPLETED 同事务配对）
 - 幂等规则：同 requestId 不重复抓取；COMPLETED 与提取物原子配对
-- 失败与恢复：远端与本地没有分布式原子性：崩溃留下 STARTED，须操作者逐条确认后重试（重试重新计费）
-- 义务：决策 TTL 15 分钟
+- 失败与恢复：STARTED 后绝不自动重发 POST；不确定结果进入 completion_unknown，由 Task Inbox 仅用 GET 恢复。
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
 ## `recall.answer` — 有依据回答
@@ -125,8 +131,92 @@ KEEP / SUPERSEDE / MERGE / SPLIT 四种人工整组裁决。
 - 前置状态：权限过滤后的证据投影可装配（为空则本地弃答，零消耗）；双同意且出站清单哈希被当轮批准
 - 预期持久记录：grounded_receipts；mind_audit_events：STARTED/COMPLETED
 - 幂等规则：同 requestId 精确重放已存回答，不再出站
-- 失败与恢复：失败留 FAILED 审计；无回执即无回答；重新提问产生新消耗
-- 义务：决策 TTL 15 分钟
+- 失败与恢复：STARTED 后绝不自动重发 POST；不确定结果进入 completion_unknown，由 Task Inbox 仅用 GET 恢复。
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `minds.creation.continue-work` — Minds 创作延续
+
+确认精确上下文后创建一个可恢复的付费创作任务。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ConfirmedMindsTaskPreparation — creation.continue_work
+- 输出合同：MindsOperationalResult + Action settlement + notification event
+- 前置状态：精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送
+- 预期持久记录：action_events；mind_audit_events；minds_operational_results；minds_task_notification_events
+- 幂等规则：taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复
+- 失败与恢复：非幂等 POST 不重试；未知完成状态留在 Task Inbox
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `minds.explanation.personal-trust-lens` — Minds 个人信任解释
+
+确认精确证据后生成个人信任解释，并以任务方式恢复。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ConfirmedMindsTaskPreparation — explanation.personal_trust_lens
+- 输出合同：Trust Lens explanation + Action settlement + notification event
+- 前置状态：精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送
+- 预期持久记录：action_events；mind_audit_events；trust_lens_explanations；minds_task_notification_events
+- 幂等规则：taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复
+- 失败与恢复：非幂等 POST 不重试；未知完成状态留在 Task Inbox
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `minds.explanation.memory-conflict` — Minds 记忆冲突解释
+
+在不代替所有者裁决的前提下解释一组记忆冲突。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ConfirmedMindsTaskPreparation — explanation.memory_conflict
+- 输出合同：Non-authoritative explanation + Action settlement + notification event
+- 前置状态：精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送
+- 预期持久记录：action_events；mind_audit_events；minds_operational_results；minds_task_notification_events
+- 幂等规则：taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复
+- 失败与恢复：非幂等 POST 不重试；未知完成状态留在 Task Inbox
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `minds.followup.operator-message` — Minds 操作者消息草稿
+
+生成给操作者审阅的后续消息，不自行发送给第三方。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ConfirmedMindsTaskPreparation — followup.operator_message
+- 输出合同：Non-authoritative draft + Action settlement + notification event
+- 前置状态：精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送
+- 预期持久记录：action_events；mind_audit_events；minds_operational_results；minds_task_notification_events
+- 幂等规则：taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复
+- 失败与恢复：非幂等 POST 不重试；未知完成状态留在 Task Inbox
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `minds.followup.commitment-draft` — Minds 承诺跟进草稿
+
+按已确认承诺生成可审阅草稿，不产生外部发送效果。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ConfirmedMindsTaskPreparation — followup.commitment_draft
+- 输出合同：Non-authoritative draft + Action settlement + notification event
+- 前置状态：精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送
+- 预期持久记录：action_events；mind_audit_events；minds_operational_results；minds_task_notification_events
+- 幂等规则：taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复
+- 失败与恢复：非幂等 POST 不重试；未知完成状态留在 Task Inbox
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `minds.probe.native-recall` — Minds 原生回忆探针
+
+发送不注入 verified memory 的隔离探针，并记录非权威观察。
+
+- 风险等级：high（由效果域/可逆性/批准者推导）
+- 输入合同：ConfirmedMindsTaskPreparation — probe.native_recall
+- 输出合同：MindsOperationalResult + Action settlement + notification event
+- 前置状态：精确 Preparation 已确认；sendBy 新鲜；消费与 unresolved 熔断允许发送
+- 预期持久记录：action_events；mind_audit_events；minds_operational_results；minds_task_notification_events
+- 幂等规则：taskId 等于 Action ID；STARTED 后 effect key 只允许 GET 恢复
+- 失败与恢复：非幂等 POST 不重试；未知完成状态留在 Task Inbox
+- 义务：决策 TTL 15 分钟；确认必须携带渲染上下文哈希
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
 
 ## `simulation.continue` — 创作延续（Simulation）

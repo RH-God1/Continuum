@@ -22,13 +22,14 @@ import {
   buildManualCandidatePlan,
   type ManualCandidateNamespaces,
 } from './manual-candidate.js';
+import { CONTINUUM_API_CONTROLLER_SERVICE_ID } from './service-identities.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
 };
 
 export const SIMULATION_PROMOTION_CONTROLLER_SERVICE_ID =
-  'svc_00000000-0000-4000-8000-000000000101';
+  CONTINUUM_API_CONTROLLER_SERVICE_ID;
 
 export const PromoteSimulationInputSchema = z
   .object({

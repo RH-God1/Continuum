@@ -8,6 +8,9 @@ import { CAPABILITY_REGISTRY } from '../packages/controller/src/capabilities.ts'
 
 const html = readFileSync(resolve('apps/web/index.html'), 'utf8');
 
+/** Rebuild a value created inside a VM realm so deepStrictEqual can compare it. */
+const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
 test('every capability literal in the shipped web client exists in the canonical registry', () => {
   const registered = new Set<string>(
     CAPABILITY_REGISTRY.map((definition) => definition.capabilityId),
@@ -458,6 +461,30 @@ test('each confirmation validates the operation identity before opening the dial
   assert.match(html, /exact\.presentation\.card\?\.cardId !== cardId/u);
 });
 
+test('the Continuity Desk exposes an evidence-backed conflict resolution flow', () => {
+  assert.match(html, /\["conflicts", "\/conflicts"\]/u);
+  assert.match(html, /continuum\.conflict-review-case\.v1/u);
+  assert.match(html, /continuum\.conflict-resolution-presentation\.v1/u);
+  for (const action of [
+    'KEEP_EXISTING',
+    'SUPERSEDE_EXISTING',
+    'MERGE_INTO_NEW',
+    'SPLIT_SCOPE',
+  ]) {
+    assert.match(html, new RegExp(action, 'u'));
+  }
+  assert.match(html, /proposalSource/u);
+  assert.match(html, /evidenceBindings/u);
+  assert.match(html, /prepareConflictResolution/u);
+  assert.match(html, /renderConflictCases/u);
+});
+
+test('action controls are rendered only from server-published legal operations', () => {
+  assert.match(html, /a\.availableOperations/u);
+  assert.doesNotMatch(html, /const runnable = a\.state/u);
+  assert.doesNotMatch(html, /const unresolved = a\.state/u);
+});
+
 test('the inline desk program remains syntactically valid', () => {
   const match = /<script>(?<source>[^]*)<\/script>\s*<\/body>/u.exec(html);
   assert.ok(match?.groups?.['source'], 'inline Continuum script is absent');
@@ -526,4 +553,254 @@ test('Colophon context parsing preserves literal pipe text after fixed metadata 
 
 test('Colophon motion respects the operating-system reduced-motion preference', () => {
   assert.match(html, /@media \(prefers-reduced-motion:reduce\)/u);
+});
+
+test('the Minds task inbox exposes labelled landmarks and honest fixed captions', () => {
+  assert.match(
+    html,
+    /<section id="sec-minds-inbox" aria-labelledby="minds-inbox-title">/u,
+  );
+  assert.match(html, /<h2 id="minds-inbox-title">Minds 任务收件箱<\/h2>/u);
+  assert.match(
+    html,
+    /id="minds-inbox-status"[^>]+role="status"[^>]+aria-live="polite"/u,
+  );
+  assert.match(html, /<div id="minds-tasks" aria-live="polite" aria-atomic="false">/u);
+  assert.match(html, /class="unread-dot" role="img" aria-label="有未读通知"/u);
+  assert.match(html, /启用浏览器通知/u);
+  // Honest boundary captions: pause scope, missing per-call cost, page-open-only
+  // notifications, and the disabled-channel empty state.
+  assert.match(html, /暂停只停止本机检查，不能撤回已发送请求/u);
+  assert.match(html, /未提供单次费用明细/u);
+  assert.match(html, /通知只在本页面打开时出现；关闭全部页面后，未读状态仍会保留在收件箱/u);
+  assert.match(
+    html,
+    /Minds 任务通道尚未启用（付费上限为 0 或数据库尚未迁移）；收件箱将保持为空/u,
+  );
+  // The simulation Continue Work panel names its execution identity explicitly.
+  assert.match(
+    html,
+    /此处的草稿由本地模拟生成（simulation），不是付费 Minds 任务；付费延续将来会以任务卡出现在收件箱/u,
+  );
+});
+
+test('the Minds task inbox polls at the stated cadence with no push channel or client persistence', () => {
+  assert.match(html, /const MINDS_TASK_POLL_VISIBLE_MS = 5000;/u);
+  assert.match(html, /const MINDS_TASK_POLL_HIDDEN_MS = 30000;/u);
+  assert.match(
+    html,
+    /document\.visibilityState === "visible"\s*\?\s*MINDS_TASK_POLL_VISIBLE_MS\s*:\s*MINDS_TASK_POLL_HIDDEN_MS/u,
+  );
+  // While the channel is gated the loop stays at the background rate.
+  assert.match(html, /if \(MINDS_TASK_GATE !== null\) return MINDS_TASK_POLL_HIDDEN_MS;/u);
+  assert.match(html, /document\.addEventListener\("visibilitychange"/u);
+  assert.match(html, /window\.addEventListener\("focus", \(\) => \{ pollMindsTasks\(\); \}\);/u);
+  assert.match(html, /await pollMindsTasks\(\);/u);
+  // Unchanged revision vectors skip the DOM re-render entirely.
+  assert.match(html, /JSON\.stringify\(listing\.revisionVector \?\? null\)/u);
+  assert.match(html, /if \(revision === MINDS_TASK_REVISION\) return;/u);
+  assert.match(html, /MINDS_TASK_MIGRATION_REQUIRED/u);
+  assert.match(html, /PAID_MINDS_DISABLED/u);
+  assert.doesNotMatch(html, /EventSource|WebSocket/u);
+  assert.doesNotMatch(html, /localStorage|sessionStorage|indexedDB|caches/u);
+
+  const inboxSource = /\/\* MINDS_TASK_INBOX_START \*\/(?<source>[^]*?)\/\* MINDS_TASK_INBOX_END \*\//u
+    .exec(html)?.groups?.['source'];
+  assert.ok(inboxSource, 'minds task inbox source block is absent');
+  // The inbox never touches the private provider payload of a projection.
+  assert.doesNotMatch(inboxSource, /privateInput|canonicalProviderRequest/u);
+  // Every control click sends a freshly generated request id.
+  assert.match(inboxSource, /requestId: newId\("req"\)/u);
+  assert.match(
+    inboxSource,
+    /\/minds-tasks\?view=\$\{MINDS_TASK_VIEW\}&limit=50/u,
+  );
+  assert.match(
+    inboxSource,
+    /\/minds-tasks\/\$\{encodeURIComponent\(actionId\)\}\/\$\{operation\}/u,
+  );
+  assert.match(
+    inboxSource,
+    /\/minds-tasks\/\$\{encodeURIComponent\(actionId\)\}\/read-notifications/u,
+  );
+  // Buttons are gated on the server-projected control state.
+  assert.match(inboxSource, /mindsTaskControl\('\$\{esc\(actionId\)\}','pause'\)/u);
+  assert.match(inboxSource, /mindsTaskControl\('\$\{esc\(actionId\)\}','resume'\)/u);
+  assert.match(inboxSource, /mindsTaskControl\('\$\{esc\(actionId\)\}','check-once'\)/u);
+  assert.match(inboxSource, /pausable && !task\.paused/u);
+  assert.match(inboxSource, /pausable && task\.paused/u);
+  assert.match(inboxSource, /task\.recoveryAutomation === "exhausted"/u);
+});
+
+test('the Minds task state line follows the exact authority mapping', () => {
+  const source = /function mindsTaskStateLine\([^]*?(?=\nfunction mindsTaskCard)/u.exec(html)?.[0];
+  assert.ok(source, 'minds task state mapping source is absent');
+  const context: Record<string, unknown> = {};
+  new Script(`${source}\nglobalThis.stateLine = mindsTaskStateLine;`).runInNewContext(context);
+  const stateLine = context['stateLine'] as (task: Record<string, unknown>) => string;
+  const base = {
+    paused: false,
+    dispatchEligibility: 'not_applicable',
+    recoveryAutomation: 'running',
+    latestControlKind: null,
+  };
+  const rows: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
+    [{ ...base, actionState: 'requested', dispatchEligibility: 'eligible' }, '等待发送'],
+    [{ ...base, actionState: 'authorized', dispatchEligibility: 'eligible', recoveryAutomation: 'not_started' }, '等待发送'],
+    [{ ...base, actionState: 'authorized', dispatchEligibility: 'waiting', recoveryAutomation: 'not_started' }, '等待发送'],
+    [
+      { ...base, actionState: 'authorized', dispatchEligibility: 'waiting', latestControlKind: 'preflight_waiting', recoveryAutomation: 'not_started' },
+      '等待发送前检查',
+    ],
+    [
+      { ...base, actionState: 'authorized', dispatchEligibility: 'blocked', latestControlKind: 'dispatch_blocked', recoveryAutomation: 'not_started' },
+      '未发送：需要重新准备',
+    ],
+    [
+      { ...base, actionState: 'authorized', dispatchEligibility: 'expired', latestControlKind: 'dispatch_expired', recoveryAutomation: 'not_started' },
+      '未发送：确认已过期',
+    ],
+    [{ ...base, actionState: 'started' }, 'Minds 可能正在处理'],
+    [{ ...base, actionState: 'completion_unknown' }, '尚未确认结果'],
+    [{ ...base, actionState: 'started', paused: true, recoveryAutomation: 'paused', latestControlKind: 'paused' }, '本机检查已暂停'],
+    [
+      { ...base, actionState: 'completion_unknown', paused: true, recoveryAutomation: 'paused', latestControlKind: 'paused' },
+      '本机检查已暂停',
+    ],
+    [{ ...base, actionState: 'reconciling' }, '正在恢复结果'],
+    // The mapping has no paused row for reconciling: it stays 正在恢复结果.
+    [{ ...base, actionState: 'reconciling', paused: true, recoveryAutomation: 'paused' }, '正在恢复结果'],
+    [
+      { ...base, actionState: 'completion_unknown', recoveryAutomation: 'exhausted', latestControlKind: 'recovery_window_exhausted' },
+      '自动检查已暂停',
+    ],
+    // A user pause is reported over the exhausted automation it co-exists with.
+    [
+      { ...base, actionState: 'completion_unknown', paused: true, recoveryAutomation: 'exhausted' },
+      '本机检查已暂停',
+    ],
+    [{ ...base, actionState: 'settled_succeeded', recoveryAutomation: 'terminal' }, '已完成'],
+    [{ ...base, actionState: 'settled_failed', recoveryAutomation: 'terminal' }, '未完成'],
+    [{ ...base, actionState: 'cancelled', recoveryAutomation: 'terminal' }, '已取消且未发送'],
+    // States outside the mapping fall back to the raw enum instead of a guess.
+    [{ ...base, actionState: 'compensated', recoveryAutomation: 'terminal' }, 'compensated'],
+  ];
+  for (const [task, expected] of rows) {
+    assert.equal(stateLine(task), expected, `state line for ${JSON.stringify(task)}`);
+  }
+});
+
+test('expanding an unread Minds task reads notifications server-side and re-renders the server projection', async () => {
+  const source = /async function markMindsTaskRead\([^]*?(?=\nfunction mindsTaskDetailsToggled)/u.exec(html)?.[0];
+  assert.ok(source, 'minds task read source is absent');
+  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  const replaced: unknown[] = [];
+  const committedTask = { preparation: { actionId: 'acn_read' }, unread: false };
+  let openNotifications: Array<{ notificationEventId: string }> = [
+    { notificationEventId: 'mtn_a' },
+    { notificationEventId: 'mtn_b' },
+  ];
+  const context: Record<string, unknown> = {
+    MINDS_TASK_READ_IN_FLIGHT: new Set(),
+    wsPath: (path: string) => path,
+    api: async (path: string) => {
+      calls.push({ method: 'GET', path });
+      return {
+        task: { preparation: { actionId: 'acn_read' }, unread: openNotifications.length > 0 },
+        openNotifications,
+      };
+    },
+    post: async (path: string, body: unknown) => {
+      calls.push({ method: 'POST', path, body });
+      return { disposition: 'committed', task: committedTask };
+    },
+    replaceMindsTask: (task: unknown) => { replaced.push(task); },
+  };
+  new Script(`${source}\nglobalThis.markRead = markMindsTaskRead;`).runInNewContext(context);
+  const markRead = context['markRead'] as (actionId: string) => Promise<void>;
+
+  await markRead('acn_read');
+  assert.deepEqual(calls.map(({ method, path }) => `${method} ${path}`), [
+    'GET /minds-tasks/acn_read',
+    'POST /minds-tasks/acn_read/read-notifications',
+  ]);
+  assert.deepEqual(plain(calls[1]?.body), { notificationEventIds: ['mtn_a', 'mtn_b'] });
+  // The card re-renders from the post-commit server object, not a local guess.
+  assert.equal(replaced[0], committedTask);
+
+  // Without open notifications the round-trip stays read-only.
+  calls.length = 0;
+  replaced.length = 0;
+  openNotifications = [];
+  await markRead('acn_read');
+  assert.deepEqual(calls.map(({ method, path }) => `${method} ${path}`), [
+    'GET /minds-tasks/acn_read',
+  ]);
+  assert.equal(replaced.length, 1);
+});
+
+test('Minds task browser notifications carry only fixed text plus the task id', async () => {
+  const source = /function observeMindsTaskTransitions\([^]*?(?=\nasync function pollMindsTasks)/u.exec(html)?.[0];
+  assert.ok(source, 'minds task transition observer source is absent');
+  class FakeNotification {
+    static permission = 'granted';
+    static created: Array<{ title: string; body: string; tag: string }> = [];
+    constructor(title: string, options: { body: string; tag: string }) {
+      FakeNotification.created.push({ title, body: options.body, tag: options.tag });
+    }
+  }
+  const observed = new Map<string, { state: string; unread: boolean }>();
+  const context: Record<string, unknown> = {
+    MINDS_TASK_OBSERVED: observed,
+    Notification: FakeNotification,
+    window: { Notification: FakeNotification },
+  };
+  new Script(`${source}\nglobalThis.observe = observeMindsTaskTransitions;`).runInNewContext(context);
+  const observe = context['observe'] as (tasks: Array<Record<string, unknown>>) => void;
+  const task = (
+    actionId: string,
+    state: string,
+    unread: boolean,
+  ): Record<string, unknown> => ({
+    preparation: { actionId, taskId: actionId },
+    actionState: state,
+    unread,
+  });
+
+  // A first observation is a baseline, not a transition — even when terminal.
+  observe([task('acn_first', 'settled_succeeded', true)]);
+  assert.equal(FakeNotification.created.length, 0);
+
+  // Settling and gaining unread in the same poll produce exactly one bubble.
+  observe([task('acn_done', 'started', false)]);
+  observe([task('acn_done', 'settled_succeeded', true)]);
+  assert.equal(FakeNotification.created.length, 1);
+  assert.deepEqual(FakeNotification.created[0], {
+    title: 'Continuum 任务',
+    body: '任务已完成 · acn_done',
+    tag: 'continuum-task-acn_done',
+  });
+
+  observe([task('acn_fail', 'started', false)]);
+  observe([task('acn_fail', 'settled_failed', false)]);
+  assert.equal(FakeNotification.created[1]?.body, '任务未完成 · acn_fail');
+
+  observe([task('acn_attn', 'started', false)]);
+  observe([task('acn_attn', 'started', true)]);
+  assert.equal(FakeNotification.created[2]?.body, '任务需要关注 · acn_attn');
+
+  for (const entry of FakeNotification.created) {
+    assert.equal(entry.title, 'Continuum 任务');
+    assert.match(entry.body, /^(?:任务已完成|任务未完成|任务需要关注) · acn_/u);
+  }
+
+  // Without permission nothing is constructed, but the baseline still advances.
+  FakeNotification.permission = 'denied';
+  observe([task('acn_denied', 'started', false)]);
+  observe([task('acn_denied', 'settled_succeeded', true)]);
+  assert.equal(FakeNotification.created.length, 3);
+  assert.deepEqual(plain(observed.get('acn_denied')), {
+    state: 'settled_succeeded',
+    unread: true,
+  });
 });

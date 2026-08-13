@@ -357,13 +357,16 @@ describe('retry policy', () => {
     expect(scripted.requests).toHaveLength(1);
   });
 
-  it('retries message POST on 409 and never on 502', async () => {
+  it('never retries a non-idempotent message POST on 409 or 502', async () => {
     const conflict = jsonResponse({ error: { type: 'conflict' } }, 409);
     const ok = jsonResponse({ alias: 'a', messageText: 'x' });
     const first = client([conflict, ok]);
-    await first.port.sendMessage({ alias: 'a', messageText: 'x' });
-    expect(first.scripted.requests).toHaveLength(2);
-    expect(first.time.sleeps).toEqual([200]);
+    const conflictFailure = await first.port
+      .sendMessage({ alias: 'a', messageText: 'x' })
+      .catch((error: unknown) => error);
+    expect((conflictFailure as MindsApiError).status).toBe(409);
+    expect(first.scripted.requests).toHaveLength(1);
+    expect(first.time.sleeps).toEqual([]);
 
     const second = client([textResponse('bad gateway', 502)]);
     const failure = await second.port

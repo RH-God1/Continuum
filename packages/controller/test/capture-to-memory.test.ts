@@ -7,10 +7,7 @@ import {
   type MemoryCandidate,
   type SourceEvent,
 } from '@continuum/contracts';
-import {
-  canonicalJson,
-  sha256CanonicalJson,
-} from '@continuum/memory-kernel';
+import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import {
   MindsRuntimeControl,
   VerifiableMindsAdapter,
@@ -220,48 +217,44 @@ describe('Capture-to-Memory controller', () => {
     store.close();
   });
 
-  it('integrates the local Minds protocol adapter, durable audit, and controller', async () => {
+  it('fails closed on the Minds-backed extractor: the paid capture path is permanently disabled', async () => {
+    // Converted from 'integrates the local Minds protocol adapter, durable
+    // audit, and controller': the synchronous VerifiableMindsAdapter engine
+    // is closed (LEGACY_SYNC_EXECUTION_DISABLED), so a Minds-backed capture
+    // rejects instead of producing STARTED/COMPLETED audits. Capture still
+    // persists its SOURCE_CAPTURED event first — that write precedes the
+    // extractor by design — but no extraction, memory, or audit row lands
+    // and the transport port is never touched.
     const store = inMemoryStore();
     const mindId = '11111111-1111-4111-8111-111111111111';
-    let sentPrompt = '';
+    const portCalls: string[] = [];
     const port: MindsClientPort = {
       async getMind(requestedMindId) {
+        portCalls.push('getMind');
         return { mindId: requestedMindId, isEnabled: true };
       },
       async getCognitionBalance(requestedMindId) {
+        portCalls.push('getCognitionBalance');
         return { mindId: requestedMindId, cognition: 25 };
       },
       async ensureConversation(alias, requestedMindId) {
+        portCalls.push('ensureConversation');
         return { conversationId: 'local-contract', alias, mindId: requestedMindId };
       },
       async getLatestHistoryFingerprint() {
+        portCalls.push('getLatestHistoryFingerprint');
         return 'before-local-contract';
       },
-      async sendMessage(input) {
-        sentPrompt = input.messageText;
+      async sendMessage() {
+        portCalls.push('sendMessage');
         return { accepted: true };
       },
-      async waitForReply(input) {
-        const prompt = JSON.parse(sentPrompt) as {
-          privateInput: SourceEvent;
-        };
-        const source = prompt.privateInput;
-        return {
-          timedOut: false,
-          reply: {
-            fingerprint: 'local-reply',
-            messageText: canonicalJson({
-              protocol: 'continuum.memory.v1',
-              sourceEventId: source.sourceEventId,
-              candidates: [decisionCandidate(source)],
-            }),
-            senderType: 0,
-            senderId: mindId,
-            alias: input.alias,
-          },
-        } as const;
+      async waitForReply() {
+        portCalls.push('waitForReply');
+        return { timedOut: true } as const;
       },
       async getHistory() {
+        portCalls.push('getHistory');
         return [];
       },
     };
@@ -280,34 +273,43 @@ describe('Capture-to-Memory controller', () => {
       now: () => new Date(T2),
       interactionIdFactory: () => prefixedId('min', 70),
     });
+    let authorizationCalls = 0;
     const extractor = new MindsBackedCaptureExtractor(
       adapter,
-      async (source) => ({
-        egressApproval: createMindsEgressApproval({
-          workspaceId: source.workspaceId,
-          task: 'capture',
-          privateInput: source,
-          approvedBy: USER_ID,
-          approvedAt: T1,
-          expiresAt: T3,
-        }),
-      }),
+      async (source) => {
+        authorizationCalls += 1;
+        return {
+          egressApproval: createMindsEgressApproval({
+            workspaceId: source.workspaceId,
+            task: 'capture',
+            privateInput: source,
+            approvedBy: USER_ID,
+            approvedAt: T1,
+            expiresAt: T3,
+          }),
+        };
+      },
     );
 
-    const captured = await controllerWith(store, extractor).capture(
-      captureInput({ requestId: prefixedId('req', 70) }),
-    );
-    expect(captured.memories[0]?.memory.status).toBe('pending_review');
-    expect(store.status()).toMatchObject({
-      eventCount: 4,
-      mindsAuditCount: 2,
-      validatedExtractionCount: 1,
-    });
-    expect(
-      store.listMindsAuditRecords(WORKSPACE_ID).map((record) =>
-        (record as { phase: string }).phase,
+    await expect(
+      controllerWith(store, extractor).capture(
+        captureInput({ requestId: prefixedId('req', 70) }),
       ),
-    ).toEqual(['STARTED', 'COMPLETED']);
+    ).rejects.toMatchObject({
+      name: 'MindsAdapterError',
+      code: 'LEGACY_SYNC_EXECUTION_DISABLED',
+    });
+    // MindsBackedCaptureExtractor.extract awaits its authorization provider
+    // first, then the closed adapter rejects before any port or audit work.
+    expect(authorizationCalls).toBe(1);
+    expect(portCalls).toEqual([]);
+    expect(store.status()).toMatchObject({
+      eventCount: 1,
+      mindsAuditCount: 0,
+      validatedExtractionCount: 0,
+    });
+    expect(store.listMindsAuditRecords(WORKSPACE_ID)).toEqual([]);
+    expect(store.listMemories(WORKSPACE_ID)).toEqual([]);
     store.close();
   });
 

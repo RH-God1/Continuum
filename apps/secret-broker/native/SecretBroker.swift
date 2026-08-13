@@ -1,6 +1,7 @@
 import Darwin
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 private let brokerProtocol = "continuum.secret-channel.v2"
@@ -19,10 +20,13 @@ private let allowedActions: Set<String> = [
     "channel.call",
     "channel.execute",
 ]
-private let executionAuthorizationProtocol = "continuum.minds-broker-execution.v1"
+private let legacyExecutionAuthorizationProtocol = "continuum.minds-broker-execution.v1"
+private let durableExecutionAuthorizationProtocol = "continuum.minds-broker-execution.v2"
 private let maximumExecutionApprovalSeconds: TimeInterval = 10 * 60
 private let maximumFutureClockSkewSeconds: TimeInterval = 60
 private let maximumMessageUTF8Bytes = 24 * 1024
+private let executionClaimLedgerByteLimit = 64 * 1024 * 1024
+private let maximumOwnerPresenceWaitSeconds: TimeInterval = 120
 
 private enum HTTPMethod: String {
     case get = "GET"
@@ -60,6 +64,22 @@ private struct ResolvedCall {
     let provider: ProviderDefinition
     let operation: OperationDefinition
     let arguments: [String: Any]
+    let executionAuthorization: ValidatedExecutionAuthorization?
+}
+
+private struct ValidatedExecutionAuthorization {
+    let protocolVersion: String
+    let actionId: String?
+    let preparationId: String?
+    let interactionId: String
+    let workspaceId: String
+    let task: String
+    let requestSha256: String
+    let egressPayloadSha256: String
+    let argumentsSha256: String
+    let approvedBy: String
+    let approvedAt: String
+    let expiresAt: String
 }
 
 private enum PreparedTarget {
@@ -447,6 +467,260 @@ private func canonicalArgumentsSha256(_ arguments: [String: Any]) throws -> Stri
     return "sha256:\(digest)"
 }
 
+private func sha256UTF8(_ value: String) -> String {
+    let digest = SHA256.hash(data: Data(value.utf8))
+        .map { String(format: "%02x", $0) }
+        .joined()
+    return "sha256:\(digest)"
+}
+
+private final class OwnerPresenceResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var accepted = false
+
+    func finish(_ value: Bool) {
+        lock.lock()
+        accepted = value
+        lock.unlock()
+    }
+
+    func value() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return accepted
+    }
+}
+
+/**
+ A 0600 Unix socket separates macOS users, but it cannot distinguish the
+ Continuum API from another process running as the same user. Every external
+ effect therefore needs an OS-mediated owner-presence check inside the only
+ process that can read the Key. The prompt binds the durable Action and a
+ short request fingerprint so a shape-valid object fabricated by a same-UID
+ caller cannot silently become a message or conversation write.
+ */
+private func requireOwnerPresence(
+    _ authorization: ValidatedExecutionAuthorization,
+    operationId: String
+) throws {
+    guard
+        authorization.protocolVersion == durableExecutionAuthorizationProtocol,
+        let actionId = authorization.actionId,
+        authorization.preparationId != nil
+    else {
+        throw BrokerError.blocked("DURABLE_EXECUTION_AUTHORIZATION_REQUIRED")
+    }
+    let context = LAContext()
+    context.localizedCancelTitle = "Cancel"
+    var availabilityError: NSError?
+    guard context.canEvaluatePolicy(
+        .deviceOwnerAuthentication,
+        error: &availabilityError
+    ) else {
+        throw BrokerError.blocked("BROKER_USER_PRESENCE_UNAVAILABLE")
+    }
+    let requestFingerprint = String(
+        authorization.requestSha256.dropFirst("sha256:".count).prefix(12)
+    )
+    let actionSuffix = String(actionId.suffix(12))
+    let reason = "Continuum \(operationId) for Action \(actionSuffix); request fingerprint \(requestFingerprint). Match this with the confirmation screen."
+    let completed = DispatchSemaphore(value: 0)
+    let result = OwnerPresenceResult()
+    context.evaluatePolicy(
+        .deviceOwnerAuthentication,
+        localizedReason: reason
+    ) { accepted, _ in
+        result.finish(accepted)
+        completed.signal()
+    }
+    guard completed.wait(
+        timeout: .now() + maximumOwnerPresenceWaitSeconds
+    ) == .success else {
+        context.invalidate()
+        throw BrokerError.blocked("BROKER_USER_PRESENCE_TIMEOUT")
+    }
+    guard result.value() else {
+        throw BrokerError.blocked("BROKER_USER_PRESENCE_DENIED")
+    }
+}
+
+/**
+ A consumed Action ID is written and fsynced before any credential read or
+ network request. Burning the token first intentionally prefers a recoverable
+ "possibly not sent" task over a second non-idempotent paid POST after a
+ process crash. The ledger contains identities and digests only, never message
+ text or credentials.
+ */
+private final class ExecutionClaimLedger: @unchecked Sendable {
+    private let path: String
+    private let lock = NSLock()
+
+    init(runtimeDirectory: String) throws {
+        self.path = (runtimeDirectory as NSString)
+            .appendingPathComponent("execution-claims.v1.jsonl")
+        try withLockedFile { _, _ in }
+    }
+
+    private func withLockedFile<T>(
+        _ body: (Int32, Data) throws -> T
+    ) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        let descriptor = Darwin.open(
+            path,
+            O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC,
+            mode_t(0o600)
+        )
+        guard descriptor >= 0 else {
+            throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_OPEN_FAILED")
+        }
+        defer { Darwin.close(descriptor) }
+        guard flock(descriptor, LOCK_EX) == 0 else {
+            throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_LOCK_FAILED")
+        }
+        defer { _ = flock(descriptor, LOCK_UN) }
+
+        var info = stat()
+        guard
+            fstat(descriptor, &info) == 0,
+            (info.st_mode & S_IFMT) == S_IFREG,
+            info.st_uid == getuid(),
+            info.st_nlink == 1,
+            (info.st_mode & 0o077) == 0,
+            info.st_size >= 0,
+            info.st_size <= executionClaimLedgerByteLimit
+        else {
+            throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_UNTRUSTED")
+        }
+        guard lseek(descriptor, 0, SEEK_SET) >= 0 else {
+            throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_READ_FAILED")
+        }
+        var existing = Data()
+        existing.reserveCapacity(Int(info.st_size))
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        while true {
+            let bufferCapacity = buffer.count
+            let count = buffer.withUnsafeMutableBytes { rawBuffer in
+                Darwin.read(descriptor, rawBuffer.baseAddress, bufferCapacity)
+            }
+            if count == 0 { break }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_READ_FAILED")
+            }
+            guard existing.count <= executionClaimLedgerByteLimit - Int(count) else {
+                throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_TOO_LARGE")
+            }
+            existing.append(contentsOf: buffer.prefix(Int(count)))
+        }
+        if !existing.isEmpty, existing.last != 0x0A {
+            throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_CORRUPT")
+        }
+        return try body(descriptor, existing)
+    }
+
+    func claimBeforeExternalEffect(
+        _ authorization: ValidatedExecutionAuthorization,
+        claimedAt: Date = Date()
+    ) throws {
+        guard
+            authorization.protocolVersion == durableExecutionAuthorizationProtocol,
+            let actionId = authorization.actionId,
+            let preparationId = authorization.preparationId
+        else {
+            throw BrokerError.blocked("DURABLE_EXECUTION_AUTHORIZATION_REQUIRED")
+        }
+        try withLockedFile { descriptor, existing in
+            var seen = Set<String>()
+            for rawLine in existing.split(separator: 0x0A) {
+                let line = Data(rawLine)
+                guard
+                    let value = try? JSONSerialization.jsonObject(with: line),
+                    let record = value as? [String: Any],
+                    exactKeys(
+                        record,
+                        [
+                            "protocol", "actionId", "preparationId",
+                            "interactionId", "requestSha256",
+                            "argumentsSha256", "claimedAt",
+                        ]
+                    ),
+                    record["protocol"] as? String
+                        == "continuum.minds-broker-execution-claim.v1",
+                    let priorActionId = validPrefixedUUID(
+                        record["actionId"],
+                        prefix: "acn_"
+                    ),
+                    validPrefixedUUID(
+                        record["preparationId"],
+                        prefix: "mtp_"
+                    ) != nil,
+                    validPrefixedUUID(
+                        record["interactionId"],
+                        prefix: "min_"
+                    ) != nil,
+                    validSha256(record["requestSha256"]) != nil,
+                    validSha256(record["argumentsSha256"]) != nil,
+                    parseApprovalTimestamp(record["claimedAt"]) != nil,
+                    seen.insert(priorActionId).inserted
+                else {
+                    throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_CORRUPT")
+                }
+                if priorActionId == actionId {
+                    throw BrokerError.blocked(
+                        "BROKER_EXECUTION_AUTHORIZATION_REPLAY"
+                    )
+                }
+            }
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [
+                .withInternetDateTime,
+                .withFractionalSeconds,
+            ]
+            let claim: [String: Any] = [
+                "protocol": "continuum.minds-broker-execution-claim.v1",
+                "actionId": actionId,
+                "preparationId": preparationId,
+                "interactionId": authorization.interactionId,
+                "requestSha256": authorization.requestSha256,
+                "argumentsSha256": authorization.argumentsSha256,
+                "claimedAt": formatter.string(from: claimedAt),
+            ]
+            guard var bytes = try? JSONSerialization.data(
+                withJSONObject: claim,
+                options: [.sortedKeys, .withoutEscapingSlashes]
+            ) else {
+                throw BrokerError.failed("EXECUTION_CLAIM_SERIALIZATION_FAILED")
+            }
+            bytes.append(0x0A)
+            guard existing.count <= executionClaimLedgerByteLimit - bytes.count else {
+                throw BrokerError.failed("EXECUTION_CLAIM_LEDGER_TOO_LARGE")
+            }
+            var written = 0
+            try bytes.withUnsafeBytes { rawBuffer in
+                guard let base = rawBuffer.baseAddress else {
+                    throw BrokerError.failed("EXECUTION_CLAIM_WRITE_FAILED")
+                }
+                while written < bytes.count {
+                    let count = Darwin.write(
+                        descriptor,
+                        base.advanced(by: written),
+                        bytes.count - written
+                    )
+                    if count < 0, errno == EINTR { continue }
+                    guard count > 0 else {
+                        throw BrokerError.failed("EXECUTION_CLAIM_WRITE_FAILED")
+                    }
+                    written += count
+                }
+            }
+            guard Darwin.fsync(descriptor) == 0 else {
+                throw BrokerError.failed("EXECUTION_CLAIM_FSYNC_FAILED")
+            }
+        }
+    }
+}
+
 private func parseApprovalTimestamp(_ value: Any?) -> Date? {
     guard let text = value as? String, text.count <= 32 else { return nil }
     let formatter = ISO8601DateFormatter()
@@ -456,42 +730,58 @@ private func parseApprovalTimestamp(_ value: Any?) -> Date? {
 
 private func validateExecutionAuthorization(
     _ raw: Any?,
+    operationId: String,
     arguments: [String: Any],
     now: Date = Date()
-) throws {
+) throws -> ValidatedExecutionAuthorization {
     let actualArgumentsSha256: String
     do {
         actualArgumentsSha256 = try canonicalArgumentsSha256(arguments)
     } catch {
         throw BrokerError.blocked("INVALID_EXECUTION_AUTHORIZATION")
     }
+    guard let authorization = raw as? [String: Any] else {
+        throw BrokerError.blocked("INVALID_EXECUTION_AUTHORIZATION")
+    }
+    let protocolVersion = authorization["protocol"] as? String
+    let isDurable = protocolVersion == durableExecutionAuthorizationProtocol
+    let expectedKeys: Set<String> = isDurable
+        ? [
+            "protocol", "actionId", "preparationId", "interactionId",
+            "workspaceId", "task", "requestSha256",
+            "egressPayloadSha256", "argumentsSha256", "approvedBy",
+            "approvedAt", "expiresAt",
+        ]
+        : [
+            "protocol", "interactionId", "workspaceId", "task",
+            "requestSha256", "egressPayloadSha256", "argumentsSha256",
+            "approvedBy", "approvedAt", "expiresAt",
+        ]
     guard
-        let authorization = raw as? [String: Any],
-        exactKeys(
-            authorization,
-            [
-                "protocol",
-                "interactionId",
-                "workspaceId",
-                "task",
-                "requestSha256",
-                "egressPayloadSha256",
-                "argumentsSha256",
-                "approvedBy",
-                "approvedAt",
-                "expiresAt",
-            ]
+        exactKeys(authorization, expectedKeys),
+        protocolVersion == legacyExecutionAuthorizationProtocol || isDurable,
+        let interactionId = validPrefixedUUID(
+            authorization["interactionId"],
+            prefix: "min_"
         ),
-        authorization["protocol"] as? String == executionAuthorizationProtocol,
-        validPrefixedUUID(authorization["interactionId"], prefix: "min_") != nil,
-        validPrefixedUUID(authorization["workspaceId"], prefix: "wsp_") != nil,
+        let workspaceId = validPrefixedUUID(
+            authorization["workspaceId"],
+            prefix: "wsp_"
+        ),
         let task = authorization["task"] as? String,
         ["capture", "conversation", "creation", "explanation", "followup", "probe"].contains(task),
-        validSha256(authorization["requestSha256"]) != nil,
-        validSha256(authorization["egressPayloadSha256"]) != nil,
+        let requestSha256 = validSha256(authorization["requestSha256"]),
+        let egressPayloadSha256 = validSha256(
+            authorization["egressPayloadSha256"]
+        ),
         let argumentsSha256 = validSha256(authorization["argumentsSha256"]),
-        validPrefixedUUID(authorization["approvedBy"], prefix: "usr_") != nil,
+        let approvedBy = validPrefixedUUID(
+            authorization["approvedBy"],
+            prefix: "usr_"
+        ),
+        let approvedAtText = authorization["approvedAt"] as? String,
         let approvedAt = parseApprovalTimestamp(authorization["approvedAt"]),
+        let expiresAtText = authorization["expiresAt"] as? String,
         let expiresAt = parseApprovalTimestamp(authorization["expiresAt"]),
         expiresAt > now,
         approvedAt <= now.addingTimeInterval(maximumFutureClockSkewSeconds),
@@ -501,6 +791,40 @@ private func validateExecutionAuthorization(
     else {
         throw BrokerError.blocked("INVALID_EXECUTION_AUTHORIZATION")
     }
+    let actionId = isDurable
+        ? validPrefixedUUID(authorization["actionId"], prefix: "acn_")
+        : nil
+    let preparationId = isDurable
+        ? validPrefixedUUID(authorization["preparationId"], prefix: "mtp_")
+        : nil
+    if isDurable, actionId == nil || preparationId == nil {
+        throw BrokerError.blocked("INVALID_EXECUTION_AUTHORIZATION")
+    }
+    if operationId == "message.send" {
+        guard
+            isDurable,
+            let messageText = arguments["messageText"] as? String,
+            requestSha256 == sha256UTF8(messageText)
+        else {
+            throw BrokerError.blocked(
+                "DURABLE_EXECUTION_AUTHORIZATION_REQUIRED"
+            )
+        }
+    }
+    return ValidatedExecutionAuthorization(
+        protocolVersion: protocolVersion!,
+        actionId: actionId,
+        preparationId: preparationId,
+        interactionId: interactionId,
+        workspaceId: workspaceId,
+        task: task,
+        requestSha256: requestSha256,
+        egressPayloadSha256: egressPayloadSha256,
+        argumentsSha256: argumentsSha256,
+        approvedBy: approvedBy,
+        approvedAt: approvedAtText,
+        expiresAt: expiresAtText
+    )
 }
 
 private func encodedPathSegment(_ value: String) -> String {
@@ -527,6 +851,7 @@ private func resolveCall(action: String, parameters: [String: Any]) throws -> Re
     guard let operation = provider.operations[operationId] else {
         throw BrokerError.blocked("OPERATION_NOT_ALLOWED")
     }
+    var executionAuthorization: ValidatedExecutionAuthorization?
     if action == "channel.call" {
         guard operation.effect == .readOnly else {
             throw BrokerError.blocked("EFFECT_NOT_READ_ONLY")
@@ -535,14 +860,20 @@ private func resolveCall(action: String, parameters: [String: Any]) throws -> Re
         guard operation.effect != .readOnly else {
             throw BrokerError.blocked("EFFECT_NOT_EXTERNAL")
         }
-        try validateExecutionAuthorization(
+        executionAuthorization = try validateExecutionAuthorization(
             parameters["authorization"],
+            operationId: operation.id,
             arguments: arguments
         )
     } else {
         throw BrokerError.blocked("ACTION_NOT_ALLOWED")
     }
-    return ResolvedCall(provider: provider, operation: operation, arguments: arguments)
+    return ResolvedCall(
+        provider: provider,
+        operation: operation,
+        arguments: arguments,
+        executionAuthorization: executionAuthorization
+    )
 }
 
 private func makeURL(
@@ -959,7 +1290,8 @@ private func audit(
 private func handle(
     _ data: Data,
     rateLimiter: SlidingWindowRateLimiter,
-    executionLimiter: DispatchSemaphore
+    executionLimiter: DispatchSemaphore,
+    executionClaims: ExecutionClaimLedger
 ) -> [String: Any] {
     var requestId = "invalid_request"
     var action = "invalid_request"
@@ -1005,6 +1337,25 @@ private func handle(
             )
             let prepared = try prepareCall(call)
             auditOperation = "\(call.provider.id).\(call.operation.id)"
+            if action == "channel.execute" {
+                guard let authorization = call.executionAuthorization else {
+                    throw BrokerError.blocked(
+                        "DURABLE_EXECUTION_AUTHORIZATION_REQUIRED"
+                    )
+                }
+                try requireOwnerPresence(
+                    authorization,
+                    operationId: call.operation.id
+                )
+            }
+            if call.operation.id == "message.send" {
+                guard let authorization = call.executionAuthorization else {
+                    throw BrokerError.blocked(
+                        "DURABLE_EXECUTION_AUTHORIZATION_REQUIRED"
+                    )
+                }
+                try executionClaims.claimBeforeExternalEffect(authorization)
+            }
             keychainAccessed = true
             output = try withKey(service: call.provider.keychainService) { secret in
                 let upstream = try requestFor(prepared, secret: secret)
@@ -1264,6 +1615,11 @@ private func makeListener(socketPath: String) throws -> Int32 {
 }
 
 private func runServer(socketPath: String) throws -> Never {
+    let runtimeDirectory = (socketPath as NSString).deletingLastPathComponent
+    try secureDirectory(for: socketPath)
+    let executionClaims = try ExecutionClaimLedger(
+        runtimeDirectory: runtimeDirectory
+    )
     let listener = try makeListener(socketPath: socketPath)
     let rateLimiter = SlidingWindowRateLimiter()
     let clientLimiter = DispatchSemaphore(value: clientReadLimit)
@@ -1305,7 +1661,8 @@ private func runServer(socketPath: String) throws -> Never {
                 output = handle(
                     request,
                     rateLimiter: rateLimiter,
-                    executionLimiter: executionLimiter
+                    executionLimiter: executionLimiter,
+                    executionClaims: executionClaims
                 )
             case .tooLarge:
                 output = clientFailure(BrokerError.blocked("REQUEST_TOO_LARGE"))
@@ -1370,17 +1727,22 @@ private func selfTest() -> Int32 {
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     guard let argumentsSha256 = try? canonicalArgumentsSha256(executionArguments) else { return 1 }
     let executionAuthorization: [String: Any] = [
-        "protocol": executionAuthorizationProtocol,
+        "protocol": durableExecutionAuthorizationProtocol,
+        "actionId": "acn_00000000-0000-4000-8000-000000000000",
+        "preparationId": "mtp_00000000-0000-4000-8000-000000000000",
         "interactionId": "min_00000000-0000-0000-0000-000000000000",
         "workspaceId": "wsp_00000000-0000-0000-0000-000000000000",
         "task": "probe",
-        "requestSha256": "sha256:" + String(repeating: "1", count: 64),
+        "requestSha256": sha256UTF8("Broker self-test payload"),
         "egressPayloadSha256": "sha256:" + String(repeating: "2", count: 64),
         "argumentsSha256": argumentsSha256,
         "approvedBy": "usr_00000000-0000-0000-0000-000000000000",
         "approvedAt": formatter.string(from: now),
         "expiresAt": formatter.string(from: now.addingTimeInterval(300)),
     ]
+    // Shape-only validation is intentionally not an execution proof. The
+    // server path additionally invokes requireOwnerPresence before any
+    // claim, Keychain read, or network request. Self-test never prompts.
     let executionParameters: [String: Any] = [
         "providerId": "minds",
         "operationId": "message.send",
@@ -1404,6 +1766,60 @@ private func selfTest() -> Int32 {
             "messageText": "Broker self-test payload",
         ]
     else {
+        return 1
+    }
+
+    do {
+        var swappedArguments = executionArguments
+        swappedArguments["messageText"] = "different body"
+        var swappedAuthorization = executionAuthorization
+        swappedAuthorization["argumentsSha256"] = try canonicalArgumentsSha256(
+            swappedArguments
+        )
+        _ = try resolveCall(action: "channel.execute", parameters: [
+            "providerId": "minds",
+            "operationId": "message.send",
+            "arguments": swappedArguments,
+            "authorization": swappedAuthorization,
+        ])
+        return 1
+    } catch BrokerError.blocked(let code)
+        where code == "DURABLE_EXECUTION_AUTHORIZATION_REQUIRED" {
+        // Expected: requestSha256 binds the exact messageText bytes.
+    } catch {
+        return 1
+    }
+
+    let claimDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("continuum-broker-self-test-\(UUID().uuidString)")
+    do {
+        try FileManager.default.createDirectory(
+            at: claimDirectory,
+            withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700]
+        )
+        defer { try? FileManager.default.removeItem(at: claimDirectory) }
+        let validated = try validateExecutionAuthorization(
+            executionAuthorization,
+            operationId: "message.send",
+            arguments: executionArguments,
+            now: now
+        )
+        let firstLedger = try ExecutionClaimLedger(
+            runtimeDirectory: claimDirectory.path
+        )
+        try firstLedger.claimBeforeExternalEffect(validated, claimedAt: now)
+        let reopenedLedger = try ExecutionClaimLedger(
+            runtimeDirectory: claimDirectory.path
+        )
+        do {
+            try reopenedLedger.claimBeforeExternalEffect(validated, claimedAt: now)
+            return 1
+        } catch BrokerError.blocked(let code)
+            where code == "BROKER_EXECUTION_AUTHORIZATION_REPLAY" {
+            // Expected: the pre-send claim survives a Broker restart.
+        }
+    } catch {
         return 1
     }
 

@@ -12,12 +12,12 @@ Broker 的 provider 和 operation，不能获取 Key、指定 URL/Header/HTTP �
   Keychain 读取、固定上游调用、响应降敏、Socket 与最小审计。
 - `native/KeychainACLManager.swift`：不读取秘密数据，只把指定 Keychain 项的可信读取
   应用切换到已安装 Broker；同一工具可把 ACL 恢复到明确指定的应用。
-- `src/channel.ts`：协议、有界启动重试、二次降敏与三项通用工具。
+- `src/channel.ts`：协议、有界启动重试、二次降敏，以及仅供 Continuum
+  耐久 Runner 使用的 native 外部效果 lane。
 - `src/cli.ts`：`minds` Shell 兼容入口的只读客户端；只把固定命令映射为
   Broker 已编译的 Minds GET operation，不读取 Keychain，也不接受任意进程。
-- `src/mcp-server.ts`：Codex/Claude 的 stdio MCP；暴露状态、只读调用和受
-  Continuum 短期授权约束的外部效果三项工具：`keychain_api_status`、
-  `keychain_api_call`、`keychain_api_execute`。
+- `src/mcp-server.ts`：Codex/Claude 的 stdio MCP；只暴露两项无外部效果工具：
+  `keychain_api_status`与 `keychain_api_call`。Agent 无法通过 MCP 获得 POST lane。
 - `scripts/build-secret-broker.ts`、`scripts/install-secret-broker.ts`：构建、签名、
   安装入口；`scripts/verify-secret-broker.ts` 是只读安全门。
 
@@ -25,6 +25,10 @@ Broker 的 provider 和 operation，不能获取 Key、指定 URL/Header/HTTP �
 
 - Broker 不支持调用方自定义 Host、Header、HTTP 方法、路径、代理或
   Keychain 服务名；未知 provider/operation/参数在读 Keychain 前失败关闭。
+- `channel.execute` 的每一个外部效果都在原生 Broker 内要求 macOS
+  Device Owner Authentication（设备所有者认证）；系统提示绑定 Action 后缀和
+  request fingerprint。`0600` Socket 只是用户间隔离，不被写成同 UID
+  进程间的授权边界；未经该 OS 确认不写 claim、不读 Key、不联网。
 - 返回 Socket 前移除精确 Key、敏感值以及响应值/字段名中的凭据形状；
   MCP 再执行一层不知道真实 Key 的降敏。
 - Socket 目录 `0700`、Socket `0600`；请求 32 KiB、响应 1 MiB、30 次/分钟、4 并发。
@@ -38,8 +42,8 @@ Broker 的 provider 和 operation，不能获取 Key、指定 URL/Header/HTTP �
   出站载荷摘要、固定 operation 参数摘要、批准人和不超过十分钟的时间窗。只读通道
   不能调用这两项，外部效果通道也不能借来执行 GET。
 - Broker 没有 Equip、Circle、账户权限、付款、充值、任意消息体或任意 URL 能力；
-  `keychain_api_execute` 也不是通用写入工具。是否允许某次 Cognition/记忆出站，仍由
-  Continuum 上层门禁决定，不能从“能使用 Key”推导出来。
+  MCP 中不存在外部效果工具。是否允许某次 Cognition/记忆出站，仍由
+  Continuum 耐久任务状态机、预算与精确出站批准共同决定，不能从“能使用 Key”推导出来。
 
 ## 新增 API provider
 

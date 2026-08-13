@@ -50,6 +50,10 @@ export const DisclosureReceiptIdSchema = prefixedUuid('dsr');
 export const ArtifactDerivationIdSchema = prefixedUuid('drv');
 export const LineageDisputeIdSchema = prefixedUuid('lnd');
 export const ContributionRecallIdSchema = prefixedUuid('clr');
+export const MindsTaskPreparationIdSchema = prefixedUuid('mtp');
+export const MindsTaskControlEventIdSchema = prefixedUuid('mtc');
+export const MindsTaskNotificationEventIdSchema = prefixedUuid('mtn');
+export const MindsOperationalResultIdSchema = prefixedUuid('mor');
 
 /** Registered deterministic worker rule identity (ADR-002). */
 export const RuleIdSchema = z
@@ -94,9 +98,25 @@ export const NullableRationaleSchema = z.string().min(1).max(8_000).nullable();
 export type WorkspaceId = z.infer<typeof WorkspaceIdSchema>;
 export type SourceEventId = z.infer<typeof SourceEventIdSchema>;
 export type MemoryId = z.infer<typeof MemoryIdSchema>;
+export type ActionId = z.infer<typeof ActionIdSchema>;
+export type RequestId = z.infer<typeof RequestIdSchema>;
+export type PrincipalId = z.infer<typeof PrincipalIdSchema>;
 export type UserId = z.infer<typeof UserIdSchema>;
 export type ServiceId = z.infer<typeof ServiceIdSchema>;
 export type Sha256Digest = z.infer<typeof Sha256DigestSchema>;
+export type CanonicalTimestamp = z.infer<typeof CanonicalTimestampSchema>;
+export type MindsTaskPreparationId = z.infer<
+  typeof MindsTaskPreparationIdSchema
+>;
+export type MindsTaskControlEventId = z.infer<
+  typeof MindsTaskControlEventIdSchema
+>;
+export type MindsTaskNotificationEventId = z.infer<
+  typeof MindsTaskNotificationEventIdSchema
+>;
+export type MindsOperationalResultId = z.infer<
+  typeof MindsOperationalResultIdSchema
+>;
 export type ColophonProjectId = z.infer<typeof ColophonProjectIdSchema>;
 export type ColophonArtifactId = z.infer<typeof ColophonArtifactIdSchema>;
 export type ContributionCapsuleId = z.infer<

@@ -582,3 +582,36 @@
      重新原生批准，不应仅为此单独触发。
 144. **`settle-unknown` 的 history 读没有接入新的有界重试。** 它是操作者驱动、
      可重复执行的命令，传输瞬断会直接可见且不产生消费，因此按现状保留。
+
+## 耐久 Minds 任务路径落地后的当前边界（2026-08-13，`CONTINUUM-TRUE-LANDING-20260813`）
+
+145. **任务列表暂无分页游标。** `GET /minds-tasks` 支持 `view`／`limit`（≤100），
+     显式拒绝 `before` 游标（400 `MINDS_TASK_CURSOR_INVALID`）。Store 层的
+     keyset 游标已存在但未暴露；超过单页上限的长历史需要后续轮次接通并按设计
+     补齐 0/50/51/100/101 与同时间戳 tie-break 测试。
+146. **creation 无漂移且有引用的结算通道缺少直接测试。** 结算测试覆盖了
+     零引用无漂移（写 simulation_records + 无边）与漂移（写 operational
+     recovered draft）两条通道；「引用若干活跃记忆且版本未漂移 → simulation
+     record + depends_on 影响边」的通道由实现承载（含开库校验的
+     original-authority 分支），但没有专用夹具在测试内驱动过。
+147. **付费尝试上限默认为 0，且由环境变量携带。** `CONTINUUM_MINDS_PAID_ATTEMPT_CAP`
+     只接受 0–8，缺省 0（`PAID_MINDS_DISABLED`）；每个 Preparation 把生效的
+     safetyPolicy 写入回执。真实 canary 必须由所有者显式以 1 运行一次；该环境
+     变量不是授权本身，授权仍在单独的所有者门。
+148. **Web 尚无付费 Prepare/Confirm 界面。** 收件箱只消费权威投影与控制端点；
+     发起付费任务当前只有 CLI `task` 子命令（strict stdin + /dev/tty 确认）。
+149. **重整线中的无效回复以 COMPLETED 审计收口。** `COMPLETION_UNKNOWN` 之后
+     合同禁止 FAILED 审计；经 reconciliation 发现的确定性无效回复因此写
+     COMPLETED 交互审计（含回复摘要）+ `settled_failed` Action（违规码在
+     settlement detail）。同一语义在 `started` 线仍是 FAILED 审计——两线的
+     审计相位不同是有意的，表达「交互是否已经产生可归属回复」。
+150. **崩溃恢复冒烟使用假 Broker。** `pnpm smoke:minds-task` 证明的是本机
+     at-most-once 发送、GET-only 恢复与原子结算；它不证明真实 Keychain Broker、
+     真实 Provider 或真实 Cognition 路径（那些仍在所有者 canary 门之后）。
+151. **`scripts/build-desktop-app.ts` 经历过一次误覆盖与重建。** 本轮会话中，
+     该文件一度被恢复点副本覆盖，丢失了恢复点之后的工作树增量（迁移收据
+     scope 校验、no-follow 路径、四类 drift 白名单、模板根修正）。增量已按
+     会话内逐字捕获的读取记录与失败测试逐项重建，并由 61/61 identity/launcher
+     规格与整体根门（PASS, 1049）验证等价；但原始字节不可再取回，注释措辞
+     可能与原稿存在非语义差异。dist Bundle 曾按字节证明与已验证恢复点快照
+     一致后完成一次性迁移重建（现携带有效 Build Identity Record）。
