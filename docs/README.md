@@ -24,8 +24,9 @@ Keychain 隔离、编译期多 provider API Broker、旧环境变量通道停用
 
 Minds 持久任务首次确认后，固定 API service 能做什么、不能做什么，以及为何不能伪造
 逐轮人工 reconciliation receipt，冻结在
-`adr/ADR-012-prepared-minds-task-runtime-authorization.md`。该 ADR 当前是待实现设计，
-不是后台恢复已经可用或真实付费路径已经验证的证据。
+`adr/ADR-012-prepared-minds-task-runtime-authorization.md`。该 ADR 的实现已于
+commit a3a1af8 落地，耐久任务路径现在就是唯一付费路径；首个真实付费 canary 的
+实际结果（零发送过期）与残余限制见 `LIMITATIONS.md` 第 156 条。
 
 经所有者批准、尚未实现的跨子系统设计保存在 `superpowers/specs/`，逐文件实施计划保存在
 `superpowers/plans/`。这些规格和计划只记录方向、权威边界、失败语义、执行顺序与验收条件，

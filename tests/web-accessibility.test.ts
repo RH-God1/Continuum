@@ -69,18 +69,14 @@ test('every standalone Continuity Desk field has a stable accessible name', () =
   }
 });
 
-test('dynamic status and checkbox groups expose valid accessibility semantics', () => {
-  assert.match(
-    html,
-    /id="trust-memory-picker"[^>]+role="group"[^>]+aria-labelledby="trust-memory-label"/u,
-  );
-  assert.doesNotMatch(
-    html,
-    /<label class="field">[^<]*Active[^]*id="trust-memory-picker"/u,
-  );
+test('dynamic status regions expose valid accessibility semantics', () => {
   assert.match(
     html,
     /<div id="toast" role="status" aria-live="polite" aria-atomic="true"><\/div>/u,
+  );
+  assert.match(
+    html,
+    /id="trust-confirmation" role="status" aria-live="polite" aria-atomic="true"/u,
   );
   assert.match(
     html,
@@ -156,6 +152,7 @@ test('the local desk keeps failures visible and rejects stale async responses', 
     'COLOPHON_LOAD_GENERATION',
     'TRUST_SEARCH_GENERATION',
     'TRUST_INSPECT_GENERATION',
+    'TRUST_PREPARE_GENERATION',
   ]) {
     assert.match(html, new RegExp(`let ${generation} = 0`, 'u'));
   }
@@ -165,24 +162,69 @@ test('the local desk keeps failures visible and rejects stale async responses', 
   assert.match(html, /\u516c\u5f00\u76ee\u5f55\u8bfb\u53d6\u5931\u8d25/u);
 });
 
-test('Trust Lens binds one in-memory confirmation token to exactly one explain attempt', () => {
+test('Trust Lens paid explanation travels only the durable Minds task protocol', () => {
+  // Prepare binds the exact displayed public-surface fingerprint.
+  assert.match(html, /taskVariant: "explanation\.personal_trust_lens"/u);
   assert.match(
     html,
-    /typeof prepared\.confirmationToken !== "string"/u,
+    /candidateFingerprint: TRUST_REPORT\.observableSurfaceFingerprint/u,
   );
+  assert.match(html, /wsPath\("\/minds-tasks\/prepare"\)/u);
+  // The restored personal layer travels in the prepare request: question,
+  // temporary statement, scope, and the explicit memory bindings the owner
+  // checked — server-revalidated, never client-trusted.
   assert.match(
     html,
-    /confirmationToken: TRUST_PREPARED\.confirmationToken/u,
+    /question,\n\s*temporaryContext,\n\s*scopePath,\n\s*selectedExactBindings,\n\s*selectedParentBindings,/u,
   );
+  assert.match(html, /\/minds-tasks\/egress-candidates\?scopePath=/u);
+  assert.match(html, /id="trust-memory-picker"/u);
+  assert.match(html, /id="trust-question"/u);
+  assert.match(html, /id="trust-context-note"/u);
+  // A stale prepare response must never repopulate another candidate's
+  // confirmation area.
   assert.match(
     html,
-    /error\.status === 409 \|\| error\.status === 410/u,
+    /if \(generation !== TRUST_PREPARE_GENERATION\) return;/u,
   );
+  // The confirmation grid renders the personal layer from the server-bound
+  // disclosure, not from local form state, and no hardcoded zero-memory
+  // claim survives.
+  assert.match(html, /disclosure\.question \? esc\(disclosure\.question\)/u);
+  assert.match(html, /disclosure\.personalMemoryCount/u);
+  assert.doesNotMatch(html, /不披露任何 Continuum 个人记忆/u);
+  // Saved v2 explanations echo their personal layer from the server-side
+  // Preparation join, and an unavailable preparation is said out loud rather
+  // than rendered as "no personal layer".
+  assert.match(html, /entry\.personalLayer \?\? null/u);
+  assert.match(html, /个人层仍由 contextSha256 密码学绑定/u);
+  // Confirm echoes the preview's binding hashes and authority head verbatim.
+  assert.match(html, /wsPath\("\/minds-tasks\/confirm"\)/u);
+  assert.match(html, /confirmationToken: preview\.confirmationToken/u);
+  assert.match(html, /prepareRequestSha256: preview\.prepareRequestSha256/u);
   assert.match(
     html,
-    /clearTrustPreparationForRetry\([^)]*\)/u,
+    /renderedManifestSha256: preview\.renderedManifestSha256/u,
   );
-  assert.match(html, /必须重新准备精确披露/u);
+  assert.match(html, /authorityHead: preview\.authorityHead/u);
+  // A preview claiming any performed external effect is refused client-side.
+  assert.match(html, /preview\.providerMessagePostsPerformed !== 0/u);
+  assert.match(html, /preview\.externalWritesPerformed !== 0/u);
+  // The retired synchronous paid endpoint must never be referenced again.
+  assert.doesNotMatch(html, /trust-lens\/explain/u);
+  // A fresh report invalidates any pending authorization preview.
+  assert.match(
+    html,
+    /renderTrustReport\(TRUST_REPORT\);\n\s*el\("trust-ask"\)\.style\.display = "block";\n\s*invalidateTrustPreparation\(\);/u,
+  );
+  // Unknown confirm outcomes stay retryable; rejections force re-prepare.
+  assert.match(
+    html,
+    /error\.code === "timeout" \|\| error\.code === "offline"/u,
+  );
+  assert.match(html, /clearTrustPreparationForRetry\([^)]*\)/u);
+  assert.match(html, /必须重新准备付费任务授权/u);
+  // The bearer token is posted, never rendered into markup.
   assert.doesNotMatch(
     html,
     /confirmationToken[^\n]*(?:textContent|innerHTML|esc\()/u,
@@ -262,8 +304,8 @@ test('the desk renders every authority mutation from the exact server object', (
   assert.doesNotMatch(html, /GET \/pending 只返回哈希/u);
 });
 
-test('attention actions use a read-only presentation before the dialog can mutate', () => {
-  assert.match(html, /async function prepareAttentionAction\(cardId, action, snoozedUntil\)/u);
+test('low-risk attention actions execute in one click yet never bypass the server presentation', () => {
+  assert.match(html, /async function runAttentionAction\(cardId, action, snoozedUntil\)/u);
   assert.match(
     html,
     /post\(wsPath\(`\/attention\/\$\{cardId\}\/presentation`\), \{ action, snoozedUntil \}\)/u,
@@ -272,48 +314,50 @@ test('attention actions use a read-only presentation before the dialog can mutat
     html,
     /requireServerPresentation\(published, `\/attention\/\$\{cardId\}\/presentation`\)/u,
   );
-  assert.match(html, /mutationPath: `\/attention\/\$\{cardId\}`/u);
   assert.match(html, /action: exact\.presentation\.action/u);
   assert.match(html, /snoozedUntil: exact\.presentation\.snoozedUntil/u);
-  assert.match(html, /onSuccess: \(result\) => \{[^]*showReceipt\(cardId,/u);
-  assert.doesNotMatch(
-    html,
-    /async function actCard\([^]*post\(wsPath\(`\/attention\/\$\{cardId\}`\)/u,
-  );
-  assert.doesNotMatch(
-    html,
-    /async function snoozeCard\([^]*post\(wsPath\(`\/attention\/\$\{cardId\}`\)/u,
-  );
+  assert.match(html, /renderedContextSha256: exact\.renderedContextSha256/u);
+  // Historical direct-mutation entry points stay banned: nothing may post an
+  // attention mutation without first holding the exact server presentation.
+  assert.doesNotMatch(html, /async function actCard\(/u);
+  assert.doesNotMatch(html, /async function snoozeCard\(/u);
+  // attention.view / attention.dismiss are catalogued approval-free, so the
+  // interstitial dialog is gone…
+  assert.doesNotMatch(html, /审阅注意力卡片/u);
+  // …while CONFIRM_REQUIRED capabilities keep the two-step dialog flow.
+  assert.match(html, /function openDeskConfirmation\(/u);
 });
 
-test('attention preparation performs zero writes until the separate execute step', async () => {
-  const prepareSource = /async function prepareAttentionAction\([^]*?(?=\nasync function prepareSnoozeCard)/u.exec(html)?.[0];
-  const executeSource = /async function executeDeskConfirmation\(\)[^]*?(?=\nasync function executeColophonPrepared)/u.exec(html)?.[0];
-  assert.ok(prepareSource, 'attention preparation source is absent');
-  assert.ok(executeSource, 'desk confirmation execution source is absent');
+test('one attention click posts presentation-then-mutation and reports the precise receipt', async () => {
+  const actionSource = /async function runAttentionAction\([^]*?(?=\n\/\*\* The receipt keeps)/u.exec(html)?.[0];
+  const textSource = /function attentionResultText\([^]*?(?=\nasync function runSnoozeCard)/u.exec(html)?.[0];
+  assert.ok(actionSource, 'attention action source is absent');
+  assert.ok(textSource, 'attention receipt text source is absent');
 
   const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
   const shownReceipts: Array<{ anchorId: string; html: string }> = [];
+  const toasts: string[] = [];
+  let refreshes = 0;
+  const hash = `sha256:${'c'.repeat(64)}`;
+  const until = '2026-08-14T22:00:00.000Z';
   const presentation = {
     protocol: 'continuum.attention-action-presentation.v1',
     card: { cardId: 'atc_00000000-0000-4000-8000-000000000000', title: 'Follow up' },
-    action: 'dismissed',
-    snoozedUntil: null,
+    action: 'snoozed',
+    snoozedUntil: until,
   };
   const context: Record<string, unknown> = {
-    DESK_CONFIRMATION: null,
     ApiError: class ApiError extends Error { status = 0; },
-    clearColophonDialogError() {},
-    closeColophonConfirmation() { context['DESK_CONFIRMATION'] = null; },
-    outcomeLabel: (value: unknown) => String(value),
-    receiptText: () => 'receipt',
     esc: (value: unknown) => String(value),
+    toast: (value: string) => { toasts.push(value); },
     showReceipt: (anchorId: string, receiptHtml: string) => {
       shownReceipts.push({ anchorId, html: receiptHtml });
     },
-    refresh: async () => {},
-    toast: () => {},
+    refresh: async () => { refreshes += 1; },
     wsPath: (path: string) => path,
+    localTime: (value: unknown) => String(value),
+    outcomeLabel: (value: unknown) => String(value),
+    receiptText: (receipt: { outcome?: unknown }) => String(receipt?.outcome),
     requireServerPresentation: (response: Record<string, unknown>) => ({
       presentation: response['presentation'],
       renderedContextSha256: response['renderedContextSha256'],
@@ -328,42 +372,58 @@ test('attention preparation performs zero writes until the separate execute step
       }
       return candidate;
     },
-    openDeskConfirmation: (prepared: Record<string, unknown>) => {
-      context['DESK_CONFIRMATION'] = prepared;
-    },
     post: async (path: string, body: Record<string, unknown>) => {
       calls.push({ path, body });
       if (path.endsWith('/presentation')) {
-        return { presentation, renderedContextSha256: `sha256:${'a'.repeat(64)}` };
+        return {
+          presentation: {
+            ...presentation,
+            action: body['action'],
+            snoozedUntil: body['snoozedUntil'] ?? null,
+          },
+          renderedContextSha256: hash,
+        };
       }
       return { outcome: 'confirmed_executed', receipt: { outcome: 'confirmed_executed' } };
     },
   };
   new Script(
-    `${prepareSource}\n${executeSource}\n` +
-    'globalThis.prepare = prepareAttentionAction; globalThis.execute = executeDeskConfirmation;',
+    `${actionSource}\n${textSource}\n` +
+      'globalThis.runAction = runAttentionAction;',
   ).runInNewContext(context);
 
-  const prepare = context['prepare'] as (
+  const runAction = context['runAction'] as (
     cardId: string,
     action: string,
     snoozedUntil: string | null,
   ) => Promise<void>;
-  const execute = context['execute'] as () => Promise<void>;
-  await prepare(presentation.card.cardId, 'dismissed', null);
-  assert.deepEqual(calls.map(({ path }) => path), [
-    `/attention/${presentation.card.cardId}/presentation`,
-  ]);
-  assert.ok(context['DESK_CONFIRMATION'], 'the exact presentation was not staged');
-
-  await execute();
+  await runAction(presentation.card.cardId, 'snoozed', until);
   assert.deepEqual(calls.map(({ path }) => path), [
     `/attention/${presentation.card.cardId}/presentation`,
     `/attention/${presentation.card.cardId}`,
   ]);
-  assert.equal(context['DESK_CONFIRMATION'], null);
+  // The mutation echoes the exact server hash and server-confirmed values.
+  assert.equal(calls[1]?.body['renderedContextSha256'], hash);
+  assert.equal(calls[1]?.body['action'], 'snoozed');
+  assert.equal(calls[1]?.body['snoozedUntil'], until);
+  // The receipt names the snooze deadline instead of a generic "executed" —
+  // and because the snoozed card leaves the active surface on refresh, the
+  // receipt anchors to the persistent desk slot with the card title, not to
+  // the card DOM that is about to disappear.
   assert.equal(shownReceipts.length, 1);
-  assert.equal(shownReceipts[0]?.anchorId, presentation.card.cardId);
+  assert.equal(shownReceipts[0]?.anchorId, 'desk-last-action');
+  assert.match(shownReceipts[0]?.html ?? '', /已暂缓至/u);
+  assert.match(shownReceipts[0]?.html ?? '', /Follow up/u);
+  assert.ok((shownReceipts[0]?.html ?? '').includes(until));
+  assert.match(toasts[0] ?? '', /已暂缓至/u);
+  assert.equal(refreshes, 1);
+
+  // "viewed" keeps the card on the surface, so its receipt stays anchored to
+  // the card itself.
+  await runAction(presentation.card.cardId, 'viewed', null);
+  assert.equal(shownReceipts.length, 2);
+  assert.equal(shownReceipts[1]?.anchorId, presentation.card.cardId);
+  assert.match(shownReceipts[1]?.html ?? '', /已记录/u);
 });
 
 test('a mutation receipt survives the automatic refresh until the next user action', () => {
@@ -378,6 +438,15 @@ test('a mutation receipt survives the automatic refresh until the next user acti
   );
   assert.match(html, /\$\{receiptLine\(memory\.memoryId\)\}/u);
   assert.match(html, /\$\{receiptLine\(card\.cardId\)\}/u);
+  // The desk-level slot renders in every desk branch — including the empty
+  // ones a departing card leaves behind — so a receipt for an acted,
+  // dismissed, or snoozed card survives the refresh that removes its card.
+  assert.match(html, /receiptLine\("desk-last-action"\)/u);
+  assert.match(html, /el\("desk"\)\.innerHTML = deskReceipt \+/u);
+  // Beyond-budget attention cards render collapsed but operable through the
+  // exact same card template (and click path) as pushed cards.
+  assert.match(html, /queryable\.map\(attentionCard\)/u);
+  assert.match(html, /预算外可查询卡片/u);
   assert.match(
     html,
     /async function run\(button, task\) \{\s+if \(button\?\.disabled\) return;\s+clearLastReceipt\(\);/u,
@@ -526,6 +595,43 @@ test('the Seal laboratory exposes a real verify-then-confirm path and explicit n
   assert.match(html, /prepared\.trustStoreKeysRetainedInPreparedPlan !== false/u);
   assert.match(html, /colophonSealCanonicalJson/u);
   assert.match(html, /文件不是精确的实验性规范 JSON 字节/u);
+});
+
+test('the Colophon capsule form offers a labeled picker for every internal enum value', () => {
+  const enumValues = [
+    'creator_context',
+    'prior_artifact',
+    'public',
+    'project_private',
+    'creator_private',
+    'project_fact',
+    'creative_constraint',
+    'style_instruction',
+    'delivery_requirement',
+    'not_required',
+    'sensitive',
+    'purpose_mismatch',
+    'lease_expired',
+    'monotonic_narrowing',
+  ];
+  for (const value of enumValues) {
+    assert.match(
+      html,
+      new RegExp(`<option value="${value}">[^<]+（${value}）</option>`, 'u'),
+      `enum value ${value} has no labeled picker option`,
+    );
+  }
+  // The builders compose the exact pipe contract the parser pins below.
+  assert.match(html, /function insertColophonContextRow\(/u);
+  assert.match(html, /function insertColophonExclusionRow\(/u);
+  assert.match(
+    html,
+    /\$\{id\} \| \$\{el\("ctxb-origin"\)\.value\} \| \$\{el\("ctxb-sensitivity"\)\.value\} \| \$\{el\("ctxb-category"\)\.value\} \| \$\{text\}/u,
+  );
+  assert.match(html, /\$\{id\} \| \$\{el\("exb-reason"\)\.value\} \| \$\{label\}/u);
+  // The free-text lanes keep accessible names now that they sit in div fields.
+  assert.match(html, /id="colophon-minimal-context"[^>]+aria-label="[^"]+"/u);
+  assert.match(html, /id="colophon-excluded-context"[^>]+aria-label="[^"]+"/u);
 });
 
 test('Colophon context parsing preserves literal pipe text after fixed metadata columns', () => {
@@ -860,4 +966,143 @@ test('Minds task browser notifications carry only fixed text plus the task id', 
     state: 'settled_succeeded',
     unread: true,
   });
+});
+
+test('the corner tools provide an accessible section navigator and an in-memory theme toggle', () => {
+  // Navigator: disclosure semantics plus a link for every top-level section,
+  // derived from the page itself so new sections cannot silently fall out.
+  assert.match(
+    html,
+    /<button id="page-nav-button" type="button" aria-expanded="false" aria-controls="page-nav-panel"/u,
+  );
+  assert.match(html, /<nav id="page-nav-panel" aria-label="页面章节导航" hidden>/u);
+  const sectionIds = [...html.matchAll(/<section id="(sec-[a-z-]+)"/gu)].map(
+    (match) => match[1],
+  );
+  assert.ok(sectionIds.length >= 10, 'section inventory unexpectedly small');
+  for (const sectionId of sectionIds) {
+    assert.match(
+      html,
+      new RegExp(`<a href="#${sectionId}" onclick="closePageNav\\(\\)">`, 'u'),
+      `${sectionId} is missing from the page navigator`,
+    );
+  }
+  assert.match(
+    html,
+    /button\.setAttribute\("aria-expanded", open \? "true" : "false"\)/u,
+  );
+  // Theme: a full light token set, a toggle that reflects pressed state, an
+  // OS-preference default — and no persistence API anywhere (the global
+  // zero-browser-storage assertion above still covers the whole page).
+  assert.match(html, /:root\[data-theme="light"\]/u);
+  assert.match(html, /document\.documentElement\.dataset\.theme = PAGE_THEME/u);
+  assert.match(
+    html,
+    /"aria-pressed", PAGE_THEME === "light" \? "true" : "false"/u,
+  );
+  assert.match(html, /prefers-color-scheme: light/u);
+});
+
+test('trust-shell and manifest text stays readable in both themes (computed WCAG contrast)', () => {
+  // Parse the shipped token blocks — never restate the values here, or the
+  // check agrees with the stylesheet by construction instead of testing it.
+  const darkBlock = /:root \{(?<body>[\s\S]*?)\}/u.exec(html)?.groups?.['body'];
+  const lightBlock = /:root\[data-theme="light"\] \{(?<body>[\s\S]*?)\}/u.exec(
+    html,
+  )?.groups?.['body'];
+  assert.ok(darkBlock, 'dark :root token block is absent');
+  assert.ok(lightBlock, 'light :root token block is absent');
+  const parseVars = (block: string): Map<string, string> => {
+    const vars = new Map<string, string>();
+    for (const match of block.matchAll(/--([a-z-]+):\s*([^;}]+)/gu)) {
+      vars.set(match[1] as string, (match[2] as string).trim());
+    }
+    return vars;
+  };
+  const dark = parseVars(darkBlock as string);
+  const light = new Map([...dark, ...parseVars(lightBlock as string)]);
+
+  type Rgba = { readonly r: number; readonly g: number; readonly b: number; readonly a: number };
+  const parseColor = (raw: string): Rgba => {
+    const hex = /^#(?<hex>[0-9a-f]{6})$/u.exec(raw)?.groups?.['hex'];
+    if (hex !== undefined) {
+      return {
+        r: Number.parseInt(hex.slice(0, 2), 16),
+        g: Number.parseInt(hex.slice(2, 4), 16),
+        b: Number.parseInt(hex.slice(4, 6), 16),
+        a: 1,
+      };
+    }
+    const fn = /^rgba?\((?<args>[^)]+)\)$/u.exec(raw)?.groups?.['args'];
+    assert.ok(fn, `unsupported color literal: ${raw}`);
+    const parts = (fn as string).split(',').map((part) => Number.parseFloat(part.trim()));
+    assert.ok(parts.length === 3 || parts.length === 4, `bad color arity: ${raw}`);
+    return { r: parts[0]!, g: parts[1]!, b: parts[2]!, a: parts[3] ?? 1 };
+  };
+  const over = (fg: Rgba, bg: Rgba): Rgba => ({
+    r: fg.a * fg.r + (1 - fg.a) * bg.r,
+    g: fg.a * fg.g + (1 - fg.a) * bg.g,
+    b: fg.a * fg.b + (1 - fg.a) * bg.b,
+    a: 1,
+  });
+  const luminance = ({ r, g, b }: Rgba): number => {
+    const lin = (channel: number): number => {
+      const c = channel / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrast = (text: Rgba, surface: Rgba): number => {
+    const l1 = luminance(text);
+    const l2 = luminance(surface);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+
+  // The shell must actually consume the tokens — arithmetic on tokens proves
+  // nothing if a hardcoded gradient bypasses them.
+  assert.match(
+    html,
+    /\.trust-shell \{[^}]*border-color:var\(--trust-line\)/u,
+  );
+  assert.match(
+    html,
+    /background:linear-gradient\(145deg, var\(--trust-grad-a\), var\(--trust-grad-b\) 42%\)/u,
+  );
+  assert.match(html, /\.manifest \{[^}]*var\(--manifest-line\)/u);
+  assert.match(html, /background:var\(--manifest-bg\)/u);
+
+  for (const [themeName, vars] of [
+    ['dark', dark],
+    ['light', light],
+  ] as const) {
+    const resolve = (name: string): Rgba => {
+      const value = vars.get(name);
+      assert.ok(value, `${themeName} theme does not define --${name}`);
+      return parseColor(value as string);
+    };
+    const page = resolve('bg');
+    const text = resolve('text');
+    const dim = resolve('dim');
+    const gradEnds = [
+      over(resolve('trust-grad-a'), page),
+      over(resolve('trust-grad-b'), page),
+    ];
+    const manifest = over(resolve('manifest-bg'), gradEnds[1] as Rgba);
+    for (const [surfaceName, surface] of [
+      ['trust-grad-a over bg', gradEnds[0] as Rgba],
+      ['trust-grad-b over bg', gradEnds[1] as Rgba],
+      ['manifest over shell', manifest],
+    ] as const) {
+      for (const [inkName, ink] of [
+        ['text', text],
+        ['dim', dim],
+      ] as const) {
+        const ratio = contrast(ink, surface);
+        assert.ok(
+          ratio >= 4.5,
+          `${themeName} --${inkName} on ${surfaceName} is ${ratio.toFixed(2)}:1 (< 4.5:1)`,
+        );
+      }
+    }
+  }
 });

@@ -2,7 +2,20 @@
 
 > status: accepted_and_implemented_live_call_pending_credential  
 > date: 2026-08-08  
+> superseded_by: ADR-012（explanation 消耗腿）
 > scope: `contracts → bazaar-trust-lens → controller → minds-adapter → storage-sqlite → api/web`
+
+> 2026-08-15 注：本 ADR 的同步 explain 腿已被 ADR-012 的耐久任务路径取代——
+> `POST .../trust-lens/explain` 现固定 410 `paid_path_moved`，付费解释走
+> `/minds-tasks/prepare → confirm`；以下正文保留为历史决定记录，未改写。
+>
+> 2026-08-15 补：本 ADR 定义的个人层（所有者问题、当轮临时陈述、明确批准的
+> Active 记忆选择）已在耐久任务路径上恢复：prepare 请求携带这三类输入，服务端
+> 逐字节复核记忆绑定并把每一项完整列入确认授权呈现，payload 以
+> `ctx.operator.*`／`ctx.memory.<memoryId>` 携带可引用上下文，深度校验只接受
+> 已披露的 contextId。v2 结算记录结构未变——个人层经
+> receipt.contextSha256（= payloadSha256）密码学绑定。详见
+> `docs/LIMITATIONS.md` 第 157 条。
 
 ## 决策
 

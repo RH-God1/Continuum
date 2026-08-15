@@ -1,9 +1,9 @@
 # ADR-012：Prepared Minds Task 窄运行授权与至多一次恢复
 
-> status: accepted_design_pending_implementation
+> status: accepted_and_implemented
 > date: 2026-08-12
 > decision_owner: project owner, with delegated technical judgment
-> implementation_status: not_started
+> implementation_status: landed（实现于 commit a3a1af8 落地）
 > independent_review: not_performed
 > production_paid_launch: hard_no_go
 
@@ -103,3 +103,12 @@ Provider 公开文档把 `ensureConversation` 描述为幂等操作，并提供 
 该决定只能先在 Schema 14／Anchor v5 的 disposable clone 中实现和验证。它不授权打开或
 迁移 live DB／Anchor，不授权真实 Minds POST、Cognition、Keychain ACL、安装、部署或
 发布。真实私人记忆和正式付费上线保持 `HARD NO-GO`。
+
+> 2026-08-15 注：上段是本 ADR 通过时的原始边界，保留不改。live 迁移与单次付费
+> canary 随后由所有者经
+> `docs/superpowers/plans/2026-08-13-live-authorization-package.md` **单独授权**并于
+> 2026-08-14 执行：三条历史 impact 边先以 `authority.legacy-impact-lineage.repair`
+> 回执补齐，随后 `schema-migrate` 报告 `migrated_and_verified`（live 对现为
+> Schema v14 + v5 Anchor）。同日获授权的单次 canary 以零发送、零消耗过期，见
+> `docs/LIMITATIONS.md` 第 156 条。正式付费上线的 `HARD NO-GO` 不因该单独授权
+> 而改变。

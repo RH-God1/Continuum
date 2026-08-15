@@ -70,6 +70,8 @@ class FakeMindsBroker {
   });
   /** After the crash, history serves the nonce-bound reply. */
   serveReply = false;
+  /** Until ensureConversation lands, history 404s exactly like the provider. */
+  conversationCreated = false;
   readonly #server = createNetServer((socket) => this.#connection(socket));
 
   get sendCount(): number {
@@ -154,6 +156,7 @@ class FakeMindsBroker {
       });
     }
     if (operationId === 'conversation.create') {
+      this.conversationCreated = true;
       return this.#minds(request, operationId, 'state_changing', {
         conversationId: 'cnv_smoke_1',
         alias: callArguments['alias'],
@@ -188,6 +191,24 @@ class FakeMindsBroker {
       return response;
     }
     if (operationId === 'history') {
+      if (!this.conversationCreated && !this.serveReply) {
+        // Faithful first-contact shape: the real provider answers 404 for a
+        // conversation that does not exist yet, and the real Broker relays
+        // it only as UPSTREAM_HTTP_404 with the body discarded. The kinder
+        // `ok []` this fake used to return hid the exact contract split that
+        // expired the first live canary (2026-08-14).
+        return {
+          protocol: request.protocol,
+          requestId: request.requestId,
+          operation: request.operation,
+          outcome: 'failed',
+          keychainAccessed: true,
+          keyExposed: false,
+          statusCode: 404,
+          errorCode: 'UPSTREAM_HTTP_404',
+          result: {},
+        };
+      }
       if (!this.serveReply || this.sentMessageText === null) {
         return this.#minds(request, operationId, 'read_only', []);
       }

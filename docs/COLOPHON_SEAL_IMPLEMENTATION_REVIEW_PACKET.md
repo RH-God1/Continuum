@@ -1,15 +1,98 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.5-experimental`
+> packet_version: `0.2.11-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-14T03:40:00+08:00`
-> refrozen_by_task: `CONTINUUM-TRUE-LANDING-20260813`（续轮：legacy 收件箱分区）
+> refrozen_at: `2026-08-15T17:20:00+08:00`
+> refrozen_by_task: `CONTINUUM-SERIOUS-PROBLEMS-REPAIR-20260815`（第二阶段：首次真实付费投递证据落档、个人层历史回显、预算外注意力卡可见、invoker 分通道超时）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
+
+> **Re-freeze notice (0.2.11, 2026-08-15 傍晚).** 恰好三个钉定文件变更
+> （`apps/web/index.html`、`apps/api/src/server.ts`、
+> `tests/web-accessibility.test.ts`），来自同一任务的第二阶段，均不触及
+> Seal 本体：(1) 「已保存的个性化解释」按 requestId 从绑定的 Preparation
+> journal 只读回显 v2 记录的个人层（问题／临时陈述／记忆条数；准备记录
+> 不可用时如实声明，绝不佯装零个人层——`server.ts` 在 explanations 列表
+> 路由做只读 join，这是其本次唯一变更）；(2) 预算外可查询注意力卡片获得
+> 网页表面：折叠渲染（推送预算仍是显示上限）但完全可操作，复用同一
+> attentionCard 模板与服务端展示点击路径；(3)
+> `tests/web-accessibility.test.ts` 相应钉定个人层回显与预算外卡片合同。
+> 同轮非钉定变更：`packages/minds-adapter/src/broker-invoker.ts` 分通道
+> 超时（读 35 秒／execute 150 秒，对齐原生所有者在场等待），由首次真实
+> 付费投递（LIMITATIONS 158）的证据驱动。`independent_crypto_review` 仍为
+> `none`；本次重冻结不代表任何审查通过。
+
+> **Re-freeze notice (0.2.10, 2026-08-15 下午).** 恰好三个钉定文件变更
+> （`apps/web/index.html`、`apps/api/src/server.ts`、
+> `tests/web-accessibility.test.ts`），来自任务
+> `CONTINUUM-SERIOUS-PROBLEMS-REPAIR-20260815` 对 55/100 对抗审查最严重问题的
+> 修复，均不触及 Seal 本体：(1) Personal Trust Lens 恢复个人层——问题输入、
+> 当轮临时陈述与权威记忆勾选器回到 Ask Mind 面板（勾选数据来自新的只读
+> `GET /minds-tasks/egress-candidates`，服务端对每条绑定逐字节复核），确认
+> 网格改为从服务端披露对象逐项渲染个人层，移除硬编码的「0 条个人记忆」文案；
+> (2) prepare 竞态防护：`TRUST_PREPARE_GENERATION` 使迟到的准备响应不能重绘
+> 另一候选的确认区（授权竞态，不是外观问题）；(3) 浅色主题把 trust-shell／
+> manifest 等八处硬编码深色 token 化——此前浅色下核心卡片正文对比度约
+> 1.1:1，接近不可读；(4) 注意力回执改锚定持久桌面槽位并携带卡片标题，卡片
+> 离场后回执仍可读；(5) 零消耗延续在未绑定 Mind 座席时返回稳定码
+> `mind_seat_unbound` 并渲染首跑引导（免费目录读取即可完成绑定；这是
+> `server.ts` 本次唯一的行为变更，另有为勾选器提供数据的只读候选列表路由
+> 装配）。`tests/web-accessibility.test.ts` 新增两主题计算对比度、个人层
+> 合同、回执槽位与代际防护钉定用例。Seal 实验室区域与只读 verify 语义均未
+> 触碰。`independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查
+> 通过。
+
+> **Re-freeze notice (0.2.9, 2026-08-15 凌晨).** 恰好一个钉定文件变更（`apps/web/index.html`），
+> 来自同一任务的对抗性审查修正，不触及 Seal 本体：(1) `renderTrustHistory` 兼容
+> v1/v2 两代 Trust Lens 记录——首个结算的 v2 付费解释记录此前会在 boot 时抛
+> TypeError 并把整个工作台替换为致命横幅；(2) 付费授权呈现网格改读服务端绑定的
+> `presentation.preparationPreview.disclosure`（候选身份与指纹不再来自客户端全局
+> 变量），披露文案如实声明本变体 0 条个人记忆；(3) prepare 对同一（候选,指纹）
+> 复用稳定 requestId 以回放服务端 challenge 而不消耗容量，并在 CONFLICT/
+> ALREADY_CONFIRMED 时失效重置；(4) confirm 拒绝按稳定原因码给出对应提示；
+> (5) 注意力单击的非执行结果改走断言式错误通道；暂缓回执不再无条件承诺复浮。
+> `independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
+
+> **Re-freeze notice (0.2.8, 2026-08-15 凌晨).** 恰好两个钉定文件变更，均不触及
+> Seal 本体：`apps/web/index.html` 新增右下角固定工具组——页面章节导航
+> （`aria-expanded`/`aria-controls` 披露语义，链接覆盖每个顶层 section）与
+> 浅色/深色主题切换（`:root[data-theme="light"]` 完整浅色 token 组；九处硬编码
+> 深色表面 token 化；切换只存在于内存并默认跟随系统偏好——页面零浏览器存储不变量
+> 原样保留，全局 `doesNotMatch /localStorage|sessionStorage|indexedDB|caches/`
+> 断言继续覆盖整页）。`tests/web-accessibility.test.ts` 新增自派生的导航覆盖与
+> 主题语义钉定用例。Seal 实验室区域与只读 verify 语义均未触碰。
+> `independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
+> 同一冻结内补充一处视觉验证发现的修正：`#page-nav-panel` 的显式 `display:flex`
+> 会击穿 `[hidden]` 属性，导航面板默认展开；已加 `#page-nav-panel[hidden]
+> { display:none; }` 并重新钉定哈希。
+
+> **Re-freeze notice (0.2.7, 2026-08-14 下午).** 恰好两个钉定文件变更，均不触及
+> Seal 本体：`apps/web/index.html` (1) 按能力目录把 `attention.view` /
+> `attention.dismiss`（低风险、可逆、免审批）改为单击执行——单击内部仍先取服务
+> 端展示、校验绑定并回显其哈希，仅移除针对免审批能力的中间确认对话框；回执从
+> 笼统“已执行”改为精确语义（暂缓写明到期时间与自动复浮）；(2) 为 Colophon 胶
+> 囊表单加入带中文标签的枚举选择器与行构建器（14 个内部枚举值全部可选，管道行
+> 格式与解析合同不变）。`tests/web-accessibility.test.ts` 相应重写注意力两用例
+> 为“单击不绕过服务端展示 + 精确回执”沙箱执行钉定，并新增枚举选择器覆盖用例。
+> Seal 实验室区域与只读 verify 的 0-authority-writes 语义均未触碰。
+> `independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
+
+> **Re-freeze notice (0.2.6, 2026-08-14 下午).** 恰好两个钉定文件变更，均为
+> Trust Lens 付费路径迁移（`CONTINUUM-DELIVERY-ALIGNMENT-20260814`），不触及
+> Seal 本体：`apps/web/index.html` 把 Ask Mind 付费解释从已被服务端 410 关闭的
+> 同步 `/trust-lens/explain` 迁移到持久 Minds 任务协议（`/minds-tasks/prepare`
+> 绑定当前公开面指纹并渲染服务端授权呈现；`/minds-tasks/confirm` 逐字回显
+> confirmationToken、四个绑定哈希与权威头），同时移除该迁移后不再参与付费合同的
+> 问题输入、记忆勾选与临时上下文控件，以及已无调用方的死代码
+> `renderTrustExplanation`/`trustPointList`；Seal 实验室区域与只读 verify 的
+> 0-authority-writes 语义均未触碰。`tests/web-accessibility.test.ts` 相应把旧
+> 同步流钉定用例替换为持久任务协议钉定（指纹绑定、哈希逐字回显、退役端点零引
+> 用、bearer token 不进入 DOM、新报告使既有授权预览失效）。
+> `independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
 
 > **Re-freeze notice (0.2.5, 2026-08-14 凌晨).** 恰好三个钉定文件变更，均为
 > Minds 任务收件箱的 legacy 分区接通（`CONTINUUM-TRUE-LANDING-20260813` 续轮），
@@ -196,7 +279,7 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 ```text
 05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
 449fd794c35cdccef87560d9e5023f7b1ee596c91f4acb5924c4ed5857d51256  apps/api/src/main.ts
-5f1e49a5e8a1a29b461e884816eb7f003d347b74be0c3b9d8da90eb71bb23c61  apps/api/src/server.ts
+8630a67eb8014a8a3bde469ae61f551f36ecc25158ffff961b40331aa8973f40  apps/api/src/server.ts
 87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md
@@ -206,7 +289,7 @@ be25d24cd3649c8f284724d6aa87e733b91c3a1475d8a2cc2076d11a7edb566e  apps/colophon-
 649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  apps/colophon-verifier/tsconfig.build.json
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  apps/colophon-verifier/tsconfig.json
 096b8d1fb438e2b53e00b7cc90f0b5c195c4870983e9a6d2918591ea54f4bb5c  apps/colophon-verifier/vitest.config.ts
-f314eb6515ea70bcd740ad623680cd783d52f28063aa3d078297a643a9b77daa  apps/web/index.html
+74a72bb944984fbf1d9450ae8bbbdcabc9d2c486bb7b4e57160723c2b7e39fad  apps/web/index.html
 a93587fd7b78a1597a44739b3ab136449628f1324edc1a05805e11c676495f66  docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md
 e6a0ef5d79c358c3030a71f980a70e516d149a2551283c960c0bd9b80a6c12d7  docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md
 d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010  docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md
@@ -270,7 +353,7 @@ d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace
 43f8a94d57c0414a80725d333e749a7752e011dcd6abe13e15eaa00c6727524b  scripts/verify-project-structure.ts
 eed9715a7d9e91773b900215c4d30404aac10c51584756bc5499424b50207548  tests/colophon-seal-implementation-review.test.ts
 92047a62391e03958979ebb40f89d882f87bef63caa1dae4fc2bb57f6204c31f  tests/colophon-seal-spec.test.ts
-ef5c64061bc7eb2fdb4d8bd66f5c42f589b207250469513815e8e89047162743  tests/web-accessibility.test.ts
+e161e678a19a22d87772e2ab05e57322c75bf9aef929dac06b2bf02370573904  tests/web-accessibility.test.ts
 e8ba612a976d63acda589adae2a58bc001588133f4353b2faea0b5dd224ecc6a  tsconfig.base.json
 ```
 <!-- SOURCE_MANIFEST_END -->

@@ -29,11 +29,16 @@ Continuum 引擎的本地 HTTP 面。当前状态：`LOCAL_OPERABLE_NOT_DEPLOYED
   它实现 ADR-010/011 的本地 JSON/Ed25519 v0.2 Profile，报告 A/N/D/T 和全部外部门；
   它不发起 WebAuthn/Steward 共同签名、不联网请求 Witness/Anchor，也不声明
   SCITT/COSE 合规、现实身份、D4/T2 或独立审查；
-- 公开 Bazaar search/inspect 与 Trust Lens prepare 不需要 Key；API 在 Mind、
-  Workspace、独立操作者、预算和原生 Broker 配置完整时启用唯一的 Cognition 消耗
-  路由 `POST .../trust-lens/explain`。prepare 返回的单次 token、payload SHA-256 与
-  presentation SHA-256 必须全部匹配；token 在任何 Provider 交互前消费，进程内确认
-  窗口只覆盖该精确 context，结束后立即失效。API 进程不读取 Key；Key 值永不进入
+- 公开 Bazaar search/inspect 与 Trust Lens prepare 不需要 Key；
+  `/trust-lens/prepare` 只做零权威本地预览，不再铸造确认 token。唯一的
+  Cognition 消耗路由是耐久任务对 `POST .../minds-tasks/prepare` →
+  `POST .../minds-tasks/confirm`（八个 task variant 全部接受）：confirm 必须
+  原样回显 prepare 的四个摘要（`prepareRequestSha256`、`requestSha256`、
+  `payloadSha256`、`renderedManifestSha256`）加 `authorityHead` 与单次
+  `confirmationToken`，服务端重演并逐摘要重验后在同一事务建立不可变
+  Preparation + Action，发送只由 API 内 Runner 执行。旧
+  `POST .../trust-lens/explain` 永久 410 `paid_path_moved`，响应体给出替代
+  prepare/confirm 路径。API 进程不读取 Key；Key 值永不进入
   Web、进程环境、日志或数据库。
 
 回环监听本身不足以防浏览器跨站简单表单或 DNS rebinding，因此 Host、Origin 和

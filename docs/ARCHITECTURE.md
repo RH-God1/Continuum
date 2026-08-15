@@ -1,7 +1,7 @@
 # Continuum Architecture
 
-> status: COLOPHON_MVP_LOCAL_OPERABLE + COLOPHON_SEAL_EXPERIMENTAL_LOCAL_OPERABLE_NOT_PRODUCTION + VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE + MINDS_BROKER_PATH_OFFLINE_VERIFIED_HOST_ACL_BLOCKED
-> updated: 2026-08-11
+> status: COLOPHON_MVP_LOCAL_OPERABLE + COLOPHON_SEAL_EXPERIMENTAL_LOCAL_OPERABLE_NOT_PRODUCTION + VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE + MINDS_DURABLE_TASK_PATH_LANDED_FIRST_CANARY_EXPIRED_WITHOUT_SEND
+> updated: 2026-08-15
 
 ## 1. 产品边界
 
@@ -34,13 +34,13 @@ Counterparty Signature、Independent Transparency Receipt 或生产 Seal。
 | `packages/colophon` | REQUIRED | UNIT_VERIFIED | Artifact/Capsule/Context 摘要、私有上下文单调收窄、谱系状态机、重放与 recall 分类；无网络/Key/SQLite |
 | `packages/colophon-seal` | REQUIRED_EXPERIMENTAL | LOCAL_OPERABLE_NOT_PRODUCTION | 实验 Canonical Claim、域分离 Commitment、Ed25519 证据、角色策略、Merkle/Checkpoint、签名 Receipt/Status、纯数据 Bundle 与逐属性 Verifier；无网络/SQLite/私钥持久化 |
 | `packages/continuum-memory-domain` | REQUIRED | UNIT_VERIFIED | 证据绑定、状态机、冲突候选、召回防火墙、诚实和入选规则 |
-| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v13 记忆/Colophon 权威、Seal 验证观察、独立 Workspace 操作者绑定、审计／回执、Personal Trust Lens explanation、Workspace-scoped agency 投影、事务、重放、完整性和 Anchor 绑定准入 |
+| `packages/storage-sqlite` | REQUIRED | INTEGRATED | Schema v14 记忆/Colophon 权威、Seal 验证观察、独立 Workspace 操作者绑定、审计／回执、Personal Trust Lens explanation、Workspace-scoped agency 投影、事务、重放、完整性和 Anchor 绑定准入 |
 | `packages/minds-adapter` | FOUNDATIONAL | CONTRACT_VERIFIED | 第一方 HTTP/Broker Transport、Alias、隐私出站、持久准入、固定操作短期授权、预算、回复恢复与严格输出验证 |
 | `packages/bazaar-trust-lens` | BENEFICIAL | LOCAL_OPERABLE_READONLY_CATALOG_VERIFIED | 公开 Bazaar 的只读候选能力尽调、证据分层、独立报告与本地 delta；不进入记忆权威或 Equip 路径 |
 | `packages/controller` | REQUIRED | INTEGRATED | Capture、审阅／裁决、Grounded Recall、Colophon/Seal 模型外计划与 human-only Gate、Continue Work、Attention、Promotion、Live Gates，以及选择性上下文的 Personal Trust Lens 编排／重放 |
 | `packages/agency` | REQUIRED | UNIT_VERIFIED | 确定性智能体引擎：约束图、上下文编译、计划推导、授权解析、影响传播、双向可靠性 |
 | `packages/reconciliation` | FOUNDATIONAL | UNIT_VERIFIED | 用量对账与原生记忆置换观测的本地半环 |
-| `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；Colophon preview/prepare/execute 零 Minds；Seal verify 只读、导入经精确确认且列表不返回 Bundle/Trust Key；公开 Trust Lens 永远可用，Broker/身份/预算齐备时仅增加一个两步精确确认的 `explanation` 消耗接口；API 进程不持有 Key；信号驱动优雅停机 |
+| `apps/api` | REQUIRED | LOCAL_OPERABLE | 127.0.0.1 HTTP 组合入口；Colophon preview/prepare/execute 零 Minds；Seal verify 只读、导入经精确确认且列表不返回 Bundle/Trust Key；公开 Trust Lens 永远可用；唯一付费路径是耐久 Minds 任务 `/minds-tasks/prepare` → `/minds-tasks/confirm`（八个 task variant，详见 §6），旧 `/trust-lens/explain` 固定 410 `paid_path_moved`；API 进程不持有 Key；信号驱动优雅停机 |
 | `apps/web` | REQUIRED | LOCAL_OPERABLE | Creator Colophon Page + Seal Laboratory + Continuity Desk；真实本地 API、精确确认、Provider unknown、实验 Profile 与法律 claim 边界持续可见 |
 | `apps/colophon-verifier` | REQUIRED_EXPERIMENTAL | LOCAL_OPERABLE_NOT_INDEPENDENT_IMPLEMENTATION | 无网络/私钥/SQLite 的分离 CLI，精确 canonical file + 外部 Trust Store；复用同一核心，只提供进程边界 |
 | `apps/desktop` | REQUIRED（桌面落地目标） | LOCAL_OPERABLE | `Continuum.app` 薄壳启动器：读取非秘密身份记录，启动/打开/停止本地面；不读秘密、不复制数据 |
@@ -235,7 +235,7 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
 规则 Worker 不是任意写入主体。`attention.emit` 必须由已注册的 ruleId／version
 确定性推导完全相同的 Card；规则内容或版本漂移会作废执行。
 
-## 5. SQLite v12、重放与外部日志头锚点
+## 5. SQLite v14、重放与外部日志头锚点
 
 主库保存：
 
@@ -267,6 +267,13 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
   `maxUses`；
 - `trust_lens_explanations`（v8）：完整上下文、结构化非权威解释和调用收据的
   digest-bound 只追加记录；每行与一条 `COMPLETED explanation` 审计双向配对；
+- `workspace_operator_bindings`（v13）：独立于 Minds 座席的 Workspace 操作者
+  只追加绑定链；live 对已于 2026-08-11 由 v12 干净切换建立（旧对按原字节归档）；
+- `minds_task_preparations`、`minds_task_control_events`、
+  `minds_task_notification_events`、`minds_operational_results`（v14）：耐久
+  Minds 任务的不可变已确认 Preparation、append-only 暂停/继续/再检查控制事件、
+  终态通知 outbox 与操作性结果，并为 durable-task creation 引用增加
+  impact-lineage 开库不变量（v13 兼容读 + 显式 v13→v14 迁移）；
 - Colophon 每个 proposal 的完整有序事件批次与一条成功、capability-matched Gate
   Receipt 双向配对；多事件贡献和边界变化不允许部分提交。
 
@@ -281,9 +288,9 @@ Gate 的三个阶段具有独立且相互绑定的摘要：
 Workspace Head Vector、摘要和只追加 Checkpoint。首次 bootstrap 必须显式声明已经有
 验证过的恢复基线；以后缺锚、实例不匹配、Head 倒退或向量不符都失败关闭。
 
-当前 v4 Anchor 载荷覆盖 Schema v13 的全部已登记 authority journals，包括独立
-Workspace 操作者绑定；v1—v3 Anchor 按各自较窄范围如实上报，不能被描述成当前
-全覆盖。该设计不抵抗能同时替换主库与
+当前 v5 Anchor 载荷覆盖 Schema v14 的全部已登记 authority journals，包括独立
+Workspace 操作者绑定与耐久 Minds 任务权威；v1—v4 Anchor 按各自较窄范围如实上报，
+不能被描述成当前全覆盖。该设计不抵抗能同时替换主库与
 Anchor 的管理员，也不是远程 WORM。跨设备恢复依赖 `BACKUP_MANIFEST.md` 中的验证
 快照。
 
@@ -317,6 +324,9 @@ settled Action、Observation 与通知 outbox）→ Task Inbox 投影。旧同�
 静态门禁 `tests/minds-single-sender.test.ts` 强制生产源码恰好一个
 `sendMessage` 调用点（Runner）。付费尝试上限默认 0（`PAID_MINDS_DISABLED`），
 由 `CONTINUUM_MINDS_PAID_ATTEMPT_CAP`（0–8）显式配置并逐 Preparation 记录。
+桌面启动器（`apps/desktop/launcher-template.zsh`）是该变量跨 `env -i` 的唯一
+携带者：校验 0–8、非法值失败关闭，并连同 `HOME` 一起传入双击启动的 API 进程
+（Broker Socket 因此可解析）。
 
 发送与结算之间的崩溃由耐久状态恢复：`STARTED` 落盘即永久禁止该 effect key 的
 第二次 POST，重启后 Runner 只做 GET 归属与幂等 finalizer（崩溃矩阵由

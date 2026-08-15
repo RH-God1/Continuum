@@ -388,8 +388,20 @@ export const selectMindsEgressContext = (
     selectedParents.map(({ memoryId }) => memoryId),
   );
   return Object.freeze({
+    // Globally sorted by memoryId: the confirmed-preparation schema requires
+    // selectedMemoryBindings to equal the sorted allowedMemoryIds position by
+    // position, and a mixed exact+parent selection concatenated in lane order
+    // could never satisfy that at confirm time.
     selected: Object.freeze(
-      [...selectedExact, ...selectedParents].map(bindMemoryVersion),
+      [...selectedExact, ...selectedParents]
+        .sort((left, right) =>
+          left.memoryId < right.memoryId
+            ? -1
+            : left.memoryId > right.memoryId
+              ? 1
+              : 0,
+        )
+        .map(bindMemoryVersion),
     ),
     unselectedExactCandidates: candidateSet(
       exact.filter(({ memoryId }) => !selectedExactIds.has(memoryId)),

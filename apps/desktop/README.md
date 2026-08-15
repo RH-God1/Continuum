@@ -30,12 +30,19 @@
 
 ## 边界
 
-- 不读取、不接触 Minds Builder API Key；因此双击启动仍能真实运行公开 Bazaar、
-  确定性报告、完整本地 Colophon 和 Trust Lens prepare，但 Ask Mind 按钮保持禁用。
-  Colophon 的人工 Capsule/谱系路径始终不需要 Key；以受信任服务端环境注入 Key 后
-  启动同一个 API main 才会开放两步精确确认的 explanation 路径。ADR-007 已批准并
-  单独实现 Codex／Claude Code 的 GET-only Secret Broker，但它没有接入桌面 API、
-  没有付费方法，也不构成让本薄壳读取 Keychain 的授权。
+- 不读取、不接触 Minds Builder API Key；双击启动能真实运行公开 Bazaar、确定性
+  报告、完整本地 Colophon 与 Trust Lens prepare。Ask Mind 不再按 Key 配置禁用：
+  付费任务经 Web 的耐久 `/minds-tasks/prepare → confirm` 两步发起，可用性在
+  prepare 时发现（Mind／操作者／Broker 等前置缺失时以诚实的 503 code 说明）。
+  任何路径都不会把 Key 注入 API 进程环境——真实调用只经 ADR-007 的原生
+  Secret Broker，而该 Broker 已接入桌面 API：六项固定只读 GET，外加
+  `conversation.create`／`message.send` 两项受准入门（短时、精确参数摘要绑定
+  票据）约束的 POST。Key 只存在于 Broker 进程内；本薄壳仍无权读取 Keychain，
+  Colophon 的人工 Capsule/谱系路径始终不需要 Key。
+- 付费尝试上限经启动器携带：`CONTINUUM_MINDS_PAID_ATTEMPT_CAP` 由启动器校验
+  （只接受 0–8 的单个整数，非法值失败关闭）后随 `env -i` 白名单进入双击启动
+  的 API 进程；启动器同时携带 `HOME`，Broker Socket 由此可解析。未设置时不
+  携带，API 按缺省 0（`PAID_MINDS_DISABLED`）付费禁用。
 - 拒绝停止端口上不是 Continuum API 入口的进程；不删除任何数据。
 - 仓库未构建（`apps/api/dist` 缺失）时失败关闭并给出 `corepack pnpm check`
   修复指引，不在 GUI 语境下自动构建。

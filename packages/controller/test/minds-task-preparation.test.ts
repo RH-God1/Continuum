@@ -124,6 +124,11 @@ const variants = [
     candidateKind: 'app',
     candidateId: 'candidate-1',
     candidateFingerprint: `sha256:${'b'.repeat(64)}`,
+    question: 'Does this candidate fit how I currently work?',
+    temporaryContext: 'Evaluating tools for the current handoff round only.',
+    scopePath: '/project',
+    selectedExactBindings: null,
+    selectedParentBindings: [],
   },
   {
     taskVariant: 'explanation.memory_conflict',
@@ -488,5 +493,100 @@ describe('deterministic Minds task preparation', () => {
         publicEvidence: null,
       }),
     ).toThrow();
+  });
+});
+
+describe('personal Trust Lens preparation carries the restored personal layer', () => {
+  const trustRequest = variants[3];
+  const trustInput = {
+    workspaceId: WORKSPACE,
+    mindId: MIND,
+    request: trustRequest,
+    responseNonce: NONCE,
+    evaluatedAt: TIME,
+    authorityHead: HEAD,
+    snapshot,
+    conflictContext: null,
+    publicEvidence: { candidateId: 'candidate-1', report: { publicScore: 0.8 } },
+  };
+
+  it('discloses question, statement, and the exact selected memories', () => {
+    const preview = prepareMindsTask(trustInput);
+    const disclosure = preview.presentation.disclosure as Record<string, unknown>;
+    expect(disclosure['question']).toBe(trustRequest.question);
+    expect(disclosure['temporaryContext']).toBe(trustRequest.temporaryContext);
+    expect(disclosure['personalMemoryCount']).toBe(1);
+    expect(preview.selectedMemoryBindings.map(({ memoryId }) => memoryId)).toEqual(
+      [MEMORY],
+    );
+    expect(preview.canonicalProviderRequest.allowedMemoryIds).toEqual([MEMORY]);
+    const privateInput = preview.canonicalProviderRequest.privateInput as {
+      readonly personalContext: readonly Record<string, unknown>[];
+    };
+    expect(privateInput.personalContext.map((entry) => entry['contextId'])).toEqual([
+      'ctx.operator.question',
+      'ctx.operator.statement',
+      `ctx.memory.${MEMORY}`,
+    ]);
+    const memoryEntry = privateInput.personalContext[2] as Record<string, unknown>;
+    expect(memoryEntry['canonicalClaim']).toBe(activeMemory.canonicalClaim);
+    expect(memoryEntry['version']).toBe(activeMemory.version);
+    // Bounded projection only — the full authority record (conflictKey,
+    // epistemicMode, timestamps) must not ride into the paid payload.
+    expect(memoryEntry['conflictKey']).toBeUndefined();
+    expect(memoryEntry['epistemicMode']).toBeUndefined();
+  });
+
+  it('binds the personal layer into payloadSha256: a different question is a different payload', () => {
+    const first = prepareMindsTask(trustInput);
+    const second = prepareMindsTask({
+      ...trustInput,
+      request: { ...trustRequest, question: 'A materially different question?' },
+    });
+    expect(first.payloadSha256).not.toBe(second.payloadSha256);
+    // And the two payloads stay distinct even though candidate, evidence,
+    // and memory selection are identical (the collision direction).
+    expect(first.requestSha256).not.toBe(second.requestSha256);
+  });
+
+  it('a zero-personal request still prepares with an explicitly empty personal layer', () => {
+    const preview = prepareMindsTask({
+      ...trustInput,
+      request: {
+        ...trustRequest,
+        question: null,
+        temporaryContext: null,
+        selectedExactBindings: [],
+      },
+    });
+    const disclosure = preview.presentation.disclosure as Record<string, unknown>;
+    expect(disclosure['question']).toBeNull();
+    expect(disclosure['personalMemoryCount']).toBe(0);
+    expect(preview.canonicalProviderRequest.allowedMemoryIds).toEqual([]);
+    expect(
+      (preview.canonicalProviderRequest.privateInput as {
+        readonly personalContext: readonly unknown[];
+      }).personalContext,
+    ).toEqual([]);
+  });
+
+  it('refuses a stale explicit memory binding instead of silently egressing the current bytes', () => {
+    expect(() =>
+      prepareMindsTask({
+        ...trustInput,
+        request: {
+          ...trustRequest,
+          selectedExactBindings: [
+            {
+              memoryId: MEMORY,
+              version: activeMemory.version + 1,
+              scopePath: activeMemory.scopePath,
+              recordSha256: `sha256:${'c'.repeat(64)}`,
+              utf8Bytes: 64,
+            },
+          ],
+        },
+      }),
+    ).toThrow(/EGRESS_BINDING_STALE|EGRESS_BINDING_INELIGIBLE/u);
   });
 });

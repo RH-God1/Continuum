@@ -9,7 +9,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 
 `COLOPHON_MVP_LOCAL_OPERABLE` + `COLOPHON_SEAL_ASSURANCE_V0_2_LOCAL_OPERABLE` +
 `VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE` +
-`PERSONAL_TRUST_LENS_LOCAL_OPERABLE_BROKER_READY_HOST_ACL_BLOCKED`（此前状态
+`MINDS_DURABLE_TASK_PATH_LANDED_FIRST_CANARY_EXPIRED_WITHOUT_SEND`（此前状态
 `BAZAAR_TRUST_LENS_V0_1_LOCAL_OPERABLE`、`CONTINUITY_DESK_LANDED` 与
 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
 
@@ -46,7 +46,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - 第一方 Memory Kernel：严格 Plain JSON、Canonical JSON、SHA-256、只追加事件链；
 - Zod 合同与 Memory Domain：Source、Proposal、Evidence、Memory、Grounding、
   Simulation、Commitment、Conflict 与 Reconciliation；
-- SQLite Schema v13：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
+- SQLite Schema v14：权威事件、投影重放、Minds 审计、Grounded 回执、Gate
   回执、模拟、注意力事件、可信时钟限速账本、不可变实例身份，以及与
   `COMPLETED explanation` 审计原子配对的只追加 Personal Trust Lens 解释记录；
   v9 将可重建的 agency 最新态投影主键收窄到 Workspace，避免跨 Workspace
@@ -56,6 +56,9 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
   身份摘要，不把结果升级成项目真相；v12 新增外部 Journal Anchor 绑定的只追加
   准入记录，数据库一旦显式绑定就不能在省略 Anchor 时继续写入；v13 新增独立于
   Minds 座席的 Workspace 操作者只追加绑定链，并收紧可重建 agency 投影的状态约束；
+  v14 新增耐久 Minds 任务四表（不可变 Preparation、append-only 控制事件、终态
+  通知 outbox、操作性结果）与 durable-task creation 的 impact-lineage 开库
+  不变量，保留 v13 兼容读并提供显式 v13→v14 迁移；
 - 仓库外日志头锚点：真实本地库已绑定到
   `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`，
   每次最外层权威事务与锚点在同一 SQLite 事务边界内推进；
@@ -69,13 +72,16 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
   observable-surface fingerprint、本地报告 delta，以及无脚本/无外部资源的独立
   HTML 报告；它不 Equip、不批准能力，也不是安全认证；
 - Personal Trust Lens：在上述确定性报告之后，由所有者选择同 Workspace 的 active
-  human-approved 记忆和本次临时陈述；prepare 只生成精确出站清单，最终按钮再次验证
-  候选表面与两个 SHA-256 后才允许一次 `explanation` 调用。结构化 Mind 结果只引用
+  human-approved 记忆和本次临时陈述；付费解释经耐久 Minds 任务两步完成——
+  `/minds-tasks/prepare` 展示精确出站清单与摘要，`/minds-tasks/confirm` 回显四个
+  摘要 + `authorityHead` + 单次 token 后由 API 内 Runner 恰好一次发送，结果进入
+  Task Inbox。结构化 Mind 结果只引用
   已发送 evidence/context，作为非权威解释原子入库并按 requestId 回放；不 Equip、
   不审批记忆、不改变确定性报告；
 - 127.0.0.1 API 与无外部依赖 Web 产品面：Host/Origin/JSON 媒体类型防护，
   所有权威写入仍经过 Proposal Gate；状态响应不含数据库／锚点绝对路径；公开
-  Trust Lens 无 Key 可用，只有服务端完整配置后才暴露一个两步确认的 Ask Mind 路径；
+  Trust Lens 无 Key 可用；Ask Mind 面板不再按 Key 配置隐藏，可用性在 prepare 时
+  发现（缺 Mind／操作者／Broker 等前置时以诚实的 503 code 说明）；
   Colophon 的准备缓存有界且只驻留进程内，执行时重验 Workspace、展示摘要、
   确认期限和权威状态切片；
 - 用量与原生记忆置换对账的本地半环；

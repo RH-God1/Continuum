@@ -93,7 +93,11 @@ test('Minds Broker invoker separates read and admitted-effect lanes', async () =
       arguments: { alias: 'alias', messageText: 'hello' },
       authorization,
     },
-    { socketPath: '/private/tmp/continuum-broker.sock', timeoutMs: 35_000 },
+    // The execute lane carries the owner-presence deadline: the native
+    // daemon may wait up to 120 s for Touch ID before its 20 s upstream
+    // call, and the 2026-08-15 delivery showed 35 s forcing an avoidable
+    // unknown→recovery round trip (LIMITATIONS 158). Reads stay at 35 s.
+    { socketPath: '/private/tmp/continuum-broker.sock', timeoutMs: 150_000 },
   ]);
 });
 

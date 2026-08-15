@@ -293,3 +293,35 @@ describe('durable Minds task HTTP API', () => {
     });
   });
 });
+
+describe('paid-egress candidate listing', () => {
+  it('lists eligible memory bindings read-only, without paid-channel gating', async () => {
+    // Deliberately no cap option: candidates must be listable even while the
+    // paid channel itself is disabled (cap 0), because the picker is how the
+    // owner composes a request they may authorize later.
+    const base = await start();
+    const listing = await get(
+      base,
+      ws(WORKSPACE, '/minds-tasks/egress-candidates?scopePath=%2F'),
+    );
+    expect(listing.status).toBe(200);
+    expect(listing.body.protocol).toBe('continuum.minds-egress-candidates.v1');
+    expect(listing.body.scopePath).toBe('/');
+    expect(listing.body.exact).toEqual([]);
+    expect(listing.body.parents).toEqual([]);
+    expect(listing.body.exactTotalCount).toBe(0);
+    expect(listing.body.authorityHead).toEqual(
+      expect.objectContaining({ sequence: expect.any(Number) }),
+    );
+  });
+
+  it('refuses a malformed scopePath instead of guessing', async () => {
+    const base = await start();
+    const listing = await get(
+      base,
+      ws(WORKSPACE, '/minds-tasks/egress-candidates?scopePath=no-leading-slash'),
+    );
+    expect(listing.status).toBe(400);
+    expect(listing.body.error).toBe('invalid_request');
+  });
+});

@@ -110,6 +110,22 @@ export function pathContainsSeveredName(path: string): boolean {
   return SEVERED_NAME_PATTERN.test(path);
 }
 
+/**
+ * ADR-004 severs the predecessor name from PRODUCT artifacts — code,
+ * configuration, scripts, tests, docs, generated output. The live authority
+ * database is none of those: it stores third-party bytes verbatim under
+ * append-only rules, and a Mind's free-text reply may lawfully mention any
+ * name it remembers. The first real paid delivery (2026-08-15, LIMITATIONS
+ * 158) stored exactly such a reply; rewriting or blocking it would falsify
+ * the authority record the whole product exists to keep honest. Only the
+ * live authority pair's payload bytes are exempt — their file NAMES stay
+ * fully enforced above, and every other live-data file (identity, config)
+ * remains content-scanned.
+ */
+export function isSeveredNameContentExempt(relativePath: string): boolean {
+  return /^data\/live\/[^/]+\.sqlite(?:-wal|-shm)?$/u.test(relativePath);
+}
+
 export function localDependencyEscapesRepository(
   repositoryRoot: string,
   dependency: string,
@@ -428,12 +444,12 @@ export function auditRepositoryBoundaryReport(
           'file content contains a direct reference to an external source repository',
         );
       }
-      if (content.severedName) {
+      if (content.severedName && !isSeveredNameContentExempt(rel)) {
         reportMarker(
           scope,
           rel,
           'SEVERED_NAME_PRESENT',
-          'file content contains the severed predecessor name; only the sanctioned frozen wire literal is exempt',
+          'file content contains the severed predecessor name; only the sanctioned frozen wire literal and live authority database payload bytes are exempt',
         );
       }
     } catch (error) {

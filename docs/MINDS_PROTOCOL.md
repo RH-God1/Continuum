@@ -1,7 +1,7 @@
 # Continuum Minds Protocol
 
-> status: HISTORICAL_LIVE_CONTRACT_VERIFIED; CURRENT_BROKER_PATH_OFFLINE_VERIFIED_HOST_ACL_BLOCKED
-> reviewed_at: 2026-08-11
+> status: HISTORICAL_LIVE_CONTRACT_VERIFIED; CURRENT_DURABLE_TASK_PATH_LANDED_FIRST_CANARY_EXPIRED_WITHOUT_SEND
+> reviewed_at: 2026-08-15
 > transport: 第一方 Adapter + 原生固定操作 Secret Broker（ADR-003、ADR-007）
 
 ## 1. 权威边界
@@ -83,6 +83,45 @@ FAILED 审计。治理与固定服务授权见
 `docs/adr/ADR-012-prepared-minds-task-runtime-authorization.md`，完整设计见
 `docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md`。
 
+#### 发送窗口与重试
+
+确认即开启发送窗口：`sendBy` 由 `confirmedAt + safetyPolicy.maxSendDelayMs`
+推出，`maxSendDelayMs` 上限 600 000 ms（即 confirmedAt 起 ≤10 分钟）。Runner
+预检不通过时任务停在 `preflight_waiting`，reason code 只有三个：
+`PREFLIGHT_UNAVAILABLE`（身份／conversation／history 读不可用）、
+`BALANCE_BELOW_FLOOR`（余额低于下限）、`HISTORY_SNAPSHOT_UNUSABLE`（pre-send
+history 快照不可用）。重试节奏由 `safetyPolicy.preflightRetryMs`（固定
+30 000 ms）驱动，并由 `mindsTaskPreflightRetryDelayMs` 收紧在 `sendBy` 之内
+（floor 250 ms）——窗口临近耗尽时不会再等一整拍。窗口耗尽即
+`dispatch_expired`（`SEND_WINDOW_EXPIRED`），这是终态：零发送、零消耗、不可
+恢复；补救是用**新的 requestId** 重新 prepare/confirm，不是重开旧 Action。
+到期终态由存活的 Runner 写入；Runner 只存在于 API 进程内，若进程或其唤醒循环
+在窗口内停止运行，`dispatch_expired` 由**下一次 API 启动**的启动扫描补写，
+终态时间戳因此可能显著晚于 `sendBy`（2026-08-14 首个真实 canary 晚了约
+3 小时，见 `docs/LIMITATIONS.md` 第 156 条）。
+
+#### Broker 错误合同
+
+原生 Broker 对上游 Provider 失败只上报 `errorCode: UPSTREAM_HTTP_<status>`，
+响应正文从不跨越 Socket。Adapter 只把状态码语义无歧义的五个规范化为与直连
+HTTP 客户端一致的 canonical code：401→`unauthorized`、403→`forbidden`、
+404→`not_found`、409→`conflict`、429→`rate_limit`。五个之外的状态码在
+Socket 两侧不可进一步区分，如实以 `broker_upstream_http_<n>` 呈现，不做猜测性
+归类。该映射缺失时，全新 conversation 的良性 history 404 读不成“已证实不
+存在”，会被当成 `PREFLIGHT_UNAVAILABLE`（2026-08-14 首个真实 canary 因此
+失去发送资格：Broker 审计只记录了两轮预检，重试循环随后静默终止，
+`dispatch_expired` 由下一次 API 启动补写，零发送——完整证据链与验证状态见
+`docs/LIMITATIONS.md` 第 156 条；该映射已在 2026-08-15 第二次 canary 中
+真实验证，见第 158 条）。
+
+超时分层：invoker 对只读操作保持 35 秒；对 execute 通道（`message.send`／
+`conversation.create`）给 150 秒——原生 Broker 在 execute 通道会先等待
+所有者在场（Touch ID，上限 120 秒）再发起 20 秒上游调用，单一短超时会把
+可带内完成的发送错推入 `COMPLETION_UNKNOWN`→恢复（2026-08-15 首次真实
+投递即如此：send 在本地等待放弃后 90 秒于 Broker 侧以 200 完成，恢复循环
+按设计取回已验证回复，全程零重复发送，见 `docs/LIMITATIONS.md` 第
+158 条）。显式 timeoutMs 选项仍约束所有通道。
+
 ### 3.2 旧同步合同（已关闭，仅供解读历史审计）
 
 生成任务必须携带协议版本、任务、严格 JSON Schema、正确示例、私有输入、允许／
@@ -134,7 +173,11 @@ POST 的连接级异常一律不重试——远端可能已接收消息，重试
 共享 `conversation` 线程意味着 Mind 能看见旧轮次。Nonce 能绑定当前请求，不能把
 远端历史变成密码学消息队列；`aliasHistoryFingerprintBefore` 仅记录本轮水位位置。
 
-## 5. Audited Introduce
+## 5. Audited Introduce（已关闭·历史）
+
+> 2026-08-13 起本节为历史：introduce 已并入第 3.1 节耐久任务路径（task variant
+> `followup.operator_message`），旧 CLI `introduce` 子命令固定回答
+> `paid_path_moved`。以下保留用于解读既有审计。
 
 历史 live 首次连接证明：常驻 Mind 会合理拒绝未引荐系统。`introduce` 因此不是
 普通未记录消息，而是受控的 operator message：
@@ -148,17 +191,23 @@ POST 的连接级异常一律不重试——远端可能已接收消息，重试
 
 ## 6. Live 入口与凭据边界
 
-`scripts/live-minds.ts` 是完整操作者 Minds 操作面；本地 Web/API 只增加 Personal
-Trust Lens 的单一 `explanation` 路径，不开放其余付费能力。CLI 当前主要命令：
+`scripts/live-minds.ts` 是完整操作者 Minds 操作面；本地 Web/API 的付费入口是
+第 3.1 节的耐久任务协议（`/minds-tasks/prepare` → `/minds-tasks/confirm`），
+八个 task variant 全部接受，不再是单一 `explanation` 路径。CLI 当前主要命令：
 
 - `doctor`：只读 Mind、余额、本地库／锚点和悬空审计预检，零 Cognition；
-- `introduce`：有审计和持久上限的单次引荐；
-- `capture-once`／`recall-once`：单次提取或有依据回答；
-- `continue-work`：`--stub` 为本地零消耗，live 模式需要同意；
+- `task --request-stdin`：唯一付费入口——经回环 API prepare/confirm 一条耐久
+  Minds 任务（私有请求只走 stdin 重定向，本终端以 `SEND <摘要末 12 位>` 确认，
+  发送只由 API 内 Runner 执行，结果进入 Task Inbox）；
+- `binding`：座席绑定登记与查看；
+- `settle-unknown`：操作员两步确认的 UNKNOWN 结算，只发只读 GET、零消耗；
+- `capture-once`／`recall-once`／`introduce`／`displacement-probe` 与不带
+  `--stub` 的 `continue-work`：旧同步付费子命令已关闭，固定回答
+  `paid_path_moved` 并给出精确替代 task variant；`continue-work --stub`
+  仍为本地零消耗；
 - `pending`／`review`／`simulations`／`attention`／`attention-act`／`promote`：
   本地数据库操作；
-- `reconcile`：平台只读 usage／credits 与本地账本对照；
-- `displacement-probe`：真实原生记忆探针，产生消耗。
+- `reconcile`：平台只读 usage／credits 与本地账本对照。
 
 本地身份与门禁环境至少包含：
 
@@ -171,14 +220,18 @@ CONTINUUM_OPERATOR_USER_ID
 
 Key 只存在于 macOS Keychain，并且当前已安装 Broker 必须是该条目的唯一受信
 读取应用；它不得进入 API/CLI 环境、Web、Git、日志、回执、测试夹具或聊天。
-`CONTINUUM_SECRET_BROKER_SOCKET` 可覆盖默认 Socket，但必须是绝对路径。所有消耗
-命令要求 `--consent-cognition-spend`；Grounded Memory 出站还必须先打印
-ID／字节数／精确 payloadSha256，再以
-`--consent-memory-egress` 绑定该摘要。悬空 STARTED 必须由操作员逐条确认后才能重试。
+`CONTINUUM_SECRET_BROKER_SOCKET` 可覆盖默认 Socket，但必须是绝对路径。付费消耗
+的同意在耐久两步内完成：prepare 先返回精确出站 manifest 与摘要，confirm 在本
+终端以 `SEND <摘要末 12 位>` 绑定该精确内容；旧的 `--consent-cognition-spend`／
+`--consent-memory-egress` 标志已随同步子命令一并关闭。悬空 STARTED 永不重发，
+只走 GET-only 恢复与操作员 `settle-unknown` 结算。
 
-API 的 Trust Lens 路径还要求 prepare 产生的单次 token、payload SHA-256 与展示
-SHA-256；服务端在任何 Provider 调用前消费 token，只在该精确 context 的执行期间
-开放授权窗口。Adapter 在持久 STARTED 之后把 interaction、Workspace、task、请求
+API 的付费确认走耐久任务两步：`/minds-tasks/prepare` 返回精确 manifest 与全部
+摘要（零权威写入、零外发）；`/minds-tasks/confirm` 必须原样回显四个摘要
+（`prepareRequestSha256`、`requestSha256`、`payloadSha256`、
+`renderedManifestSha256`）加 `authorityHead` 与单次使用的 `confirmationToken`。
+服务端重演 prepare、逐摘要重验未漂移后，才在同一事务建立不可变 Preparation +
+Action，token 随即失效。Adapter 在持久 STARTED 之后把 interaction、Workspace、task、请求
 摘要、出站摘要、固定参数摘要、操作者和不超过十分钟的时窗写入 Broker 授权。
 Broker 对 `conversation.create` 和 `message.send` 再次校验；GET 与外部效果不能互借
 通道。

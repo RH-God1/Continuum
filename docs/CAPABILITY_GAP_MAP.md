@@ -1,7 +1,7 @@
 # Mind 能力缺口 → Continuum 架构映射
 
 > status: design_map_authoritative_for_roadmap_rationale
-> recorded_at: 2026-08-06
+> recorded_at: 2026-08-06（2026-08-15 更新：六合同映射中两处 followup 付费能力已由耐久任务路径建成并入册）
 > source: 用户提供的 Mind 自述（七项架构性缺口），与官方 Minds 文档（Documentation / API Reference / Changelog / Client Library / CLI / Building Skills / Circles，2026-08-06 复读）交叉核对
 
 Mind 自述了七项自身架构缺口。本文件把每一项映射到 Continuum 的对应机制，并标注该机制处于冻结实施顺序中的哪一步。这既是产品定位声明，也是后续步骤不偏航的锚：Continuum 的价值恰好是把这些缺口做成可验证的外部系统，而不是等平台内建。
@@ -39,7 +39,7 @@ Mind 同时列出的"需要用户提供的东西"（明确信息、交互量、�
 | `ContinuumCapabilityManifest` | 生成式注册表补齐输入/输出合同、前置状态、预期持久记录、幂等、失败恢复、`mind 可否请求`（allowedPrincipals）与推导风险等级；同一份目录驱动策略门、属性测试、生成文档与人类界面按钮自述 | `controller/src/capabilities.ts`、`GET /api/capabilities`、`docs/CAPABILITIES.md` | `BUILD_NOW`（已建成） |
 | `MindIntentProposal` | `ProposalEnvelope`：人类点击、Mind 意图、Worker 发射走同一信封；requestId=幂等键、证据 Memory/Source 引用、CAS 投影游标=预期状态绑定；污点由事实重推导（riskHint 不可洗白）；不确定性/理由在任务级结构化输出（concepts 的尊重/挑战/警告、回答的 uncertainty/unsupportedClaims） | `contracts/src/proposal.ts` + 各 Provider 输出合同 | `BUILD_NOW`（既有实现，本轮补映射说明） |
 | `PolicyDecision` | 四裁决 `ALLOW`(≈READ_ONLY_AUTO)/`CONFIRM_REQUIRED`(≈HUMAN_CONFIRMATION_REQUIRED)/`SIMULATION_ONLY`/`FORBIDDEN`；激活记忆/裁决冲突需 owner_human，出站走 CLI 双同意，改权限/装配 Skill/App/加入 Circle/写外部系统没有任何实现路径（结构性禁止） | `contracts/src/proposal.ts`、`controller/src/policy.ts` | `BUILD_NOW`（既有实现） |
-| `ActionOutcomeReceipt` | `ExecutionReceipt` + `gate_receipts`：提案/决策/执行三段摘要绑定、批准内容哈希（渲染上下文）、附加事件清单、失败/作废结果、执行时游标；「把结果回传给 Alias 的受控反馈」是付费动作，保持授权门后（未建） | `contracts`、`storage-sqlite`、桌面回执区 | `BUILD_NOW` + 反馈回传 `USER_DECISION_REQUIRED`（付费） |
-| `ContinuityAttentionItem` | 注册规则确定性派生（review/conflict、commitment_due、simulation_ready、dangling_interaction），经门发射、预算/TTL/复浮/回流排序；卡片触发事实来自事件与规则；`followup` Alias 的解释生成是付费动作，保持授权门后（未建） | `controller/src/attention-rules.ts` + 桌面「现在需要你」 | `BUILD_NOW` + Mind 解释 `USER_DECISION_REQUIRED`（付费） |
+| `ActionOutcomeReceipt` | `ExecutionReceipt` + `gate_receipts`：提案/决策/执行三段摘要绑定、批准内容哈希（渲染上下文）、附加事件清单、失败/作废结果、执行时游标；「把结果回传给 Alias 的受控反馈」已建成为耐久任务变体 `followup.operator_message`（能力 `minds.followup.operator-message`），经 `/minds-tasks/prepare → confirm` 与付费尝试上限门执行 | `contracts`、`storage-sqlite`、桌面回执区 | `BUILD_NOW`（反馈回传已建成并入册；付费仍逐次由所有者授权） |
+| `ContinuityAttentionItem` | 注册规则确定性派生（review/conflict、commitment_due、simulation_ready、dangling_interaction），经门发射、预算/TTL/复浮/回流排序；卡片触发事实来自事件与规则；`followup` Alias 的草稿生成已建成为耐久任务变体 `followup.commitment_draft`（能力 `minds.followup.commitment-draft`），经 `/minds-tasks/prepare → confirm` 与付费尝试上限门执行 | `controller/src/attention-rules.ts` + 桌面「现在需要你」 | `BUILD_NOW`（followup 草稿已建成并入册；付费仍逐次由所有者授权） |
 
 连续性原则核对：检索先于推理（先装配权限过滤的证据投影再调用 Mind）✓；模拟先于权威（Simulation/Draft → 采纳 → 人工审批）✓；错误成为持久反馈（FAILED 审计、失败回执、拒绝理由、supersession 纠正）✓；「明天继续」由事件驱动（无日历调度器；恢复来自未闭合状态/Commitment/事件链，commitment_due 卡）✓；Mind 是持续认知层而非真相库（事件日志唯一权威；原生记忆只被 Probe 观察）✓。

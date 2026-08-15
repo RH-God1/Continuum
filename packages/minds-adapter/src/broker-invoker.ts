@@ -52,10 +52,38 @@ const exactKeys = (
   );
 };
 
-const failureCode = (value: unknown): string =>
-  typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,95}$/u.test(value)
+/**
+ * The Broker reports an upstream provider failure only as
+ * `UPSTREAM_HTTP_<status>` (the body never crosses the socket). Consumers
+ * branch on the ONE canonical Minds error contract that the direct HTTP
+ * client already emits, so the status-unambiguous subset is normalized here;
+ * every other code stays a distinct `broker_*` value. Without this mapping a
+ * fresh conversation's benign history 404 reads as PREFLIGHT_UNAVAILABLE and
+ * a confirmed task burns its whole send window retrying (observed live
+ * 2026-08-14: dispatch_expired with zero started attempts).
+ */
+const CANONICAL_UPSTREAM_STATUS_CODES: Readonly<Record<number, string>> =
+  Object.freeze({
+    401: 'unauthorized',
+    403: 'forbidden',
+    404: 'not_found',
+    409: 'conflict',
+    429: 'rate_limit',
+  });
+
+const failureCode = (value: unknown): string => {
+  if (typeof value !== 'string') return 'broker_failed';
+  const upstream = /^UPSTREAM_HTTP_([0-9]{3})$/u.exec(value);
+  if (upstream !== null) {
+    return (
+      CANONICAL_UPSTREAM_STATUS_CODES[Number(upstream[1])] ??
+      `broker_${value.toLowerCase()}`
+    );
+  }
+  return /^[A-Z][A-Z0-9_]{0,95}$/u.test(value)
     ? `broker_${value.toLowerCase()}`
     : 'broker_failed';
+};
 
 const transportFailureCode = (error: unknown): string => {
   const raw = error instanceof Error ? error.message : '';
@@ -80,7 +108,15 @@ export const createMindsBrokerInvoker = (options: {
   readonly createError: (input: BrokerTransportErrorInput) => Error;
   readonly timeoutMs?: number;
 }): ((input: BrokerInvocationInput) => Promise<BrokerInvocationResult>) => {
-  const timeoutMs = options.timeoutMs ?? 35_000;
+  const readTimeoutMs = options.timeoutMs ?? 35_000;
+  // The execute lane (message.send / conversation.create) can legitimately
+  // take far longer than a read: the native daemon waits up to 120 s for
+  // owner presence (SecretBroker.swift maximumOwnerPresenceWaitSeconds)
+  // before its 20 s upstream HTTP call even starts. The 2026-08-15 canary's
+  // send resolved 90 s after STARTED while this invoker had given up at
+  // 35 s, forcing an avoidable COMPLETION_UNKNOWN → recovery round trip.
+  // An explicit timeoutMs option still bounds every lane (tests rely on it).
+  const executeTimeoutMs = options.timeoutMs ?? 150_000;
   return async (invocation) => {
     const action =
       invocation.effect === 'read_only' ? 'channel.call' : 'channel.execute';
@@ -98,7 +134,10 @@ export const createMindsBrokerInvoker = (options: {
         },
         {
           socketPath: options.socketPath,
-          timeoutMs,
+          timeoutMs:
+            invocation.effect === 'read_only'
+              ? readTimeoutMs
+              : executeTimeoutMs,
           ...(invocation.signal === undefined
             ? {}
             : { signal: invocation.signal }),

@@ -265,3 +265,39 @@ test('makes excluded dependency trees visible in the audit report', () => {
     );
   });
 });
+
+test('exempts live authority database payload bytes but nothing else around them', () => {
+  withScratchRepository((repositoryRoot) => {
+    mkdirSync(join(repositoryRoot, 'data', 'live'), { recursive: true });
+    // A Mind's free-text reply stored verbatim in the append-only authority
+    // pair may lawfully mention the predecessor (first real delivery,
+    // LIMITATIONS 158). The payload bytes are exempt while a sibling
+    // configuration file and a severed file NAME under the same directory
+    // stay fully enforced.
+    writeFileSync(
+      join(repositoryRoot, 'data', 'live', 'continuum.sqlite'),
+      `SQLite format 3  reply mentions ${severedName} verbatim`,
+    );
+    writeFileSync(
+      join(repositoryRoot, 'data', 'live', 'continuum.sqlite-wal'),
+      `wal frame carrying ${severedName}`,
+    );
+    writeFileSync(
+      join(repositoryRoot, 'data', 'live', 'live-identity.json'),
+      JSON.stringify({ note: severedName }),
+    );
+    writeFileSync(
+      join(repositoryRoot, 'data', 'live', `${severedName}-export.sqlite`),
+      'name violation lives in the path, not the bytes',
+    );
+
+    const severedFindings = auditRepositoryBoundary(repositoryRoot)
+      .filter((entry) => entry.code === 'SEVERED_NAME_PRESENT')
+      .map(({ path }) => path)
+      .sort();
+    assert.deepEqual(severedFindings, [
+      `data/live/${severedName}-export.sqlite`,
+      'data/live/live-identity.json',
+    ]);
+  });
+});

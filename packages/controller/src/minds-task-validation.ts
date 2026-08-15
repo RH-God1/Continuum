@@ -62,12 +62,43 @@ const WrappedPrivateInputSchema = z
   })
   .strict();
 
+const TrustLensPersonalContextEntrySchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      contextId: z.literal('ctx.operator.question'),
+      kind: z.literal('question'),
+      text: z.string().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      contextId: z.literal('ctx.operator.statement'),
+      kind: z.literal('temporary_context'),
+      text: z.string().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      contextId: z.string().regex(/^ctx\.memory\..+$/u),
+      kind: z.literal('personal_memory'),
+      memoryId: z.string().min(1),
+      version: z.number().int().positive(),
+      type: z.string().min(1),
+      subject: z.string().min(1),
+      canonicalClaim: z.string().min(1),
+      scopePath: z.string().min(1),
+    })
+    .strict(),
+]);
+
 const TrustLensPrivateInputSchema = z
   .object({
     candidateKind: z.enum(['app', 'skill']),
     candidateId: z.string().min(1),
     candidateFingerprint: z.string().min(1),
     publicEvidence: z.record(z.string(), z.unknown()),
+    /** Absent on pre-restoration preparations, which carried no personal layer. */
+    personalContext: z.array(TrustLensPersonalContextEntrySchema).optional(),
   })
   .strict();
 
@@ -201,6 +232,24 @@ export const validateMindsTaskDomainResult = (
         request.privateInput,
       );
       if (!input.success) throw new MindsTaskPreparationCorruptError('trust lens disclosure does not match its contract');
+      // The personal disclosure entries are our own preparation output:
+      // duplicate contextIds, a memory contextId that does not encode its
+      // memoryId, or a memory outside the confirmed allowlist are local
+      // authority corruption, never a Provider fault.
+      const personalContext = input.data.personalContext ?? [];
+      const contextIds = personalContext.map((entry) => entry.contextId);
+      const allowedContextIds = new Set(contextIds);
+      if (
+        allowedContextIds.size !== contextIds.length ||
+        personalContext.some(
+          (entry) =>
+            entry.kind === 'personal_memory' &&
+            (entry.contextId !== `ctx.memory.${entry.memoryId}` ||
+              !allowed.has(entry.memoryId)),
+        )
+      ) {
+        throw new MindsTaskPreparationCorruptError('trust lens disclosure does not match its contract');
+      }
       const explanation = PersonalTrustLensExplanationSchema.parse(result);
       if (
         explanation.candidateId !== input.data.candidateId ||
@@ -224,9 +273,11 @@ export const validateMindsTaskDomainResult = (
         points.some(
           (point) =>
             point.evidenceIds.some((id) => !evidenceIds.has(id)) ||
-            // The durable task payload carries no approved operator context
-            // entries, so a reply citing any contextId invents provenance.
-            point.contextIds.length > 0,
+            // A cited contextId must name one of the confirmed personal
+            // disclosure entries; anything else invents provenance. Legacy
+            // zero-personal preparations therefore still refuse every
+            // contextId, exactly as before the restoration.
+            point.contextIds.some((id) => !allowedContextIds.has(id)),
         )
       ) {
         return invalid('TRUST_LENS_CITATION_INVALID');

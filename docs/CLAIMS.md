@@ -1,6 +1,6 @@
 # Continuum Claims
 
-> updated: 2026-08-11
+> updated: 2026-08-15
 > evidence class: local implementation and self-review unless explicitly marked live
 
 ## 当前有证据支持
@@ -16,7 +16,8 @@
 
 ### 权威记忆与持久化
 
-- 当前源码与新建 live 库均为 Schema v13，以 `memory_events` 为记忆权威事实，以
+- 当前源码与 live 库均为 Schema v14（live 对 2026-08-14 由 v13 显式迁移，
+  `migrated_and_verified`，保留 v13 兼容读），以 `memory_events` 为记忆权威事实，以
   `colophon_lineage_events` 为 Colophon 谱系权威；Current、Evidence、Conflict、
   FTS5、Attention Item 与 `colophon_projects` 均为可重建投影或派生状态。v11 新增的
   `colophon_seal_verifications` 是只追加验证记录；v12 的 `journal_anchor_bindings`
@@ -37,8 +38,8 @@
 - v4 为数据库分配不可变实例身份，并以仓库外、同文件系统的独立 SQLite 文件保存
   全 Workspace 日志头向量。真实本地库已从 v3 迁移到 v4，锚点 bootstrap 与独立
   reopen verify 均返回 `authorityIntegrity: verified` 和 `journalTailAnchor: verified`。
-- 当前 v4 锚点覆盖 Schema v13 已登记的全部 authority journals 并能检测已锚定头向量
-  删除或回退；v1—v3 备份仍按各自覆盖范围如实校验。它不是整个文件系统、同时替换主库与
+- 当前 v5 锚点覆盖 Schema v14 已登记的全部 authority journals 并能检测已锚定头向量
+  删除或回退；v1—v4 备份仍按各自覆盖范围如实校验。它不是整个文件系统、同时替换主库与
   Anchor 的管理员或远程备份的通用防篡改证明。
 - `journal-anchor:verify` 用 SQLite backup API 创建主库／锚点的一致性临时副本，
   Store 的 Projection 重建只作用于副本；真实源文件以只读方式打开，并有源 SHA-256
@@ -452,3 +453,36 @@ provider label 证明发布者身份、已观察真实 OAuth scopes／租户策�
 
 当前**仍不能**声称：平台扣费已逐调用对账（bucket 按日聚合且异步入账）；结算
 覆盖 explanation 以外的任务；本轮经过独立审查；系统已生产部署。
+
+## 首个真实付费 canary（2026-08-14）
+
+- 首条经耐久任务路径确认的真实付费任务（`minds.probe.native-recall`，action
+  `acn_f0dfa47d-…`）在预检两轮（Broker 审计 14:06:35–37Z、14:07:10–13Z，均
+  为良性 history 404 被误读成 `PREFLIGHT_UNAVAILABLE`）后重试循环静默终止，
+  窗口截止时没有任何组件写终态，最终由 17:19:43Z 下一次 API 启动的扫描补写
+  `dispatch_expired`／`SEND_WINDOW_EXPIRED`：零 `message.send`、零 Cognition
+  消耗。（本节早先版本写「反复 PREFLIGHT_UNAVAILABLE 烧尽发送窗口」，超出
+  证据，已按 Broker 审计与启动器日志更正。）根因与修复见
+  `docs/LIMITATIONS.md` 第 156 条。
+
+## 耐久任务通道首次真实付费投递（2026-08-15 下午）
+
+- 所有者重启 Continuum.app（载入含 156 条修复的新 dist）并单独授权的第二条
+  真实任务（`minds.probe.native-recall`，action `acn_824bdda4-…`、
+  interaction `min_e8d1ed4f-…`）完成投递：STARTED 07:46:10Z（预检当轮通过，
+  history 404 正确读为 `not_found`、`conversation.create` 成功）→ 本地发送
+  等待约 35 秒后如实分类 `MESSAGE_SEND_OUTCOME_UNKNOWN` → 设计内 GET-only
+  对账 6 轮（指数退避）→ 07:50:58Z 恢复到已验证回复：COMPLETED 审计 +
+  `settled_succeeded` + 恰好一份 `minds_operational_results`。Broker 审计
+  记录**恰好一次** `message.send`（07:47:40Z，HTTP 200）；零重复发送。证据
+  为 live 权威库事件链与 Broker audit.log 的交叉核对。授权包第 6 步许可
+  等级达成：**LIVE_PATH_PROBED**。
+- send 的 unknown 弯路来自 invoker 统一 35 秒超时与原生 execute 通道所有者
+  在场等待（≈141 秒上限）的错配；已按通道分层修复（读 35 秒／execute
+  150 秒），带内完成率待下一次真实任务观察。见 `docs/LIMITATIONS.md`
+  第 158 条。
+
+当前**仍不能**声称：除 `probe.native_recall` 外的七个付费变体（含恢复个人
+层后的 Personal Trust Lens）已真实投递；窗口耗尽与计时器死亡修复的真实
+触发路径已验证；带内（非恢复）完成已在 Broker 通道演示；本轮经过独立审查；
+系统已生产部署。

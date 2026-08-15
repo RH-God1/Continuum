@@ -320,6 +320,10 @@
 77. **桌面启动器仍不读取秘密。** 双击 `Continuum.app` 能运行公开报告与 prepare，
     但不会从 Builder Console、浏览器会话或 Keychain 提取 Key。已批准并实现的
     Keychain 集成只属于独立签名 Broker，不改变桌面应用的账户边界。
+    （2026-08-15 注：本条继续成立——启动器至今不接触任何秘密。补充事实：它现在
+    是付费尝试上限 `CONTINUUM_MINDS_PAID_ATTEMPT_CAP` 跨 `env -i` 进入双击 API
+    进程的唯一携带者（校验 0–8、非法值失败关闭），并同时携带 `HOME` 使 Broker
+    Socket 可解析；付费上限是非秘密 rollout 配置，不是凭据。）
 78. **分类器仍是启发式。** 对 `ExecuteAction` 这类通用 broker，当前会把已观察到的
     POST／OAuth 连接标为 write/authority，并把未公开下游的删除、通信、财务标为
     unknown；这比 `none_observed` 诚实，但不是实际下游能力枚举。读取型 POST 仅在名称／
@@ -529,6 +533,9 @@
      API 启动/停止/重启、真实 Proposal Gate 审批、stub Continue Work、Attention 和
      requestId 幂等均在本机实际执行；stub 明确是零网络 Simulation，不能描述为 Mind
      生成或平台记忆。
+     （2026-08-15 注：本条中的 v13/v4 是当时快照；live 对已于 2026-08-14 经
+     `schema-migrate` 显式迁移为 Schema v14 数据库 + v5 Anchor
+     （`migrated_and_verified`），见第 156 条。本条的核心论断不变。）
 135. **独立审查仍未执行。** 当前修复、对抗测试、Broker 自测、仓库门禁和运行验证由
      同一执行主体完成；`independent_review: not_performed`。本地全绿不会自动满足部署、
      第三方安全审查或生产发布批准。
@@ -598,8 +605,11 @@
      只接受 0–8，缺省 0（`PAID_MINDS_DISABLED`）；每个 Preparation 把生效的
      safetyPolicy 写入回执。真实 canary 必须由所有者显式以 1 运行一次；该环境
      变量不是授权本身，授权仍在单独的所有者门。
-148. **Web 尚无付费 Prepare/Confirm 界面。** 收件箱只消费权威投影与控制端点；
-     发起付费任务当前只有 CLI `task` 子命令（strict stdin + /dev/tty 确认）。
+148. ~~**Web 尚无付费 Prepare/Confirm 界面。**~~ **已被取代（2026-08-15，与第
+     156 条修复同属当前未提交变更集）：Web 的 Trust Lens 付费路径现经
+     `/minds-tasks/prepare → confirm` 发起耐久任务（端点接受全部八个 task
+     variant）。** 历史状态：收件箱只消费权威投影与控制端点；发起付费任务当时
+     只有 CLI `task` 子命令（strict stdin + /dev/tty 确认）。
 149. **重整线中的无效回复以 COMPLETED 审计收口。** `COMPLETION_UNKNOWN` 之后
      合同禁止 FAILED 审计；经 reconciliation 发现的确定性无效回复因此写
      COMPLETED 交互审计（含回复摘要）+ `settled_failed` Action（违规码在
@@ -640,3 +650,90 @@
      revision 跳过逻辑会永远错过 settle-unknown 写入的 legacy 行。旧 6 分量
      向量与新向量的 JSON 不同，升级后每个已打开页面会经历一次强制重渲染；
      既有分量的位置与语义未变（按位置引用 [2]/[3]/[4] 的测试不受影响）。
+156. **首个真实付费 canary 在零发送下过期（2026-08-14）；根因链有三段，修复
+     在当前工作树（未提交），且尚无修复后的真实付费投递证据。** 所有者单独授权
+     （`docs/superpowers/plans/2026-08-13-live-authorization-package.md`）并确认
+     的首条真实任务（`minds.probe.native-recall`，action `acn_f0dfa47d-…`）
+     confirmedAt 2026-08-14T14:06:33Z，`sendBy` 截止 14:16:33Z。一手证据
+     （Broker audit.log 与启动器日志的交叉核对）显示的真实序列是：Broker 只
+     记录了**两轮**预检（14:06:35–37Z 与 14:07:10–13Z，各为 mind/balance 200
+     加 history 404），此后 Runner 与 Broker **再无任何往来**；承载该任务的
+     API 进程起于 13:47:42Z，窗口截止时刻没有任何组件写入终态；终态控制事件
+     `dispatch_expired`／`SEND_WINDOW_EXPIRED` 是 17:19:43Z **下一次 API 启动**
+     的启动扫描补写的（与启动器日志同秒），比截止时刻晚约 3 小时。因此本条
+     早先版本「把整个发送窗口烧在重试里」的表述超出证据——窗口不是被重试
+     耗尽的。有证据支持的根因链是：(a) Broker 只以 `UPSTREAM_HTTP_<status>`
+     上报上游失败且正文不跨 Socket，全新 conversation 的**良性 history 404**
+     读不成「已证实不存在」，被归类为 `PREFLIGHT_UNAVAILABLE`；(b) 预检重试
+     循环在第二轮后**静默终止**（与 fresh-context review 找到的 runner 五处
+     计时器死亡退出路径一致，无法从日志区分进程退出与计时器死亡）；(c) Runner
+     只存在于 API 进程内，进程或其唤醒循环不在运行时没有任何组件能写终态，
+     `dispatch_expired` 只能等到下一次启动扫描。对应修复（均在工作树、未提交）：
+     (1) `packages/minds-adapter/src/broker-invoker.ts` 把 401/403/404/409/429
+     规范化为 canonical code（`unauthorized`/`forbidden`/`not_found`/
+     `conflict`/`rate_limit`），其余状态码仍如实为 `broker_upstream_http_<n>`；
+     (2) `packages/controller/src/minds-task-runner.ts` 的
+     `mindsTaskPreflightRetryDelayMs` 把预检重试间隔收紧在 `sendBy` 之内
+     （floor 250 ms），并以 runOnce finally 安全网关闭五处计时器死亡退出路径；
+     (3) `pnpm smoke:minds-task` 的假 Broker 现在发出忠实的 `UPSTREAM_HTTP_404`
+     首次接触信封，冒烟已按真实失败序列跑通 settled_succeeded。**验证状态更新
+     （2026-08-15 下午）：live-verified。** 所有者重启并单独授权的第二次
+     canary（第 158 条）中，同一全新-conversation history 404 被正确读成
+     `not_found`——6 秒后 `conversation.create` 成功，任务当轮 STARTED 并最终
+     settled_succeeded；(1) 号修复由此获得真实验证。(2)(3) 号在该轮未被触发
+     （无窗口耗尽、无计时器死亡迹象），其真实触发路径仍未验证。
+     `dispatch_expired` 是终态：重跑该探针需要新 requestId 的重新
+     prepare/confirm 与新的所有者授权。
+157. **Personal Trust Lens 的个人层已在耐久任务路径恢复（2026-08-15），但与
+     其余付费路径一样处于 live-unverified，且历史列表暂不回显个人层。**
+     恢复内容：prepare 请求新增 `question`／`temporaryContext`／`scopePath`／
+     `selectedExactBindings`／`selectedParentBindings`；Web 恢复问题输入、
+     当轮临时陈述与权威记忆勾选器，勾选数据来自新的只读
+     `GET /minds-tasks/egress-candidates`（免费本地读取，无付费门槛）。服务端
+     经 `selectMindsEgressContext` 对每条勾选逐字节复核（版本、scope、
+     recordSha256、utf8Bytes 全部匹配，记忆漂移即拒绝而非静默替换），并把
+     问题、陈述与逐条记忆完整列入确认授权呈现；payload 以
+     `ctx.operator.question`／`ctx.operator.statement`／`ctx.memory.<memoryId>`
+     携带可引用的个人上下文，深度校验只接受这些已披露的 contextId——旧的
+     零个人 Preparation 仍拒绝一切 contextId（行为回归已钉住）。同一改动顺带
+     关闭一个隐性缺陷：混合精确＋上级勾选时 selection 拼接未按 memoryId 全局
+     排序，Confirmed Preparation Schema 会在确认阶段拒绝——现已全局排序。
+     边界与遗留：`continuum.personal-trust-lens-record.v2` 结构未变，个人层由
+     receipt.contextSha256（= 确认的 payloadSha256）密码学绑定；「已保存的
+     个性化解释」列表现按 requestId 从绑定的 Preparation journal 只读回显
+     个人层（问题、临时陈述、记忆条数；准备记录不可用时如实声明而非佯装
+     零个人层）；CLI `task` 子命令构造 TL prepare 请求时需要携带新字段。
+     付费投递能力本身已由第 158 条的 probe canary 真实验证；
+     `explanation.personal_trust_lens` 变体自身仍未在真实付费通道上运行过。
+158. **首次真实付费投递已完成（2026-08-15）：`probe.native_recall` canary
+     settled_succeeded——恰好一次 `message.send`、一份已验证结果、零重复
+     发送；同轮暴露并修复了 invoker 统一 35 秒超时与原生 execute 通道最长
+     约 141 秒的错配。** 所有者重启 Continuum.app（载入含 156 条修复的新
+     dist）后单独授权的第二条真实任务（action `acn_824bdda4-…`、interaction
+     `min_e8d1ed4f-…`）的一手证据链（权威库 + Broker audit.log 交叉核对）：
+     requested/authorized 07:45:59Z → 预检当轮通过（history 404 正确读为
+     `not_found`，`conversation.create` 07:46:09Z 成功）→ STARTED
+     07:46:10Z → 本地发送等待约 35 秒后如实分类为
+     `MESSAGE_SEND_OUTCOME_UNKNOWN`（COMPLETION_UNKNOWN 审计）→ 设计内
+     GET-only 对账循环按指数退避运行 6 轮，期间 Broker 侧 `message.send`
+     于 07:47:40Z 以 HTTP 200 完成（全程恰好一次 send）→ 07:50:58Z 从
+     history 恢复到已验证回复：COMPLETED 审计 + `settled_succeeded` + 恰好
+     一份 minds_operational_results + 账户级成本观察。授权包第 6 步的许可
+     等级由此达成：**LIVE_PATH_PROBED**。根因侧写：send 延迟主要来自原生
+     Broker execute 通道的所有者在场等待（Touch ID；原生上限 120 秒 + 上游
+     HTTP 20 秒 ≈ 141 秒），而 invoker 对所有操作统一 35 秒超时，把本可
+     带内完成的发送推入 unknown→恢复弯路——系统按设计安全兜住。修复：
+     `packages/minds-adapter/src/broker-invoker.ts` 分通道超时——只读
+     35 秒不变，execute 通道（`message.send`／`conversation.create`）
+     150 秒，显式 timeoutMs 选项仍约束所有通道；带内完成率的改善要到
+     下一次真实任务才能观察。仍未验证：其余七个付费变体（含恢复个人层后
+     的 TL）、156 条 (2)(3) 修复的真实触发路径、blocked-vs-unknown 分类
+     精度与所有者在场重提示的产品化（对应既有 chips）。
+159. **ADR-004 断名不变量按用途重新划界：live 权威数据库的载荷字节豁免
+     内容扫描，路径名与其余 live 文件照常强制。** 158 条的真实投递把 Mind
+     的自由回忆回复原样写入 append-only 权威库，而该回复合法地提到了前身
+     名称——第三方证据字节不属于「产品工件」，改写或阻止它会伪造权威
+     记录。`scripts/lib/repository-boundary.ts` 因此只对
+     `data/live/*.sqlite(-wal/-shm)` 的**内容**豁免断名扫描：文件与目录
+     **名**仍全量强制，`live-identity.json` 等配置文件的内容也仍全量
+     强制（回归用例已钉住豁免边界的两侧）。

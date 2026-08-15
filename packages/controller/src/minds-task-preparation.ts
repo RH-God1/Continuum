@@ -62,6 +62,19 @@ const PersonalTrustLensTaskPrepareRequestSchema = z
     candidateKind: z.enum(['app', 'skill']),
     candidateId: z.string().min(1).max(256),
     candidateFingerprint: Sha256DigestSchema,
+    /**
+     * The personal layer that makes this a PERSONAL Trust Lens (ADR-006,
+     * restored on the durable task path): the owner's own question, a
+     * this-round-only context statement, and an explicit selection of
+     * Active memories. Every field is server-revalidated against the
+     * authority snapshot and disclosed verbatim in the confirmation
+     * presentation; nothing egresses that the owner did not see listed.
+     */
+    question: BoundedTextSchema.nullable(),
+    temporaryContext: BoundedTextSchema.nullable(),
+    scopePath: MemoryScopePathSchema,
+    selectedExactBindings: selectedBindings.nullable(),
+    selectedParentBindings: selectedBindings,
   })
   .strict();
 
@@ -339,7 +352,8 @@ export const prepareMindsTask = (
   if (
     request.taskVariant === 'conversation.grounded_recall' ||
     request.taskVariant === 'creation.continue_work' ||
-    request.taskVariant === 'followup.commitment_draft'
+    request.taskVariant === 'followup.commitment_draft' ||
+    request.taskVariant === 'explanation.personal_trust_lens'
   ) {
     selection = selectMindsEgressContext({
       workspaceId,
@@ -442,13 +456,65 @@ export const prepareMindsTask = (
         'Personal Trust Lens requires its bounded public evidence result',
       );
     }
+    // Each personal disclosure item carries a citable contextId in the
+    // established `ctx.(operator|memory).*` vocabulary (ContextFactIdSchema
+    // constrains reply citations to exactly that shape) so the Mind's
+    // explanation points can attribute claims to the exact question,
+    // statement, or memory that grounds them — deep validation admits only
+    // these IDs. Memory entries egress a bounded projection (never the full
+    // authority record); the confirmation presentation still lists the full
+    // records via selectedMemories.
+    const personalContext = [
+      ...(request.question === null
+        ? []
+        : [
+            {
+              contextId: 'ctx.operator.question',
+              kind: 'question',
+              text: request.question,
+            },
+          ]),
+      ...(request.temporaryContext === null
+        ? []
+        : [
+            {
+              contextId: 'ctx.operator.statement',
+              kind: 'temporary_context',
+              text: request.temporaryContext,
+            },
+          ]),
+      ...selectedRecords.map((record) => ({
+        contextId: `ctx.memory.${record.memoryId}`,
+        kind: 'personal_memory',
+        memoryId: record.memoryId,
+        version: record.version,
+        type: record.type,
+        subject: record.subject,
+        canonicalClaim: record.canonicalClaim,
+        scopePath: record.scopePath,
+      })),
+    ];
     disclosure = {
       candidateKind: request.candidateKind,
       candidateId: request.candidateId,
       candidateFingerprint: request.candidateFingerprint,
+      question: request.question,
+      temporaryContext: request.temporaryContext,
+      personalMemoryCount: selectedRecords.length,
       publicEvidence: rawInput.publicEvidence,
     };
-    privateInput = disclosure;
+    // candidateKind/candidateId/candidateFingerprint/publicEvidence stay at
+    // the top level: the settlement finalizer and the v2 record's
+    // publicEvidenceSha256 read exactly those keys, and payloadSha256 (the
+    // record's contextSha256) binds the personal fields without any record
+    // schema change.
+    privateInput = {
+      candidateKind: request.candidateKind,
+      candidateId: request.candidateId,
+      candidateFingerprint: request.candidateFingerprint,
+      publicEvidence: rawInput.publicEvidence,
+      personalContext,
+    } as unknown as CanonicalJsonObject;
     externalReads = [
       {
         kind: 'public_bazaar_evidence',

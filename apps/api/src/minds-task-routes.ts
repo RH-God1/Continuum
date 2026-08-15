@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   ConfirmedMindsTaskPreparationSchema,
+  MemoryScopePathSchema,
   MindsTaskSafetyPolicySchema,
   RequestIdSchema,
   Sha256DigestSchema,
@@ -129,6 +130,16 @@ export interface MindsTaskRouteHandlerOptions {
   readonly service: MindsTaskApiService;
   readonly store: MindsTaskRouteStore;
   readonly operatorUserId: string;
+  /**
+   * Read-only listing of the memories eligible for paid egress at a scope,
+   * as full SelectedMemoryBinding objects plus display fields. This is what
+   * lets a web picker offer an explicit personal-memory selection whose
+   * bindings the server later revalidates byte-for-byte at prepare time.
+   */
+  readonly listEgressCandidates: (
+    workspaceId: string,
+    scopePath: string,
+  ) => unknown;
   readonly nowIso?: () => string;
 }
 
@@ -140,12 +151,17 @@ export class MindsTaskRouteHandler {
   readonly #service: MindsTaskApiService;
   readonly #store: MindsTaskRouteStore;
   readonly #operatorUserId: string;
+  readonly #listEgressCandidates: (
+    workspaceId: string,
+    scopePath: string,
+  ) => unknown;
   readonly #nowIso: () => string;
 
   constructor(options: MindsTaskRouteHandlerOptions) {
     this.#service = options.service;
     this.#store = options.store;
     this.#operatorUserId = options.operatorUserId;
+    this.#listEgressCandidates = options.listEgressCandidates;
     this.#nowIso = options.nowIso ?? (() => new Date().toISOString());
   }
 
@@ -178,7 +194,24 @@ export class MindsTaskRouteHandler {
         /^\/minds-tasks\//u.test(rest) &&
         method === 'POST'
       ) {
-        throw new MindsTaskApiError(409, 'MINDS_TASK_CONTROL_REJECTED');
+        // A stable SCREAMING_SNAKE code (e.g. a preparation refusal such as
+        // PREPARATION_PUBLIC_EVIDENCE_MISSING) is an identifier, not prose —
+        // it carries no authority content and must survive to the client
+        // instead of collapsing into the generic control-rejection code,
+        // which hid every prepare/confirm diagnosis behind one message.
+        const candidates = [
+          (error as { code?: unknown }).code,
+          error.message,
+        ];
+        const stableCode = candidates.find(
+          (value): value is string =>
+            typeof value === 'string' &&
+            /^[A-Z][A-Z0-9_]{2,63}$/u.test(value),
+        );
+        throw new MindsTaskApiError(
+          409,
+          stableCode ?? 'MINDS_TASK_CONTROL_REJECTED',
+        );
       }
       throw error;
     }
@@ -207,6 +240,16 @@ export class MindsTaskRouteHandler {
         status: 202,
         payload: summary,
         wakeRunnerAfterResponse: summary.disposition === 'committed',
+      };
+    }
+    if (method === 'GET' && rest === '/minds-tasks/egress-candidates') {
+      const scopePath = MemoryScopePathSchema.parse(
+        searchParams.get('scopePath') ?? '/',
+      );
+      return {
+        status: 200,
+        payload: this.#listEgressCandidates(workspaceId, scopePath),
+        wakeRunnerAfterResponse: false,
       };
     }
     if (method === 'GET' && rest === '/minds-tasks') {

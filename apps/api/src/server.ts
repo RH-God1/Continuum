@@ -65,11 +65,13 @@ import {
   PersonalTrustLensRequestSchema,
   StubContinuationProvider,
   DEFAULT_MINDS_TASK_SAFETY_POLICY,
+  MindsEgressSelectionError,
   MindsTaskCoordinator,
   MindsTaskRecovery,
   MindsTaskRunner,
   mindsTaskRunnerAuthorityFromStore,
   prepareMindsTask,
+  selectMindsEgressContext,
   STUB_PRINCIPAL_SERVICE_ID,
   actionExecutionPresentation,
   actionRequestPresentation,
@@ -990,6 +992,49 @@ export const createContinuumApiServer = (
     service: mindsTaskApi,
     store,
     operatorUserId: options.operatorUserId,
+    listEgressCandidates: (workspaceId, scopePath) => {
+      const snapshot = store.readGroundedSnapshot(workspaceId);
+      let selection;
+      try {
+        selection = selectMindsEgressContext({
+          workspaceId,
+          snapshot,
+          requestedScopePath: scopePath,
+          evaluatedAt: nowIso(),
+          // Empty selections: everything eligible surfaces as a candidate
+          // (with its full binding), nothing is selected yet.
+          selectedExactBindings: [],
+          selectedParentBindings: [],
+        });
+      } catch (error) {
+        if (error instanceof MindsEgressSelectionError) {
+          throw new HttpError(409, error.code);
+        }
+        throw error;
+      }
+      const byId = new Map(
+        snapshot.memories.map((memory) => [memory.memoryId, memory] as const),
+      );
+      const decorate = (
+        items: readonly { readonly memoryId: string }[],
+      ): readonly unknown[] =>
+        items.map((binding) => ({
+          ...binding,
+          subject: byId.get(binding.memoryId)?.subject ?? '',
+          type: byId.get(binding.memoryId)?.type ?? '',
+          canonicalClaim: byId.get(binding.memoryId)?.canonicalClaim ?? '',
+        }));
+      return {
+        protocol: 'continuum.minds-egress-candidates.v1',
+        scopePath,
+        authorityHead: selection.authorityHead,
+        exact: decorate(selection.unselectedExactCandidates.items),
+        exactTotalCount: selection.unselectedExactCandidates.totalCandidateCount,
+        parents: decorate(selection.optionalParentCandidates.items),
+        parentTotalCount:
+          selection.optionalParentCandidates.totalCandidateCount,
+      };
+    },
   });
 
   // The API process owns the one durable Runner (design §11): single Store
@@ -1035,10 +1080,10 @@ export const createContinuumApiServer = (
       // A nil-shaped placeholder would validate and then sit forever inside
       // append-only simulation_records and gate_receipts as a Mind identity
       // that does not exist. Refuse the route instead of fabricating one.
-      throw new HttpError(
-        503,
-        'CONTINUUM_MIND_ID is not configured; the mind-seat principal cannot be bound and continuations are unavailable',
-      );
+      // The stable code lets the web render the first-run recovery path
+      // (a free read-only directory listing yields the UUID) instead of a
+      // dead-end prose message.
+      throw new HttpError(503, 'mind_seat_unbound');
     }
     return {
       protocol: 'continuum.principal-binding.v1',
@@ -1594,13 +1639,69 @@ export const createContinuumApiServer = (
           };
         case '/receipts':
           return { status: 200, payload: { receipts: store.listGateReceipts(workspaceId) } };
-        case '/trust-lens/explanations':
-          return {
-            status: 200,
-            payload: {
-              explanations: store.listPersonalTrustLensExplanations(workspaceId),
-            },
-          };
+        case '/trust-lens/explanations': {
+          // v2 rows store only a bounded disclosure; the personal layer
+          // (question, statement, memory selection) lives in the bound
+          // Preparation journal, tied by receipt.contextSha256 ==
+          // payloadSha256. Join it read-only by requestId so a saved
+          // explanation can show what personally grounded it. A missing
+          // preparation degrades to the undecorated row, never to an error.
+          const explanations = store
+            .listPersonalTrustLensExplanations(workspaceId)
+            .map((entry) => {
+              const record = (
+                entry as {
+                  readonly record?: {
+                    readonly protocol?: unknown;
+                    readonly receipt?: { readonly requestId?: unknown };
+                  };
+                }
+              ).record;
+              if (
+                record?.protocol !== 'continuum.personal-trust-lens-record.v2'
+              ) {
+                return entry;
+              }
+              const requestId = record.receipt?.requestId;
+              if (typeof requestId !== 'string') return entry;
+              let confirmed: ReturnType<
+                typeof findConfirmedMindsTaskByRequest
+              > = null;
+              try {
+                confirmed = findConfirmedMindsTaskByRequest(
+                  workspaceId,
+                  requestId,
+                );
+              } catch {
+                confirmed = null;
+              }
+              if (confirmed === null) return entry;
+              const privateInput = confirmed.preparation
+                .canonicalProviderRequest.privateInput as {
+                readonly personalContext?: readonly {
+                  readonly kind: string;
+                  readonly text?: string;
+                }[];
+              };
+              const personalContext = privateInput.personalContext ?? [];
+              return {
+                ...(entry as unknown as Record<string, unknown>),
+                personalLayer: {
+                  question:
+                    personalContext.find((item) => item.kind === 'question')
+                      ?.text ?? null,
+                  temporaryContext:
+                    personalContext.find(
+                      (item) => item.kind === 'temporary_context',
+                    )?.text ?? null,
+                  personalMemoryCount:
+                    confirmed.preparation.canonicalProviderRequest
+                      .allowedMemoryIds.length,
+                },
+              };
+            });
+          return { status: 200, payload: { explanations } };
+        }
         case '/agency':
           return {
             status: 200,

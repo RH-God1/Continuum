@@ -6,9 +6,11 @@ import {
   BrokerMindsClient,
   MINDS_BROKER_EXECUTION_PROTOCOL,
   MindsApiError,
+  createMindsBrokerInvoker,
   type MindsBrokerInvocation,
   type MindsBrokerInvoker,
   type MindsInvocationTransportContext,
+  type NativeBrokerResponse,
 } from '../src/index.js';
 
 const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-000000000001';
@@ -376,5 +378,140 @@ describe('BrokerMindsClient', () => {
       status: 0,
     });
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('createMindsBrokerInvoker upstream error contract', () => {
+  const invokerFor = (envelope: NativeBrokerResponse) =>
+    createMindsBrokerInvoker({
+      callBroker: async () => envelope,
+      socketPath: '/tmp/never-used.sock',
+      createError: (input) => new MindsApiError(input),
+    });
+
+  const historyRead = {
+    operation: 'history',
+    effect: 'read_only',
+    arguments: { alias: ALIAS, limit: 200 },
+  } as const;
+
+  it('normalizes the Broker upstream 404 into the one canonical not_found contract', async () => {
+    // The daemon discards the upstream body and reports only
+    // UPSTREAM_HTTP_404; consumers (the Runner's fresh-conversation
+    // tolerance) branch on {status: 404, code: 'not_found'} exactly. The old
+    // broker_upstream_http_404 mapping expired the first live canary with
+    // zero started attempts (2026-08-14).
+    await expect(
+      invokerFor({
+        outcome: 'failed',
+        statusCode: 404,
+        result: {},
+        errorCode: 'UPSTREAM_HTTP_404',
+      })(historyRead),
+    ).rejects.toMatchObject({ status: 404, code: 'not_found' });
+  });
+
+  it('normalizes every status-unambiguous upstream failure and no others', async () => {
+    const expectations: readonly (readonly [number, string])[] = [
+      [401, 'unauthorized'],
+      [403, 'forbidden'],
+      [409, 'conflict'],
+      [429, 'rate_limit'],
+      [500, 'broker_upstream_http_500'],
+      [502, 'broker_upstream_http_502'],
+    ];
+    for (const [status, code] of expectations) {
+      await expect(
+        invokerFor({
+          outcome: 'failed',
+          statusCode: status,
+          result: {},
+          errorCode: `UPSTREAM_HTTP_${String(status)}`,
+        })(historyRead),
+      ).rejects.toMatchObject({ status, code });
+    }
+  });
+
+  it('keeps broker-internal refusals as distinct broker_* codes with their status', async () => {
+    await expect(
+      invokerFor({
+        outcome: 'failed',
+        statusCode: null,
+        result: {},
+        errorCode: 'BROKER_INTERNAL_ERROR',
+      })(historyRead),
+    ).rejects.toMatchObject({ status: 0, code: 'broker_broker_internal_error' });
+  });
+});
+
+describe('createMindsBrokerInvoker lane deadlines', () => {
+  const capturingInvoker = (timeoutMs?: number) => {
+    const seen: number[] = [];
+    const invoke = createMindsBrokerInvoker({
+      callBroker: async (_action, parameters, options) => {
+        seen.push(options.timeoutMs as number);
+        const operationId = (parameters as { readonly operationId: string })
+          .operationId;
+        return {
+          outcome: 'ok',
+          statusCode: 200,
+          errorCode: null,
+          result: {
+            provider: 'minds',
+            operation: operationId,
+            effect:
+              operationId === 'message.send'
+                ? 'metered'
+                : operationId === 'conversation.create'
+                  ? 'state_changing'
+                  : 'read_only',
+            data: {},
+          },
+        } satisfies NativeBrokerResponse;
+      },
+      socketPath: '/tmp/never-used.sock',
+      createError: (input) => new MindsApiError(input),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
+    return { invoke, seen };
+  };
+
+  it('gives the execute lane the owner-presence deadline and keeps reads short', async () => {
+    // The native daemon may wait up to 120 s for owner presence before its
+    // 20 s upstream call starts; a 35 s invoker deadline on message.send
+    // turned the first delivered canary into an avoidable
+    // COMPLETION_UNKNOWN → recovery round trip (2026-08-15).
+    const { invoke, seen } = capturingInvoker();
+    await invoke({
+      operation: 'history',
+      effect: 'read_only',
+      arguments: {},
+    });
+    await invoke({
+      operation: 'message.send',
+      effect: 'external_effect',
+      arguments: {},
+    });
+    await invoke({
+      operation: 'conversation.create',
+      effect: 'external_effect',
+      arguments: {},
+    });
+    expect(seen).toEqual([35_000, 150_000, 150_000]);
+  });
+
+  it('lets an explicit timeout option bound every lane for tests and callers', async () => {
+    const { invoke, seen } = capturingInvoker(1_000);
+    await invoke({
+      operation: 'history',
+      effect: 'read_only',
+      arguments: {},
+    });
+    await invoke({
+      operation: 'message.send',
+      effect: 'external_effect',
+      arguments: {},
+    });
+    expect(seen).toEqual([1_000, 1_000]);
   });
 });

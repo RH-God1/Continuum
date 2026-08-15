@@ -170,6 +170,22 @@ export const mindsTaskRecoveryDelayMs = (
   return Math.round(base * factor);
 };
 
+/**
+ * Preflight retries never overshoot the send window: the final wake lands
+ * just inside sendBy so a recovered transport still gets a last attempt and
+ * the terminal expiry commits promptly, instead of a fixed cadence parking
+ * the decisive wake past the deadline (observed live 2026-08-14).
+ */
+export const mindsTaskPreflightRetryDelayMs = (
+  preflightRetryMs: number,
+  nowIso: string,
+  sendByIso: string,
+): number => {
+  const remaining = Date.parse(sendByIso) - Date.parse(nowIso);
+  if (!Number.isFinite(remaining)) return preflightRetryMs;
+  return Math.max(250, Math.min(preflightRetryMs, remaining));
+};
+
 export class MindsTaskRunner {
   readonly #authority: MindsTaskRunnerAuthority;
   readonly #transport: MindsInvocationScopedClientPort;
@@ -223,6 +239,19 @@ export class MindsTaskRunner {
         if (this.#runPromise === running) this.#runPromise = null;
         if (this.#started && !this.#stopped && this.#pendingWake) {
           queueMicrotask(() => void this.#drainWake());
+        }
+        // Safety net: several exit paths (dispatch_expired, dispatch_blocked,
+        // claim_lost, aborts, or an authority commit throwing inside a wait)
+        // used to return with NO timer armed, so the scan loop silently died
+        // until the next external wake. Every run now guarantees a future
+        // wake while the runner is live.
+        if (
+          this.#started &&
+          !this.#stopped &&
+          this.#timer === null &&
+          !this.#pendingWake
+        ) {
+          this.#schedule(this.#idleScanMs);
         }
       });
     this.#runPromise = running;
@@ -425,10 +454,17 @@ export class MindsTaskRunner {
       ) {
         return this.#block(preparation, 'MIND_BINDING_MISMATCH');
       }
-      snapshotRows = await client.getHistory(preparation.alias, {
-        limit: 200,
-        signal,
-      });
+      try {
+        snapshotRows = await client.getHistory(preparation.alias, {
+          limit: 200,
+          signal,
+        });
+      } catch (error) {
+        // A conversation ensured this instant can still read back 404 for a
+        // moment; proven absence IS the empty pre-send snapshot.
+        if (!historyAbsenceIsProven(error)) throw error;
+        snapshotRows = [];
+      }
     } catch {
       if (signal.aborted) return abortResult();
       return this.#wait(preparation, 'PREFLIGHT_UNAVAILABLE');
@@ -588,7 +624,13 @@ export class MindsTaskRunner {
       ...this.#controlInput(preparation),
       reasonCode,
     });
-    this.#schedule(preparation.safetyPolicy.preflightRetryMs);
+    this.#schedule(
+      mindsTaskPreflightRetryDelayMs(
+        preparation.safetyPolicy.preflightRetryMs,
+        this.#clock(),
+        preparation.sendBy,
+      ),
+    );
     return { disposition: 'preflight_waiting', reasonCode };
   }
 

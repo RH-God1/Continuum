@@ -397,6 +397,17 @@ env_args=(
   "CONTINUUM_DESKTOP_INSTANCE_TOKEN=$INSTANCE_TOKEN"
 )
 [ -n "$MIND_ID" ] && env_args+=("CONTINUUM_MIND_ID=$MIND_ID")
+PAID_ATTEMPT_CAP="${CONTINUUM_MINDS_PAID_ATTEMPT_CAP:-}"
+case "$PAID_ATTEMPT_CAP" in
+  "")
+    ;;
+  [0-8])
+    env_args+=("CONTINUUM_MINDS_PAID_ATTEMPT_CAP=$PAID_ATTEMPT_CAP")
+    ;;
+  *)
+    blocked       "CONTINUUM_MINDS_PAID_ATTEMPT_CAP 必须是 0 到 8 的单个整数"       "清除无效的本地 rollout 配置后重试"
+    ;;
+esac
 print -r -- "[$(/bin/date '+%Y-%m-%d %H:%M:%S')] launcher starting API on 127.0.0.1:$PORT" >> "$LOG_FILE"
 /usr/bin/nohup /usr/bin/env -i "${env_args[@]}" "$NODE" "--title=$PROCESS_TITLE" "$API_MAIN" >> "$LOG_FILE" 2>&1 &
 API_PID="$!"
