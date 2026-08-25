@@ -1513,3 +1513,11 @@ Keychain ACL 新批准次数                   0（本轮未重建 Broker）
 `dev-gate-final2.log`（至 metadata 检查前全绿）与本提交后的
 `dev-gate-c2.log`（预期全绿），SHA-256 清单见会话 scratchpad
 `w23-logs/LOG_SHA256SUMS.txt` 并复录于 Handoff Report。
+
+### RC1-W3/W4.1/W5/W6 落地轮（2026-08-25 晚）
+
+W3 全弧线（模板、卡片派生、解析器、四表面）、W4.1 身份视图、W5 runbook 与 W6
+评委工件登陆后的整分支验证：本节与重生成的 STATUS 在同一提交收录（landing 语义），
+其后的干净检出以 `pnpm verify`（评委三命令路径）整体复验：指纹重算 + 身份一致性 +
+完整根门禁。C3 dry run 回执（21 beats，零消耗）另存于会话 scratchpad 并复录于
+Handoff Report。
