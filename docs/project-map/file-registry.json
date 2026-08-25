@@ -940,6 +940,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/HANDOFF_REPORT.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: HANDOFF_REPORT.md",
+      "owner": "docs",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/IDEA_PROVENANCE.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: IDEA_PROVENANCE.md",

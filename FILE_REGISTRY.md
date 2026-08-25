@@ -743,3 +743,4 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `docs/BUIDL_SUBMISSION_DRAFT.md` | submission copy | W6.4：问题、用户任务、三要求逐条演示、verify 路径、诚实限制；⚠PENDING 行待官方回复后修订 | RC1-W6.4 | README、verbatim 引文 | Moon | no | owner-approved changes only | DRAFT | Git |
 | `docs/VIDEO_SCRIPT.md` | video script | W6.5：三拍一弧线镜头表（四个表面、无 schema/哈希墙/Broker 日志；等待剪除并注明；模拟标注不得裁剪） | RC1-W6.5 | 四表面 | Moon | no | owner-approved changes only | DRAFT | Git |
 | `docs/LIMITATIONS.md` | disclosure | 新增 #168 不公证、#169 creation 变体 live 未证（staged+rehearsed）、#170 independent_review not_performed | RC1-W6.5 | 无 | readers | no | yes | active | Git |
+| `docs/HANDOFF_REPORT.md` | session handoff | 工作单 §10 最终交付物：C1–C4 状态与 SHA、W0 结果、回执索引（log SHA-256）、停止条件与解决、Erratum/发现项/剪裁记录、Moon 队列原文 + 本会话新增待决 | RC1-§10 | 全部会话回执 | Moon | no | append-only corrections | CURRENT | Git |

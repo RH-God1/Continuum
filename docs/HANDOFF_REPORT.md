@@ -1,0 +1,71 @@
+# RC1 Handoff Report（工作单 §10 · 本会话最终交付物）
+
+> session: 2026-08-25 · Claude Code · 执行权威：`docs/CLAUDE_CODE_WORK_ORDER.md`（Rev 2.1，SHA `2706eb28…`）
+> mutation summary: `main` 未动（`4bf0dd4`）；RC 分支 `continuum/creative-continuity-rc1` 与 `continuum/rc1-dev` 均在 `rc1` 标签（本报告提交后重指）；live DB／Anchor／Broker 状态零变更；零付费调用；零发布/推送。
+> independent_review: not_performed（同一执行主体；见 LIMITATIONS #170）
+
+## 1. Checkpoint 状态
+
+| checkpoint | status | commit(s) | 说明 |
+|---|---|---|---|
+| C1（保全与基线） | **ACHIEVED** | baseline `d07ee8e`；work order `d82eb3f`；verbatim `5748c61` | 指纹 `2965…8f20` 逐字节匹配；`request.json` 外移（EV-REQUEST-JSON-20260815，先验后删）；AGENTS.md 16/44 两处修复（事实清单 `:18` 为行号勘误，经 Moon 批准）；plan-doc 条款被所有者裁定取代（工作单为唯一执行权威 + verbatim 引文文档） |
+| C2（测试求真） | **ACHIEVED** | `67c3733`（W2.1）`04d26f6`（W2.2）`a59703d`+`4ca84d3`+`94746b3`（W2.3） | worktree 根门禁全绿：root 168 + packages 937 = 1105，0 failed/skipped/todo；门禁回执 `check_passed` + `desktopBuildEvidence: skipped_linked_worktree`（结构性不可产出，反篡改边界，所有者四项控制；构建器由 git-init 夹具仓库用例覆盖，含 default/override 身份两用例） |
+| C3（卡片流 dry run） | **ACHIEVED** | `64711da`（W3.1）`b8fa61e`（W3 后端）`f1c13fe`（W3.6）`54a260a`（W3.3/3.7 表面） | `creator_dry_run_passed`：21 beats、零消耗、两个 AFU beat、全停/重启、纠正纳入确认时刻清单、解析器读回 + 出站回执（受托 JSON 收据：`c3-dry-run.json`，SHA `28147ea3…`）。四个演示表面已实现并做视觉与 a11y 通过（33/33，两主题对比度）。浏览器人工走查待 Moon 启用 `/chrome` 后可由我代驾（本会话浏览器工具未启用） |
+| C4（身份/冻结/安装/重启） | **PARTIAL — 等待 Moon** | W4.1 `8a2a0d5`；W4.2 冻结 = RC 分支 ff 至 `62dfbfe` + tag `rc1` | W4.1 `/api/status` 双身份视图已上线并真机验证；W4.2 冻结完成、canonical 干净、`main` 未动。**W4.3（构建/签名/安装）与 W4.4（优雅重启 PID 83247）是 ⚠ HUMAN 门，未执行**。W4.3 验收含所有者新增硬检查：构建回执 `identitySource: default` 且门禁回执 `desktopBuildEvidence: executed` |
+
+整分支最终验证：`pnpm verify` **PASS**（干净检出：指纹 0 记录、身份一致性诚实报告、根门禁 1118 测试全绿；log SHA `c1fa985a…`）。
+
+## 2. W0 结果
+
+- `aclCurrent: true` @ 2026-08-25T05:05:56Z——Broker 只读 `balance`/`usage` 均 HTTP 200、`keychainAccessed: true`、`keyExposed: false`、无 macOS 提示（requestIds `scr_55367bb8…`、`scr_70a955ff…`）。
+- 余额：swarm **1204.33460779** · credits 101.03710004372192（非零；停止条件未触发）。
+- 提示 Moon：与当日早间 L0.2 记录相比 swarm −2.7599（1207.094→1204.335）；本会话零付费调用（只读通道），差额原因不在本会话内，仅影响预算记账。
+
+## 3. 回执索引（log SHA-256）
+
+| receipt | sha256 |
+|---|---|
+| storage-sqlite 定向套件（166） | `546c5483…aaefa1` |
+| controller 定向套件（275→286） | `ce01e953…b4b6bf` |
+| minds-adapter（107） | `eb3152cb…d54e47` |
+| api（67→69） | `a8ad4141…371920` |
+| 根级测试首轮（161/163 + 修复记录） | `c2e24c9e…dd12f4` |
+| 门禁第 1 轮（BACKUP_POINTER_STALE） | `75a6b340…46bcf5` |
+| 门禁第 2 轮（GIT_COMMON_DIR_MISMATCH） | `bc6849c1…9902de` |
+| 门禁第 3 轮（至 status 元数据前全绿） | `9cc54c3d…f2ddb` |
+| C2 status:generate（PASS 1105） | `352d89bc…9daa6a` |
+| C2 最终门禁（check_passed） | dev-gate-c2.log（scratchpad `w23-logs/LOG_SHA256SUMS.txt`） |
+| C3 dry run 收据 | `28147ea3bb4c3401f2967af9b2f55590d459bf706f268438e9f4a2d80bf0d6cf` |
+| W3 门禁（typecheck:tools 修复前） | `9c2b941b…3feffa` |
+| RC1 landing status（PASS 1118） | `8982db66…25f187` |
+| `pnpm verify` 最终 PASS | `c1fa985a6c4f13407ac52be71b2c12f40596fd6222536401b99ed0376389bc90` |
+
+原始日志保存在会话 scratchpad（`w23-logs/` 等）；本表哈希为定位与防篡改句柄。
+
+## 4. 停止条件与解决
+
+1. **W1.0 类 A 矛盾**：磁盘上不存在独立的 plan Rev 2 文件 → Moon 裁定：工作单为唯一执行权威；verbatim 引文单独入库（`docs/JAM_REQUIREMENTS_VERBATIM.md`，字节源为已登记备份 `8abb7dc3…`；`00612d17…` 为粘贴前快照、不含引文——已如实记录）。
+2. **W1.3 类 A 勘误**：`AGENTS.md:18` 实为第 16 行（另有第 44 行同类）→ Moon 批准两处均修复。
+3. **W1.4** Moon 先要求完整暂存证据（43/43 逐项核对、request.json/data/dist 未暂存证明）后批准提交。
+4. **W2.3 BACKUP_POINTER_STALE** → Moon 批准 SCORE90 保留升级 `RETAIN`。
+5. **W2.3 worktree 桌面构建两难**（live 身份缺席 + `.git` 文件反篡改边界）→ Moon 批准 Erratum §2 第二实例（身份覆盖三控制）与 gate-build-plan 语义（四控制）。
+6. **W3.6 结算卡死**（dry run 暴露）：creation finalizer 只认旧 privateInput 形状 → 修复为模板 v1 + 旧形状双兼容（确认过的 Preparation 形状永远可结算）；dev 座席别名推导不一致 → 改用生产 `conversationAlias`。
+7. **W6.3**：plan §L6.1 精确字段集按裁定 (b) 不可从许可来源恢复 → scaffold 以可推导字段集完成，**待 Moon 确认/补充**。
+
+## 5. Erratum 与豁免记录
+
+- 工作单 §2 Erratum（Invariant 3 精化）已实施：dev 一切工作在 `../continuum-dev`；dev 实例用 `<worktree>/data/dev` 与自有端口；`server.ts` 的数据目录/端口 env 覆盖**已存在**（`CONTINUUM_DB_PATH`/`CONTINUUM_JOURNAL_ANCHOR_PATH`/`CONTINUUM_API_PORT`，发现项 5 确认）；canonical live 路径零触达（dev-instance 显式拒绝清单）。
+- 发现项逐项：1 记忆类别作为数据 ✓（既有 type 枚举）；2 Colophon 谱系合同已读（字幕页为派生视图，人类专属谱系写入未被绕过）；3 SQLite/finalizer 模式可扩展 ✓（经生产适配器）；4 无需 `targetChannel`（scopePath `/tasks/<platform>` 承载平台）；5 见上；6 `index.html` 同源 API，无硬编码 base。
+- 剪裁清单（§8）：**零项启用**（所有者裁定进度不受原时间表约束）。AFU、四个钱/真相测试、四表面视觉通过全部保留。
+
+## 6. Moon 队列（工作单 §10 原文照录）
+
+1. Plan L0.3 — `git remote -v`, publishability ruling incl. Colophon Seal packet review (scrub list → back to Claude Code if needed).
+2. Plan L0.4 — comprehension-check human for the 27th.
+3. Plan L0.5 — video tooling smoke test.
+4. DoraHacks cognition boost claim status.
+5. **Decision: initiate plan §L5 live canary** (budget per W0; degraded-outcome ladder per plan §L5.6) — Moon-initiated only.
+6. After canary: comprehension check on video draft, record video, repo public (post-scrub), BUIDL form, submit on the 27th. The 28th is buffer only.
+7. Narrative amendments once the pending official response arrives (marked lines in W6.4/W6.5).
+
+**本会话新增待 Moon 事项**：W4.3 安装批准（含 `identitySource: default` + `desktopBuildEvidence: executed` 硬检查）；W4.4 停止 PID 83247 批准；W6.3 §L6.1 字段集确认；`/chrome` 启用后的四表面浏览器走查（可选）；swarm −2.76 差额归因；EVIDENCE_MANIFEST canary 空槽在 canary 后回填。
