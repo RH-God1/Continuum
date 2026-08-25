@@ -1,0 +1,103 @@
+# DECISIONS — Continuum RC1 under Execution Plan R2.1
+
+> purpose: the audit record R2.1 §7 requires — every real choice among live alternatives in 1–3 lines
+> (choice · reason · strongest rejected alternative), and every divergence classified by the
+> D1 / D2 / D3 deviation taxonomy. Moon rulings are recorded **with attribution** so they are never
+> mistaken for Claude Code judgment (A9). Append-only: a correction is a new entry that names the
+> entry it supersedes.
+> authority: `docs/EXECUTION_PLAN_R2.1.md` (constraints bind) · repository facts (E1) ·
+> `JAM-RULES.md` (competition requirements, once its header is signed).
+> id scheme: `D-NNN`; class ∈ {D1 local implementation deviation, D2 scope discontinuity → S2 stop,
+> D3 constraint conflict → S1/S3/S5 stop, FACT factual correction (no constraint impact), RULING Moon decision}.
+
+## D-001 · 2026-08-26 · RULING (Moon, finding (a)) · authority
+- **Choice:** R2.1 governs method and constraints from now on. The RC1 state produced under
+  `docs/CLAUDE_CODE_WORK_ORDER.md` (`main` `4bf0dd4` untouched; RC branch `d07ee8e`…`b17d92e`;
+  tag `rc1`; `docs/HANDOFF_REPORT.md`) is **repository fact under E1**. The work order carries a
+  SUPERSEDED status header referencing R2.1; no dual authority remains.
+- **Reason:** two live authorities defined W-numbers contradictorily; R2.1 is the later Moon-issued
+  document and its E1 absorbs earlier work as fact.
+- **Rejected:** keeping both documents authoritative (conflict on every W-number); re-deriving the
+  RC1 work under R2.1 workstreams from scratch (S2-shaped waste, no acceptance property gained).
+
+## D-002 · 2026-08-26 · RULING (Moon, finding (b)) · D3 resolved in the repository's favor · autonomy model
+- **Choice:** Invariant 22 (`docs/INVARIANTS.md`) stands — compatible with A3 as a stricter policy
+  inside the gate, and it is the submission's thesis, not its obstacle. Autonomy model = **option
+  (iii)**: clock-fired autonomous *prepare* (zero spend) through the same gate, the single human
+  confirmation shown as an explicit governance beat, plus the refusal beat. Fallback: option (i),
+  gated autonomous local effect. **Option (ii) (delegated-spend autonomy) REJECTED.** R2.1 §5
+  SUBMISSION_TARGET and W5a scene 2 amended by Amendment A1 in `docs/EXECUTION_PLAN_R2.1.md`;
+  `docs/VIDEO_SCRIPT.md` Beat 2 adjusted to feature the confirm as product, not workaround.
+- **Reason:** R2.1's original TARGET wording ("system fires a real Mind action under pre-delegated
+  authority") would require a new ADR overturning Invariant 22 and rewriting the committed
+  README/BUIDL narrative days before the deadline; (iii) keeps the visible autonomous beat and the
+  real-Mind action while spend stays human-confirmed.
+- **Rejected:** option (ii).
+
+## D-003 · 2026-08-26 · RULING (Moon, finding (a)) · desktop install ceremony
+- **Choice:** the old-order W4.3 *install* ceremony (install to `~/Desktop`, installed == build
+  identity, `spctl` limitation record) is optional → `BACKLOG.md` B-001. Not a deviation.
+- **Sequencing fact (Claude Code):** the *build* step is still required in the canonical checkout,
+  because `pnpm verify`'s identity leg fails on build evidence bound to an older HEAD
+  (`docs/GROUND_TRUTH_STATEMENT.md` F2, `docs/LIMITATIONS.md` #172).
+
+## D-004 · 2026-08-26 · RULING (Moon, finding (d)) · FLOOR traversal sequencing
+- **Choice:** the 2026-08-15 live evidence (probe / explanation variants) does **not** satisfy
+  R2.1 §5 FLOOR ("a real Mind executed as part of the core path"). Sequence after the TCC grant:
+  restart the live instance with RC bits (**APPROVED as load-bearing**) → staged canary per
+  `docs/CANARY_RUNBOOK.md`; paid sends remain Moon-initiated under the standing halt line → then
+  W5a scaffolds. Claude Code never initiates a send (A3, S4).
+- **Note:** Moon's message ordered W0 re-execution *now*, ahead of the restart; W0 was executed
+  first (this commit), the restart waits for Moon's explicit go.
+
+## D-005 · 2026-08-26 · D1 (Claude Code) · where docs commits land
+- **Choice:** W0 re-execution committed directly in the canonical checkout on
+  `continuum/creative-continuity-rc1` (docs only); `continuum/rc1-dev` fast-forwarded afterwards.
+- **Reason:** R2.1 (the method authority) has no worktree rule; the constraint that matters —
+  no test/script opens canonical live paths, never port 8787 — is enforced by code regardless of
+  where docs are committed; the canonical checkout is the only place the gate produces desktop
+  build evidence, which W0 must observe.
+- **Rejected:** worktree-first for docs (adds a merge step and would have hidden finding F2).
+
+## D-006 · 2026-08-26 · FACT (Claude Code) · the handoff commit was never gate-verified
+- The prior session's final `pnpm verify` PASS (log SHA `c1fa985a…`) ran in `../continuum-dev`
+  at `62dfbfe`. The handoff commit `b17d92e` (= tag `rc1`) fails
+  `node scripts/generate-file-registry.ts --check` in both checkouts: its projection was generated
+  while `docs/HANDOFF_REPORT.md` was still untracked (`inventorySource: non-ignored-worktree`).
+  Repaired in this commit by regenerating the projection *after* staging; no check weakened (E3).
+  `rc1` still points at `b17d92e`; re-pointing the fallback tag is Moon's call (B-002).
+
+## D-007 · 2026-08-26 · D1 (Claude Code) · the one authoritative test command
+- **Choice:** `corepack pnpm verify` in the canonical checkout, preceded at any new HEAD by
+  `corepack pnpm desktop:build` so the identity leg sees build evidence bound to HEAD. The one
+  explained count is the root-gate total in generated `docs/STATUS.md` (root + 15 package suites).
+- **Rejected:** `pnpm check` alone (no fingerprint / identity legs); per-package counts as the
+  headline (competing numbers — the H3 failure mode).
+
+## D-008 · 2026-08-26 · D1 (Claude Code) · how the R2.1 repo copy is amended
+- **Choice:** `docs/EXECUTION_PLAN_R2.1.md` keeps Moon's pasted text byte-exact (SHA-256
+  verifiable) and carries amendments in an appended §A that overrides the body where they conflict.
+- **Reason:** A1 ethos (append, never rewrite) and verifiability of Moon's original text.
+- **Rejected:** in-place edit of §5 (destroys the hash, blurs who wrote what).
+
+## D-009 · 2026-08-26 · D1 (Claude Code) · JAM-RULES.md seed
+- **Choice:** `JAM-RULES.md` created at the repository root from `docs/JAM_REQUIREMENTS_VERBATIM.md`
+  with the five R2.1 §9 header fields as explicit `PENDING_MOON_SIGNATURE` slots plus a clearly
+  labeled unsigned seed-candidate column; status `PROVISIONAL_SEED`; the W5a scope freeze does not
+  consume it until signed.
+- **Rejected:** prefilling the header values as if captured (Claude Code asserting Moon-owned
+  facts — S5).
+
+## D-010 · 2026-08-26 · D1 (Claude Code) · one ADR-004 redaction in the R2.1 repo copy
+- **Choice:** `verify:boundary` (`no_severed_predecessor_name`, ADR-004 — a Moon decision of
+  2026-08-06) rejected the byte-exact R2.1 body: its §3 clause "…/Anchor findings do not transfer"
+  names the severed predecessor. The repo copy replaces that single token with the visible marker
+  `⟦severed-predecessor-name⟧`; the header binds both hashes (original `db794246af61…`, redacted
+  `c1a6837ccb5e…`) and the one-step verification rule. No constraint text changed.
+- **Reason:** E3 forbids weakening the check; keeping the plan out of the repository would leave E1
+  without a file; the token carries no constraint content.
+- **Rejected:** an exemption in the boundary verifier (weakens a Moon-decided invariant); leaving
+  the plan as chat-only text.
+- **Flag for Moon:** confirm the redaction is acceptable as the repo copy; otherwise the file is
+  removed from the repository and referenced by hash from the external backup root.
+

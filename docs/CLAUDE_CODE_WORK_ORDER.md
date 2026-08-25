@@ -1,3 +1,16 @@
+> **STATUS: SUPERSEDED (header appended 2026-08-26 — Moon ruling (a); `DECISIONS.md` D-001).**
+> Method and constraints are now governed by Execution Plan **R2.1** — repository copy
+> `docs/EXECUTION_PLAN_R2.1.md` (pasted-text SHA-256 `db794246…7315`). Under R2.1 E1 the RC1 state this
+> order produced (commits `d07ee8e`…`b17d92e`, tag `rc1`, `docs/HANDOFF_REPORT.md`) is **repository
+> fact**; this order is retained verbatim below as the historical record of how that state was
+> produced and is **no longer an execution authority**. Its two open ⚠ HUMAN gates are re-homed:
+> W4.4 live restart with RC bits → **APPROVED as load-bearing** (Moon, 2026-08-26; sequencing in
+> `DECISIONS.md` D-004); W4.3 desktop *install* ceremony → optional, `BACKLOG.md` B-001. The §1 halt
+> lines (no paid send, no live DB/Anchor/Broker mutation, no push/publish, no history rewrite) are
+> restated as standing constraints by R2.1 §2/§8 (A3, A10, S4) and remain in force. Body below
+> unchanged; its SHA-256 as committed at `d82eb3f` (identical to `~/Downloads/CLAUDE_CODE_WORK_ORDER.md`)
+> was `2706eb28f0f2615dfa00e84b7aa920f4c2edce9532754a62a50dd97b6f45ef8b`.
+
 # CONTINUUM — CLAUDE CODE WORK ORDER (REV 2)
 **Derived from `EXECUTION_PLAN.md` Rev 2 (25 Aug 2026). On conflict, this work order governs execution; the plan governs strategy (gates, ladder, GO/NO-GO).**
 **Repo: `/Users/r/Documents/ChatGPT/香港黑马` · branch `main` @ `4bf0dd4` (dirty, 37M+4U) · live API PID 83247 on 127.0.0.1:8787 · live DB `data/live/continuum.sqlite` · Anchor `/Users/r/Backups/Continuum/journal-anchors/continuum-live-anchor.sqlite`**

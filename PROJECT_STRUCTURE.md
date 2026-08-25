@@ -1,6 +1,6 @@
 # Continuum Project Structure
 
-> updated: 2026-08-12
+> updated: 2026-08-26
 > project_root: `/Users/r/Documents/ChatGPT/香港黑马`
 
 ## 顶层目录
@@ -135,3 +135,7 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 - 项目级规范在 `AGENTS.md`，全局规范在 `/Users/r/.codex/AGENTS.md`；
 - 当前完整结构清单由 `scripts/verify-project-structure.ts` 使用 Git inventory 与
   显式关键启动路径验证。
+- 根级 `DECISIONS.md`（R2.1 §7 决策／偏离记录，只追加）、`BACKLOG.md`（一行式延期项）与
+  `JAM-RULES.md`（比赛规则仓库内权威，表头由 Moon 签署）自 2026-08-26 起为正式文件；执行计划
+  仓库副本位于 `docs/EXECUTION_PLAN_R2.1.md`（逐字节正文 + 附录修订），R2.1 W0 事实陈述位于
+  `docs/GROUND_TRUTH_STATEMENT.md`；`docs/CLAUDE_CODE_WORK_ORDER.md` 为已标注 SUPERSEDED 的历史记录。

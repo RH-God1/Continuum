@@ -1,9 +1,9 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-25T11:00:37.685Z
-> git: c0e1eaf (dirty working tree) — W6: judge-facing artifacts - verify entry, 60-second README, evidence scaffold, BUIDL + video drafts
+> generated_at: 2026-08-25T18:30:12.180Z
+> git: b17d92e (dirty working tree) — Handoff Report: C1-C3 achieved, C4 partial awaiting Moon at the install/restart gates
 - root gate: **PASS**
-- formal structure paths present: 436
+- formal structure paths present: 442
 - passing tests: root 168 + packages 950 = **1118**
 - test exceptions: failed 0, skipped 0, todo 0
 - package suite passed counts (15 suites): 30 + 31 + 67 + 26 + 8 + 76 + 14 + 16 + 6 + 30 + 107 + 166 + 286 + 69 + 18

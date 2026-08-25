@@ -1,6 +1,11 @@
 # Demo Video — Script and Shot List (W6.5)
 
-> status: DRAFT for Moon's comprehension check (Moon queue item 6). Three
+> status: DRAFT for Moon's comprehension check (Moon queue item 6).
+> **Adjusted 2026-08-26 (Moon ruling (b) · `DECISIONS.md` D-002 · R2.1 Amendment A1):** Beat 2 now
+> features the human confirm **as the product, not a workaround** — the agent's clock-fired
+> autonomous *prepare* stops exactly at the confirmation, and a refused follow-up is shown as a
+> log-line beat. Rows 5b–5d are ⚠PENDING-W4(iii) until the minimal slice lands; if scene 2 is cut
+> (FLOOR), rows 5b–5d go with it. Per-scene second budgets are re-cut in W5a. Three
 > beats, one arc, only the four polished surfaces on screen. No schema dumps,
 > no hash walls, no Broker logs — deep evidence stays on the product's
 > receipt surfaces for judges who go looking. Waiting time is edited out and
@@ -23,11 +28,14 @@ Total target: 2:30–3:00.
 | 3 | Confirm sheet: the exact manifest renders; press confirm | “One confirmation, one call. Not one more.” |
 | 4 | Result view: the LinkedIn draft + the egress receipt (“produced from exactly N memories”) | “And the draft comes back with a receipt: made from exactly these memories — nothing else.” |
 
-## Beat 2 — The follow-up opens itself (0:50–1:30)
+## Beat 2 — The follow-up opens itself, and stops at my confirmation (0:50–1:30)
 
 | # | Shot | Line (VO) |
 |---|---|---|
 | 5 | Back on the inbox: the X-thread card is now **ready**, provenance line visible | “I didn't touch anything. The moment the first task settled, the next one opened itself. No reminder, no scheduler — it's derived from the record of what happened.” |
+| 5b | ⚠PENDING-W4(iii) · The clock advances (on-screen time or one log line). The airlock sheet for the X-thread card opens **by itself**: “prepared by the agent at HH:MM — awaiting your confirmation”, the exact manifest already rendered | “At the moment it decided the follow-up was due, it prepared the next step itself — through the same gate — and stopped exactly here. Nothing has left my machine.” |
+| 5c | Press confirm — **the governance beat, shown as the product** | “This confirmation is the product, not a workaround: initiative is the agent's; spend is mine.” |
+| 5d | ⚠PENDING-W4(iii) · Log-line beat: a second follow-up is **refused** (policy violation or revoked binding), visible in the audit line | “And a follow-up that breaks a rule is refused — visibly, in the record.” |
 | 6 | Result view → **拒绝并记录纠正**; type the correction; approve it in the inline human gate | “I reject one habit in the draft — and my correction becomes a rule, through the same human approval as everything else.” |
 | 7 | Quit the app / stop the process on camera (dock or terminal, brief) | “Now the part where most agents lose you —” |
 

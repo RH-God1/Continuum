@@ -1,6 +1,6 @@
 # Continuum File Registry
 
-> current_task: CONTINUUM-MINDS-RELIABLE-TASK-PLAN-20260812
+> current_task: RC1-R2.1-W0-20260826
 > generated: false
 > current_pre_mutation_backup: CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1
 > severance_note: ADR-004（2026-08-06）全面切断——原以前身命名的内核包更名为 `packages/memory-kernel`；全部来源证据与对照验证器已整束外移出仓库（archive_id `SEV-BUNDLE-20260806`，绝对路径与校验见 `ARCHIVE_MANIFEST.md`），仓库工作树不再含任何前身名称文件，不参与任何验证或运行时。
@@ -744,3 +744,16 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `docs/VIDEO_SCRIPT.md` | video script | W6.5：三拍一弧线镜头表（四个表面、无 schema/哈希墙/Broker 日志；等待剪除并注明；模拟标注不得裁剪） | RC1-W6.5 | 四表面 | Moon | no | owner-approved changes only | DRAFT | Git |
 | `docs/LIMITATIONS.md` | disclosure | 新增 #168 不公证、#169 creation 变体 live 未证（staged+rehearsed）、#170 independent_review not_performed | RC1-W6.5 | 无 | readers | no | yes | active | Git |
 | `docs/HANDOFF_REPORT.md` | session handoff | 工作单 §10 最终交付物：C1–C4 状态与 SHA、W0 结果、回执索引（log SHA-256）、停止条件与解决、Erratum/发现项/剪裁记录、Moon 队列原文 + 本会话新增待决 | RC1-§10 | 全部会话回执 | Moon | no | append-only corrections | CURRENT | Git |
+| `DECISIONS.md` | decision log | R2.1 §7 决策记录：Moon 裁定 (a)–(d) 带署名登记；Claude Code 的 D1/FACT 类偏离与选择（选择／理由／最强被拒方案）；只追加 | RC1-R2.1-W0-20260826 | docs/EXECUTION_PLAN_R2.1.md | Moon / Claude Code | no | append-only | active | Git |
+| `BACKLOG.md` | backlog | R2.1 §6 一行式延期项（桌面安装仪式 B-001、rc1 重指 B-002、语义检索、提交流程守卫、余额差额归因等） | RC1-R2.1-W0-20260826 | 无 | Moon / Claude Code | no | yes | active | Git |
+| `JAM-RULES.md` | competition rules authority | R2.1 §1/§9：比赛规则仓库内权威；由 verbatim 引文播种（引文块 SHA `2a97a892…` 保持），表头五字段 `PENDING_MOON_SIGNATURE` | RC1-R2.1-W0-20260826 | docs/JAM_REQUIREMENTS_VERBATIM.md | W5a scope freeze / claim audit | no | Moon signs header; corrections append | PROVISIONAL_SEED | Git |
+| `docs/EXECUTION_PLAN_R2.1.md` | execution plan (repo copy) | Moon 于 2026-08-25T16:03Z 粘贴文本的副本（原文 25,563 B，SHA `db794246…7315`；正文由标记行界定，仅 1 处 ADR-004 切断名以可见标记脱敏，脱敏后正文 SHA `c1a6837c…`，D-010）+ 附录 §A 修订 A1（自主模型选项 (iii)，Moon 裁定 (b)） | RC1-R2.1-W0-20260826 | 无 | all work | no | body verbatim; amendments append on Moon ruling only | authoritative_constraints | Git |
+| `docs/GROUND_TRUTH_STATEMENT.md` | ground-truth statement | R2.1 §3 W0 出口工件（2026-08-26 重执行）：访问证据、权威测试命令与计数、Broker 余额、H1–H6 裁决、AFU／耐久任务合同、Minds adapter 状态、重试权威与对账、组件清单（执行证据）、未跟踪文件处置、发现 F1–F3 与修复、live 实例状态与重启前置清单 | RC1-R2.1-W0-20260826 | verify/status/dry-run logs | Moon | no | append-only corrections | CURRENT | Git |
+| `docs/CLAUDE_CODE_WORK_ORDER.md` | execution work order (superseded) | 2026-08-26 按 Moon 裁定 (a) 顶部加注 SUPERSEDED 头（引用 R2.1、重置两处 HUMAN 门归属、正文 SHA `2706eb28…` 原样保留）；不再是执行权威 | RC1-R2.1-W0-20260826 | docs/EXECUTION_PLAN_R2.1.md | historical readers | no | header only; body frozen | superseded_historical_record | Git |
+| `docs/VIDEO_SCRIPT.md` | video script | Beat 2 按 D-002/A1 调整：新增 5b–5d（时钟触发自主 prepare、确认即产品、拒绝 beat；⚠PENDING-W4(iii)），标题与头注更新 | RC1-R2.1-W0-20260826 | docs/EXECUTION_PLAN_R2.1.md §A | Moon | no | owner-approved changes only | DRAFT | Git |
+| `docs/LIMITATIONS.md` | disclosure | 新增 #171 rc1 标签未复验重指（已修复投影）、#172 规范检出 verify 身份腿与构建顺序耦合 | RC1-R2.1-W0-20260826 | 无 | readers | no | yes | active | Git |
+| `docs/TEST_REPORT.md` | test evidence | 新增「RC1 · R2.1-W0 re-execution（2026-08-26）」：run1 FAIL 如实记录、dry run 再执行、landing 门禁、post-commit verify 约定 | RC1-R2.1-W0-20260826 | logs | readers | no | yes | active | Git |
+| `docs/HANDOFF_REPORT.md` | session handoff | 追加 §7 Correction：verify PASS 实际检出／HEAD、b17d92e 未复验、权威变更 | RC1-R2.1-W0-20260826 | 无 | Moon | no | append-only corrections | CURRENT | Git |
+| `docs/EVIDENCE_MANIFEST.md` | evidence scaffold | 新增 2026-08-26 Broker/余额重读、dry run 再执行、run1 FAIL 行；rc1_tag_commit 填入 `b17d92e` | RC1-R2.1-W0-20260826 | receipts | Moon/judges | no | yes | SCAFFOLD | Git |
+| `README.md` | guide | 追加执行权威与决策记录指引段（R2.1 副本、DECISIONS、BACKLOG、JAM-RULES、GROUND_TRUTH） | RC1-R2.1-W0-20260826 | docs | users/developers | no | yes | active | Git |
+| `PROJECT_STRUCTURE.md` | map | updated 2026-08-26；登记规则新增根级 DECISIONS/BACKLOG/JAM-RULES 与 R2.1 副本／W0 陈述位置 | RC1-R2.1-W0-20260826 | repository | all work | no | yes | active | Git |

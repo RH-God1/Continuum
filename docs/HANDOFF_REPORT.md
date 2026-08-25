@@ -69,3 +69,14 @@
 7. Narrative amendments once the pending official response arrives (marked lines in W6.4/W6.5).
 
 **本会话新增待 Moon 事项**：W4.3 安装批准（含 `identitySource: default` + `desktopBuildEvidence: executed` 硬检查）；W4.4 停止 PID 83247 批准；W6.3 §L6.1 字段集确认；`/chrome` 启用后的四表面浏览器走查（可选）；swarm −2.76 差额归因；EVIDENCE_MANIFEST canary 空槽在 canary 后回填。
+
+## 7. Correction（2026-08-26 · append-only）
+
+- §1 「整分支最终验证：`pnpm verify` PASS」的精确事实：该运行在 `../continuum-dev`、HEAD `62dfbfe`
+  上执行（log `c1fa985a…` 的 `project_root` 字段），身份腿为 fresh-clone 诚实报告。本报告所在提交
+  `b17d92e` 与其后重指的 `rc1` 标签**未经门禁复验**，且在两个检出上以 `file_registry_projection_stale`
+  失败（投影在本文件暂存前生成）。R2.1-W0 重执行发现并修复：见 `docs/GROUND_TRUTH_STATEMENT.md`
+  F1/F2、`DECISIONS.md` D-006、`docs/LIMITATIONS.md` #171/#172。
+- §2 的 W0 余额是 2026-08-25T05:05Z 读数；2026-08-26 的重读与差额见 `docs/GROUND_TRUTH_STATEMENT.md` §3。
+- 本报告引用的执行权威 `docs/CLAUDE_CODE_WORK_ORDER.md` 已按 Moon 裁定 (a) 标注 SUPERSEDED；此后的方法
+  与约束由 `docs/EXECUTION_PLAN_R2.1.md` 约束，决策登记在 `DECISIONS.md`。

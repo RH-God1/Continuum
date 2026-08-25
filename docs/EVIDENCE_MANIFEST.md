@@ -17,7 +17,9 @@
 | pre_baseline_fingerprint | `2965689856c3f0a02ae951b5d0f614cf3187cde772d90ab70fe205f0529c8f20` | VERIFIED_CURRENT（W1.1 重算精确匹配） |
 | request_json_evidence | `EV-REQUEST-JSON-20260815` · SHA `1b3794ba…d054` · 外部 0600 归档束 | VERIFIED_CURRENT |
 | broker_acl | `aclCurrent: true` @ 2026-08-25T05:05:56Z（W0，HTTP 200 ×2，keyExposed=false） | VERIFIED_CURRENT |
-| cognition_balance_w0 | swarm 1204.33460779 · credits 101.03710004372192 | VERIFIED_CURRENT（读取时点） |
+| cognition_balance_w0 | swarm 1204.33460779 · credits 101.03710004372192 | VERIFIED_HISTORICAL（2026-08-25T05:05Z 读数） |
+| broker_acl_reread_20260826 | `channel.status` + `balance` + `usage` 三次 HTTP 200，`keychainAccessed: true`、`keyExposed: false`，无 macOS 提示（requestIds `scr_8ff8c023…`、`scr_0636b1c4…`、`scr_cae24c55…`；2026-08-25T18:12–18:20Z ≈ 08-26 02:1x Asia/Taipei） | VERIFIED_CURRENT |
+| cognition_balance_reread_20260826 | swarm **1184.37683737** · credits 0.03710004372191657 · creditsMinted 57.01672133 · creditsStaged 1127.36011604（Δ vs 08-25：swarm −19.96、credits −101.00，两会话零 Continuum 付费调用；归因 `BACKLOG.md` B-008） | VERIFIED_CURRENT（读取时点） |
 
 ## 2. 测试与门禁（knowable now）
 
@@ -25,8 +27,11 @@
 |---|---|---|
 | c2_root_gate | worktree 全绿：root 168 + packages 937 = 1105，0 failed/skipped/todo | VERIFIED_CURRENT（receipt: `check_passed`, `desktopBuildEvidence: skipped_linked_worktree`） |
 | c3_dry_run | `creator_dry_run_passed`，21 beats，零消耗，含两个 AFU beat、全停/重启、纠正纳入确认时刻清单 | VERIFIED_CURRENT（scripts/creator-demo-dry-run.ts 输出） |
+| c3_dry_run_reexec_20260826 | 再执行：`creator_dry_run_passed`，21/21 beats，零消耗，`../continuum-dev` @ `b17d92e`，log SHA `9e421215…138a` | VERIFIED_CURRENT |
+| w0_verify_run1_20260826 | `corepack pnpm verify` @ canonical `b17d92e`（0 dirty records）**FAIL**：身份腿（build evidence `4bf0dd4` ≠ HEAD）+ 根门禁 `file_registry_projection_stale`；log SHA `bf9f9363…dad2`；修复见 GROUND_TRUTH F1/F2 | VERIFIED_CURRENT（失败如实记录） |
 | money_truth_tests | requestId 幂等回放 · STARTED 后 GET-only · 单次读失败有界恢复 · 确认时刻 head 漂移拒绝（AUTHORITY_HEAD_CHANGED）· 过期任务零发送（dispatch_expired） | VERIFIED_CURRENT |
 | accessibility | tests/web-accessibility.test.ts 33/33（两主题计算对比度含内） | VERIFIED_CURRENT |
+| w0_reexec_landing_gate_20260826 | run B `corepack pnpm status:generate` @ canonical `b17d92e` + 本提交暂存：PASS，root 168 + packages 950 = 1118，0 failed/skipped/todo，442 formal paths，`desktopBuildEvidence: executed`；log SHA `ca034e53…2d9e`。run C0 `corepack pnpm verify`（提交前，16 dirty records）PASS，log SHA `bf7dddf2…` | VERIFIED_CURRENT |
 
 ## 3. Canary（显式空槽 · 只能由 Moon 发起后填写）
 
@@ -43,7 +48,7 @@
 
 | field | value | class |
 |---|---|---|
-| rc1_tag_commit | —（W4.2 freeze 后） | NOT_CHECKED |
+| rc1_tag_commit | `b17d92e`（lightweight tag；该修订未经门禁复验，见 LIMITATIONS #171；重指待 Moon，B-002） | VERIFIED_CURRENT（事实）/ 门禁 FAIL |
 | build_identity_buildId / sourceCommit / sourceState | —（W4.3；要求 `identitySource: default` 且 `desktopBuildEvidence: executed`） | NOT_CHECKED |
 | installed_identity_match | —（W4.3） | NOT_CHECKED |
 | runtime_identity_bound | —（W4.4 `/api/status`） | NOT_CHECKED |

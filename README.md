@@ -293,3 +293,9 @@ pnpm journal-anchor:verify
 14. `docs/LIMITATIONS.md`
 15. `docs/IDEA_PROVENANCE.md`
 16. `docs/TEST_REPORT.md`
+
+执行权威与决策记录（2026-08-26 起）：`docs/EXECUTION_PLAN_R2.1.md`（Moon 签发的执行计划，唯一方法／
+约束权威，附录 §A 为已裁定修订）、`DECISIONS.md`（决策与 D1/D2/D3 偏离分类，Moon 裁定带署名）、
+`BACKLOG.md`（延期项）、`JAM-RULES.md`（比赛规则的仓库内权威，表头待 Moon 签署）、
+`docs/GROUND_TRUTH_STATEMENT.md`（R2.1 W0 事实陈述）。`docs/CLAUDE_CODE_WORK_ORDER.md` 已标注
+SUPERSEDED，仅作 RC1 历史记录。

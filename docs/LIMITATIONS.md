@@ -888,3 +888,17 @@
      执行主体（同一 Claude Code 会话），子代理审查也不构成独立审查（不变量 42）。
      Colophon Seal 的密码学审查状态不变：`independent_crypto_review = none`、
      `production_security_approval = false`。
+171. **`rc1` 标签曾在未复验的提交上重指（2026-08-25 发生，2026-08-26 暴露并修复）。**
+     上一会话的最终 `pnpm verify` PASS（log SHA `c1fa985a…`）在 `../continuum-dev` 的
+     `62dfbfe` 上执行；其后的交接提交 `b17d92e` 在 `docs/HANDOFF_REPORT.md` 尚未暂存时生成了
+     registry 投影（`inventorySource: non-ignored-worktree`），提交后投影即过期，根门禁在两个
+     检出上都以 `file_registry_projection_stale` 失败；`rc1` 随后被重指到 `b17d92e` 而没有再跑
+     门禁。R2.1-W0 重执行（2026-08-26）以真实运行暴露并修复：投影在暂存后重生成，零检查弱化
+     （E3）。R2.1 W1 的「fallback 标签只指向复验过的修订」在 `b17d92e` 上不成立；重指由 Moon
+     决定（`BACKLOG.md` B-002；`DECISIONS.md` D-006）。
+172. **规范检出上 `pnpm verify` 的身份腿与构建顺序耦合。** verify 的第 2 腿在跑门禁之前读取
+     `apps/desktop/dist/…/ContinuumBuildIdentity.json`；该记录若绑定到旧 HEAD（本轮观测：
+     2026-08-16 对 `4bf0dd4` 脏树的构建），verify 即 FAIL，即使门禁自己会在第 3 腿重建证据。
+     因此在规范检出上，每个新 HEAD 必须先 `corepack pnpm desktop:build`（或跑一次门禁）再
+     `verify`；linked worktree 与新克隆没有该记录，如实报告 fresh-clone state。这是验证顺序
+     约束，不是产品缺陷；评委三命令路径（新克隆）不受影响。

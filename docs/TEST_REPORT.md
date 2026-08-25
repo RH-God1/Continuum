@@ -1521,3 +1521,18 @@ W3 全弧线（模板、卡片派生、解析器、四表面）、W4.1 身份视
 其后的干净检出以 `pnpm verify`（评委三命令路径）整体复验：指纹重算 + 身份一致性 +
 完整根门禁。C3 dry run 回执（21 beats，零消耗）另存于会话 scratchpad 并复录于
 Handoff Report。
+
+### RC1 · R2.1-W0 re-execution（2026-08-26 凌晨 Asia/Taipei；规范检出，R2.1 §3）
+
+| run | command | where | result | log SHA-256 |
+|---|---|---|---|---|
+| run1（W0 新鲜证据） | `corepack pnpm verify` | canonical @ `b17d92e`，0 dirty records | **FAIL**：身份腿 build evidence `4bf0dd4` ≠ HEAD `b17d92e`（F2）+ 根门禁 `file_registry_projection_stale`（F1，两个检出一致） | `bf9f936391962f9a7e7831db935b524e4b2596f6d9b8b05fffec42ca5891dad2` |
+| dry run 再执行 | `node scripts/creator-demo-dry-run.ts` | `../continuum-dev` @ `b17d92e`，port 8791，`.agent-tmp/RC1-W3.6` | `creator_dry_run_passed`，21/21 beats，零消耗、模拟传输（E4 标注） | `9e421215e085722cdcf21a1b242034c1f9a7636063b4f7000e8ae6d23f5a138a` |
+| run B（landing 门禁） | `corepack pnpm status:generate` | canonical @ `b17d92e` + 本提交暂存（按 STATUS landing 语义为脏树） | **PASS**：root 168 + packages 950 = **1118**，failed 0／skipped 0／todo 0；STATUS 重生成（`b17d92e (dirty working tree)`，442 formal paths）；规范门禁重建桌面构建证据（`desktopBuildEvidence: executed`，`sourceCommit b17d92e`）；生成器不持久化门禁转录，证据为 STATUS 投影 + 本摘要日志 | `ca034e537a1956df62937b71a2b515be267d42df3446ce850e53f10050f42d9e` |
+| run C0（提交前） | `corepack pnpm verify` | canonical @ `b17d92e`，16 dirty records（本提交暂存 + 重生成 STATUS） | **PASS**：指纹腿如实报告 16 records；身份腿 PASS（构建证据已绑定 `b17d92e`）；根门禁 `check_passed`、`desktopBuildEvidence: executed` | `bf7dddf2723be7ac2989f60606f3f95ac91f7b0d5b69eb3e42aa572da5fbf451` |
+| run C（提交后） | `corepack pnpm desktop:build && corepack pnpm verify` | canonical @ 本提交，干净 | 记录于会话报告（无法收录进它所验证的提交） | — |
+
+Broker 只读：`channel.status`／`balance`／`usage` 三次 HTTP 200，`keyExposed: false`（数字见
+`docs/GROUND_TRUTH_STATEMENT.md` §3）。未测试：真实付费路径（零调用）、live 重启、canary、
+`secret-broker:verify`。修复：F1 投影在暂存后重生成（零检查弱化）；F2 以顺序约束记录
+（LIMITATIONS #172）。
