@@ -1124,6 +1124,46 @@ describe('MindsTaskRecovery GET-only authority', () => {
     expect(authority.initialUnknownCount).toBeGreaterThanOrEqual(1);
   });
 
+  it('keeps a task unknown across a single history-GET transport failure and recovers on the next cycle', async () => {
+    // W3.1(3): one failed recovery read must not fabricate an outcome, must
+    // not open any POST surface (MindsRecoveryPort structurally has none),
+    // and must leave the bounded GET-only loop able to continue. The next
+    // cycle with a healthy transport proceeds normally.
+    const { authority, task } = await startedFixture();
+    let historyCalls = 0;
+    const port: MindsRecoveryPort = {
+      async getMind() {
+        return { mindId: MIND_ID, isEnabled: true };
+      },
+      async getCognitionBalance() {
+        return { mindId: MIND_ID, cognition: 9 };
+      },
+      async getHistory() {
+        historyCalls += 1;
+        if (historyCalls === 1) throw new Error('socket reset mid-read');
+        return [];
+      },
+    };
+    const recovery = new MindsTaskRecovery({
+      authority,
+      recoveryPortForInvocation: () => port,
+      clock: () => '2026-08-12T12:00:02.000Z',
+    });
+
+    const failedRead = await recovery.recover(task);
+    expect(failedRead.disposition).toBe('completion_unknown');
+    expect(['completion_unknown', 'reconciling']).toContain(
+      authority.projection.actionState,
+    );
+
+    const claim = authority.claimNextMindsTask();
+    expect(claim.disposition).toBe('recover_only');
+    if (claim.disposition !== 'recover_only') throw new Error('unreachable');
+    const nextCycle = await recovery.recover(claim.task);
+    expect(nextCycle.disposition).toBe('completion_unknown');
+    expect(historyCalls).toBeGreaterThanOrEqual(2);
+  });
+
   it('stops automatic recovery at the confirmed horizon before any GET', async () => {
     const { authority, task } = await startedFixture();
     let reads = 0;

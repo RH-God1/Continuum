@@ -62,6 +62,10 @@ const harness = (overrides: {
   readonly maxChallengesPerWorkspace?: number;
   readonly maxChallengeBytes?: number;
   readonly available?: () => void;
+  readonly getAuthorityHead?: () => {
+    readonly sequence: number;
+    readonly digest: string;
+  };
 } = {}) => {
   let now = NOW_MS;
   const tokenValues = [...(overrides.tokens ?? [TOKEN_A, TOKEN_B, TOKEN_C])];
@@ -142,7 +146,7 @@ const harness = (overrides: {
   const service = new MindsTaskApiService({
     safetyPolicy: policy,
     assertAvailable: overrides.available ?? (() => undefined),
-    getAuthorityHead: () => HEAD,
+    getAuthorityHead: overrides.getAuthorityHead ?? (() => HEAD),
     prepare,
     confirm,
     findCommitted: (workspaceId, requestId) => {
@@ -212,6 +216,31 @@ describe('Minds task API challenge service', () => {
       first.renderedManifestSha256,
     );
     expect(service.activeChallengeCount()).toBe(1);
+  });
+
+  it('refuses to confirm after the authority head moved: no authorization, no send surface', async () => {
+    // W3.1(4), the no-send leg: a memory approved or corrected between the
+    // card's confirm-time Prepare and the owner's Confirm moves the workspace
+    // authority head, and the stale confirmation must authorize nothing —
+    // zero committed tasks, zero charge surface. (The post-authorization
+    // drift leg — send happens, settlement demotes to a drifted draft only —
+    // is pinned by the storage finalizer tests.)
+    let head = HEAD;
+    const { service, confirm } = harness({ getAuthorityHead: () => head });
+    const prepared = await service.prepare(WORKSPACE, request());
+    head = { sequence: 1, digest: `sha256:${'1'.repeat(64)}` };
+
+    await expect(
+      service.confirm(WORKSPACE, confirmBody(prepared)),
+    ).rejects.toMatchObject({ status: 409, code: 'AUTHORITY_HEAD_CHANGED' });
+    expect(confirm).not.toHaveBeenCalled();
+
+    // The bearer is deliberately single-use even when revalidation fails:
+    // replaying the stale confirmation cannot authorize anything either.
+    await expect(
+      service.confirm(WORKSPACE, confirmBody(prepared)),
+    ).rejects.toMatchObject({ status: 410, code: 'CONFIRMATION_CHALLENGE_GONE' });
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('refuses request drift without replacing the original challenge', async () => {
