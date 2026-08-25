@@ -484,6 +484,64 @@
   #page-nav-panel a { color:var(--text); text-decoration:none; font-size:13px;
     padding:6px 10px; border-radius:7px; white-space:nowrap; }
   #page-nav-panel a:hover, #page-nav-panel a:focus { background:var(--btn); color:var(--accent); }
+  /* ---- Creator task cards / airlock / result / credits (W3 surfaces) ---- */
+  .creator-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));
+    gap:14px; margin-top:6px; }
+  .creator-card { border:1px solid var(--line); border-radius:12px; padding:16px 16px 14px;
+    background:linear-gradient(180deg, var(--glass-strong), var(--glass-soft));
+    display:flex; flex-direction:column; gap:8px; position:relative;
+    transition:border-color .15s ease; }
+  .creator-card.creator-ready { border-color:var(--btn-primary-line);
+    box-shadow:0 0 0 1px var(--trust-glow), 0 10px 24px -18px var(--trust-glow); }
+  .creator-card.creator-settled { border-color:var(--ok); }
+  .creator-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .creator-platform { font-weight:700; letter-spacing:.02em; }
+  .creator-state { font-size:.78em; padding:2px 9px; border-radius:999px;
+    border:1px solid var(--line); color:var(--dim); white-space:nowrap; }
+  .creator-state-ready { color:var(--accent); border-color:var(--btn-primary-line); }
+  .creator-state-settled { color:var(--ok); border-color:var(--ok); }
+  .creator-state-running { color:var(--warn); border-color:var(--warn); }
+  .creator-title { line-height:1.5; }
+  .creator-provenance { font-size:.85em; color:var(--accent);
+    border-left:2px solid var(--btn-primary-line); padding-left:8px; }
+  .airlock-sheet { margin-top:14px; border:1px solid var(--manifest-line); border-radius:12px;
+    padding:16px; background:var(--manifest-bg); }
+  .airlock-head { margin-bottom:10px; }
+  .airlock-list { list-style:none; margin:8px 0; padding:0; display:flex;
+    flex-direction:column; gap:6px; }
+  .airlock-row { border:1px solid var(--line); border-radius:9px; padding:8px 10px;
+    background:var(--glass); }
+  .airlock-row label { display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+  .airlock-row input { margin-top:4px; }
+  .airlock-row-main { display:flex; flex-direction:column; gap:2px; }
+  .airlock-hash { align-self:flex-start; }
+  .airlock-lane-label { margin-top:10px; letter-spacing:.04em; }
+  .airlock-source { margin:8px 0; }
+  .creator-result-sheet { margin-top:14px; border:1px solid var(--line); border-radius:12px;
+    padding:16px; background:var(--glass-strong); }
+  .creator-drafts { display:grid; gap:12px; margin-top:8px; }
+  .creator-draft { border:1px solid var(--line); border-radius:10px; padding:12px 14px;
+    background:var(--panel-nested, var(--glass)); }
+  .creator-draft-lead { border-color:var(--btn-primary-line); }
+  .creator-draft-title { font-weight:700; margin-bottom:6px; }
+  .creator-draft-body { white-space:pre-wrap; font-family:inherit; margin:0;
+    line-height:1.6; font-size:.95em; }
+  .egress-receipt { margin-top:14px; border:1px dashed var(--manifest-line);
+    border-radius:10px; padding:12px 14px; background:var(--manifest-bg); }
+  .egress-receipt-head { font-weight:700; margin-bottom:8px; }
+  .egress-receipt-list { list-style:none; margin:0 0 8px; padding:0; display:flex;
+    flex-direction:column; gap:4px; }
+  .egress-receipt-list li { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .credits-sheet { margin-top:6px; padding:26px 18px 22px; border:1px solid var(--line);
+    border-radius:12px; text-align:center;
+    background:linear-gradient(180deg, var(--trust-grad-a), var(--trust-grad-b)); }
+  .credits-title { font-size:1.5em; font-weight:800; letter-spacing:.12em; }
+  .credits-sub { color:var(--dim); margin:4px 0 18px; }
+  .credits-block { margin:0 auto 16px; max-width:560px; }
+  .credits-role { font-size:.8em; letter-spacing:.22em; color:var(--dim);
+    text-transform:uppercase; margin-bottom:6px; }
+  .credits-line { line-height:1.7; }
+  .credits-foot { margin-top:18px; color:var(--dim); font-style:italic; }
 </style>
 </head>
 <body>
@@ -502,11 +560,13 @@
 <div id="stale"></div>
 <div id="corner-tools">
   <nav id="page-nav-panel" aria-label="页面章节导航" hidden>
+    <a href="#sec-creator" onclick="closePageNav()">创作任务（卡片）</a>
+    <a href="#sec-credits" onclick="closePageNav()">Colophon · 字幕页</a>
     <a href="#sec-colophon" onclick="closePageNav()">创作交接（Colophon）</a>
     <a href="#sec-desk" onclick="closePageNav()">现在需要你</a>
     <a href="#sec-note" onclick="closePageNav()">记一条</a>
     <a href="#sec-trust" onclick="closePageNav()">能力尽调 · Trust Lens</a>
-    <a href="#sec-continue" onclick="closePageNav()">延续工作（模拟空间）</a>
+    <a href="#sec-continue" onclick="closePageNav()">离线模拟室</a>
     <a href="#sec-minds-inbox" onclick="closePageNav()">Minds 任务收件箱</a>
     <a href="#sec-agency" onclick="closePageNav()">治理层</a>
     <a href="#sec-repairs" onclick="closePageNav()">待决修复</a>
@@ -521,6 +581,14 @@
   </div>
 </div>
 <main>
+  <section id="sec-creator" aria-labelledby="creator-title">
+    <h2 id="creator-title">创作任务</h2>
+    <p class="secnote">每张卡片对应一条经人工批准的开放平台任务记忆。卡片状态是派生视图：由任务记忆与结算记录实时推导，不新增任何存储——依赖任务结算后，后续卡片会自行变为就绪，重启不丢。就绪卡片的「与 Mind 继续」会打开出站气闸：先逐条勾选允许出站的记忆，服务端在确认时刻用当前版本渲染精确清单，你确认后才有恰好一次调用。</p>
+    <div id="creator-cards" aria-live="polite"><p class="empty">正在读取创作任务…</p></div>
+    <div id="creator-airlock" role="region" aria-label="出站气闸"></div>
+    <div id="creator-result" role="region" aria-label="任务成果"></div>
+  </section>
+
   <section id="sec-colophon" class="colophon-section" aria-labelledby="colophon-title">
     <div class="colophon-shell">
       <div class="colophon-mast">
@@ -787,6 +855,12 @@
     </div>
   </section>
 
+  <section id="sec-credits" aria-labelledby="credits-title">
+    <h2 id="credits-title">Colophon · 字幕页</h2>
+    <p class="secnote">这部作品的字幕：Mind 贡献了什么、人纠正了什么、什么从未出站。全部内容由权威记录（结算、记忆、出站清单）派生，不新增任何存储。</p>
+    <div id="creator-credits" aria-live="polite"><p class="empty">当两个平台任务各自结算后，这里会出现完整的字幕页。</p></div>
+  </section>
+
   <section id="sec-desk">
     <h2>现在需要你</h2>
     <p class="secnote">来源：待审候选（权威决定）与确定性规则派生的注意力卡片。每张卡都说明触发原因、涉及的记忆与证据、动作后果。</p>
@@ -889,9 +963,9 @@
   </section>
 
   <section id="sec-continue">
-    <h2>延续工作（模拟空间）</h2>
+    <h2>离线模拟室（Offline Simulation Lab）</h2>
     <p class="secnote" id="exp-continue"></p>
-    <p class="secnote">此处的草稿由本地模拟生成（simulation），不是付费 Minds 任务；付费延续将来会以任务卡出现在收件箱。</p>
+    <p class="secnote">这里是离线模拟室，不是主路径：草稿由本地 stub 主体生成（simulation，零消耗、恒定标注），只进模拟空间，永不冒充 Mind 输出。正式的创作延续从顶部「创作任务」卡片走出站气闸。</p>
     <div class="row">
       <input id="brief" aria-label="延续工作任务简报" placeholder="任务简报，例如：继续推进下一章" value="">
       <div class="actionbox">
@@ -1394,6 +1468,7 @@ async function boot() {
 /** key → workspace sub-path. Each panel renders from its own response, so one
  *  failing endpoint degrades that panel instead of blanking the whole desk. */
 const PANELS = [
+  ["creatorCards", "/creator-cards"],
   ["pending", "/pending"], ["attention", "/attention"], ["agency", "/agency"],
   ["conflicts", "/conflicts"],
   ["repairs", "/repairs"], ["plan", "/plan"], ["actions", "/actions"],
@@ -1437,6 +1512,13 @@ async function refresh() {
       : "";
     if (data.memories) {
       MEMORY_COUNT = (data.memories.memories ?? []).length;
+    }
+    if (data.creatorCards) {
+      CREATOR_CARDS = data.creatorCards.cards ?? [];
+      renderCreatorCards(CREATOR_CARDS);
+      if (data.memories) {
+        void renderCreatorCredits(CREATOR_CARDS, data.memories.memories ?? []);
+      }
     }
     if (data.pending && data.attention) renderDesk(data.pending.pending ?? [], data.attention);
     if (data.conflicts) renderConflictCases(data.conflicts.cases ?? []);
@@ -2683,6 +2765,7 @@ function renderTrustReport(report) {
 }
 
 const TRUST_PREPARE_REQUEST_IDS = new Map();
+const TRUST_TASK_VARIANT = "explanation.personal_trust_lens";
 const TRUST_TASK_UNAVAILABLE_HINT = Object.freeze({
   MINDS_TASK_MIGRATION_REQUIRED: "权威库 Schema 迁移尚未完成；付费任务通道在迁移完成前保持关闭（这不是凭据问题）。",
   PAID_MINDS_DISABLED: "付费尝试上限当前为 0，付费通道被明确禁用。",
@@ -2788,8 +2871,10 @@ async function prepareTrustTask() {
   }
   let preview;
   try {
-    preview = await post(wsPath("/minds-tasks/prepare"), {
-      taskVariant: "explanation.personal_trust_lens",
+    // The variant is a parameter of the shared durable-task plumbing —
+    // the card flow passes creation.continue_work through the same helpers.
+    preview = await postMindsTaskPrepare({
+      taskVariant: TRUST_TASK_VARIANT,
       requestId,
       candidateKind: TRUST_CANDIDATE.kind,
       candidateId: TRUST_CANDIDATE.id,
@@ -2879,15 +2964,7 @@ async function confirmTrustTask() {
   if (!preview) { toast("授权呈现已失效，请重新准备"); return; }
   let summary;
   try {
-    summary = await post(wsPath("/minds-tasks/confirm"), {
-      confirmationToken: preview.confirmationToken,
-      requestId: preview.requestId,
-      prepareRequestSha256: preview.prepareRequestSha256,
-      requestSha256: preview.requestSha256,
-      payloadSha256: preview.payloadSha256,
-      renderedManifestSha256: preview.renderedManifestSha256,
-      authorityHead: preview.authorityHead,
-    });
+    summary = await postMindsTaskConfirm(preview);
   } catch (error) {
     if (error instanceof ApiError && (error.code === "timeout" || error.code === "offline")) {
       el("trust-confirmation").insertAdjacentHTML(
@@ -2910,6 +2987,432 @@ async function confirmTrustTask() {
     `<div class="receiptline"><b>付费任务已授权并持久化。</b> 任务 <code>${esc(summary.taskId)}</code> · ${summary.disposition === "already_committed" ? "此前已授权，本次为幂等回放" : "新授权已提交"} · 进度、通知与结果在下方 Minds 任务收件箱。</div>`;
   toast("付费解释任务已进入收件箱");
   pollMindsTasks();
+}
+
+// ---------------------------------------------------------------------------
+// Creator task cards (W3.3/W3.4): a derived card inbox over open-task
+// memories + settlement records; the airlock ceremony reuses the shared
+// prepare/confirm plumbing below with taskVariant as a parameter.
+// ---------------------------------------------------------------------------
+let CREATOR_CARDS = [];
+let CREATOR_PREPARED = null;
+let CREATOR_ACTIVE_PLATFORM = null;
+const CREATOR_REQUEST_IDS = new Map();
+const CREATOR_TASK_DETAILS = new Map();
+const CREATOR_ACCEPTED = new Set();
+
+const CREATOR_SOURCE_ARTIFACT_TITLE = "《海风与霓虹：一个创作者的连续性实验》（合成样文，仅供演示展示）";
+const CREATOR_SOURCE_ARTIFACT = [
+  "《海风与霓虹：一个创作者的连续性实验》（节选，供改写）",
+  "这一周我把创作交给了一套会记账的系统：我说过的边界它记下来，我拒绝过的词它不再用，",
+  "我关掉页面再打开，任务还在原地等我。它不神奇——它只是把「记忆」当成权威数据，",
+  "把模型的每一次输出都当成待审的提案。每一次外发之前，它把要出门的每一条记忆列成清单，",
+  "版本、哈希、一条不多。我按下确认，才有一次真正的调用。",
+].join("\n");
+
+/** Shared durable-task plumbing: the task variant is a parameter, never a
+ *  hardcoded string inside a flow. */
+async function postMindsTaskPrepare(request) {
+  return post(wsPath("/minds-tasks/prepare"), request);
+}
+async function postMindsTaskConfirm(preview) {
+  return post(wsPath("/minds-tasks/confirm"), {
+    confirmationToken: preview.confirmationToken,
+    requestId: preview.requestId,
+    prepareRequestSha256: preview.prepareRequestSha256,
+    requestSha256: preview.requestSha256,
+    payloadSha256: preview.payloadSha256,
+    renderedManifestSha256: preview.renderedManifestSha256,
+    authorityHead: preview.authorityHead,
+  });
+}
+
+const CREATOR_STATE_LABEL = {
+  ready: "就绪", waiting_on: "等待依赖", running: "进行中", settled: "已结算",
+};
+const CREATOR_PLATFORM_LABEL = {
+  linkedin_post: "LinkedIn 帖子", x_thread: "X thread",
+};
+
+function creatorCardByPlatform(platform) {
+  return CREATOR_CARDS.find((card) => card.platform === platform) ?? null;
+}
+
+function renderCreatorCards(cards) {
+  const node = el("creator-cards");
+  if (!node) return;
+  if (cards.length === 0) {
+    node.innerHTML = '<p class="empty">还没有开放的平台任务。任务以人工批准的记忆存在（subject 形如 open-task:&lt;platform&gt;），批准后卡片会出现在这里。</p>';
+    return;
+  }
+  node.innerHTML = `<div class="creator-grid">` + cards.map((card) => {
+    const label = CREATOR_PLATFORM_LABEL[card.platform] ?? card.platform;
+    const provenance = card.advancedBy
+      ? `<div class="creator-provenance">由 ${esc(card.advancedBy.provider === "mind" ? "Mind" : card.advancedBy.provider)} 结算 <code>${esc(card.advancedBy.simulationId.slice(0, 12))}…</code> 于 ${esc(localTime(card.advancedBy.settledAt))} 自动开启 · 零人工输入</div>`
+      : "";
+    const waiting = card.state === "waiting_on"
+      ? `<div class="sub">等待 <b>${esc(CREATOR_PLATFORM_LABEL[card.dependsOnPlatform] ?? card.dependsOnPlatform ?? "")}</b> 任务结算后自动开启</div>`
+      : "";
+    const running = card.state === "running" && card.latestTask
+      ? `<div class="sub">任务 <code>${esc(card.latestTask.actionId.slice(0, 16))}…</code> · ${esc(card.latestTask.actionState)} · 由本机 Runner 结算，关闭页面不影响</div>`
+      : "";
+    const action = card.state === "ready"
+      ? `<div class="row"><button class="primary" onclick="run(this, () => openCreatorAirlock('${esc(card.platform)}'))">与 Mind 继续</button><span class="exp">打开出站气闸：先看清单，后授权</span></div>`
+      : card.state === "settled"
+        ? `<div class="row"><button class="primary" onclick="run(this, () => openCreatorResult('${esc(card.platform)}'))">查看成果与出站回执</button></div>`
+        : "";
+    return `<div class="creator-card creator-${esc(card.state)}">
+      <div class="creator-card-head">
+        <span class="creator-platform">${esc(label)}</span>
+        <span class="creator-state creator-state-${esc(card.state)}">${esc(CREATOR_STATE_LABEL[card.state] ?? card.state)}</span>
+      </div>
+      <div class="creator-title">${esc(card.title)}</div>
+      <div class="sub">任务记忆 <code>${esc(card.memoryId.slice(0, 16))}…</code> v${esc(String(card.memoryVersion))} · ${esc(card.scopePath)}</div>
+      ${provenance}${waiting}${running}${action}
+    </div>`;
+  }).join("") + `</div>`;
+}
+
+async function openCreatorAirlock(platform) {
+  const card = creatorCardByPlatform(platform);
+  if (!card) { toast("卡片已不存在，请刷新"); return; }
+  CREATOR_ACTIVE_PLATFORM = platform;
+  CREATOR_PREPARED = null;
+  el("creator-result").innerHTML = "";
+  const candidates = await api(wsPath(`/minds-tasks/egress-candidates?scopePath=${encodeURIComponent(card.scopePath)}`));
+  const renderRow = (lane, binding, index) => `
+    <li class="airlock-row">
+      <label>
+        <input type="checkbox" checked data-lane="${lane}" data-index="${index}"
+          aria-label="允许出站：${esc(binding.subject ?? binding.memoryId)}">
+        <span class="airlock-row-main">
+          <b>${esc(binding.subject ?? binding.memoryId)}</b>
+          <span class="sub">v${esc(String(binding.version))} · ${esc(binding.type ?? "")} · ${esc(binding.scopePath ?? "")}</span>
+          <span class="sub">${esc(binding.canonicalClaim ?? "")}</span>
+          <code class="hash airlock-hash" title="${esc(binding.recordSha256 ?? "")}">${esc(String(binding.recordSha256 ?? "").slice(0, 24))}…</code>
+        </span>
+      </label>
+    </li>`;
+  el("creator-airlock").innerHTML = `<div class="airlock-sheet">
+    <div class="airlock-head">
+      <div class="cardhead">出站气闸 · ${esc(CREATOR_PLATFORM_LABEL[platform] ?? platform)}</div>
+      <div class="sub">下面是此刻可以随任务出站的全部权威记忆。没有勾选的一条都不会出站；除此清单与任务简报外，没有任何内容离开本机。</div>
+    </div>
+    <details class="airlock-source"><summary>任务简报与源文（将随任务出站）</summary>
+      <div class="body"><p class="sub">${esc(CREATOR_SOURCE_ARTIFACT_TITLE)}</p><pre>${esc(CREATOR_SOURCE_ARTIFACT)}</pre><p class="sub">任务：${esc(card.title)}</p></div>
+    </details>
+    <ul class="airlock-list" aria-label="精确作用域记忆">${(candidates.exact ?? []).map((binding, index) => renderRow("exact", binding, index)).join("")}</ul>
+    <div class="sub airlock-lane-label">上级作用域（风格 · 约束 · 纠正 · 事实）</div>
+    <ul class="airlock-list" aria-label="上级作用域记忆">${(candidates.parents ?? []).map((binding, index) => renderRow("parent", binding, index)).join("")}</ul>
+    <div class="row">
+      <button class="primary" onclick="run(this, () => prepareCreatorCard('${esc(platform)}'))">在确认时刻渲染精确出站清单</button>
+      <span class="exp">此步零外部写入、零 Provider 调用；服务端用当前记忆版本逐字节复核你的选择</span>
+    </div>
+    <div id="creator-confirmation"></div>
+  </div>`;
+  CREATOR_AIRLOCK_CANDIDATES = candidates;
+  el("creator-airlock").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+let CREATOR_AIRLOCK_CANDIDATES = null;
+
+function selectedCreatorBindings(lane) {
+  const data = CREATOR_AIRLOCK_CANDIDATES;
+  if (!data) return [];
+  const source = lane === "exact" ? data.exact : data.parents;
+  return [...el("creator-airlock").querySelectorAll(`input[data-lane="${lane}"]:checked`)]
+    .map((box) => source[Number(box.dataset.index)])
+    .filter(Boolean)
+    .map(({ memoryId, version, scopePath, recordSha256, utf8Bytes }) =>
+      ({ memoryId, version, scopePath, recordSha256, utf8Bytes }))
+    .sort((left, right) =>
+      left.memoryId < right.memoryId ? -1 : left.memoryId > right.memoryId ? 1 : 0);
+}
+
+async function prepareCreatorCard(platform) {
+  const card = creatorCardByPlatform(platform);
+  if (!card) { toast("卡片已不存在，请刷新"); return; }
+  const selectedExactBindings = selectedCreatorBindings("exact");
+  const selectedParentBindings = selectedCreatorBindings("parent");
+  const brief = `${CREATOR_SOURCE_ARTIFACT}\n\n任务：${card.title}`;
+  const contentKey = JSON.stringify([
+    platform, brief,
+    selectedExactBindings.map((binding) => `${binding.memoryId}:${binding.version}:${binding.recordSha256}`),
+    selectedParentBindings.map((binding) => `${binding.memoryId}:${binding.version}:${binding.recordSha256}`),
+  ]);
+  let requestId = CREATOR_REQUEST_IDS.get(contentKey);
+  if (!requestId) {
+    requestId = newId("req");
+    CREATOR_REQUEST_IDS.set(contentKey, requestId);
+  }
+  let preview;
+  try {
+    preview = await postMindsTaskPrepare({
+      taskVariant: "creation.continue_work",
+      requestId,
+      brief,
+      scopePath: card.scopePath,
+      selectedExactBindings,
+      selectedParentBindings,
+    });
+  } catch (error) {
+    if (error instanceof ApiError &&
+        (error.code === "PREPARE_REQUEST_CONFLICT" || error.code === "MINDS_TASK_ALREADY_CONFIRMED")) {
+      CREATOR_REQUEST_IDS.delete(contentKey);
+    }
+    el("creator-confirmation").innerHTML =
+      `<div class="receiptline" role="alert"><b>任务没有被准备。</b> ${esc(error?.message ?? String(error))}</div>`;
+    throw error;
+  }
+  if (typeof preview.confirmationToken !== "string" ||
+      preview.providerMessagePostsPerformed !== 0 ||
+      preview.externalWritesPerformed !== 0) {
+    el("creator-confirmation").innerHTML =
+      '<div class="receiptline" role="alert"><b>准备响应不符合任务协议，已丢弃。</b> 没有任务被授权，也没有外部效果发生。</div>';
+    throw new Error("Minds 任务准备响应不符合协议");
+  }
+  CREATOR_PREPARED = preview;
+  renderCreatorConfirmation(preview, platform);
+  toast("出站清单已在确认时刻渲染；尚未授权任务，零消耗");
+}
+
+function renderCreatorConfirmation(preview, platform) {
+  const presentation = preview.presentation ?? {};
+  const preparationPreview = presentation.preparationPreview ?? {};
+  const disclosure = preparationPreview.disclosure ?? {};
+  const memories = preparationPreview.selectedMemories ?? [];
+  const contract = disclosure.platformContract ?? {};
+  el("creator-confirmation").innerHTML = `<div class="manifest">
+    <div class="cardhead">最后确认 · 授权一次创作延续</div>
+    <div class="sub">确认即授权恰好 1 次 Provider 调用；确认瞬间不发送，由本机 Runner 发送并结算。将出站的内容 = 下方清单，一条不多。上下文按模板 v${esc(String(disclosure.templateVersion ?? ""))} 装配：纠正与禁用模式作为硬约束进入，平台输出合同为 ${esc(String(contract.platform ?? platform))}。</div>
+    <div class="manifest-grid">
+      <div><span class="sub">平台合同</span><br>${esc(String(contract.form ?? ""))}<br><span class="sub">${esc(String(contract.lengthGuidance ?? ""))}</span></div>
+      <div><span class="sub">任务</span><br><code>${esc(preview.taskVariant)}</code><br>任务号 <code>${esc(presentation.identities?.taskId ?? "")}</code></div>
+      <div><span class="sub">Mind 座席</span><br>${esc(preview.alias)} · <code>${esc(preview.mindId)}</code></div>
+      <div><span class="sub">出站 payload SHA-256（即模板渲染字节）</span><code class="hash" title="${esc(preview.payloadSha256)}">${esc(preview.payloadSha256)}</code></div>
+      <div><span class="sub">授权呈现 SHA-256</span><code class="hash" title="${esc(preview.renderedManifestSha256)}">${esc(preview.renderedManifestSha256)}</code></div>
+      <div><span class="sub">权威头（确认时刻的记忆版本基线）</span><br>#${esc(String(preview.authorityHead?.sequence ?? ""))} · <code class="hash" title="${esc(preview.authorityHead?.digest ?? "")}">${esc(preview.authorityHead?.digest ?? "")}</code></div>
+      <div><span class="sub">一次性确认有效至</span><br>${esc(localTime(preview.confirmationExpiresAt))}</div>
+      <div><span class="sub">准备阶段已发生的外部效果</span><br>外部写入 ${esc(String(preview.externalWritesPerformed))} · Provider 消息 ${esc(String(preview.providerMessagePostsPerformed))}</div>
+    </div>
+    <div style="margin-top:9px"><span class="sub">将出站的权威记忆（${esc(String(memories.length))} 条，服务端在确认时刻用当前版本逐字节绑定）</span>
+      <ul style="margin:6px 0 0;padding-left:18px">${memories.map((memory) =>
+        `<li><b>${esc(memory.subject ?? memory.memoryId ?? "")}</b> <span class="sub">v${esc(String(memory.version ?? ""))} · ${esc(memory.type ?? "")}</span><br><span class="sub">${esc(memory.canonicalClaim ?? "")}</span></li>`).join("")}</ul></div>
+    <details><summary>查看完整授权呈现（其 SHA-256 将随确认一并提交）</summary><div class="body"><pre>${esc(JSON.stringify(presentation, null, 2))}</pre></div></details>
+    <div class="row">
+      <button class="primary" onclick="run(this, confirmCreatorTask)">确认授权 · 与 Mind 继续</button>
+      <span class="sub">确认后任务进入收件箱；发送、结算与崩溃恢复由本机 Runner 执行，关闭页面不丢任务。</span>
+    </div>
+  </div>`;
+}
+
+async function confirmCreatorTask() {
+  const preview = CREATOR_PREPARED;
+  if (!preview) { toast("授权呈现已失效，请重新准备"); return; }
+  let summary;
+  try {
+    summary = await postMindsTaskConfirm(preview);
+  } catch (error) {
+    if (error instanceof ApiError && (error.code === "timeout" || error.code === "offline")) {
+      el("creator-confirmation").insertAdjacentHTML(
+        "beforeend",
+        '<div class="receiptline" role="alert"><b>确认结果未知。</b> 服务端按 requestId 幂等：重发同一确认是安全的；也可以先看下方收件箱。不要重新准备一份新的授权。</div>',
+      );
+    } else {
+      el("creator-confirmation").insertAdjacentHTML(
+        "beforeend",
+        `<div class="receiptline" role="alert"><b>确认被拒绝。</b> ${esc(error?.message ?? String(error))}（若记忆在准备后发生变化，会以 AUTHORITY_HEAD_CHANGED 拒绝——请重新打开气闸，用当前版本重新准备。）</div>`,
+      );
+    }
+    throw error;
+  }
+  CREATOR_PREPARED = null;
+  el("creator-confirmation").innerHTML =
+    `<div class="receiptline"><b>任务已授权并持久化。</b> 任务 <code>${esc(summary.taskId)}</code> · ${summary.disposition === "already_committed" ? "此前已授权，本次为幂等回放" : "新授权已提交"} · 正在等待本机 Runner 结算…</div>`;
+  toast("创作任务已授权，Runner 接管");
+  pollMindsTasks();
+  void watchCreatorSettlement(summary.taskId);
+}
+
+async function watchCreatorSettlement(taskId) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolveWait) => setTimeout(resolveWait, 800));
+    let detail;
+    try {
+      detail = await api(wsPath(`/minds-tasks/${encodeURIComponent(taskId)}`));
+    } catch { continue; }
+    const state = detail?.task?.actionState;
+    if (state === "settled_succeeded" || state === "settled_failed") {
+      await refresh();
+      const platform = CREATOR_ACTIVE_PLATFORM;
+      el("creator-airlock").innerHTML = "";
+      if (state === "settled_succeeded" && platform) {
+        toast("任务已结算；后续卡片状态已重新派生");
+        await openCreatorResult(platform);
+      } else if (state === "settled_failed") {
+        toast("任务结算为失败：回复未通过严格验证，未产生权威草稿");
+      }
+      return;
+    }
+  }
+}
+
+async function creatorTaskDetail(actionId) {
+  if (!CREATOR_TASK_DETAILS.has(actionId)) {
+    CREATOR_TASK_DETAILS.set(actionId, await api(wsPath(`/minds-tasks/${encodeURIComponent(actionId)}`)));
+  }
+  return CREATOR_TASK_DETAILS.get(actionId);
+}
+
+async function openCreatorResult(platform) {
+  const card = creatorCardByPlatform(platform);
+  if (!card || card.state !== "settled" || !card.latestTask) {
+    toast("此卡片还没有已结算的成果"); return;
+  }
+  const actionId = card.latestTask.actionId;
+  const [detail, resultResponse, memoriesResponse] = await Promise.all([
+    creatorTaskDetail(actionId),
+    api(wsPath(`/minds-tasks/${encodeURIComponent(actionId)}/result`)),
+    api(wsPath("/memories")),
+  ]);
+  const preparation = detail?.task?.preparation ?? {};
+  const bindings = preparation.selectedMemoryBindings ?? [];
+  const subjects = new Map((memoriesResponse.memories ?? []).map((memory) => [memory.memoryId, memory.subject]));
+  const record = resultResponse.result ?? {};
+  const concepts = record.result?.concepts ?? [];
+  const context = preparation.canonicalProviderRequest?.privateInput ?? {};
+  const accepted = CREATOR_ACCEPTED.has(actionId);
+  el("creator-result").innerHTML = `<div class="creator-result-sheet">
+    <div class="cardhead">成果 · ${esc(CREATOR_PLATFORM_LABEL[platform] ?? platform)}</div>
+    <div class="creator-drafts">${concepts.map((concept, index) => `
+      <article class="creator-draft${index === 0 ? " creator-draft-lead" : ""}">
+        <div class="creator-draft-title">${esc(concept.title ?? "")}</div>
+        <pre class="creator-draft-body">${esc(concept.description ?? "")}</pre>
+      </article>`).join("")}</div>
+    <div class="egress-receipt" role="note" aria-label="出站回执">
+      <div class="egress-receipt-head">出站回执 · 这份成果由恰好 ${esc(String(bindings.length))} 条记忆构成，此外没有任何内容出站</div>
+      <ul class="egress-receipt-list">${bindings.map((binding) => `
+        <li><b>${esc(subjects.get(binding.memoryId) ?? binding.memoryId)}</b>
+          <span class="sub">v${esc(String(binding.version))}</span>
+          <code class="hash" title="${esc(binding.recordSha256)}">${esc(String(binding.recordSha256).slice(0, 24))}…</code></li>`).join("")}</ul>
+      <div class="sub">上下文模板 v${esc(String(context.templateVersion ?? ""))} · 渲染字节 SHA-256 <code class="hash" title="${esc(preparation.payloadSha256 ?? "")}">${esc(String(preparation.payloadSha256 ?? "").slice(0, 32))}…</code></div>
+      <div class="sub">隔离元数据：应用侧至多一次发送（singleMessagePost=1）· STARTED 之后仅 GET 恢复 · 二次发送未授权 · 结算 interaction <code>${esc(String(record.interactionId ?? ""))}</code></div>
+    </div>
+    <div class="row">
+      ${accepted
+        ? '<span class="sub">已接受（页面查看状态；接受本身不写权威记录）</span>'
+        : `<button class="primary" onclick="run(this, () => acceptCreatorResult('${esc(actionId)}'))">接受这份成果</button>`}
+      <button onclick="run(this, () => toggleCreatorCorrection())">拒绝并记录纠正</button>
+    </div>
+    <div id="creator-correction" hidden>
+      <div class="sub" style="margin:8px 0 4px">纠正会作为一条待审记忆走完整人工批准，此后每一次确认时刻的出站清单都会自动包含它。</div>
+      <div class="row">
+        <input id="creator-correction-text" aria-label="纠正内容" placeholder="例如：结尾不要口号式收束；以事实句收尾">
+        <button class="primary" onclick="run(this, () => submitCreatorCorrection())">记录纠正（进入人工审批）</button>
+      </div>
+      <div id="creator-correction-review"></div>
+    </div>
+  </div>`;
+  el("creator-result").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function acceptCreatorResult(actionId) {
+  CREATOR_ACCEPTED.add(actionId);
+  toast("已接受（本地查看状态，不写权威）");
+  const platform = CREATOR_ACTIVE_PLATFORM ?? CREATOR_CARDS.find((card) => card.latestTask?.actionId === actionId)?.platform;
+  if (platform) void openCreatorResult(platform);
+}
+
+function toggleCreatorCorrection() {
+  const node = el("creator-correction");
+  node.hidden = !node.hidden;
+}
+
+async function submitCreatorCorrection() {
+  const text = el("creator-correction-text").value.trim();
+  if (!text) { toast("请先写下纠正内容"); return; }
+  const noteBody = {
+    claim: text,
+    subject: `corrected.${Date.now().toString(36)}`,
+    type: "mistake",
+    scopePath: "/creator/hong-kong-notes",
+    note: null,
+  };
+  const presented = await post(wsPath("/notes/presentation"), noteBody);
+  await post(wsPath("/notes"), { ...noteBody, renderedContextSha256: presented.renderedContextSha256 });
+  const pending = await api(wsPath("/pending"));
+  const candidate = (pending.pending ?? []).find((memory) => memory.subject === noteBody.subject);
+  if (!candidate) { toast("纠正已提交但未出现在待审列表，请刷新"); return; }
+  const reviewBody = {
+    memoryId: candidate.memoryId,
+    expectedVersion: candidate.version,
+    action: "APPROVE",
+    rationale: "创作成果纠正：人工批准的边界更新",
+  };
+  const reviewPresented = await post(wsPath("/review/presentation"), reviewBody);
+  CREATOR_CORRECTION_REVIEW = {
+    ...reviewBody,
+    renderedContextSha256: reviewPresented.renderedContextSha256,
+  };
+  el("creator-correction-review").innerHTML = `<div class="manifest" style="margin-top:8px">
+    <div class="cardhead">人工批准 · 这条纠正将成为权威记忆</div>
+    <div class="sub">${esc(candidate.subject)} · ${esc(text)}</div>
+    <div class="row">
+      <button class="primary" onclick="run(this, approveCreatorCorrection)">批准这条纠正</button>
+      <span class="sub">批准是人工权威动作；模型不能替你完成这一步。</span>
+    </div>
+  </div>`;
+}
+let CREATOR_CORRECTION_REVIEW = null;
+
+async function approveCreatorCorrection() {
+  const review = CREATOR_CORRECTION_REVIEW;
+  if (!review) { toast("没有待批准的纠正"); return; }
+  await post(wsPath("/review"), review);
+  CREATOR_CORRECTION_REVIEW = null;
+  toast("纠正已批准为权威记忆；下一次确认时刻的出站清单将自动包含它");
+  el("creator-correction-review").innerHTML =
+    '<div class="receiptline"><b>纠正已批准。</b> 它已进入权威记忆，之后每次确认时刻都会出现在出站清单里。</div>';
+  await refresh();
+}
+
+async function renderCreatorCredits(cards, memories) {
+  const node = el("creator-credits");
+  if (!node) return;
+  const settledCards = cards.filter((card) => card.state === "settled" && card.latestTask);
+  if (settledCards.length === 0) {
+    node.innerHTML = '<p class="empty">当第一个平台任务结算后，字幕页开始成形；两个都结算后，它就是这部作品完整的字幕。</p>';
+    return;
+  }
+  const details = await Promise.all(
+    settledCards.map((card) => creatorTaskDetail(card.latestTask.actionId).catch(() => null)),
+  );
+  const egressed = new Set();
+  details.forEach((detail) => {
+    (detail?.task?.preparation?.selectedMemoryBindings ?? []).forEach((binding) => egressed.add(binding.memoryId));
+  });
+  const active = memories.filter((memory) => memory.status === "active");
+  const corrections = active.filter((memory) => memory.type === "mistake");
+  const neverShared = active.filter((memory) => !egressed.has(memory.memoryId));
+  const flipped = cards.find((card) => card.advancedBy);
+  node.innerHTML = `<div class="credits-sheet">
+    <div class="credits-title">海风与霓虹</div>
+    <div class="credits-sub">一次有边界的人机合作 · 全部条目派生自权威记录</div>
+    <div class="credits-block">
+      <div class="credits-role">Mind 贡献</div>
+      ${settledCards.map((card) => `<div class="credits-line"><b>${esc(CREATOR_PLATFORM_LABEL[card.platform] ?? card.platform)}</b><span class="sub"> · 结算于 ${esc(localTime(card.settlement?.settledAt ?? ""))} · simulation <code>${esc(String(card.settlement?.simulationId ?? "").slice(0, 12))}…</code></span></div>`).join("")}
+    </div>
+    <div class="credits-block">
+      <div class="credits-role">人的纠正</div>
+      ${corrections.length === 0 ? '<div class="credits-line sub">（本轮没有纠正）</div>' : corrections.map((memory) => `<div class="credits-line">${esc(memory.canonicalClaim)}<span class="sub"> · ${egressed.has(memory.memoryId) ? "已纳入后续出站，Mind 必须遵守" : "已批准，待下一次出站生效"}</span></div>`).join("")}
+    </div>
+    <div class="credits-block">
+      <div class="credits-role">从未出站</div>
+      ${neverShared.length === 0 ? '<div class="credits-line sub">（本轮批准的记忆全部经确认出站）</div>' : neverShared.map((memory) => `<div class="credits-line">${esc(memory.subject)}<span class="sub"> · 留在本机，从未离开</span></div>`).join("")}
+    </div>
+    ${flipped ? `<div class="credits-block"><div class="credits-role">自动接续</div><div class="credits-line">${esc(CREATOR_PLATFORM_LABEL[flipped.platform] ?? flipped.platform)} 在依赖结算后自动就绪<span class="sub"> · 零人工提醒 · 重启不丢</span></div></div>` : ""}
+    <div class="credits-foot">关闭页面、重启进程，任务、边界与后续动作都还在。</div>
+  </div>`;
 }
 
 function renderTrustHistory(entries) {

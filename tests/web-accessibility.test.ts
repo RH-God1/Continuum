@@ -163,8 +163,14 @@ test('the local desk keeps failures visible and rejects stale async responses', 
 });
 
 test('Trust Lens paid explanation travels only the durable Minds task protocol', () => {
-  // Prepare binds the exact displayed public-surface fingerprint.
-  assert.match(html, /taskVariant: "explanation\.personal_trust_lens"/u);
+  // The variant is a named constant passed through the shared durable-task
+  // plumbing (W3.3 parameterization); the constant itself still pins the
+  // exact variant string, so no other paid surface can borrow this flow.
+  assert.match(
+    html,
+    /const TRUST_TASK_VARIANT = "explanation\.personal_trust_lens"/u,
+  );
+  assert.match(html, /taskVariant: TRUST_TASK_VARIANT/u);
   assert.match(
     html,
     /candidateFingerprint: TRUST_REPORT\.observableSurfaceFingerprint/u,
@@ -708,11 +714,13 @@ test('the Minds task inbox exposes labelled landmarks and honest fixed captions'
     html,
     /Minds 任务通道尚未启用（付费上限为 0 或数据库尚未迁移）；收件箱将保持为空/u,
   );
-  // The simulation Continue Work panel names its execution identity explicitly.
+  // The simulation lab names its execution identity explicitly and points at
+  // the card-driven creator flow as the main path (W3.3 stub relocation).
   assert.match(
     html,
-    /此处的草稿由本地模拟生成（simulation），不是付费 Minds 任务；付费延续将来会以任务卡出现在收件箱/u,
+    /这里是离线模拟室，不是主路径：草稿由本地 stub 主体生成（simulation，零消耗、恒定标注）/u,
   );
+  assert.match(html, /正式的创作延续从顶部「创作任务」卡片走出站气闸/u);
 });
 
 test('the Minds task inbox polls at the stated cadence with no push channel or client persistence', () => {
