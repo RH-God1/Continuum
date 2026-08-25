@@ -2,7 +2,7 @@
   "protocol": "continuum.file-registry.v1",
   "source": "Git tracked plus non-ignored untracked formal inventory",
   "humanOverview": "FILE_REGISTRY.md",
-  "currentPreMutationBackup": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17",
+  "currentPreMutationBackup": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1",
   "entries": [
     {
       "path": ".gitignore",
@@ -13,7 +13,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "AGENTS.md",
@@ -24,7 +24,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "ARCHIVE_MANIFEST.md",
@@ -35,7 +35,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "BACKUP_MANIFEST.md",
@@ -46,7 +46,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "BACKUP_POLICY.md",
@@ -57,7 +57,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "CLAUDE.md",
@@ -68,7 +68,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "FILE_REGISTRY.md",
@@ -79,7 +79,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "PROJECT_STRUCTURE.md",
@@ -90,7 +90,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "README.md",
@@ -101,7 +101,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/README.md",
@@ -112,7 +112,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/README.md",
@@ -123,7 +123,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/package.json",
@@ -134,7 +134,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/src/index.ts",
@@ -145,7 +145,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/src/main.ts",
@@ -156,7 +156,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/src/minds-task-routes.ts",
@@ -167,7 +167,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/src/runtime-security.ts",
@@ -178,7 +178,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/src/server.ts",
@@ -189,7 +189,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/agency-api.test.ts",
@@ -200,7 +200,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/api.test.ts",
@@ -211,7 +211,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/colophon-api.test.ts",
@@ -222,7 +222,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/live-trust-lens.test.ts",
@@ -233,7 +233,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/minds-task-api-service.test.ts",
@@ -244,7 +244,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/minds-task-api.test.ts",
@@ -255,18 +255,18 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/minds-task-routes.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
       "owner": "apps/api/test",
-      "inventorySource": "non-ignored-worktree",
+      "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/runtime-security.test.ts",
@@ -277,7 +277,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/test/trust-lens-api.test.ts",
@@ -288,7 +288,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/tsconfig.build.json",
@@ -299,7 +299,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/tsconfig.json",
@@ -310,7 +310,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/api/vitest.config.ts",
@@ -321,7 +321,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/colophon-verifier/README.md",
@@ -332,7 +332,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/colophon-verifier/package.json",
@@ -343,7 +343,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/colophon-verifier/src/cli.ts",
@@ -354,7 +354,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/colophon-verifier/test/cli.test.ts",
@@ -365,7 +365,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/colophon-verifier/tsconfig.build.json",
@@ -376,7 +376,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/colophon-verifier/tsconfig.json",
@@ -387,7 +387,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/colophon-verifier/vitest.config.ts",
@@ -398,7 +398,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/desktop/README.md",
@@ -409,7 +409,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/desktop/launcher-template.zsh",
@@ -420,7 +420,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/README.md",
@@ -431,7 +431,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/launchd/com.continuum.secret-broker.plist.template",
@@ -442,7 +442,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/native/KeychainACLManager.swift",
@@ -453,7 +453,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/native/SecretBroker.swift",
@@ -464,7 +464,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/package.json",
@@ -475,7 +475,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/src/channel.ts",
@@ -486,7 +486,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/src/cli.ts",
@@ -497,7 +497,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/src/mcp-server.ts",
@@ -508,7 +508,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/test/native-policy.test.ts",
@@ -519,7 +519,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/test/secret-broker-client.test.ts",
@@ -530,7 +530,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/tsconfig.build.json",
@@ -541,7 +541,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/tsconfig.json",
@@ -552,7 +552,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/secret-broker/vitest.config.ts",
@@ -563,7 +563,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/web/README.md",
@@ -574,7 +574,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/web/index.html",
@@ -585,7 +585,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/README.md",
@@ -596,7 +596,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/package.json",
@@ -607,7 +607,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/src/bin.ts",
@@ -618,7 +618,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/src/index.ts",
@@ -629,7 +629,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/src/main.ts",
@@ -640,7 +640,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/src/scanner.ts",
@@ -651,7 +651,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/test/scanner.test.ts",
@@ -662,7 +662,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/tsconfig.build.json",
@@ -673,7 +673,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/tsconfig.json",
@@ -684,7 +684,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "apps/worker/vitest.config.ts",
@@ -695,7 +695,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "archive/2026-08-11-live-v12-retirement/ARCHIVE_MANIFEST.md",
@@ -706,7 +706,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "archive/2026-08-11-live-v12-retirement/README.md",
@@ -717,7 +717,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "archive/2026-08-11-live-v12-retirement/data/live/continuum.sqlite",
@@ -728,7 +728,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "archive/2026-08-13-legacy-sync-paid-path/README.md",
@@ -739,7 +739,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "archive/2026-08-13-legacy-sync-paid-path/apps/api/src/live-trust-lens.ts",
@@ -750,7 +750,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "data/README.md",
@@ -761,7 +761,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -772,7 +772,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/AUDIT-2026-08-10-FULL-TREE-DOSSIER.md",
@@ -783,7 +783,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/AUDIT-2026-08-11-CLASS-CENSUS.md",
@@ -794,7 +794,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/CAPABILITIES.md",
@@ -805,7 +805,7 @@
       "generated": true,
       "editable": "regenerate-only",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/CAPABILITY_GAP_MAP.md",
@@ -816,7 +816,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/CLAIMS.md",
@@ -827,7 +827,18 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/CLAUDE_CODE_WORK_ORDER.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: CLAUDE_CODE_WORK_ORDER.md",
+      "owner": "docs",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md",
@@ -838,7 +849,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md",
@@ -849,7 +860,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/COLOPHON_SEAL_IMPLEMENTATION_REVIEW_PACKET.md",
@@ -860,7 +871,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md",
@@ -871,7 +882,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/COLOPHON_TRACEABILITY.md",
@@ -882,7 +893,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/DEMO.md",
@@ -893,7 +904,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/IDEA_PROVENANCE.md",
@@ -904,7 +915,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/INVARIANTS.md",
@@ -915,7 +926,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/LIMITATIONS.md",
@@ -926,7 +937,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/LIVE-MINDS-CONVERSATION-EVIDENCE-2026-08-11.json",
@@ -937,7 +948,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/LIVE-MINDS-INBAND-COMPLETION-EVIDENCE-2026-08-11.json",
@@ -948,7 +959,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/LIVE-V13-CUTOVER-EVIDENCE-2026-08-11.json",
@@ -959,7 +970,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/MEMORY_MODEL.md",
@@ -970,7 +981,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/MINDS_PROTOCOL.md",
@@ -981,7 +992,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/README.md",
@@ -992,7 +1003,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/STATUS.md",
@@ -1003,7 +1014,7 @@
       "generated": true,
       "editable": "regenerate-only",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/TEST_REPORT.md",
@@ -1014,7 +1025,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-002-principal-system.md",
@@ -1025,7 +1036,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-003-licensing-first-party-transport.md",
@@ -1036,7 +1047,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-004-total-severance.md",
@@ -1047,7 +1058,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-005-bazaar-trust-lens-boundary.md",
@@ -1058,7 +1069,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-006-personal-trust-lens-explanation.md",
@@ -1069,7 +1080,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-007-agent-opaque-keychain-broker.md",
@@ -1080,7 +1091,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-008-continuum-colophon.md",
@@ -1091,7 +1102,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-009-colophon-seal-trust-core.md",
@@ -1102,7 +1113,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-010-colophon-seal-implementation-before-review.md",
@@ -1113,7 +1124,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-011-colophon-seal-orthogonal-assurance-program.md",
@@ -1124,7 +1135,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/adr/ADR-012-prepared-minds-task-runtime-authorization.md",
@@ -1135,7 +1146,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/colophon-seal/CLARIFICATION_LOG.md",
@@ -1146,7 +1157,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/colophon-seal/ERRATA.md",
@@ -1157,7 +1168,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/colophon-seal/PROFILE_HISTORY.md",
@@ -1168,7 +1179,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/colophon-seal/README.md",
@@ -1179,7 +1190,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/project-map/README.md",
@@ -1190,7 +1201,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/project-map/file-registry.json",
@@ -1201,7 +1212,7 @@
       "generated": true,
       "editable": "regenerate-only",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/README.md",
@@ -1212,7 +1223,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-12-minds-consent-api-cli-implementation.md",
@@ -1223,7 +1234,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-12-minds-inbox-web-rollout-implementation.md",
@@ -1234,7 +1245,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-12-minds-recovery-settlement-implementation.md",
@@ -1245,7 +1256,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-12-minds-reliable-task-recovery-program.md",
@@ -1256,7 +1267,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-12-minds-task-foundation-implementation.md",
@@ -1267,7 +1278,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-13-continuum-authoritative-root-and-bundle-identity-implementation.md",
@@ -1278,7 +1289,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-13-continuum-impact-lineage-closure-implementation.md",
@@ -1289,7 +1300,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/2026-08-13-live-authorization-package.md",
@@ -1300,7 +1311,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/plans/README.md",
@@ -1311,7 +1322,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/specs/2026-08-12-minds-reliable-task-recovery-design.md",
@@ -1322,7 +1333,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/specs/2026-08-13-continuum-authoritative-root-and-bundle-identity-design.md",
@@ -1333,7 +1344,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/specs/2026-08-13-continuum-impact-lineage-closure-design.md",
@@ -1344,7 +1355,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "docs/superpowers/specs/README.md",
@@ -1355,7 +1366,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "package.json",
@@ -1366,7 +1377,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/README.md",
@@ -1377,7 +1388,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/README.md",
@@ -1388,7 +1399,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/package.json",
@@ -1399,7 +1410,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/src/constraint-graph.ts",
@@ -1410,7 +1421,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/src/context-compiler.ts",
@@ -1421,7 +1432,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/src/delegation.ts",
@@ -1432,7 +1443,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/src/impact-graph.ts",
@@ -1443,7 +1454,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/src/index.ts",
@@ -1454,7 +1465,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/src/planning.ts",
@@ -1465,7 +1476,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/src/reliability.ts",
@@ -1476,7 +1487,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/test/agency-engines.test.ts",
@@ -1487,7 +1498,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/tsconfig.build.json",
@@ -1498,7 +1509,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/tsconfig.json",
@@ -1509,7 +1520,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/agency/vitest.config.ts",
@@ -1520,7 +1531,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/README.md",
@@ -1531,7 +1542,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/package.json",
@@ -1542,7 +1553,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/analyze.ts",
@@ -1553,7 +1564,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/cli.ts",
@@ -1564,7 +1575,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/diff.ts",
@@ -1575,7 +1586,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/fingerprint.ts",
@@ -1586,7 +1597,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/index.ts",
@@ -1597,7 +1608,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/normalize.ts",
@@ -1608,7 +1619,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/public-client.ts",
@@ -1619,7 +1630,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/report.ts",
@@ -1630,7 +1641,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/src/types.ts",
@@ -1641,7 +1652,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/test/cli.test.ts",
@@ -1652,7 +1663,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/test/fingerprint-diff.test.ts",
@@ -1663,7 +1674,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/test/fixtures.ts",
@@ -1674,7 +1685,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/test/normalize-analyze.test.ts",
@@ -1685,7 +1696,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/test/public-client.test.ts",
@@ -1696,7 +1707,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/test/report.test.ts",
@@ -1707,7 +1718,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/tsconfig.build.json",
@@ -1718,7 +1729,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/tsconfig.json",
@@ -1729,7 +1740,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/bazaar-trust-lens/vitest.config.ts",
@@ -1740,7 +1751,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/README.md",
@@ -1751,7 +1762,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/conformance/README.md",
@@ -1762,7 +1773,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/conformance/reject-coverage-matrix.json",
@@ -1773,7 +1784,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/conformance/vector-manifest.json",
@@ -1784,7 +1795,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/package.json",
@@ -1795,7 +1806,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/assurance.ts",
@@ -1806,7 +1817,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/bundle.ts",
@@ -1817,7 +1828,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/claim.ts",
@@ -1828,7 +1839,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/conformance.ts",
@@ -1839,7 +1850,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/constants.ts",
@@ -1850,7 +1861,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/encoding.ts",
@@ -1861,7 +1872,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/evidence.ts",
@@ -1872,7 +1883,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/index.ts",
@@ -1883,7 +1894,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/merkle.ts",
@@ -1894,7 +1905,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/non-equivocation.ts",
@@ -1905,7 +1916,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/oracles.ts",
@@ -1916,7 +1927,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/policy.ts",
@@ -1927,7 +1938,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/record.ts",
@@ -1938,7 +1949,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/schemas.ts",
@@ -1949,7 +1960,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/signatures.ts",
@@ -1960,7 +1971,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/src/verifier.ts",
@@ -1971,7 +1982,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/assurance.test.ts",
@@ -1982,7 +1993,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/bundle-verifier.test.ts",
@@ -1993,7 +2004,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/conformance-corpus.test.ts",
@@ -2004,7 +2015,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/encoding-claim.test.ts",
@@ -2015,7 +2026,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/fixture.ts",
@@ -2026,7 +2037,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/merkle.test.ts",
@@ -2037,7 +2048,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/non-equivocation.test.ts",
@@ -2048,7 +2059,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/oracles-property.test.ts",
@@ -2059,7 +2070,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/record-integrity.test.ts",
@@ -2070,7 +2081,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/signatures-policy.test.ts",
@@ -2081,7 +2092,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/test/structure-fuzz.test.ts",
@@ -2092,7 +2103,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/tsconfig.build.json",
@@ -2103,7 +2114,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/tsconfig.json",
@@ -2114,7 +2125,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon-seal/vitest.config.ts",
@@ -2125,7 +2136,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/README.md",
@@ -2136,7 +2147,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/package.json",
@@ -2147,7 +2158,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/src/index.ts",
@@ -2158,7 +2169,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/src/lineage.ts",
@@ -2169,7 +2180,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/test/lineage.test.ts",
@@ -2180,7 +2191,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/tsconfig.build.json",
@@ -2191,7 +2202,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/tsconfig.json",
@@ -2202,7 +2213,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/colophon/vitest.config.ts",
@@ -2213,7 +2224,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/README.md",
@@ -2224,7 +2235,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/package.json",
@@ -2235,7 +2246,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/conflicts.ts",
@@ -2246,7 +2257,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/evidence.ts",
@@ -2257,7 +2268,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/grounded.ts",
@@ -2268,7 +2279,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/index.ts",
@@ -2279,7 +2290,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/proposal-validation.ts",
@@ -2290,7 +2301,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/recall.ts",
@@ -2301,7 +2312,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/simulation-validation.ts",
@@ -2312,7 +2323,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/state-machine.ts",
@@ -2323,7 +2334,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/src/taint.ts",
@@ -2334,7 +2345,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/test/domain-invariants.test.ts",
@@ -2345,7 +2356,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/tsconfig.build.json",
@@ -2356,7 +2367,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/tsconfig.json",
@@ -2367,7 +2378,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/continuum-memory-domain/vitest.config.ts",
@@ -2378,7 +2389,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/README.md",
@@ -2389,7 +2400,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/package.json",
@@ -2400,7 +2411,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/agency.ts",
@@ -2411,7 +2422,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/colophon.ts",
@@ -2422,7 +2433,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/continuity.ts",
@@ -2433,7 +2444,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/grounding.ts",
@@ -2444,7 +2455,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/index.ts",
@@ -2455,7 +2466,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/memory.ts",
@@ -2466,7 +2477,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/minds-binding.ts",
@@ -2477,7 +2488,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/minds-task.ts",
@@ -2488,7 +2499,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/primitives.ts",
@@ -2499,7 +2510,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/principal.ts",
@@ -2510,7 +2521,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/proposal.ts",
@@ -2521,7 +2532,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/source.ts",
@@ -2532,7 +2543,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/src/trust-lens.ts",
@@ -2543,7 +2554,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/test/agency-boundaries.test.ts",
@@ -2554,7 +2565,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/test/colophon-boundaries.test.ts",
@@ -2565,7 +2576,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/test/schema-boundaries.test.ts",
@@ -2576,7 +2587,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/test/trust-lens-boundaries.test.ts",
@@ -2587,7 +2598,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/tsconfig.build.json",
@@ -2598,7 +2609,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/tsconfig.json",
@@ -2609,7 +2620,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/contracts/vitest.config.ts",
@@ -2620,7 +2631,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/README.md",
@@ -2631,7 +2642,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/package.json",
@@ -2642,7 +2653,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/acquisition.ts",
@@ -2653,7 +2664,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/action-adapters.ts",
@@ -2664,7 +2675,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/agency-declarations.ts",
@@ -2675,7 +2686,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/agency-desk.ts",
@@ -2686,7 +2697,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/attention-desk.ts",
@@ -2697,7 +2708,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/attention-rules.ts",
@@ -2708,7 +2719,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/audited-operator-message.ts",
@@ -2719,7 +2730,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/capabilities.ts",
@@ -2730,7 +2741,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/capture-controller.ts",
@@ -2741,7 +2752,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/capture-note.ts",
@@ -2752,7 +2763,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/colophon-controller.ts",
@@ -2763,7 +2774,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/colophon-seal-controller.ts",
@@ -2774,7 +2785,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/continue-work.ts",
@@ -2785,7 +2796,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/creative-slice.ts",
@@ -2796,7 +2807,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/critic.ts",
@@ -2807,7 +2818,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/grounded-recall.ts",
@@ -2818,7 +2829,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/ids.ts",
@@ -2829,7 +2840,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/index.ts",
@@ -2840,7 +2851,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/live-gates.ts",
@@ -2851,7 +2862,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/manual-candidate.ts",
@@ -2862,7 +2873,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-capture.ts",
@@ -2873,7 +2884,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-creative.ts",
@@ -2884,7 +2895,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-egress-selection.ts",
@@ -2895,7 +2906,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-grounded.ts",
@@ -2906,7 +2917,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-authority-port.ts",
@@ -2917,7 +2928,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-coordinator.ts",
@@ -2928,7 +2939,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-preparation.ts",
@@ -2939,7 +2950,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-recovery.ts",
@@ -2950,7 +2961,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-runner.ts",
@@ -2961,7 +2972,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-runtime.ts",
@@ -2972,7 +2983,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-safety.ts",
@@ -2983,7 +2994,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/minds-task-validation.ts",
@@ -2994,7 +3005,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/personal-trust-lens.ts",
@@ -3005,7 +3016,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/policy.ts",
@@ -3016,7 +3027,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/presentations.ts",
@@ -3027,7 +3038,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/promote-simulation.ts",
@@ -3038,7 +3049,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/proposal-gate.ts",
@@ -3049,7 +3060,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/service-identities.ts",
@@ -3060,7 +3071,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/sqlite-minds-audit.ts",
@@ -3071,7 +3082,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/stub-principal.ts",
@@ -3082,7 +3093,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/src/types.ts",
@@ -3093,7 +3104,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/acquisition-and-critic.test.ts",
@@ -3104,7 +3115,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/action-plane.test.ts",
@@ -3115,7 +3126,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/attention-desk.test.ts",
@@ -3126,7 +3137,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/audited-operator-message.test.ts",
@@ -3137,7 +3148,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/behavioral-ci.test.ts",
@@ -3148,7 +3159,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/capture-to-memory.test.ts",
@@ -3159,7 +3170,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/colophon-controller.test.ts",
@@ -3170,7 +3181,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/continue-work.test.ts",
@@ -3181,7 +3192,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/grounded-recall.test.ts",
@@ -3192,7 +3203,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/minds-egress-selection.test.ts",
@@ -3203,7 +3214,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/minds-task-coordinator.test.ts",
@@ -3214,7 +3225,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/minds-task-preparation.test.ts",
@@ -3225,7 +3236,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/minds-task-runner.test.ts",
@@ -3236,7 +3247,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/minds-task-safety.test.ts",
@@ -3247,7 +3258,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/minds-task-validation.test.ts",
@@ -3258,7 +3269,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/note-capture.test.ts",
@@ -3269,7 +3280,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/personal-trust-lens.test.ts",
@@ -3280,7 +3291,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/test/proposal-gate.test.ts",
@@ -3291,7 +3302,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/tsconfig.build.json",
@@ -3302,7 +3313,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/tsconfig.json",
@@ -3313,7 +3324,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/controller/vitest.config.ts",
@@ -3324,7 +3335,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/demo-data/README.md",
@@ -3335,7 +3346,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/README.md",
@@ -3346,7 +3357,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/package.json",
@@ -3357,7 +3368,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/src/digest.ts",
@@ -3368,7 +3379,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/src/event-journal.ts",
@@ -3379,7 +3390,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/src/index.ts",
@@ -3390,7 +3401,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/src/sha256.ts",
@@ -3401,7 +3412,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/test/digest-contract.test.ts",
@@ -3412,7 +3423,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/test/event-journal.test.ts",
@@ -3423,7 +3434,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/test/sha256.test.ts",
@@ -3434,7 +3445,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/tsconfig.build.json",
@@ -3445,7 +3456,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/tsconfig.json",
@@ -3456,7 +3467,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/memory-kernel/vitest.config.ts",
@@ -3467,7 +3478,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/README.md",
@@ -3478,7 +3489,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/package.json",
@@ -3489,7 +3500,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/adapter.ts",
@@ -3500,7 +3511,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/audit.ts",
@@ -3511,7 +3522,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/broker-client.ts",
@@ -3522,7 +3533,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/broker-invoker.ts",
@@ -3533,7 +3544,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/control.ts",
@@ -3544,7 +3555,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/http-client.ts",
@@ -3555,7 +3566,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/index.ts",
@@ -3566,7 +3577,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/json.ts",
@@ -3577,7 +3588,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/port.ts",
@@ -3588,7 +3599,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/recovery.ts",
@@ -3599,7 +3610,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/task-envelope.ts",
@@ -3610,7 +3621,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/src/types.ts",
@@ -3621,7 +3632,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/test/broker-client.test.ts",
@@ -3632,7 +3643,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/test/http-client.test.ts",
@@ -3643,7 +3654,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/test/minds-adapter.test.ts",
@@ -3654,7 +3665,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/test/recovery.test.ts",
@@ -3665,7 +3676,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/tsconfig.build.json",
@@ -3676,7 +3687,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/tsconfig.json",
@@ -3687,7 +3698,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/minds-adapter/vitest.config.ts",
@@ -3698,7 +3709,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/README.md",
@@ -3709,7 +3720,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/package.json",
@@ -3720,7 +3731,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/src/index.ts",
@@ -3731,7 +3742,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/src/recall-reconciliation.ts",
@@ -3742,7 +3753,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/src/usage-reconciliation.ts",
@@ -3753,7 +3764,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/test/reconciliation.test.ts",
@@ -3764,7 +3775,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/tsconfig.build.json",
@@ -3775,7 +3786,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/tsconfig.json",
@@ -3786,7 +3797,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/reconciliation/vitest.config.ts",
@@ -3797,7 +3808,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/README.md",
@@ -3808,7 +3819,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/package.json",
@@ -3819,7 +3830,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/src/domain-event.ts",
@@ -3830,7 +3841,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/src/index.ts",
@@ -3841,7 +3852,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/src/legacy-impact-lineage-repair.ts",
@@ -3852,7 +3863,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/src/schema.ts",
@@ -3863,7 +3874,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/src/store.ts",
@@ -3874,7 +3885,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/agency-store.test.ts",
@@ -3885,7 +3896,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/colophon-store.test.ts",
@@ -3896,7 +3907,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/legacy-impact-lineage-repair.test.ts",
@@ -3907,7 +3918,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/minds-task-authority.test.ts",
@@ -3918,7 +3929,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/minds-task-finalizer.test.ts",
@@ -3929,7 +3940,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/principal-tables.test.ts",
@@ -3940,7 +3951,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/sqlite-store.test.ts",
@@ -3951,7 +3962,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/test/trust-lens-store.test.ts",
@@ -3962,7 +3973,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/tsconfig.build.json",
@@ -3973,7 +3984,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/tsconfig.json",
@@ -3984,7 +3995,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "packages/storage-sqlite/vitest.config.ts",
@@ -3995,7 +4006,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "pnpm-lock.yaml",
@@ -4006,7 +4017,7 @@
       "generated": true,
       "editable": "regenerate-only",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "pnpm-workspace.yaml",
@@ -4017,18 +4028,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
-    },
-    {
-      "path": "request.json",
-      "type": "json",
-      "purpose": "Formal project file owned by repository root",
-      "owner": "repository-root",
-      "inventorySource": "non-ignored-worktree",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/README.md",
@@ -4039,7 +4039,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/build-desktop-app.ts",
@@ -4050,7 +4050,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/build-secret-broker.ts",
@@ -4061,7 +4061,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/check.ts",
@@ -4072,7 +4072,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/generate-capability-docs.ts",
@@ -4083,7 +4083,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/generate-file-registry.ts",
@@ -4094,7 +4094,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/generate-status.ts",
@@ -4105,7 +4105,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/install-secret-broker.ts",
@@ -4116,7 +4116,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/journal-anchor.ts",
@@ -4127,7 +4127,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/desktop-artifact.ts",
@@ -4138,7 +4138,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/live-minds-args.ts",
@@ -4149,7 +4149,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/minds-broker-invoker.ts",
@@ -4160,7 +4160,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/minds-task-cli-runtime.ts",
@@ -4171,7 +4171,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/minds-task-cli.ts",
@@ -4182,7 +4182,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/nested-pnpm.ts",
@@ -4193,7 +4193,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/product-identity.ts",
@@ -4204,7 +4204,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/repository-boundary.ts",
@@ -4215,7 +4215,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/settle-unknown-explanation.ts",
@@ -4226,7 +4226,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/sqlite-verification-snapshot.ts",
@@ -4237,7 +4237,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/status-transcript.ts",
@@ -4248,7 +4248,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/lib/test-inventory.ts",
@@ -4259,7 +4259,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/live-minds.ts",
@@ -4270,7 +4270,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/minds-task-smoke.ts",
@@ -4281,7 +4281,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/operational-smoke.ts",
@@ -4292,7 +4292,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/run-root-tests.ts",
@@ -4303,7 +4303,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/schema-migrate.ts",
@@ -4314,18 +4314,18 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/verify-installed-launcher.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: verify-installed-launcher.ts",
       "owner": "scripts",
-      "inventorySource": "non-ignored-worktree",
+      "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/verify-product-identity.ts",
@@ -4336,7 +4336,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/verify-project-structure.ts",
@@ -4347,7 +4347,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/verify-recovery-assets.ts",
@@ -4358,7 +4358,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/verify-repository-boundary.ts",
@@ -4369,7 +4369,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/verify-secret-broker.ts",
@@ -4380,7 +4380,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "scripts/workspace-operator.ts",
@@ -4391,7 +4391,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/README.md",
@@ -4402,7 +4402,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/build-orchestration.test.ts",
@@ -4413,7 +4413,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/colophon-seal-implementation-review.test.ts",
@@ -4424,7 +4424,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/colophon-seal-spec.test.ts",
@@ -4435,7 +4435,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/desktop-launcher.test.ts",
@@ -4446,18 +4446,18 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/installed-launcher-report.test.ts",
       "type": "test",
       "purpose": "Executable verification for tests",
       "owner": "tests",
-      "inventorySource": "non-ignored-worktree",
+      "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/live-minds-args.test.ts",
@@ -4468,7 +4468,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/minds-broker-invoker.test.ts",
@@ -4479,7 +4479,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/minds-single-sender.test.ts",
@@ -4490,7 +4490,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/minds-task-cli.test.ts",
@@ -4501,7 +4501,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/nested-pnpm.test.ts",
@@ -4512,7 +4512,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/product-identity.test.ts",
@@ -4523,7 +4523,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/repository-boundary.test.ts",
@@ -4534,7 +4534,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/settle-unknown-explanation.test.ts",
@@ -4545,7 +4545,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/sqlite-verification-snapshot.test.ts",
@@ -4556,7 +4556,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/status-transcript.test.ts",
@@ -4567,7 +4567,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/test-inventory.test.ts",
@@ -4578,7 +4578,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tests/web-accessibility.test.ts",
@@ -4589,7 +4589,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tsconfig.base.json",
@@ -4600,7 +4600,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
       "path": "tsconfig.tools.json",
@@ -4611,7 +4611,7 @@
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
-      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     }
   ]
 }
