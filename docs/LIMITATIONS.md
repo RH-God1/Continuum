@@ -863,3 +863,14 @@
      「改用 `task` 子命令，结果会出现在收件箱」话术，而第 164 条已让该变体在
      准备阶段稳定拒绝（`PREPARATION_VARIANT_CANNOT_SETTLE`）。现在该出口改为
      `paid_path_unavailable`，直接给出拒绝码与解除条件，不再给一份走不通的配方。
+167. **过期授权任务保留在权威历史中，且已被证明不可派发（fail-closed 展品）。**
+     live 权威历史保留着首个耐久 Minds 任务的 `dispatch_expired` 终态（发送窗口
+     耗尽、零次已提交发送；见 `PROJECT_STRUCTURE.md` 数据边界一节）。该记录是
+     只追加权威的一部分，按不变量不删除、不改写。RC1-W2.2 以合成夹具（真实临时
+     SQLite 权威 + 模拟 Broker 客户端，绝非 live 库副本）证明了对应的运行时性质：
+     一条 `authorized` 但发送窗口已过期的 Preparation 被 Runner 领取后，在构造任何
+     Broker 调用之前即被结算为 `dispatch_expired`——零次 `message.send`、零次任何
+     Provider 调用、`latestAudit` 保持为空；同库中新鲜的授权任务不受影响地完成其
+     单次发送；过期任务此后永不再被领取。测试：
+     `packages/controller/test/minds-task-expired-dispatch.test.ts`。这使历史上的
+     过期任务成为诚实的 fail-closed 展品：窗口耗尽即零发送终态，不是缺陷残留。
