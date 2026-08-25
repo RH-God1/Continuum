@@ -622,6 +622,16 @@ export interface ContinuumApiOptions {
   readonly desktopInstanceToken?: string;
   /** Receives post-listen server errors without exposing their message to HTTP. */
   readonly onRuntimeError?: (error: Error) => void;
+  /**
+   * W4.1: non-secret build/runtime identity composed by the process entry
+   * (main.ts reads the build-evidence record and hashes its own entrypoint).
+   * The server never computes or verifies it — verification is the install
+   * and restart procedures' job — and never includes filesystem paths.
+   */
+  readonly identity?: {
+    readonly build: unknown;
+    readonly runtime: unknown;
+  };
   /** Public Bazaar transport; injectable so API tests never touch the network. */
   readonly bazaarClient?: BazaarTrustLensPort;
   /** Trusted local rollout value; HTTP/Web/CLI input can never override it. */
@@ -1426,6 +1436,7 @@ export const createContinuumApiServer = (
             desktopInstanceToken: options.desktopInstanceToken ?? null,
           },
           store: { ...storeStatus, issueCount: issues.length },
+          identity: options.identity ?? null,
           defaultWorkspaceId: options.defaultWorkspaceId,
           // The desk needs the declaring identity to build a record; it is
           // a non-secret local operator id, and every write still travels

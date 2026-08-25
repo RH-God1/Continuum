@@ -1,4 +1,5 @@
-import { lstatSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { lstatSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -248,6 +249,68 @@ const mindsTaskRunnerTransport =
         }),
       });
 
+// W4.1 — non-secret build/runtime identity for /api/status. The build view
+// reads the build-evidence record (never trusting it beyond display: strict
+// verification belongs to the install/restart procedures and the gate); the
+// runtime view hashes this process's own entrypoint bytes. No filesystem
+// paths enter the payload.
+const identityProjectRoot = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../..',
+);
+const buildIdentityRecordPath = resolve(
+  identityProjectRoot,
+  'apps/desktop/dist/Continuum.app/Contents/Resources/ContinuumBuildIdentity.json',
+);
+const readBuildIdentityView = (): Record<string, unknown> | null => {
+  try {
+    const bytes = readFileSync(buildIdentityRecordPath);
+    const parsed = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+    const manifest = parsed['buildInputManifest'] as
+      | Record<string, unknown>
+      | undefined;
+    const worktree = parsed['sourceWorktreeState'] as
+      | Record<string, unknown>
+      | undefined;
+    return {
+      protocol: parsed['protocol'] ?? null,
+      buildId: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+      artifactRole: parsed['bundleRole'] ?? null,
+      sourceCommit: parsed['sourceCommit'] ?? null,
+      sourceTree: manifest?.['sha256'] ?? null,
+      sourceState: worktree?.['disposition'] ?? null,
+      bundleManifestSha256: manifest?.['sha256'] ?? null,
+      builtAt: statSync(buildIdentityRecordPath).mtime.toISOString(),
+      verification:
+        'display_only_here; byte-level verification is performed by the install and gate procedures',
+    };
+  } catch {
+    return null;
+  }
+};
+const entrypointPath = process.argv[1] ?? fileURLToPath(import.meta.url);
+const entrypointSha256 = ((): string | null => {
+  try {
+    return `sha256:${createHash('sha256').update(readFileSync(entrypointPath)).digest('hex')}`;
+  } catch {
+    return null;
+  }
+})();
+const buildIdentityView = readBuildIdentityView();
+const runtimeIdentityView = {
+  protocol: 'continuum.runtime-identity.v1',
+  buildId: (buildIdentityView?.['buildId'] as string | undefined) ?? null,
+  sourceCommit:
+    (buildIdentityView?.['sourceCommit'] as string | undefined) ?? null,
+  sourceTree:
+    (buildIdentityView?.['sourceTree'] as string | undefined) ?? null,
+  entrypointSha256,
+  processStartedAt: new Date().toISOString(),
+  pid: process.pid,
+  platform: process.platform,
+  architecture: process.arch,
+};
+
 const api = createContinuumApiServer({
   databasePath,
   journalAnchorPath,
@@ -255,6 +318,7 @@ const api = createContinuumApiServer({
   defaultWorkspaceId: workspaceId,
   mindId,
   webIndexPath,
+  identity: { build: buildIdentityView, runtime: runtimeIdentityView },
   ...(exportRoot === undefined ? {} : { exportRoot }),
   ...(desktopInstanceToken === null ? {} : { desktopInstanceToken }),
   ...(mindsTaskRunnerTransport === null

@@ -1,16 +1,22 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.17-experimental`
+> packet_version: `0.2.18-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-25T19:30:00+08:00`
-> refrozen_by_task: `RC1-W3`（server.ts / index.html / store.ts 钉定刷新；不触及 Seal 本体）
+> refrozen_at: `2026-08-25T19:55:00+08:00`
+> refrozen_by_task: `RC1-W3/W4.1`（W3 表面 + W4.1 身份视图钉定刷新；不触及 Seal 本体）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> **Re-freeze notice (0.2.18, 2026-08-25, RC1 W4.1 身份轮).** 在 0.2.17 之上恰好
+> 两个钉定文件变更，均不触及 Seal 本体：`apps/api/src/main.ts`（W4.1：组装
+> 非秘密 build/runtime 身份视图——读取构建证据记录仅作展示、对自身入口字节
+> 求 SHA-256；不含任何文件系统路径）与 `apps/api/src/server.ts`（新增可注入
+> `identity` 选项并在 `/api/status` 原样返回，未提供时诚实为 null）。
+>
 > **Re-freeze notice (0.2.17, 2026-08-25, RC1 创作者卡片流轮).** 在 0.2.16 之上恰好
 > 四个钉定文件变更，均不触及 Seal 本体：`apps/api/src/server.ts`（新增只读
 > `/creator-cards` 派生视图路由与 result 路由的 simulation 回落）、
@@ -359,8 +365,8 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 <!-- SOURCE_MANIFEST_BEGIN -->
 ```text
 05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
-449fd794c35cdccef87560d9e5023f7b1ee596c91f4acb5924c4ed5857d51256  apps/api/src/main.ts
-460ce64f03d3737541393391a9f75ca24cc68a448badf22c8bf3b08e522dc620  apps/api/src/server.ts
+522e56f13cfafe06b61da37233f261dc4bc001f6cb6876cf5096b39bea136ce0  apps/api/src/main.ts
+c6240650eda510a1bc915b9ca6744e7b07d69af4b2b23758fb3f47b71adfe456  apps/api/src/server.ts
 87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md

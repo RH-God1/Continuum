@@ -79,7 +79,8 @@ const TASKS = [
   'followup',
   'probe',
 ] as const;
-const alias = (task: string): string => conversationAlias(WORKSPACE_ID, task);
+const alias = (task: (typeof TASKS)[number]): string =>
+  conversationAlias(WORKSPACE_ID, task);
 
 // First boot: create the dev authority pair and seed the two bindings the
 // prepare/confirm/Runner path requires (same seeding the smoke harness uses).

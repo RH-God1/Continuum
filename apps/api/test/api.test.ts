@@ -220,6 +220,11 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       ready: true,
       loopbackOnly: true,
     });
+    // W4.1: identity is a composition-level input (main.ts supplies the
+    // build/runtime views); a server created without one reports null
+    // honestly instead of fabricating an identity it cannot know.
+    expect('identity' in status).toBe(true);
+    expect(status.identity).toBeNull();
     expect(api.server.maxConnections).toBe(256);
     expect(api.server.requestTimeout).toBe(15_000);
     expect(api.server.headersTimeout).toBe(5_000);
