@@ -92,6 +92,15 @@ export interface MindsTaskRouteStore {
     workspaceId: string,
     actionId: string,
   ): { readonly resultSequence: number; readonly record: unknown } | null;
+  /**
+   * The read-back for `creation.continue_work`, which settles into
+   * `simulation_records` — the W3 read-only actionId resolver. Same promise,
+   * same route.
+   */
+  getMindsTaskSimulationResultByActionId(
+    workspaceId: string,
+    actionId: string,
+  ): { readonly resultSequence: number; readonly record: unknown } | null;
   commitMindsTaskPause(input: {
     readonly workspaceId: string;
     readonly actionId: string;
@@ -379,6 +388,10 @@ export class MindsTaskRouteHandler {
           actionId,
         ) ??
         this.#store.getMindsTaskGroundedResultByActionId(
+          workspaceId,
+          actionId,
+        ) ??
+        this.#store.getMindsTaskSimulationResultByActionId(
           workspaceId,
           actionId,
         );

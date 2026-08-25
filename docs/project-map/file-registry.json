@@ -2810,11 +2810,33 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "packages/controller/src/creation-context-template.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "packages/controller/src/creative-slice.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/controller/src",
       "owner": "packages/controller/src",
       "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "packages/controller/src/creator-cards.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "non-ignored-worktree",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
@@ -3200,6 +3222,28 @@
       "purpose": "Executable verification for packages/controller/test",
       "owner": "packages/controller/test",
       "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "packages/controller/test/creation-context-template.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "packages/controller/test/creator-cards.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "non-ignored-worktree",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",

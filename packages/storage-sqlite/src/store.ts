@@ -1177,6 +1177,23 @@ export interface StoredMindsGroundedResult {
   };
 }
 
+export interface StoredMindsSimulationResult {
+  readonly resultSequence: number;
+  readonly record: {
+    readonly protocol: 'continuum.minds-task-simulation-result-view.v1';
+    readonly resultId: string;
+    readonly actionId: string;
+    readonly workspaceId: string;
+    readonly taskVariant: 'creation.continue_work';
+    readonly resultKind: 'simulation';
+    readonly authorityEffect: 'none';
+    readonly interactionId: string | null;
+    readonly scopePath: string;
+    readonly result: SimulationRecord;
+    readonly createdAt: string;
+  };
+}
+
 export interface PersonalTrustLensCommitResult {
   readonly disposition:
     | 'committed'
@@ -7491,6 +7508,59 @@ export class ContinuumSQLiteStore {
     }) as StoredMindsGroundedResult;
   }
 
+  /**
+   * The same read for `creation.continue_work`, which settles into
+   * `simulation_records` (keyed by the preparation's `requestId`). A settled
+   * paid draft with no reader is the LIMITATIONS #165 defect class; this is
+   * the W3 read-only actionId resolver — no new table, no authority effect.
+   */
+  getMindsTaskSimulationResultByActionId(
+    rawWorkspaceId: string,
+    rawActionId: string,
+  ): StoredMindsSimulationResult | null {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const actionId = ActionIdSchema.parse(rawActionId);
+    const preparationRow = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_preparations
+         WHERE workspace_id = ? AND action_id = ?`,
+      )
+      .get(workspaceId, actionId) as SQLiteRow | undefined;
+    if (preparationRow === undefined) return null;
+    const preparation = ConfirmedMindsTaskPreparationSchema.parse(
+      jsonObject(rowString(preparationRow, 'record_json'), 'Minds task preparation'),
+    );
+    if (preparation.taskVariant !== 'creation.continue_work') return null;
+    const row = this.#database
+      .prepare(
+        `SELECT simulation_sequence, record_json FROM simulation_records
+         WHERE workspace_id = ? AND request_id = ?`,
+      )
+      .get(workspaceId, preparation.requestId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    const record = SimulationRecordSchema.parse(
+      jsonObject(rowString(row, 'record_json'), 'simulation record'),
+    );
+    return cloneAndFreezeJson({
+      resultSequence: rowNumber(row, 'simulation_sequence'),
+      record: {
+        protocol: 'continuum.minds-task-simulation-result-view.v1',
+        resultId: record.simulationId,
+        actionId,
+        workspaceId,
+        taskVariant: 'creation.continue_work',
+        resultKind: 'simulation',
+        authorityEffect: 'none',
+        interactionId: record.interactionId,
+        scopePath: record.scopePath,
+        result: record,
+        createdAt: record.createdAt,
+      },
+    }) as StoredMindsSimulationResult;
+  }
+
   listMindsTaskProjections(
     rawWorkspaceId: string,
     options: {
@@ -13519,6 +13589,22 @@ export class ContinuumSQLiteStore {
             .get(preparation.workspaceId, preparation.requestId) as
             | SQLiteRow
             | undefined);
+    // `creation.continue_work` settles into `simulation_records` the same way
+    // grounded recall settles into `grounded_receipts`: without this fallback
+    // a paid, settled draft reads as "no result" on every surface (the exact
+    // defect class of docs/LIMITATIONS.md #165, W3 read-only resolver).
+    const simulationResultRow =
+      resultRow !== undefined ||
+      preparation.taskVariant !== 'creation.continue_work'
+        ? undefined
+        : (this.#database
+            .prepare(
+              `SELECT simulation_id FROM simulation_records
+               WHERE workspace_id = ? AND request_id = ?`,
+            )
+            .get(preparation.workspaceId, preparation.requestId) as
+            | SQLiteRow
+            | undefined);
     const unreadRow = this.#database
       .prepare(
         `SELECT 1 FROM minds_task_notification_events AS enqueued
@@ -13572,7 +13658,12 @@ export class ContinuumSQLiteStore {
                 kind: 'grounded_answer',
                 id: rowString(groundedResultRow, 'receipt_id'),
               }
-            : null,
+            : simulationResultRow !== undefined
+              ? {
+                  kind: 'simulation',
+                  id: rowString(simulationResultRow, 'simulation_id'),
+                }
+              : null,
       unread: unreadRow !== undefined,
       revisionVector: this.#mindsTaskRevisionVector(preparation.workspaceId),
     });

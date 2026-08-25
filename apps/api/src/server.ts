@@ -65,6 +65,7 @@ import {
   PersonalTrustLensRequestSchema,
   StubContinuationProvider,
   DEFAULT_MINDS_TASK_SAFETY_POLICY,
+  deriveCreatorCards,
   MindsEgressSelectionError,
   MindsTaskCoordinator,
   MindsTaskRecovery,
@@ -1533,6 +1534,59 @@ export const createContinuumApiServer = (
         return { status: 200, payload: { conflictCase } };
       }
       switch (rest) {
+        case '/creator-cards': {
+          // W3.3/W3.4: purely DERIVED creator task cards — active open-task
+          // commitment memories + durable Minds task settlement state in,
+          // card states (including the autonomous ready-flip) out. No new
+          // storage, no writes, no Provider traffic; recomputation is
+          // idempotent and restart-proof because both inputs are authority.
+          const schemaCapabilities = store.status().schemaCapabilities;
+          const tasks =
+            schemaCapabilities.mindsTaskAuthority === 'available_schema_14'
+              ? store
+                  .listMindsTaskProjections(workspaceId, {
+                    view: 'all',
+                    limit: 100,
+                    before: null,
+                  })
+                  .tasks.map((task) => {
+                    const privateInput = task.preparation
+                      .canonicalProviderRequest.privateInput as Record<
+                      string,
+                      unknown
+                    >;
+                    return {
+                      actionId: task.preparation.actionId,
+                      taskVariant: task.preparation.taskVariant,
+                      actionState: task.actionState,
+                      scopePath:
+                        typeof privateInput['scopePath'] === 'string'
+                          ? privateInput['scopePath']
+                          : '',
+                      settledAt:
+                        task.actionState === 'settled_succeeded'
+                          ? ((task.latestAudit?.['occurredAt'] as
+                              | string
+                              | undefined) ?? null)
+                          : null,
+                      resultRef: task.resultRef,
+                    };
+                  })
+              : [];
+          return {
+            status: 200,
+            payload: {
+              cards: deriveCreatorCards({
+                openTaskMemories: store
+                  .listMemories(workspaceId)
+                  .filter((memory) => memory.status === 'active'),
+                tasks,
+              }),
+              derivedView: true,
+              storageWrites: 0,
+            },
+          };
+        }
         case '/memories':
           return {
             status: 200,

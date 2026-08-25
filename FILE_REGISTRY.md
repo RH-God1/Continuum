@@ -715,3 +715,18 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `tests/gate-build-plan.test.ts` | test | 双向断言（控制 a）：`.git` 文件 → skipped_linked_worktree 且不含 desktop 构建步骤；`.git` 目录 → executed 完整构建；缺 `.git` → executed（绝不静默缩减） | RC1-W2.3 | gate-build-plan.ts | root tests | no | yes | UNIT_VERIFIED | Git |
 | `scripts/check.ts` | gate | 接入 gate-build-plan：worktree 下跳过桌面构建/桌面工件合同并输出机器可读记录；成功时输出 `check_passed` + `desktopBuildEvidence` 门禁回执（控制 b；W4.3 要求 canonical 为 executed） | RC1-W2.3 | gate-build-plan.ts | pnpm check | no | yes | OPERABLE | Git |
 | `packages/controller/test/minds-task-expired-dispatch.test.ts` | test | 改用生产适配器 `mindsTaskRunnerAuthorityFromStore` 组装 Runner（与 API 完全一致的路径），修正类型并保持绿色 | RC1-W2.3 | controller/storage-sqlite | vitest | no | yes | UNIT_VERIFIED | Git |
+
+## RC1 创作者卡片流（2026-08-25 · RC1-W3）
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `packages/controller/src/creation-context-template.ts` | template module | W3.5 版本化上下文装配模板：`creation.continue_work` 的 privateInput 渲染（分类分组、硬约束/禁用模式框架、平台输出合同、scopePath 携带平台）；渲染即 payloadSha256 所哈希的字节 | RC1-W3.5 | contracts | minds-task-preparation | no | versioned only | UNIT_VERIFIED | Git |
+| `packages/controller/test/creation-context-template.test.ts` | test | 模板：平台推导/回退、分类即数据、确定性渲染与哈希敏感性 | RC1-W3.5 | 同上 | vitest | no | yes | UNIT_VERIFIED | Git |
+| `packages/controller/src/creator-cards.ts` | derived view | W3.3/W3.4 创作者任务卡派生（纯函数、零存储）：open-task 记忆 + 结算态 → ready/waiting_on/running/settled，AFU 翻转与 provenance 均为派生 | RC1-W3.4 | contracts | API `/creator-cards` | no | yes | UNIT_VERIFIED | Git |
+| `packages/controller/test/creator-cards.test.ts` | test | AFU：结算即翻转（零人工输入）、无结算不翻转、失败结算不算结算、幂等重算、每任务恰一卡、provenance | RC1-W3.4 | 同上 | vitest | no | yes | UNIT_VERIFIED | Git |
+| `packages/controller/src/minds-task-preparation.ts` | controller | creation 分支改用 W3.5 模板渲染 disclosure/privateInput | RC1-W3.5 | creation-context-template | prepare 路径 | no | yes | INTEGRATED | Git |
+| `packages/controller/src/stub-principal.ts` | stub provider | Stub 平台化草稿（LinkedIn/X thread，标注「模拟」），dry run 与后备镜头即产品观感；provenance 恒 stub | RC1-W3.5 | contracts | Offline Simulation Lab | no | yes | UNIT_VERIFIED | Git |
+| `packages/storage-sqlite/src/store.ts` | authority store | `resultRef` 新增 creation→simulation 回落 + `getMindsTaskSimulationResultByActionId` 只读解析器（无新表；LIMITATIONS #165 同类修复） | RC1-W3.3 | simulation_records | result 路由/投影 | no | yes | INTEGRATED | Git |
+| `apps/api/src/minds-task-routes.ts` | routes | result 路由三段回落（operational → grounded → simulation） | RC1-W3.3 | store 解析器 | web/CLI | no | yes | INTEGRATED | Git |
+| `apps/api/src/server.ts` | server | 新增只读 `GET /api/workspaces/:id/creator-cards` 派生视图路由 | RC1-W3.3 | deriveCreatorCards | web | no | yes | INTEGRATED | Git |
+| `apps/api/test/minds-task-api-service.test.ts` | test | W3.1(4)：authority head 变化后确认被拒（AUTHORITY_HEAD_CHANGED），零授权零扣费，单次 bearer 已消耗 | RC1-W3.1 | 同上 | vitest | no | yes | UNIT_VERIFIED | Git |

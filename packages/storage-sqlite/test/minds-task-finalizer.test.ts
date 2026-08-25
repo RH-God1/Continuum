@@ -1645,6 +1645,10 @@ describe('Schema 14 Minds task settlement finalizers', () => {
     expect(simulation?.record.interactionId).toBe(
       started.startedAudit.interactionId,
     );
+    expect(projectionOf(store, preparation).resultRef).toEqual({
+      kind: 'simulation',
+      id: simulation?.record.simulationId,
+    });
     store.close();
     const reopened = openStore(databasePath, { inspectOnly: true });
     if (reopened.status().issues.length > 0) {
@@ -2022,7 +2026,12 @@ describe('Schema 14 Minds task settlement finalizers', () => {
     expect(
       simulation?.record.concepts[0]?.respectsMemoryIds,
     ).toEqual([active.memoryId]);
-    expect(projectionOf(store, preparation).resultRef).toBeNull();
+    // W3 read-only resolver: a settled creation is readable from the task
+    // projection the same way grounded recall is (LIMITATIONS #165 class).
+    expect(projectionOf(store, preparation).resultRef).toEqual({
+      kind: 'simulation',
+      id: simulation?.record.simulationId,
+    });
     // Replay writes nothing new.
     expect(
       store.commitMindsTaskRecoveryCandidate(candidate.input).disposition,

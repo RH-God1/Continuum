@@ -55,6 +55,79 @@ export class StubContinuationProvider implements ContinuationProvider {
         (conflict) =>
           `未决冲突 ${conflict.conflictId}（proposed ${conflict.proposedMemoryId}）尚未裁决，相关方向以裁决结果为准。`,
       );
+    // W3.5: when the creative slice contains an open platform task
+    // (`open-task:<platform>` as data), the stub produces realistic,
+    // platform-shaped drafts — labeled 模拟 — so the zero-spend dry run and
+    // any fallback footage read like the product, not like lorem. Provenance
+    // stays 'stub' in every record; nothing here can pass as a Mind's output.
+    const openTask = context.activeMemories.find(
+      (memory) =>
+        memory.type === 'commitment' && memory.subject.startsWith('open-task:'),
+    );
+    const platform = openTask?.subject.split(':')[1] ?? null;
+    if (platform === 'linkedin_post' || platform === 'x_thread') {
+      const style = context.activeMemories.find(
+        (memory) => memory.type === 'preference',
+      );
+      const fact = context.activeMemories.find(
+        (memory) => memory.type === 'project_state',
+      );
+      const avoided = context.activeMemories
+        .filter((memory) => memory.type === 'mistake')
+        .map((memory) => snippet(memory));
+      const styleNote = style === undefined ? '' : `按「${snippet(style)}」执行。`;
+      const factLine = fact === undefined ? brief : snippet(fact);
+      const avoidNote =
+        avoided.length === 0 ? '' : `全程避开：${avoided.join('；')}。`;
+      const respected = context.activeMemories
+        .filter((memory) => memory.type !== 'commitment')
+        .slice(0, 8)
+        .map((memory) => memory.memoryId);
+      const drafts: readonly (readonly [string, string])[] =
+        platform === 'linkedin_post'
+          ? [
+              [
+                '模拟 · LinkedIn 帖子草稿 A（直述）',
+                `我把一篇长文压成了一次可以复现的过程。\n\n${factLine}\n\n这一版按事实顺序讲：先说什么成立，再说为什么成立，最后说它对创作者意味着什么。${styleNote}${avoidNote}`,
+              ],
+              [
+                '模拟 · LinkedIn 帖子草稿 B（提问开场）',
+                `如果关掉页面，你的创作助手还记得你拒绝过什么吗？\n\n${factLine}\n\n这一版从读者的工作场景切入，用两段说明机制，结尾落在一个可验证的结论上。${styleNote}${avoidNote}`,
+              ],
+              [
+                '模拟 · LinkedIn 帖子草稿 C（最小版）',
+                `一句话版本：${brief}\n\n${factLine}\n\n这一版只保留最强的一个事实与一个结论，控制在折叠线以上完整可读。${styleNote}${avoidNote}`,
+              ],
+            ]
+          : [
+              [
+                '模拟 · X thread 草稿 A（六条）',
+                `1/ ${brief}\n2/ ${factLine}\n3/ 机制：每条产出只来自被明确允许的记忆，其余一律不出站。\n4/ 边界：拒绝过的说法不会再次出现。\n5/ 停机重启后，任务、边界与后续动作都还在。\n6/ 收束：这不是承诺，是可以验证的记录。${styleNote}${avoidNote}`,
+              ],
+              [
+                '模拟 · X thread 草稿 B（四条，机制优先）',
+                `1/ 先说机制：记忆是权威、模型只能提案。\n2/ ${factLine}\n3/ 每条草稿附带出站清单：用了哪几条记忆、版本与哈希。\n4/ 结尾回到长文本体。${styleNote}${avoidNote}`,
+              ],
+              [
+                '模拟 · X thread 草稿 C（最小三条）',
+                `1/ ${brief}\n2/ ${factLine}\n3/ 全文与验证入口见原文链接位。${styleNote}${avoidNote}`,
+              ],
+            ];
+      const concepts: SimulationProposal[] = drafts.map(([title, description]) =>
+        SimulationProposalSchema.parse({
+          protocol: 'continuum.simulation-proposal.v1',
+          title,
+          description,
+          respectsMemoryIds: respected,
+          challengesMemoryIds: [],
+          constraintWarnings: warnings,
+          simulation: true,
+        }),
+      );
+      return Promise.resolve(
+        Object.freeze({ concepts, interactionId: null, completedAudit: null }),
+      );
+    }
     const concepts: SimulationProposal[] = [
       SimulationProposalSchema.parse({
         protocol: 'continuum.simulation-proposal.v1',

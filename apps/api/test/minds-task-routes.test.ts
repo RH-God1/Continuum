@@ -27,6 +27,7 @@ const routeStore = (
     listOpenMindsTaskNotificationEnqueues: () => [],
     getMindsOperationalResultByActionId: () => null,
     getMindsTaskGroundedResultByActionId: () => null,
+    getMindsTaskSimulationResultByActionId: () => null,
     ...overrides,
   }) as unknown as MindsTaskRouteStore;
 
@@ -224,6 +225,54 @@ describe('Minds task control routes', () => {
     // The operational table stays the first answer: the grounded read is a
     // fallback, not a replacement.
     expect(operationalCalls).toBe(1);
+  });
+
+  it('hands over a settled creation draft on the same route', async () => {
+    // creation.continue_work settles into simulation_records; the W3
+    // read-only actionId resolver hands the paid draft over on the same
+    // route, after the operational and grounded lookups both miss.
+    const record = {
+      protocol: 'continuum.minds-task-simulation-result-view.v1',
+      resultId: id('sim', 409),
+      actionId: ACTION,
+      taskVariant: 'creation.continue_work',
+      resultKind: 'simulation',
+      authorityEffect: 'none',
+      result: {
+        protocol: 'continuum.simulation-record.v1',
+        provider: 'mind',
+      },
+    };
+    let earlierLookups = 0;
+    const result = await handler(
+      routeStore({
+        getMindsOperationalResultByActionId: () => {
+          earlierLookups += 1;
+          return null;
+        },
+        getMindsTaskGroundedResultByActionId: () => {
+          earlierLookups += 1;
+          return null;
+        },
+        getMindsTaskSimulationResultByActionId: () => ({
+          resultSequence: 5,
+          record,
+        }),
+      }),
+    ).handle(
+      'GET',
+      WORKSPACE,
+      `/minds-tasks/${ACTION}/result`,
+      new URLSearchParams(),
+      () => Promise.resolve(null),
+    );
+
+    expect(result).toMatchObject({
+      status: 200,
+      payload: { result: record, resultSequence: 5 },
+      wakeRunnerAfterResponse: false,
+    });
+    expect(earlierLookups).toBe(2);
   });
 
   it('collapses driver internals to the generic refusal instead of leaking their code', async () => {

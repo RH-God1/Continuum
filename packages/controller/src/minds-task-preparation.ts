@@ -42,6 +42,7 @@ import {
 import type { GroundedSnapshot } from '@continuum/storage-sqlite';
 import { z } from 'zod';
 
+import { buildCreationContext } from './creation-context-template.js';
 import {
   selectConflictExplanationEgress,
   selectMindsEgressContext,
@@ -536,6 +537,19 @@ export const prepareMindsTask = (
         candidateId: request.candidateId,
       },
     ];
+  } else if (request.taskVariant === 'creation.continue_work') {
+    // W3.5: the versioned context-assembly template renders the exact
+    // grounded projection the Mind receives; payloadSha256 (already bound
+    // into the confirmed egress manifest) therefore hashes this rendering,
+    // and the confirmation presentation discloses the same object verbatim.
+    const renderedContext = buildCreationContext({
+      workspaceId,
+      brief: request.brief,
+      scopePath: request.scopePath,
+      selectedRecords,
+    });
+    disclosure = renderedContext;
+    privateInput = renderedContext;
   } else {
     const { requestId: _requestId, taskVariant: _taskVariant, ...taskInput } =
       request;
