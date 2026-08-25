@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 
 import { renderDesktopLauncher } from './lib/desktop-artifact.ts';
+import { deriveGateBuildPlan } from './lib/gate-build-plan.ts';
 import {
   computeAuthoritativeRootBinding,
   verifyBundleIdentity,
@@ -472,7 +473,12 @@ const distRoots = (): readonly string[] => {
 const verifyArtifactContracts = (): readonly string[] => {
   const issues = [
     ...verifySecretBrokerBuildManifest(),
-    ...verifyDesktopArtifacts(),
+    // In a linked worktree the desktop bundle is structurally non-producible
+    // (announced machine-readably above), so its artifact contract has no
+    // subject; every other artifact contract still applies in full.
+    ...(gateBuildPlan.desktopBuildEvidence === 'executed'
+      ? verifyDesktopArtifacts()
+      : []),
     ...verifyCompilerArtifacts(SECRET_BROKER_AUXILIARY_ARTIFACTS),
   ];
   const contractedDistRoots = new Set<string>([
@@ -525,13 +531,31 @@ type CheckStep = readonly [string, readonly string[]];
 // workspace package exports. Every package intentionally exports `dist/`, so
 // typechecking or testing first would consume missing or stale compiler output
 // and misdiagnose a build-state problem as a source defect.
+// Desktop build evidence is bound to a root that owns its .git directory;
+// a linked worktree structurally cannot produce it (see lib/gate-build-plan).
+const gateBuildPlan = deriveGateBuildPlan(projectRoot);
+if (gateBuildPlan.desktopBuildEvidence === 'skipped_linked_worktree') {
+  console.log(
+    JSON.stringify(
+      {
+        outcome: 'desktop_build_evidence_not_producible_in_linked_worktree',
+        desktopBuildEvidence: gateBuildPlan.desktopBuildEvidence,
+        reason:
+          'authoritative-root binding requires the root to own its .git directory; builder coverage runs in the git-initialized fixture repositories of tests/desktop-launcher.test.ts',
+      },
+      null,
+      2,
+    ),
+  );
+}
+
 const buildChecks: readonly CheckStep[] = [
   ['node', ['scripts/verify-project-structure.ts']],
   ['node', ['scripts/generate-file-registry.ts', '--check']],
   ['node', ['scripts/verify-recovery-assets.ts']],
   ['node', ['scripts/verify-repository-boundary.ts']],
   ['pnpm', ['install', '--frozen-lockfile', '--offline', '--ignore-scripts']],
-  ['pnpm', ['run', 'build']],
+  ...gateBuildPlan.buildSteps,
 ];
 
 const validationChecks: readonly CheckStep[] = [
@@ -724,6 +748,22 @@ if ((process.exitCode ?? 0) === 0 && artifactsOnly) {
         workspacePackages: workspacePackageRoots().length,
         distRoots: distRoots().length,
         artifactFiles: artifactSnapshot().size,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+if ((process.exitCode ?? 0) === 0 && !artifactsOnly) {
+  // Machine-readable gate receipt: consumers must not infer desktop-build
+  // coverage from a green exit code alone (owner control, 2026-08-25). The
+  // canonical RC gate must show desktopBuildEvidence: "executed".
+  console.log(
+    JSON.stringify(
+      {
+        outcome: 'check_passed',
+        desktopBuildEvidence: gateBuildPlan.desktopBuildEvidence,
       },
       null,
       2,

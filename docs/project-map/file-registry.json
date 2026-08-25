@@ -3243,7 +3243,7 @@
       "type": "test",
       "purpose": "Executable verification for packages/controller/test",
       "owner": "packages/controller/test",
-      "inventorySource": "non-ignored-worktree",
+      "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
@@ -4097,6 +4097,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "scripts/dev-gate.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: dev-gate.ts",
+      "owner": "scripts",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "scripts/generate-capability-docs.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: generate-capability-docs.ts",
@@ -4157,6 +4168,17 @@
       "purpose": "Operator or root-gate tooling: desktop-artifact.ts",
       "owner": "scripts/lib",
       "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "scripts/lib/gate-build-plan.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: gate-build-plan.ts",
+      "owner": "scripts/lib",
+      "inventorySource": "non-ignored-worktree",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
@@ -4465,6 +4487,17 @@
       "purpose": "Executable verification for tests",
       "owner": "tests",
       "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "tests/gate-build-plan.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "non-ignored-worktree",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",

@@ -129,12 +129,32 @@ const INFO_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 interface IdentitySummary {
   readonly workspaceId: string;
   readonly apiPort: number;
+  readonly identityPath: string;
+  readonly identitySource: 'default' | 'override';
 }
 
+/**
+ * Second instance of the Erratum §2 pattern (after the API data-dir/port
+ * override): a dev worktree deliberately has no data/live, so the gate's
+ * build step accepts an explicit identity-record override. The override is
+ * meant only for per-invocation use by the dev gate runner with a
+ * self-declaring dev fixture; the RC/canonical build must run with the
+ * default path, and the receipt records which one was used so that claim is
+ * checkable (W4.3 requires identitySource === 'default').
+ */
 const requireIdentity = (projectRoot: string): IdentitySummary => {
-  const identityPath = join(projectRoot, 'data/live/live-identity.json');
+  const overridePath = process.env['CONTINUUM_LIVE_IDENTITY_PATH'];
+  const identitySource: IdentitySummary['identitySource'] =
+    overridePath !== undefined && overridePath !== '' ? 'override' : 'default';
+  const identityPath =
+    identitySource === 'override'
+      ? resolve(overridePath as string)
+      : join(projectRoot, 'data/live/live-identity.json');
   if (!existsSync(identityPath)) {
-    return fail('live identity record is missing', { identityPath });
+    return fail('live identity record is missing', {
+      identityPath,
+      identitySource,
+    });
   }
   let parsed: Record<string, unknown>;
   try {
@@ -170,6 +190,8 @@ const requireIdentity = (projectRoot: string): IdentitySummary => {
   return Object.freeze({
     workspaceId: parsed['liveWorkspaceId'] as string,
     apiPort,
+    identityPath,
+    identitySource,
   });
 };
 
@@ -972,6 +994,10 @@ console.log(
         pointsAtCanonicalRepository: true,
         rootBindingSha256: rootBinding.sha256,
         buildIdentityProtocol: buildIdentity.protocol,
+      },
+      identityRecord: {
+        path: identity.identityPath,
+        identitySource: identity.identitySource,
       },
       warnings,
       migratedQuarantinedBundles,

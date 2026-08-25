@@ -698,3 +698,20 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `docs/JAM_REQUIREMENTS_VERBATIM.md` | evidence citation source | 两条分立记录：逐字节比赛要求引文（来源 URL、取回日期、字节来源与 SHA `2a97a892…`）与所有者裁定（三项要求为合取、全部强制）；W6 评委材料的引用源；非执行指令集 | RC1-W1.6 | 无 | W6 artifacts / readers | no | append-only corrections | authoritative_citation_source | 外部备份 `8abb7dc3…` + Git |
 | `packages/controller/test/minds-task-expired-dispatch.test.ts` | test | W2.2：真实 SQLite 权威 + 模拟 Broker 客户端下，过期授权任务零发送结算为 `dispatch_expired`，新鲜任务单次发送不受影响（合成夹具，非 live 副本） | RC1-W2.2 | controller Runner／storage-sqlite | vitest | no | yes | UNIT_VERIFIED | Git |
 | `docs/LIMITATIONS.md` | disclosure | 新增第 167 条：过期任务保留于权威历史并经测试证明不可派发（fail-closed 展品） | RC1-W2.2 | 无 | readers | no | yes | active | Git |
+
+## RC1 测试求真（2026-08-25 · RC1-W2.3）
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `scripts/dev-gate.ts` | gate runner | 无 `data/live` 的检出（dev worktree／新克隆）里运行根门禁：门禁时生成自声明 dev 身份夹具（绑定 worktree 与提交）并仅对单次子进程传入 `CONTINUUM_LIVE_IDENTITY_PATH`；规范检出下拒绝覆盖并原样运行门禁。Erratum §2 模式第二实例（所有者三项控制 2026-08-25） | RC1-W2.3 | scripts/check.ts、scripts/generate-status.ts | `pnpm check:dev` | no | yes | OPERABLE | Git |
+| `scripts/build-desktop-app.ts` | build script | 新增 `CONTINUUM_LIVE_IDENTITY_PATH` 最小向后兼容覆盖：默认路径与行为不变（测试钉定）；构建回执新增 `identityRecord.{path,identitySource}`，W4.3 验收要求 RC 构建为 `default` | RC1-W2.3 | 身份记录、product-identity | pnpm build／desktop:build | no | yes | OPERABLE | Git |
+| `tests/desktop-launcher.test.ts` | test | 新增默认行为测试（无覆盖时读取项目自身 `data/live`，回执 `identitySource: default`）与覆盖测试（回执 `override` + 精确路径）；`runBuilder` 默认剥离环境覆盖以隔离夹具构建 | RC1-W2.3 | build-desktop-app.ts | root tests | no | yes | UNIT_VERIFIED | Git |
+| `tests/installed-launcher-report.test.ts` | test | 修复机器态耦合：构建证据缺失的检出上改为断言 reporter 的 `BUILD_EVIDENCE_ABSENT` 设计行为（exit 0），不再对未构建的 worktree 硬性 ENOENT | RC1-W2.3 | verify-installed-launcher.ts | root tests | no | yes | UNIT_VERIFIED | Git |
+| `docs/COLOPHON_SEAL_IMPLEMENTATION_REVIEW_PACKET.md` | review packet | 0.2.15/0.2.16 重冻结：钉定漂移 `store.ts`（61abee2a→696a300c，耐久 Minds 任务批次）与 `check.ts`（03321adc→7b6d15bc，所有者批准的 worktree 门禁语义），Seal 本体零变更 | RC1-W2.3 | pinned sources | root tests | no | versioned only | REFROZEN_0_2_16 | Git |
+| `BACKUP_MANIFEST.md` | registry | SCORE90 基线（2849bfd1）保留状态经所有者批准升级 `RETAIN`（2026-08-25），解除 BACKUP_POINTER_STALE | RC1-W2.3 | BACKUP_POLICY.md | structure gate | no | yes | active | Git |
+| `ARCHIVE_MANIFEST.md` | registry | `EV-REQUEST-JSON-20260815` 重构为可机器校验的归档束目录（1 文件，SHA 复验一致），通过 verify-recovery-assets | RC1-W2.3 | BACKUP_POLICY.md | recovery gate | no | yes | active | Git |
+| `package.json` | config | 新增 `check:dev` 入口 | RC1-W2.3 | dev-gate.ts | pnpm | no | yes | active | Git |
+| `scripts/lib/gate-build-plan.ts` | gate lib | 从文件系统自检（`.git` 目录 vs 普通文件）推导门禁构建计划：linked worktree 下桌面构建证据结构性不可产出（反篡改边界），改为 workspace+broker 构建并响亮宣告；无环境变量、规范检出不可绕过（所有者四项控制 2026-08-25） | RC1-W2.3 | node:fs | scripts/check.ts | no | yes | UNIT_VERIFIED | Git |
+| `tests/gate-build-plan.test.ts` | test | 双向断言（控制 a）：`.git` 文件 → skipped_linked_worktree 且不含 desktop 构建步骤；`.git` 目录 → executed 完整构建；缺 `.git` → executed（绝不静默缩减） | RC1-W2.3 | gate-build-plan.ts | root tests | no | yes | UNIT_VERIFIED | Git |
+| `scripts/check.ts` | gate | 接入 gate-build-plan：worktree 下跳过桌面构建/桌面工件合同并输出机器可读记录；成功时输出 `check_passed` + `desktopBuildEvidence` 门禁回执（控制 b；W4.3 要求 canonical 为 executed） | RC1-W2.3 | gate-build-plan.ts | pnpm check | no | yes | OPERABLE | Git |
+| `packages/controller/test/minds-task-expired-dispatch.test.ts` | test | 改用生产适配器 `mindsTaskRunnerAuthorityFromStore` 组装 Runner（与 API 完全一致的路径），修正类型并保持绿色 | RC1-W2.3 | controller/storage-sqlite | vitest | no | yes | UNIT_VERIFIED | Git |

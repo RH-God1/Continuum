@@ -1466,3 +1466,40 @@ Keychain ACL 新批准次数                   0（本轮未重建 Broker）
 - `independent_review: not_performed`；无生产部署、无第三方安全审查。
 
 机器可读全量证据见 `docs/LIVE-MINDS-INBAND-COMPLETION-EVIDENCE-2026-08-11.json`。
+
+## RC1-W2 测试求真轮（2026-08-25 · branch `continuum/rc1-dev` · worktree `/Users/r/Documents/ChatGPT/continuum-dev`）
+
+> environment: macOS (Darwin 25.3.0), Node v24.16.0, corepack pnpm 11.9.0
+> repository: `continuum/rc1-dev` @ `04d26f6`（W2.3 变更提交前为 dirty；本节数据全部来自真实运行日志，日志 SHA-256 见下）
+> independent_review: not_performed（实现与审查为同一执行主体）
+
+### 定向套件（W2.3，全部 exit 0）
+
+| suite | command | passed | log sha256 |
+|---|---|---|---|
+| storage-sqlite | `corepack pnpm --filter @continuum/storage-sqlite test` | 166/166 | `546c5483…aaefa1` |
+| controller | `corepack pnpm --filter @continuum/controller test` | 275/275 | `ce01e953…b4b6bf` |
+| minds-adapter | `corepack pnpm --filter @continuum/minds-adapter test` | 107/107 | `eb3152cb…d54e47` |
+| api | `corepack pnpm --filter @continuum/api test` | 67/67 | `a8ad4141…371920` |
+| 根级（web/install/product-identity/receipt 等） | `node scripts/run-root-tests.ts` | 首轮 161/163（2 失败，见修复记录） | `c2e24c9e…dd12f4` |
+
+### 根门禁（worktree，`pnpm check:dev`）
+
+- 首轮失败 `BACKUP_POINTER_STALE`（`75a6b340…46bcf5`）→ 所有者批准 SCORE90 保留升级 `RETAIN`；
+- 次轮失败 `GIT_COMMON_DIR_MISMATCH`（linked worktree 桌面构建，`bc6849c1…9902de`）→ 所有者批准 gate-build-plan 语义（四项控制）；
+- 第三轮至 `status_metadata_stale` 前全绿（`9cc54c3d…f2ddb`）；
+- `status:generate`（`pnpm check:dev --status`，statusGeneration 固定点模式）：**PASS，root 168 + packages 937 = 1105，failed 0 / skipped 0 / todo 0**（`352d89bc…9daa6a`），`docs/STATUS.md` 已重生成。
+- worktree 门禁回执：`desktopBuildEvidence: skipped_linked_worktree`（结构性不可产出，反篡改边界；构建器覆盖来自 `tests/desktop-launcher.test.ts` 的 git-init 夹具仓库，含新增 default/override 两用例）。canonical RC 门禁（W4.3）要求 `executed` + `identitySource: default`。
+
+### 本轮修复（全部有回归测试或钉定）
+
+1. W2.1：`minds-task-authority.test.ts:1589/1609/1628` 断言不存在的 `projection.actionId` → `projection.preparation.actionId`；公平轮转序列 first/0 → second/0 → first/1 修复前红（AssertionError 已留证）、修复后绿；生产排序无缺陷。
+2. W2.2：新增 `packages/controller/test/minds-task-expired-dispatch.test.ts`（真实临时 SQLite 权威 + 生产适配器 `mindsTaskRunnerAuthorityFromStore` + 模拟 Broker）：过期授权任务零 Provider 调用、零发送结算 `dispatch_expired`；同库新鲜任务单次发送；过期任务不再被领取。LIMITATIONS #167。
+3. Seal 审查包 0.2.15/0.2.16 重冻结（store.ts、check.ts 钉定漂移，Seal 本体零变更；其余 76 钉定文件逐字节未变）。
+4. `tests/installed-launcher-report.test.ts` 机器态耦合修复（BUILD_EVIDENCE_ABSENT 设计路径断言）。
+5. `EV-REQUEST-JSON-20260815` 证据束重构为 verify-recovery-assets 可机器校验目录（1 文件 SHA 复验一致）。
+
+### 未测试范围（本节诚实披露）
+
+- linked worktree 中的桌面 bundle 构建（结构性不可产出，见上）；canonical 全量门禁将在 W4.3 以 `desktopBuildEvidence: executed` 复验。
+- 真实付费路径零触达（本轮零 Minds 调用、零 Cognition 消耗；Broker 只在 W0 做过两次只读 GET）。

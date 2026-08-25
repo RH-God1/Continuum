@@ -157,11 +157,23 @@ const makeFixtureRepo = (
 
 const runBuilder = (
   args: readonly string[],
-): SpawnSyncReturns<string> =>
-  spawnSync(process.execPath, [builderPath, ...args], {
+  extraEnv: Readonly<Record<string, string>> = {},
+): SpawnSyncReturns<string> => {
+  // Fixture builds must resolve identity from the fixture repository itself:
+  // an ambient dev-gate override would silently retarget every fixture build,
+  // so it is stripped here and reintroduced only by tests that assert it.
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && key !== 'CONTINUUM_LIVE_IDENTITY_PATH') {
+      env[key] = value;
+    }
+  }
+  return spawnSync(process.execPath, [builderPath, ...args], {
     cwd: projectRoot,
     encoding: 'utf8',
+    env: { ...env, ...extraEnv },
   });
+};
 
 const launcherEnvironment = (
   home: string,
@@ -1531,4 +1543,63 @@ test('readiness timeout terminates and waits the exact child without an orphan',
   } finally {
     forceCleanupFixture(home);
   }
+});
+
+test('identity resolution defaults to data/live and records the default source', () => {
+  // Erratum §2 second-instance guard: without the override variable the
+  // builder must behave exactly as before — read the project's own
+  // data/live/live-identity.json — and its receipt must say so.
+  const fixtureRepo = makeFixtureRepo('identity-default-repo');
+  const outDir = join(scratch, 'identity-default-out');
+  const build = runBuilder(['--project-root', fixtureRepo, '--out', outDir]);
+  assert.equal(build.status, 0, build.stderr);
+  const receipt = JSON.parse(build.stdout) as {
+    readonly identityRecord: {
+      readonly path: string;
+      readonly identitySource: string;
+    };
+  };
+  assert.equal(receipt.identityRecord.identitySource, 'default');
+  assert.equal(
+    receipt.identityRecord.path,
+    join(fixtureRepo, 'data/live/live-identity.json'),
+  );
+});
+
+test('an explicit identity override is honored and declared in the receipt', () => {
+  // A dev worktree has no data/live at all; the dev gate runner supplies a
+  // self-declaring fixture per invocation. The receipt must expose that the
+  // override was active so an RC build can be required to show `default`.
+  const fixtureRepo = makeFixtureRepo('identity-override-repo');
+  const identityBytes = readFileSync(
+    join(fixtureRepo, 'data/live/live-identity.json'),
+  );
+  rmSync(join(fixtureRepo, 'data/live/live-identity.json'));
+  const overridePath = join(scratch, 'identity-override-fixture.json');
+  writeFileSync(overridePath, identityBytes);
+  const outDir = join(scratch, 'identity-override-out');
+
+  const withoutOverride = runBuilder([
+    '--project-root',
+    fixtureRepo,
+    '--out',
+    outDir,
+  ]);
+  assert.notEqual(withoutOverride.status, 0);
+  assert.match(withoutOverride.stderr, /live identity record is missing/u);
+  assert.match(withoutOverride.stderr, /"identitySource": "default"/u);
+
+  const withOverride = runBuilder(
+    ['--project-root', fixtureRepo, '--out', outDir],
+    { CONTINUUM_LIVE_IDENTITY_PATH: overridePath },
+  );
+  assert.equal(withOverride.status, 0, withOverride.stderr);
+  const receipt = JSON.parse(withOverride.stdout) as {
+    readonly identityRecord: {
+      readonly path: string;
+      readonly identitySource: string;
+    };
+  };
+  assert.equal(receipt.identityRecord.identitySource, 'override');
+  assert.equal(receipt.identityRecord.path, overridePath);
 });

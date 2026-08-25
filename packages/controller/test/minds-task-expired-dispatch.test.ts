@@ -33,7 +33,11 @@ import type {
 import { sha256CanonicalJson, sha256Utf8 } from '@continuum/memory-kernel';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
-import { MindsTaskRecovery, MindsTaskRunner } from '../src/index.js';
+import {
+  MindsTaskRecovery,
+  MindsTaskRunner,
+  mindsTaskRunnerAuthorityFromStore,
+} from '../src/index.js';
 
 const TASK_TEMP_ROOT = fileURLToPath(
   new URL('../../../.agent-tmp/', import.meta.url),
@@ -430,13 +434,16 @@ describe('expired-action dispatch skip over the real SQLite authority', () => {
     );
 
     const client = countingTransport();
+    // The exact production adaptation the API uses to hand the Store to the
+    // Runner (raw durable audits re-parsed before the Runner may trust them).
+    const authority = mindsTaskRunnerAuthorityFromStore(store);
     const recovery = new MindsTaskRecovery({
-      authority: store,
+      authority,
       recoveryPortForInvocation: () => client.scoped,
       clock: () => RUN_AT,
     });
     const runner = new MindsTaskRunner({
-      authority: store,
+      authority,
       transport: client.transport,
       recovery,
       clock: () => RUN_AT,

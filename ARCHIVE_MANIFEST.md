@@ -91,10 +91,10 @@ Gate C 关闭旧同步付费入口后，API 的旧 Personal Trust Lens 付费 Pr
 | task_id | `RC1-W1.2`（工作单 `CLAUDE_CODE_WORK_ORDER.md` Rev 2.1） |
 | classification | `REQUIRES_EXTERNAL_SECURE_EVIDENCE_STORAGE` |
 | purpose | historical synthetic probe evidence（2026-08-15 首次付费投递链的关联句柄） |
-| 外移绝对路径 | `/Users/r/Backups/Continuum/evidence/request.json（Evidence）__20260825-133507__RC1-W1.2__1b3794ba.json` |
-| 权限 | `0600`（仅所有者可读写） |
-| SHA-256 | `1b3794bab9701f0627a56c93ff58f392a3f34823afb90a371c1bca5ed255d054`（外移后在目标位置逐字节复验通过，先验后删） |
-| 大小 | 222 字节 |
+| 归档束绝对路径 | `/Users/r/Backups/Continuum/evidence/request-json-live-probe（Evidence）__20260825-133507__RC1-W1.2__1b3794ba/` |
+| 内容 | 1 个文件（`request.json（Evidence）__20260825-133507__RC1-W1.2__1b3794ba.json`，222 字节） |
+| 权限 | 文件 `0600`（仅所有者可读写） |
+| SHA-256 | `1b3794bab9701f0627a56c93ff58f392a3f34823afb90a371c1bca5ed255d054`（外移后在目标位置逐字节复验通过，先验后删；移入束目录后再次复验一致） |
 | 原仓库路径 | `request.json`（仓库根部，untracked） |
 | 恢复方式 | 复制回仓库根部 `request.json` 并以上述 SHA-256 校验；`.gitignore` 会继续阻止提交（预期行为） |
 | duplicate_status | NEW（此前无任何已登记副本） |

@@ -86,6 +86,7 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 | `apps/secret-broker/src/channel.ts` → `cli.ts` / `mcp-server.ts` | 无 Key 协议、受限 `minds` 兼容 CLI 与 stdio MCP；把无副作用 call 与需准入 execute 分离 | 只访问本机 `0600` Unix Socket；不读 Keychain，不接收任意 URL/Header/HTTP 方法，也不向任意进程注入凭据 |
 | `packages/bazaar-trust-lens/dist/src/cli.js` | `search`／`inspect` 只读访问公开 Bazaar；`diff` 比较两份本地 JSON；HTML 只写 stdout | `search`／`inspect` 仅固定官方公开 GET；无 Key、无 Equip、无 Minds 消息；`diff` 零网络 |
 | `scripts/check.ts` | 根级结构、边界、测试、类型和构建门禁；步骤无法运行或失败时显式报告 | 无网络；生成包 `dist/` |
+| `scripts/dev-gate.ts` | 无 `data/live` 检出的门禁入口（`pnpm check:dev`）：门禁时生成自声明 dev 身份夹具并仅对单次门禁子进程传入身份覆盖；规范检出下原样运行门禁 | 无网络；写 `data/dev/live-identity.json`（gitignored 夹具） |
 | `scripts/build-desktop-app.ts` | 组装 `Continuum.app`（Info.plist、启动器、zsh/plutil 校验），可安装到指定目录 | 写 `apps/desktop/dist` 与安装目标；仅替换自有标识的旧 Bundle |
 | `scripts/lib/nested-pnpm.ts` | 嵌套 pnpm 调用解析（npm_execpath → corepack → 裸 pnpm） | 无 |
 | `scripts/run-root-tests.ts` | 将根级测试发现结果解析为具体文件后运行 Node tests；空目录失败 | 无 |

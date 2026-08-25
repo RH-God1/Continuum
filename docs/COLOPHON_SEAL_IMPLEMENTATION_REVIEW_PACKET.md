@@ -1,16 +1,35 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.14-experimental`
+> packet_version: `0.2.16-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-16T02:20:00+08:00`
-> refrozen_by_task: `CONTINUUM-ADVERSARIAL-REAUDIT-20260816`（付费结果读回补齐；不触及 Seal 本体）
+> refrozen_at: `2026-08-25T16:40:00+08:00`
+> refrozen_by_task: `RC1-W2.3`（store.ts 与 check.ts 钉定刷新；不触及 Seal 本体）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> **Re-freeze notice (0.2.16, 2026-08-25, RC1 门禁轮).** 在 0.2.15 之上恰好一个
+> 钉定文件变更（`scripts/check.ts`，`03321adc…` → `7b6d15bc…`），不触及 Seal
+> 本体：所有者批准的 linked-worktree 门禁语义（`scripts/lib/gate-build-plan.ts`
+> 自检 `.git` 形态推导构建步骤；worktree 下桌面构建证据结构性不可产出并以
+> 机器可读记录宣告；成功时输出 `check_passed` + `desktopBuildEvidence` 门禁
+> 回执；canonical 行为逐字节等价，W4.3 要求 `executed`）。Seal 相关步骤、
+> 工件合同与回执语义零变更。
+>
+> **Re-freeze notice (0.2.15, 2026-08-25, RC1 基线轮).** 恰好一个钉定文件变更
+> （`packages/storage-sqlite/src/store.ts`，`61abee2a…` → `696a300c…`），不触及
+> Seal 本体：0.2.14 冻结之后，耐久 Minds 任务批次（2026-08-16 至 08-24 的提交与
+> RC1 基线 `d07ee8e` 收入的在途 diff，store.ts 相对 `4bf0dd4` 共 +197/−11 行）
+> 为 store.ts 增加了 `StoredMindsOperationalResult`／`StoredMindsGroundedResult`
+> 读回类型、`getMindsTaskGroundedResultByActionId` 与 `resultRef` 的 grounded
+> 回落，以及 Runner 领取的最少已试轮次轮转（`claimNextMindsTask` 公平排序）。
+> 这些改动全部位于 Minds 任务权威与读回面；`colophon_seal_verifications`、Seal
+> 核心与 Gate/Anchor 语义无一变更。其余 77 个钉定文件逐字节未变。
+> `independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
+>
 > **Re-freeze notice (0.2.14, 2026-08-16 凌晨，独立复审轮).** 恰好一个钉定文件
 > 变更（`packages/storage-sqlite/src/store.ts`），不触及 Seal 本体：
 > `conversation.grounded_recall` 的付费回答此前在整个产品里没有任何读回方——它
@@ -395,13 +414,13 @@ db34ecaf0d357efe81a1d81ad2283bdacc3237312519f8114cd162deebea6172  packages/contr
 acbc0ced4c703dbb1b00cf9edc8ba52da157fcaf546e416543668f69e37c3746  packages/controller/test/proposal-gate.test.ts
 3c62d6fd811792a5676608832a52b4a41c82c15333537ccf085dea350b3584bf  packages/storage-sqlite/package.json
 7a3d942c63c218a3e609472c44bfd0e5e8eddc0f19f5cea6252b2c599e4fc161  packages/storage-sqlite/src/schema.ts
-61abee2a4313cd48fd1a5dbfa6990dbb7eb982e838c2fa877e916d39e5144a2c  packages/storage-sqlite/src/store.ts
+696a300c1018bde9212871071289a0aed8c2d540d4d03dec5cfb1781ff33ecce  packages/storage-sqlite/src/store.ts
 c9ae9314e6a75fd712352fad28078b3ec8972f589b71114cf3f475be89525d40  packages/storage-sqlite/test/agency-store.test.ts
 ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/storage-sqlite/test/colophon-store.test.ts
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
 51167e8179133166e370523535b716baf868f8423a1468badeb46e3cd027799d  pnpm-lock.yaml
 d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace.yaml
-03321adc9e9c7b86fce948e06b638a3a724dd615a433721dfab94a0e621a7f0e  scripts/check.ts
+7b6d15bcfb1c0342c141b4cb35b475359b910fd9de405db574136e617d6319a6  scripts/check.ts
 43f8a94d57c0414a80725d333e749a7752e011dcd6abe13e15eaa00c6727524b  scripts/verify-project-structure.ts
 eed9715a7d9e91773b900215c4d30404aac10c51584756bc5499424b50207548  tests/colophon-seal-implementation-review.test.ts
 92047a62391e03958979ebb40f89d882f87bef63caa1dae4fc2bb57f6204c31f  tests/colophon-seal-spec.test.ts

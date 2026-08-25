@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +40,24 @@ test('the installed-launcher reporter never fails the gate on machine state', ()
   const absent = run(['--path', join(tmpdir(), 'continuum-absent-launcher.app')]);
   assert.equal(absent.status, 0);
   assert.equal(absent.report['disposition'], 'ABSENT');
+
+  if (!existsSync(buildEvidence)) {
+    // Build evidence is itself machine state: a worktree that has never run
+    // pnpm desktop:build (for example, a dev worktree without the live
+    // identity record) has nothing to compare against, and the reporter must
+    // say so without failing — the same reason it never reddens on an
+    // installed app.
+    const directory = mkdtempSync(join(tmpdir(), 'continuum-installed-'));
+    try {
+      mkdirSync(join(directory, 'Continuum.app'), { recursive: true });
+      const noEvidence = run(['--path', join(directory, 'Continuum.app')]);
+      assert.equal(noEvidence.status, 0);
+      assert.equal(noEvidence.report['disposition'], 'BUILD_EVIDENCE_ABSENT');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+    return;
+  }
 
   const directory = mkdtempSync(join(tmpdir(), 'continuum-installed-'));
   try {

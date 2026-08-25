@@ -40,7 +40,12 @@ test('operator entry points build dependency artifacts before consuming them', (
 });
 
 test('the root gate builds once before typecheck, tests, and frozen evidence', () => {
-  const build = checkSource.indexOf("['pnpm', ['run', 'build']]");
+  // The concrete build step is derived by lib/gate-build-plan (canonical
+  // root → `pnpm run build`; linked worktree → workspace + broker builds
+  // with a loud machine-readable skip record); tests/gate-build-plan.test.ts
+  // pins both directions of that derivation. Here we pin that check.ts
+  // consumes exactly that derivation and keeps the phase ordering.
+  const build = checkSource.indexOf('...gateBuildPlan.buildSteps');
   const typecheck = checkSource.indexOf(
     "['pnpm', ['-r', '--workspace-concurrency=1', 'typecheck']]",
   );
@@ -50,7 +55,9 @@ test('the root gate builds once before typecheck, tests, and frozen evidence', (
   const rootTests = checkSource.indexOf("['node', ['--test', ...rootTests]]");
   const afterBuildArtifactGate = checkSource.indexOf("phase: 'after_build'");
 
-  assert.ok(build >= 0, 'root gate omits the canonical workspace build');
+  assert.ok(build >= 0, 'root gate omits the derived canonical build steps');
+  assert.match(checkSource, /deriveGateBuildPlan/u);
+  assert.match(checkSource, /desktopBuildEvidence/u);
   assert.ok(typecheck > build, 'typecheck must follow the workspace build');
   assert.ok(packageTests > typecheck, 'package tests must follow typecheck');
   assert.ok(rootTests > packageTests, 'root/frozen tests must follow package tests');
