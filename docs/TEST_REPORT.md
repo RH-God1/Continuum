@@ -1503,3 +1503,13 @@ Keychain ACL 新批准次数                   0（本轮未重建 Broker）
 
 - linked worktree 中的桌面 bundle 构建（结构性不可产出，见上）；canonical 全量门禁将在 W4.3 以 `desktopBuildEvidence: executed` 复验。
 - 真实付费路径零触达（本轮零 Minds 调用、零 Cognition 消耗；Broker 只在 W0 做过两次只读 GET）。
+
+### C2 落地序列备注
+
+`STATUS.md` 的 landing 语义要求「脏树上生成 → 紧接一次提交收录」；W2.3 主提交
+（`a59703d`）与投影刷新（`4ca84d3`）之后，本节与最终 STATUS 在同一提交收录，
+使干净检出上的 `--check-metadata` 命中 `landing_commit_projection`。最终确认门
+禁日志：`dev-gate-final.log`（file-registry 投影时序，已以 `4ca84d3` 修复）、
+`dev-gate-final2.log`（至 metadata 检查前全绿）与本提交后的
+`dev-gate-c2.log`（预期全绿），SHA-256 清单见会话 scratchpad
+`w23-logs/LOG_SHA256SUMS.txt` 并复录于 Handoff Report。

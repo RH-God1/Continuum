@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-25T09:42:42.543Z
-> git: 04d26f6 (dirty working tree) — W2.2: prove expired authorized tasks are never dispatched, over the real authority
+> generated_at: 2026-08-25T09:48:25.441Z
+> git: 4ca84d3 (dirty working tree) — W2.3: refresh registry projection after commit (inventorySource worktree -> git-index)
 - root gate: **PASS**
 - formal structure paths present: 424
 - passing tests: root 168 + packages 937 = **1105**
