@@ -123,3 +123,20 @@
 - **Rejected:** leaving `JAM-RULES.md` at the root and asking (a trivial path, two consistent
   references in the binding plan); treating the missing A2 as a blocker (its content is present in R3).
 
+## D-012 · 2026-08-26 · D1 (Claude Code) · W5a scaffold shape and a self-inflicted stray instance
+- **Choice:** scene commands are thin dispatchers over what already runs: `demo:scene1` = the 22-beat
+  dry run (deterministic engine, disclosed); `demo:scene3` = a new read-only ancestry fold over seven
+  existing GETs (`scripts/lib/ancestry.ts`), also executed as the dry run's last beat; `demo:scene2`
+  exits `scene_pending` (code 2) until W4 lands — an honest placeholder, not a stub pretending (E4).
+  Dev instances for these runs live under the canonical checkout's `.agent-tmp/` on port 8791 (R3 has
+  no worktree rule; the live pair is refused by code).
+- **Incident, recorded:** while sampling the CLI, I started `dev-instance-main --data ""` (an empty
+  variable) and it resolved the empty path to the repository root, creating `db/` and `anchor/` there
+  (a fresh dev pair; `data/live` untouched, mtimes unchanged). Stopped (PID 30230, port 8791), files
+  moved — not deleted — to `.agent-tmp/RC1-R3-W5A-20260826/stray-root-instance/`. Load-bearing fix:
+  `scripts/lib/dev-data-root.ts` — a dev data root must be under `.agent-tmp/`, `data/dev/` or the OS
+  temp dir; empty, repository-root and live paths fail closed (`tests/dev-data-root.test.ts`, executed).
+- **Rejected:** committing the captured dev-instance JSON as test fixtures (100 KB of dev data; a
+  synthetic fixture shaped identically is enough); building scene 2 as a scripted stub (would
+  misrepresent an unbuilt capability).
+

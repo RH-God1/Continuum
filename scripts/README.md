@@ -18,6 +18,9 @@
 | `build-secret-broker.ts` | `pnpm secret-broker:build` | 构建 Swift Broker／ACL 工具、hardened-runtime ad-hoc 签名、签名验证和无网络自检 | 只写 `apps/secret-broker/dist`；不读 Key、不联网 |
 | `install-secret-broker.ts` | `pnpm secret-broker:install` | 原子安装 Broker、三份无 Key client、受限 Shell 兼容入口与 LaunchAgent；精确清理旧生成客户端 | 写用户 Library；不改 ACL、不启动服务 |
 | `verify-secret-broker.ts` | `pnpm secret-broker:verify` | 验证权限、签名、Socket、ACL、Codex/Claude MCP、Shell 兼容入口、任意进程拒绝、预检和降敏 | 只读；安全等待 launchd 恢复；不输出 Key |
+| `demo-scenes.ts` | `pnpm demo:scene1`／`demo:scene2`／`demo:scene3` | R3 W5a 可运行场景分发：1 委托 `creator-demo-dry-run.ts`（确定性引擎、零消耗、已披露）；2 在 W4 落地前以 `scene_pending` 退出码 2；3 委托 `ancestry.ts` | 与被委托脚本相同 |
+| `ancestry.ts` + `lib/ancestry.ts` | `pnpm demo:scene3 -- --workspace … --latest` | 给定任一输出 actionId，打印完整谱系：意图、精确出站记忆（版本+哈希）、payload/manifest 哈希、门裁决与人工确认回执、单次发送与结算、结果、**从未出站**的记忆、座席绑定（模拟／真实披露） | 七个只读 GET；零写入、零 Broker、零 SQLite |
+| `lib/dev-data-root.ts` | 内部库（`dev-instance-main.ts`） | dev 实例数据根必须显式位于 `.agent-tmp/`、`data/dev/` 或 OS 临时目录；空值、仓库根与规范 live 路径一律失败关闭（2026-08-26 回归） | 无 |
 
 ## Journal Anchor
 

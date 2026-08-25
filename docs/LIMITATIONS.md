@@ -902,3 +902,9 @@
      因此在规范检出上，每个新 HEAD 必须先 `corepack pnpm desktop:build`（或跑一次门禁）再
      `verify`；linked worktree 与新克隆没有该记录，如实报告 fresh-clone state。这是验证顺序
      约束，不是产品缺陷；评委三命令路径（新克隆）不受影响。
+173. **`demo:scene2` 在 W4 落地前是诚实的占位符，不是演示。** 三个场景命令中，scene 1 与 scene 3 在
+     确定性引擎的 dev 实例上真实运行并留下回执；scene 2（时钟触发的自主 prepare、确认即产品、拒绝
+     beat）尚未构建，命令以 `scene_pending`（退出码 2）退出并指向 R3 §7 W4。scene 2 在 cut checkpoint
+     可被移除（FLOOR）；在它构建并留下回执之前，任何材料不得声称自主 prepare 已存在。scene 1/3 的
+     live 变体仍待 canary（#169）。
+

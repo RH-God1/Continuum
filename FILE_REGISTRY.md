@@ -763,4 +763,14 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `DECISIONS.md` | decision log | 追加 D-011（R3 落地、rc2 标签、JAM-RULES 迁移、四项事实差异） | RC1-R3-LANDING-20260826 | docs/EXECUTION_PLAN_R3.md | Moon / Claude Code | no | append-only | active | Git |
 | `docs/GROUND_TRUTH_STATEMENT.md` | ground-truth statement | 追加 §11 因果／计量账本首次对账（R3 §3）与 §4 状态复验 | RC1-R3-LANDING-20260826 | live task inbox (GET), Broker usage | Moon | no | append-only corrections | CURRENT | Git |
 | `README.md` / `PROJECT_STRUCTURE.md` | guide / map | 权威指引改指 R3；JAM-RULES 路径改为 `docs/` | RC1-R3-LANDING-20260826 | docs | readers | no | yes | active | Git |
+| `scripts/lib/ancestry.ts` | operator-tool library | R3 W5a scene 3：七个只读 GET → 确定性谱系模型 → 文本报告（完整哈希、从未出站、座席模拟披露） | RC1-R3-W5A-20260826 | API read routes | scripts/ancestry.ts, creator-demo-dry-run.ts, tests/demo-scenes.test.ts | no | yes | UNIT_VERIFIED + dry-run beat | Git |
+| `scripts/ancestry.ts` | operator tool (CLI) | `pnpm demo:scene3`：`--base/--workspace/--action|--latest/--json`；退出码 0/1/2 | RC1-R3-W5A-20260826 | scripts/lib/ancestry.ts | Moon / judges | no | yes | OPERABLE | Git |
+| `scripts/demo-scenes.ts` | operator tool (CLI) | `pnpm demo:scene1|2|3` 分发器；scene 2 在 W4 前诚实以 `scene_pending`（退出码 2）退出（E4） | RC1-R3-W5A-20260826 | creator-demo-dry-run.ts, ancestry.ts | Moon / judges | no | yes | OPERABLE | Git |
+| `scripts/lib/dev-data-root.ts` | operator-tool library | dev 实例数据根分类（空／仓库根／非 dev 作用域／规范 live 路径一律拒绝）；纯函数 | RC1-R3-W5A-20260826 | 无 | scripts/dev-instance-main.ts | no | yes | UNIT_VERIFIED | Git |
+| `scripts/dev-instance-main.ts` | dev instance entry | 接入 `classifyDevDataRoot`：空 `--data` 不再解析为仓库根（2026-08-26 stray instance 回归） | RC1-R3-W5A-20260826 | scripts/lib/dev-data-root.ts | creator-demo-dry-run.ts | no | yes | OPERABLE | Git |
+| `scripts/creator-demo-dry-run.ts` | dry run (scene 1) | 新增第 22 个 beat `ancestry_command`：对 Session B 输出运行谱系折叠并与脚本自身观测核对 | RC1-R3-W5A-20260826 | scripts/lib/ancestry.ts | pnpm demo:scene1 | no | yes | OPERABLE | Git |
+| `tests/demo-scenes.test.ts` | root test | scene 脚本存在与分发语义；谱系折叠／渲染在合成夹具上的确定性与披露断言 | RC1-R3-W5A-20260826 | scripts/lib/ancestry.ts | root gate | no | yes | active | Git |
+| `tests/dev-data-root.test.ts` | root test | dev 数据根分类回归（空值、仓库根、非 dev 作用域、live 路径、允许位置） | RC1-R3-W5A-20260826 | scripts/lib/dev-data-root.ts | root gate | no | yes | active | Git |
+| `package.json` | config | 新增 `demo:scene1/2/3` 脚本 | RC1-R3-W5A-20260826 | scripts | pnpm | no | yes | active | Git |
+| `README.md` / `docs/VIDEO_SCRIPT.md` / `scripts/README.md` | guide | 可运行场景表（claim→command→engine）；视频每场景秒预算改为 1:30–2:00 总长；scripts 目录登记三项新入口 | RC1-R3-W5A-20260826 | 无 | readers | no | yes | active | Git |
 

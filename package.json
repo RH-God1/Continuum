@@ -38,7 +38,10 @@
     "typecheck:tools": "tsc -p tsconfig.tools.json",
     "verify:boundary": "node scripts/verify-repository-boundary.ts",
     "verify:structure": "node scripts/verify-project-structure.ts",
-    "smoke:minds-task": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/minds-task-smoke.ts"
+    "smoke:minds-task": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/minds-task-smoke.ts",
+    "demo:scene1": "node scripts/demo-scenes.ts 1",
+    "demo:scene2": "node scripts/demo-scenes.ts 2",
+    "demo:scene3": "node scripts/demo-scenes.ts 3"
   },
   "devDependencies": {
     "@types/node": "24.13.3",

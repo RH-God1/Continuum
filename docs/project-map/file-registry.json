@@ -4229,6 +4229,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "scripts/ancestry.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: ancestry.ts",
+      "owner": "scripts",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "scripts/build-desktop-app.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: build-desktop-app.ts",
@@ -4276,6 +4287,17 @@
       "path": "scripts/creator-demo-seed.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: creator-demo-seed.ts",
+      "owner": "scripts",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "scripts/demo-scenes.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: demo-scenes.ts",
       "owner": "scripts",
       "inventorySource": "git-index",
       "generated": false,
@@ -4361,9 +4383,31 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "scripts/lib/ancestry.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: ancestry.ts",
+      "owner": "scripts/lib",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "scripts/lib/desktop-artifact.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: desktop-artifact.ts",
+      "owner": "scripts/lib",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "scripts/lib/dev-data-root.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: dev-data-root.ts",
       "owner": "scripts/lib",
       "inventorySource": "git-index",
       "generated": false,
@@ -4691,7 +4735,29 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "tests/demo-scenes.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "tests/desktop-launcher.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "tests/dev-data-root.test.ts",
       "type": "test",
       "purpose": "Executable verification for tests",
       "owner": "tests",

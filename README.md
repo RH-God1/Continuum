@@ -54,6 +54,17 @@ in-process **Runner** with at-most-once send and crash-safe recovery →
 settlement → readable results with their egress receipts. `Colophon` renders
 the machine-verifiable contribution lineage — including what was never shared.
 
+
+## Runnable scenes (a reviewer runs what the video shows)
+
+| scene | command | what it executes | engine |
+|---|---|---|---|
+| 1 · continuity | `corepack pnpm demo:scene1` | seed → airlock → exact confirm → settle → the dependent card opens itself (derived) → correction → **full stop → restart** → card still ready, correction in the manifest → confirm → result + egress receipt → credits → one-command ancestry; prints a machine-readable receipt (`creator_dry_run_passed`, 22 beats) | deterministic in-process engine on a dev instance, **disclosed** (`zeroSpend: true`; the seat binding declares itself simulated) |
+| 2 · autonomy-with-confirm + refusal | `corepack pnpm demo:scene2` | **pending W4** — exits 2 with `scene_pending` until the clock-fired autonomous *prepare* lands; scene 2 is removable at the cut checkpoint (R3 §5/§11) | — |
+| 3 · ancestry | `corepack pnpm demo:scene3 -- --base http://127.0.0.1:8787 --workspace <wsp_…> --latest` (or `--action <acn_…>`, `--json`) | given any output ID: the open-task intent, exactly which memories left (versions + record hashes), payload/manifest hashes, the gate verdict and the human confirmation receipt, the single send and settlement, the stored result, **what never left**, and the seat binding (simulated or live) — seven read-only GETs, zero writes | whatever instance answers; the report says which |
+
+The live creation variant (a real Mind settling the creator loop) is pending the owner-initiated canary (`docs/CANARY_RUNBOOK.md`, LIMITATIONS #169); scene commands never spend.
+
 ---
 
 以下为完整中文深度文档（历史演进、能力边界、验证入口与阅读顺序）。

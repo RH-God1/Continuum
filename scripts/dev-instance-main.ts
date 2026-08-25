@@ -13,9 +13,12 @@
  * start if the resolved database path is a canonical live path.
  */
 import { mkdirSync, existsSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+
+import { classifyDevDataRoot } from './lib/dev-data-root.ts';
 
 const projectRoot = realpathSync(
   fileURLToPath(new URL('..', import.meta.url)),
@@ -43,7 +46,25 @@ const argument = (flag: string, fallback: string | null = null): string => {
   return value;
 };
 
-const dataRoot = resolve(argument('--data'));
+const dataRootVerdict = classifyDevDataRoot({
+  rawDataRoot: argument('--data'),
+  projectRoot,
+  osTempRoot: tmpdir(),
+  cwd: process.cwd(),
+});
+if (!dataRootVerdict.ok) {
+  // Fail closed on anything that is not an explicitly dev-scoped location —
+  // the empty string once resolved to the repository root (2026-08-26).
+  console.error(
+    JSON.stringify({
+      outcome: 'dev_instance_refused_data_root',
+      reason: dataRootVerdict.reason,
+      dataRoot: dataRootVerdict.dataRoot,
+    }),
+  );
+  process.exit(1);
+}
+const dataRoot = dataRootVerdict.dataRoot;
 const port = Number(argument('--port', '8788'));
 const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-00000000d001';
 const OPERATOR_ID = 'usr_00000000-0000-4000-8000-00000000d002';

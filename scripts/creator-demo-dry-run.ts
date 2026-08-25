@@ -23,6 +23,12 @@ import process from 'node:process';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import {
+  buildAncestry,
+  fetchAncestryViews,
+  renderAncestry,
+} from './lib/ancestry.ts';
+
 const projectRoot = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-00000000d001';
 const PROJECT_SCOPE = '/creator/hong-kong-notes';
@@ -368,6 +374,25 @@ const main = async (): Promise<void> => {
     finalCards.every((card) => card.state === 'settled'),
     'credits_data',
     'both contributions settled; credits view derives contributions + correction influence',
+  );
+
+  // Scene 3 — the one-command ancestry, run against the same instance and
+  // checked against what this script itself just observed.
+  const ancestry = buildAncestry(
+    await fetchAncestryViews(BASE, WORKSPACE_ID, sessionB.taskId),
+  );
+  const ancestryText = renderAncestry(ancestry);
+  check(
+    ancestry.context.bindings.length === correctionEgressed &&
+      ancestry.context.payloadSha256 === String(settledB.preparation.payloadSha256) &&
+      ancestryText.includes(ancestry.context.payloadSha256) &&
+      ancestry.gate?.outcome === 'confirmed_executed' &&
+      ancestry.gate?.principalKind === 'human' &&
+      ancestry.settlement !== null &&
+      ancestry.intent?.advancedBy?.simulationId === linkedin.settlement.simulationId &&
+      ancestry.seat.simulated === true,
+    'ancestry_command',
+    `one-command ancestry: ${String(ancestry.context.bindings.length)} memories bound, gate ${String(ancestry.gate?.outcome)} by ${String(ancestry.gate?.principalKind)}, ${String(ancestry.neverLeft.length)} never left, seat disclosed as simulated`,
   );
 
   await stopInstance(instance);

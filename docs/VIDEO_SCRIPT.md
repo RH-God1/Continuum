@@ -15,7 +15,13 @@
 by itself) → a human correction → restart → X thread that obeys the
 correction → the credits page.
 
-Total target: 2:30–3:00.
+Total target: **1:30–2:00** (R3 §1: demo video 1.5–2 minutes). Per-scene second budgets (R3 §7 W5a):
+
+| scene | budget | beats below | runnable as |
+|---|---|---|---|
+| 1 · continuity story | ~60 s | Beat 1 shots 1–4, Beat 2 shot 5 (the derived flip), 6–7, Beat 3 shots 8–10 | `corepack pnpm demo:scene1` |
+| 2 · autonomy with confirm + refusal | ~30 s, **removable** | Beat 2 rows 5b–5d (⚠PENDING-W4) | `corepack pnpm demo:scene2` (exits `scene_pending` until W4) |
+| 3 · verification | ~20 s | Beat 3 shots 11–12 with the ancestry command on screen | `corepack pnpm demo:scene3 -- --latest` |
 
 ---
 
