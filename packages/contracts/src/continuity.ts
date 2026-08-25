@@ -51,17 +51,27 @@ export const SimulationProposalSchema = z
     }
   });
 
+/**
+ * A commitment is a memory of type `commitment`; this DTO carries only the
+ * closure state the product can actually express.
+ *
+ * `dueAt` was declared here, never written by anything, and never read — so
+ * the attention card claimed 「到期」 about a date that did not exist.
+ * `snoozed` duplicated a mechanism that is already implemented and persisted
+ * on the attention card itself (capability `attention.dismiss`), not on the
+ * commitment. Both are removed rather than left standing as promises.
+ *
+ * `completed` and `cancelled` stay because `COMMITMENT_COMPLETED` is a
+ * registered domain event — but neither has a writer, so closing a commitment
+ * is not a shipped capability. Narrowing this DTO is free only while that
+ * remains true: the first closure event freezes the shape into the
+ * append-only journal. See docs/LIMITATIONS.md #160.
+ */
 export const CommitmentSchema = z
   .object({
     protocol: z.literal('continuum.commitment.v1'),
     memoryId: MemoryIdSchema,
-    dueAt: CanonicalTimestampSchema.optional(),
-    completionStatus: z.enum([
-      'open',
-      'completed',
-      'cancelled',
-      'snoozed',
-    ]),
+    completionStatus: z.enum(['open', 'completed', 'cancelled']),
   })
   .strict();
 

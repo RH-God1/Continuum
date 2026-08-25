@@ -561,7 +561,14 @@ const validationChecks: readonly CheckStep[] = [
   // on a real disk, or that the worker can attach to the same files. Its
   // first run falsified a documented claim about concurrent openers, which
   // is the argument for keeping it in the gate rather than beside it.
-  ['node', ['scripts/operational-smoke.ts']]
+  ['node', ['scripts/operational-smoke.ts']],
+  // Reporting only, and deliberately last. Nothing in this gate had ever
+  // looked at the app the owner actually double-clicks — only the build
+  // evidence under apps/desktop/dist. This prints the installed launcher's
+  // disposition and always exits 0: the installed copy is the owner's machine
+  // state, and a check that reddens because the worktree moved on after an
+  // install would be permanently red, and a permanently red check is unread.
+  ['node', ['scripts/verify-installed-launcher.ts']],
 ];
 
 const nestedPnpm = resolveNestedPnpm(process.env, process.execPath);

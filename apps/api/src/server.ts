@@ -627,6 +627,8 @@ export interface ContinuumApiOptions {
   readonly mindsTaskPaidAttemptCap?: number;
   /** Optional scheduler wake; it must not perform Provider work inline. */
   readonly wakeMindsTaskRunner?: () => void;
+  /** Optional abort seam for a paused task's in-flight GET-only recovery. */
+  readonly abortMindsTaskRecovery?: (actionId: string) => void;
   /**
    * Keychain-Broker-backed Minds transport. When present on a Schema-14
    * store, the server owns a durable MindsTaskRunner: startup scan, wake
@@ -1074,6 +1076,13 @@ export const createContinuumApiServer = (
     }
     options.wakeMindsTaskRunner?.();
   };
+  const abortMindsTaskRecovery = (actionId: string): void => {
+    if (mindsTaskRunner !== null) {
+      mindsTaskRunner.abortRecovery(actionId);
+      return;
+    }
+    options.abortMindsTaskRecovery?.(actionId);
+  };
 
   const mindSeatPrincipal = (workspaceId: string): PrincipalBinding => {
     if (options.mindId === null) {
@@ -1327,6 +1336,7 @@ export const createContinuumApiServer = (
     status: number;
     payload: unknown;
     wakeRunnerAfterResponse?: boolean;
+    abortRecoveryForActionId?: string | null;
   } | null> => {
     if (method === 'GET' && pathname === '/api/bazaar/search') {
       const parsed = TrustLensSearchQuerySchema.parse({
@@ -3245,6 +3255,16 @@ export const createContinuumApiServer = (
           queueMicrotask(() => wakeMindsTaskRunner());
         });
       }
+      // Not deferred to 'finish' like the wake: the durable pause is already
+      // committed and the point of the abort is that the check in flight
+      // stops now. The Runner refuses it during the one paid POST, so what
+      // this reaches is a GET-only recovery cycle.
+      if (
+        typeof result.abortRecoveryForActionId === 'string' &&
+        result.abortRecoveryForActionId.length > 0
+      ) {
+        abortMindsTaskRecovery(result.abortRecoveryForActionId);
+      }
       send(result.status, result.payload);
     } catch (error) {
       if (error instanceof HttpError) {
@@ -3307,25 +3327,50 @@ export const createContinuumApiServer = (
       }),
     stop: () =>
       new Promise<void>((resolve, reject) => {
-        // Shutdown order (design §11): stop accepting first, then stop the
-        // Runner claiming/dispatching and drain its in-flight recovery,
-        // then drain HTTP, and only then release the Store. Authorized but
+        // Shutdown order (design §11): stop accepting first, stop the Runner
+        // claiming/dispatching and drain its in-flight recovery, and release
+        // the Store only after both have finished. Authorized but
         // not-yet-STARTED tasks stay authorized for the next startup scan.
+        //
+        // Stopping the Runner used to happen INSIDE the HTTP close callback,
+        // i.e. after the drain, which left it free to claim a task and begin
+        // a brand-new paid dispatch for the whole drain window. Doing it
+        // strictly before the drain instead would delay closing the listener
+        // for as long as an in-flight Broker read takes. Both must therefore
+        // start at once, and the Store waits for both.
         mindsTaskApi.clear();
-        server.close((error) => {
-          void (async () => {
-            try {
-              await mindsTaskRunner?.stop();
-            } finally {
-              store.close();
-            }
-            if (error) reject(error);
-            else resolve();
-          })();
+        let closeError: Error | undefined;
+        const httpDrained = new Promise<void>((drained) => {
+          server.close((error) => {
+            closeError = error ?? undefined;
+            drained();
+          });
+          // Idle keep-alive sockets from the operator's browser must not hold
+          // the close callback (and therefore the Store) open indefinitely.
+          server.closeIdleConnections();
         });
-        // Idle keep-alive sockets from the operator's browser must not hold
-        // the close callback (and therefore the Store) open indefinitely.
-        server.closeIdleConnections();
+        void (async () => {
+          // allSettled, never await-then-close: a rejected stop must not be
+          // able to strand this promise unsettled with the Store still open.
+          const outcomes = await Promise.allSettled([
+            httpDrained,
+            mindsTaskRunner?.stop() ?? Promise.resolve(),
+          ]);
+          let storeError: unknown;
+          try {
+            store.close();
+          } catch (error) {
+            // A checkpoint or close failure must be reported, not thrown out
+            // of this detached task after the promise has already settled.
+            storeError = error;
+          }
+          const rejected = outcomes.find(
+            (outcome) => outcome.status === 'rejected',
+          ) as PromiseRejectedResult | undefined;
+          const failure = closeError ?? storeError ?? rejected?.reason;
+          if (failure === undefined) resolve();
+          else reject(failure instanceof Error ? failure : new Error(String(failure)));
+        })().catch(reject);
       }),
   };
 };

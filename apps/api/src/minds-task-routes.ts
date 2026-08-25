@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  CanonicalTimestampSchema,
   ConfirmedMindsTaskPreparationSchema,
   MemoryScopePathSchema,
   MindsTaskSafetyPolicySchema,
@@ -77,6 +78,20 @@ export interface MindsTaskRouteStore {
     readonly nextBefore: { readonly createdAt: string; readonly actionId: string } | null;
   };
   getMindsTaskProjection(workspaceId: string, actionId: string): unknown | null;
+  getMindsOperationalResultByActionId(
+    workspaceId: string,
+    actionId: string,
+  ): { readonly resultSequence: number; readonly record: unknown } | null;
+  /**
+   * The read-back for `conversation.grounded_recall`, which settles into
+   * `grounded_receipts` instead of `minds_operational_results`. Both are the
+   * same promise to the owner — hand over the reply that was paid for — so
+   * they answer on one route rather than two.
+   */
+  getMindsTaskGroundedResultByActionId(
+    workspaceId: string,
+    actionId: string,
+  ): { readonly resultSequence: number; readonly record: unknown } | null;
   commitMindsTaskPause(input: {
     readonly workspaceId: string;
     readonly actionId: string;
@@ -124,6 +139,14 @@ export interface MindsTaskRouteResult {
   readonly payload: unknown;
   /** True only after a new durable authorization/control commit. */
   readonly wakeRunnerAfterResponse: boolean;
+  /**
+   * Set only by a committed pause. "Stop checking on this machine" has to
+   * mean the check in flight right now, not merely the next one. The Runner
+   * refuses the abort while that action is inside its one paid POST, so what
+   * this can cut is a GET-only recovery cycle; the durable pause is already
+   * written either way and the next cycle honours it.
+   */
+  readonly abortRecoveryForActionId?: string | null;
 }
 
 export interface MindsTaskRouteHandlerOptions {
@@ -194,11 +217,14 @@ export class MindsTaskRouteHandler {
         /^\/minds-tasks\//u.test(rest) &&
         method === 'POST'
       ) {
-        // A stable SCREAMING_SNAKE code (e.g. a preparation refusal such as
-        // PREPARATION_PUBLIC_EVIDENCE_MISSING) is an identifier, not prose —
-        // it carries no authority content and must survive to the client
-        // instead of collapsing into the generic control-rejection code,
-        // which hid every prepare/confirm diagnosis behind one message.
+        // A stable refusal code (e.g. PREPARATION_PUBLIC_EVIDENCE_MISSING) is
+        // an identifier, not prose — it must survive to the client instead of
+        // collapsing into the generic control-rejection code. But a public
+        // error code is an API contract, so only codes admitted to the
+        // allowlist below may cross the boundary. Detecting them by naming
+        // convention leaked driver internals: node:sqlite throws with
+        // `code: 'ERR_SQLITE_ERROR'`, which matched the old SCREAMING_SNAKE
+        // regex and reached clients as if it were a product refusal.
         const candidates = [
           (error as { code?: unknown }).code,
           error.message,
@@ -206,7 +232,7 @@ export class MindsTaskRouteHandler {
         const stableCode = candidates.find(
           (value): value is string =>
             typeof value === 'string' &&
-            /^[A-Z][A-Z0-9_]{2,63}$/u.test(value),
+            PUBLIC_MINDS_TASK_REFUSAL_CODES.has(value),
         );
         throw new MindsTaskApiError(
           409,
@@ -262,15 +288,45 @@ export class MindsTaskRouteHandler {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
         return apiFail(400, 'MINDS_TASK_LIMIT_INVALID');
       }
-      // Cursor support is deliberately strict and added with the Inbox UI;
-      // unknown ad-hoc encodings are not accepted in the meantime.
+      // The cursor is an explicit (createdAt, actionId) pair, exactly the
+      // shape the listing returns as `nextBefore`. Opaque encodings stay
+      // rejected: an owner should be able to read their own paging cursor.
       if (searchParams.has('before')) {
+        return apiFail(400, 'MINDS_TASK_CURSOR_INVALID');
+      }
+      const beforeCreatedAt = searchParams.get('beforeCreatedAt');
+      const beforeActionId = searchParams.get('beforeActionId');
+      if ((beforeCreatedAt === null) !== (beforeActionId === null)) {
+        return apiFail(400, 'MINDS_TASK_CURSOR_INVALID');
+      }
+      const before =
+        beforeCreatedAt === null || beforeActionId === null
+          ? null
+          : (() => {
+              const parsed = z
+                .object({
+                  createdAt: CanonicalTimestampSchema,
+                  actionId: z.string().regex(/^acn_[0-9a-f-]{36}$/u),
+                })
+                .strict()
+                .safeParse({
+                  createdAt: beforeCreatedAt,
+                  actionId: beforeActionId,
+                });
+              return parsed.success
+                ? {
+                    createdAt: parsed.data.createdAt,
+                    actionId: parsed.data.actionId,
+                  }
+                : null;
+            })();
+      if (beforeCreatedAt !== null && before === null) {
         return apiFail(400, 'MINDS_TASK_CURSOR_INVALID');
       }
       const listing = this.#store.listMindsTaskProjections(workspaceId, {
         view,
         limit,
-        before: null,
+        before,
       });
       return {
         status: 200,
@@ -286,7 +342,7 @@ export class MindsTaskRouteHandler {
       };
     }
     const match =
-      /^\/minds-tasks\/([^/]+)(?:\/(pause|resume|check-once|read-notifications))?$/u.exec(
+      /^\/minds-tasks\/([^/]+)(?:\/(pause|resume|check-once|read-notifications|result))?$/u.exec(
         rest,
       );
     if (match === null) return null;
@@ -312,7 +368,41 @@ export class MindsTaskRouteHandler {
         wakeRunnerAfterResponse: false,
       };
     }
-    if (method !== 'POST' || operation === undefined) return null;
+    if (method === 'GET' && operation === 'result') {
+      // The owner paid for this reply. The projection only proves a result
+      // exists; this is the route that actually hands it over. It stays a
+      // read: `authorityEffect` is 'none' on every record here, so nothing
+      // read through this route has approved a memory.
+      const stored =
+        this.#store.getMindsOperationalResultByActionId(
+          workspaceId,
+          actionId,
+        ) ??
+        this.#store.getMindsTaskGroundedResultByActionId(
+          workspaceId,
+          actionId,
+        );
+      if (stored === null) return apiFail(404, 'MINDS_TASK_RESULT_NOT_FOUND');
+      return {
+        status: 200,
+        payload: {
+          result: stored.record,
+          resultSequence: stored.resultSequence,
+        },
+        wakeRunnerAfterResponse: false,
+      };
+    }
+    // Exhaustive, never defaulting: the control ternary below ends in
+    // check-once, so any operation that reaches it without its own branch
+    // would silently commit a durable control event, wake the Runner and
+    // cause provider traffic. `result` is a read and has no POST at all.
+    if (
+      method !== 'POST' ||
+      operation === undefined ||
+      operation === 'result'
+    ) {
+      return null;
+    }
     if (operation === 'read-notifications') {
       const readRequest = z
         .object({
@@ -363,6 +453,10 @@ export class MindsTaskRouteHandler {
       },
       wakeRunnerAfterResponse:
         operation !== 'pause' && result.disposition === 'committed',
+      abortRecoveryForActionId:
+        operation === 'pause' && result.disposition === 'committed'
+          ? actionId
+          : null,
     };
   }
 }
@@ -404,6 +498,31 @@ export class MindsTaskApiError extends Error {
     this.code = code;
   }
 }
+
+/**
+ * The complete set of thrown refusal codes allowed to cross the HTTP boundary
+ * from the prepare/control catch-all. Every entry is a deliberate product
+ * refusal emitted by the controller (preparation and egress selection).
+ * Anything not listed — however code-shaped it looks — collapses to
+ * MINDS_TASK_CONTROL_REJECTED, because unknown codes are driver or runtime
+ * internals (ERR_SQLITE_ERROR, ENOENT, …), not API contract.
+ */
+export const PUBLIC_MINDS_TASK_REFUSAL_CODES: ReadonlySet<string> =
+  Object.freeze(
+    new Set([
+      'PREPARATION_AUTHORITY_HEAD_DRIFT',
+      'PREPARATION_COMMITMENT_SELECTION_INVALID',
+      'PREPARATION_COMMITMENT_TYPE_INVALID',
+      'PREPARATION_CONFLICT_BINDING_INVALID',
+      'PREPARATION_GROUNDED_EVIDENCE_INVALID',
+      'PREPARATION_PRESENTATION_TOO_LARGE',
+      'PREPARATION_PUBLIC_EVIDENCE_MISSING',
+      'PREPARATION_SELECTED_MEMORY_MISSING',
+      'PREPARATION_VARIANT_CANNOT_SETTLE',
+      'PROVIDER_REQUEST_TOO_LARGE',
+      'EGRESS_BINDING_DUPLICATE',
+    ]),
+  );
 
 const apiFail = (status: number, code: string): never => {
   throw new MindsTaskApiError(status, code);

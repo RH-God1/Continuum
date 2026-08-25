@@ -92,6 +92,7 @@ import {
   type MindsPrincipalBinding,
   type CanonicalJsonObject,
   type ConfirmedMindsTaskPreparation,
+  type MindsOperationalResult,
   type MindsTaskControlEvent,
   type MindsTaskControlKind,
   type MindsTaskGateExecutionReference,
@@ -1128,6 +1129,52 @@ export interface CommitPersonalTrustLensExplanationInput {
 export interface StoredPersonalTrustLensExplanation {
   readonly explanationSequence: number;
   readonly record: AnyPersonalTrustLensRecord;
+}
+
+/**
+ * A settled paid task's operational result, as the owner reads it back.
+ *
+ * The record is what the Mind actually returned, kept whole. It carries
+ * `authorityEffect: 'none'` by contract: a reader may show it, quote it and
+ * copy it, but nothing in here has approved a memory.
+ */
+export interface StoredMindsOperationalResult {
+  readonly resultSequence: number;
+  readonly record: MindsOperationalResult;
+}
+
+/**
+ * The read-back view of a settled `conversation.grounded_recall` task.
+ *
+ * That variant settles into `grounded_receipts`, not
+ * `minds_operational_results`, so the operational read path above returns
+ * null for it. Without this the owner pays for an answer that is stored in
+ * `answer_json` and never handed back by anything: no route, no page, no
+ * command read that column. The envelope deliberately mirrors the operational
+ * record's field names so one reader renders both, and it carries the receipt
+ * identity so the answer can be traced to the grounding it was bought with.
+ *
+ * `authorityEffect` is `none` here in the same sense as the operational
+ * record: the receipt itself is authority (it records that the exchange
+ * happened and what it cited), but the answer approves no memory.
+ */
+export interface StoredMindsGroundedResult {
+  readonly resultSequence: number;
+  readonly record: {
+    readonly protocol: 'continuum.minds-task-grounded-result-view.v1';
+    readonly resultId: string;
+    readonly actionId: string;
+    readonly workspaceId: string;
+    readonly taskVariant: 'conversation.grounded_recall';
+    readonly resultKind: 'grounded_answer';
+    readonly authorityEffect: 'none';
+    readonly interactionId: string | null;
+    readonly replyFingerprint: string | null;
+    readonly answerOrigin: string;
+    readonly scopePath: string;
+    readonly result: GroundedAnswer;
+    readonly createdAt: string;
+  };
 }
 
 export interface PersonalTrustLensCommitResult {
@@ -7353,6 +7400,97 @@ export class ContinuumSQLiteStore {
     return this.#projectMindsTask(preparation);
   }
 
+  /**
+   * Reads back the whole result a settled paid task actually produced.
+   *
+   * The task projection only carries a `resultRef`, which is enough to prove
+   * a result exists and nothing at all to read it. Paying for a reply and
+   * being shown only a status badge is a non-delivery, so this is the owner's
+   * read path for the bytes their money bought.
+   */
+  getMindsOperationalResultByActionId(
+    rawWorkspaceId: string,
+    rawActionId: string,
+  ): StoredMindsOperationalResult | null {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const actionId = ActionIdSchema.parse(rawActionId);
+    const row = this.#database
+      .prepare(
+        `SELECT result_sequence, record_json FROM minds_operational_results
+         WHERE workspace_id = ? AND action_id = ?`,
+      )
+      .get(workspaceId, actionId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    return cloneAndFreezeJson({
+      resultSequence: rowNumber(row, 'result_sequence'),
+      record: MindsOperationalResultSchema.parse(
+        jsonObject(rowString(row, 'record_json'), 'Minds operational result'),
+      ),
+    }) as StoredMindsOperationalResult;
+  }
+
+  /**
+   * The same read for the one settled variant that does not produce an
+   * operational result: `conversation.grounded_recall` settles into
+   * `grounded_receipts`, keyed by the preparation's `requestId` (unique in
+   * that table). The answer bytes live in `answer_json` and had no reader at
+   * all until this one, so a paid grounded recall was a charge with nothing
+   * to show for it.
+   */
+  getMindsTaskGroundedResultByActionId(
+    rawWorkspaceId: string,
+    rawActionId: string,
+  ): StoredMindsGroundedResult | null {
+    this.#assertOpen();
+    this.#assertMindsTaskAuthorityAvailable();
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const actionId = ActionIdSchema.parse(rawActionId);
+    const preparationRow = this.#database
+      .prepare(
+        `SELECT record_json FROM minds_task_preparations
+         WHERE workspace_id = ? AND action_id = ?`,
+      )
+      .get(workspaceId, actionId) as SQLiteRow | undefined;
+    if (preparationRow === undefined) return null;
+    const preparation = ConfirmedMindsTaskPreparationSchema.parse(
+      jsonObject(rowString(preparationRow, 'record_json'), 'Minds task preparation'),
+    );
+    if (preparation.taskVariant !== 'conversation.grounded_recall') return null;
+    const row = this.#database
+      .prepare(
+        `SELECT receipt_sequence, receipt_json, answer_json
+         FROM grounded_receipts WHERE workspace_id = ? AND request_id = ?`,
+      )
+      .get(workspaceId, preparation.requestId) as SQLiteRow | undefined;
+    if (row === undefined) return null;
+    const receipt = GroundedContextReceiptSchema.parse(
+      jsonObject(rowString(row, 'receipt_json'), 'grounded context receipt'),
+    );
+    const answer = GroundedAnswerSchema.parse(
+      jsonObject(rowString(row, 'answer_json'), 'grounded answer'),
+    );
+    return cloneAndFreezeJson({
+      resultSequence: rowNumber(row, 'receipt_sequence'),
+      record: {
+        protocol: 'continuum.minds-task-grounded-result-view.v1',
+        resultId: receipt.receiptId,
+        actionId,
+        workspaceId,
+        taskVariant: 'conversation.grounded_recall',
+        resultKind: 'grounded_answer',
+        authorityEffect: 'none',
+        interactionId: receipt.interactionId,
+        replyFingerprint: receipt.replyFingerprint,
+        answerOrigin: receipt.answerOrigin,
+        scopePath: receipt.scopePath,
+        result: answer,
+        createdAt: receipt.createdAt,
+      },
+    }) as StoredMindsGroundedResult;
+  }
+
   listMindsTaskProjections(
     rawWorkspaceId: string,
     options: {
@@ -11372,6 +11510,12 @@ export class ContinuumSQLiteStore {
           `confirmed Minds task is permanently blocked by ${rowString(permanentBlock, 'event_kind')}`,
         );
       }
+      // Scoped to the same (Workspace, Mind) the admission-time evaluator
+      // uses. Unparameterized, this refused every task on the whole install
+      // for as long as ONE action anywhere carried an open circuit — and a
+      // silently unanswered paid task stays `completion_unknown` forever by
+      // design, so that refusal had no reachable exit. The circuit is a
+      // per-seat spend brake, not a kill switch for the machine.
       const circuit = this.#database
         .prepare(
           `SELECT 1 AS found
@@ -11379,12 +11523,17 @@ export class ContinuumSQLiteStore {
            JOIN action_state AS state
              ON state.workspace_id = control.workspace_id
             AND state.action_id = control.action_id
+           JOIN minds_task_preparations AS circuited
+             ON circuited.workspace_id = control.workspace_id
+            AND circuited.action_id = control.action_id
            WHERE control.event_kind = 'circuit_opened'
+             AND control.workspace_id = ?
+             AND json_extract(circuited.record_json, '$.mindId') = ?
              AND state.state NOT IN
                  ('settled_succeeded','settled_failed','compensated','cancelled')
            LIMIT 1`,
         )
-        .get();
+        .get(preparation.workspaceId, preparation.mindId);
       if (circuit !== undefined) {
         fail('confirmed Minds task spend circuit is open');
       }
@@ -11442,11 +11591,17 @@ export class ContinuumSQLiteStore {
    * One durable claim per Runner tick. Recoverable tasks come first —
    * money is possibly already spent there, and no new dispatch should run
    * while a paid outcome is unresolved — then dispatchable authorized
-   * tasks, oldest first. Exhausted tasks are claimable only while an
-   * unconsumed check_once_requested control is the latest control; a
-   * reconciling event written strictly after that control consumes it.
-   * Concurrency safety does not live here: beginConfirmedMindsTaskAttempt
-   * and the settlement bundles are the compare-and-set authorities.
+   * tasks, oldest first. Within the recovery tier the claim rotates by
+   * ascending reconciling count (ties broken by preparation order): a task
+   * that has already had N recovery rounds yields to one that has had
+   * fewer, so a second paid-unknown task gets its GET-only recovery
+   * interleaved instead of starving behind the first task's entire
+   * recovery horizon (previously up to 24 hours). Exhausted tasks are
+   * claimable only while an unconsumed check_once_requested control is the
+   * latest control; a reconciling event written strictly after that
+   * control consumes it. Concurrency safety does not live here:
+   * beginConfirmedMindsTaskAttempt and the settlement bundles are the
+   * compare-and-set authorities.
    */
   claimNextMindsTask(): StoredMindsTaskClaim {
     this.#assertOpen();
@@ -11463,6 +11618,10 @@ export class ContinuumSQLiteStore {
          WHERE state.state IN
                ('authorized','started','completion_unknown','reconciling')
          ORDER BY CASE WHEN state.state = 'authorized' THEN 1 ELSE 0 END,
+                  (SELECT COUNT(*) FROM action_events AS attempts
+                    WHERE attempts.workspace_id = preparations.workspace_id
+                      AND attempts.action_id = preparations.action_id
+                      AND attempts.event_kind = 'reconciling'),
                   preparations.preparation_sequence`,
       )
       .all() as SQLiteRow[];
@@ -13344,6 +13503,22 @@ export class ContinuumSQLiteStore {
       .get(preparation.workspaceId, preparation.actionId) as
       | SQLiteRow
       | undefined;
+    // `conversation.grounded_recall` settles into `grounded_receipts`, so the
+    // operational lookup above misses it. Leaving resultRef null there is not
+    // cosmetic: the reader decides whether a read-back exists from this field,
+    // so a paid answer that is sitting in the database reads as "no result".
+    const groundedResultRow =
+      resultRow !== undefined ||
+      preparation.taskVariant !== 'conversation.grounded_recall'
+        ? undefined
+        : (this.#database
+            .prepare(
+              `SELECT receipt_id FROM grounded_receipts
+               WHERE workspace_id = ? AND request_id = ?`,
+            )
+            .get(preparation.workspaceId, preparation.requestId) as
+            | SQLiteRow
+            | undefined);
     const unreadRow = this.#database
       .prepare(
         `SELECT 1 FROM minds_task_notification_events AS enqueued
@@ -13387,12 +13562,17 @@ export class ContinuumSQLiteStore {
               ? 'not_started'
               : 'running',
       resultRef:
-        resultRow === undefined
-          ? null
-          : {
+        resultRow !== undefined
+          ? {
               kind: rowString(resultRow, 'result_kind'),
               id: rowString(resultRow, 'result_id'),
-            },
+            }
+          : groundedResultRow !== undefined
+            ? {
+                kind: 'grounded_answer',
+                id: rowString(groundedResultRow, 'receipt_id'),
+              }
+            : null,
       unread: unreadRow !== undefined,
       revisionVector: this.#mindsTaskRevisionVector(preparation.workspaceId),
     });
@@ -13499,7 +13679,13 @@ export class ContinuumSQLiteStore {
         prior.kind !== input.kind ||
         prior.reasonCode !== input.reasonCode ||
         prior.actorId !== actorId ||
-        prior.occurredAt !== occurredAt ||
+        // A user-issued command carries a requestId and its timestamp is part
+        // of that command's identity. A service-derived singleton control has
+        // no requestId: its occurredAt is when the service observed the fact,
+        // so observing the same fact again is a replay, not drift. Comparing
+        // it turned every repeated preflight wait into a thrown error that
+        // surfaced as RUNNER_UNEXPECTED_FAILURE and dropped the retry timer.
+        (requestId !== null && prior.occurredAt !== occurredAt) ||
         prior.sourceActionEventId !== input.sourceActionEventId
       ) {
         fail(`Minds task ${input.kind} identity drift`);

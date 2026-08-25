@@ -239,6 +239,7 @@ export class MindsTaskRecovery {
       'started',
       this.#clock(),
       reasonCode,
+      { recordsCompletedSend: true },
     );
   }
 
@@ -633,6 +634,7 @@ export class MindsTaskRecovery {
     recoveryState: MindsTaskProjection['actionState'],
     occurredAt: string,
     reasonCode: string,
+    options: { readonly recordsCompletedSend?: boolean } = {},
   ): Promise<MindsTaskRecoveryResult> {
     const preparation = assertMindsTaskPreparationIntegrity(
       task.projection.preparation,
@@ -647,12 +649,19 @@ export class MindsTaskRecovery {
         reasonCode: 'UNKNOWN_ACTION_MISSING',
       };
     }
-    if (current.paused) return { disposition: 'paused' };
-    if (
-      current.recoveryAutomation === 'exhausted' &&
-      (task.recoveryMode ?? 'automatic') !== 'check_once'
-    ) {
-      return { disposition: 'recovery_window_exhausted' };
+    // "Stop checking" is not "forget that money left the machine". A send
+    // that already happened must still be written down, or a pause (or an
+    // exhausted window) landing in the same moment leaves a charged request
+    // with nothing but STARTED on disk. Both guards below decide whether to
+    // keep polling; neither may suppress the record of a completed send.
+    if (options.recordsCompletedSend !== true) {
+      if (current.paused) return { disposition: 'paused' };
+      if (
+        current.recoveryAutomation === 'exhausted' &&
+        (task.recoveryMode ?? 'automatic') !== 'check_once'
+      ) {
+        return { disposition: 'recovery_window_exhausted' };
+      }
     }
     if (
       (recoveryState === 'started' && current.actionState !== 'started') ||

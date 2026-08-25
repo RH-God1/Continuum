@@ -164,16 +164,38 @@ const acknowledgedDangling = (): readonly string[] =>
  * store open or transport construction. The private request never appears
  * in an argv example — stdin redirect form only.
  */
-const paidPathMoved = (subcommand: string, taskVariant: string): number => {
-  output({
-    outcome: 'paid_path_moved',
-    subcommand,
-    replacement: 'task',
-    usage: 'node scripts/live-minds.ts task --request-stdin < request.json',
-    requestShape: `JSON object whose taskVariant is ${taskVariant}`,
-    api: '/api/workspaces/<workspace>/minds-tasks/prepare then /minds-tasks/confirm',
-    note: 'the private request travels stdin only; confirmation happens on this terminal with SEND <last 12 digest characters>; results appear in the Continuum Task Inbox',
-  });
+const paidPathMoved = (
+  subcommand: string,
+  taskVariant: string,
+  /**
+   * Set when the named replacement variant is itself refused at preparation.
+   * Printing the ordinary "use `task` with this variant" recipe would walk the
+   * owner into a stable refusal that reads as our breakage; naming the refusal
+   * up front is the honest answer.
+   */
+  refusedWith: string | null = null,
+): number => {
+  output(
+    refusedWith === null
+      ? {
+          outcome: 'paid_path_moved',
+          subcommand,
+          replacement: 'task',
+          usage: 'node scripts/live-minds.ts task --request-stdin < request.json',
+          requestShape: `JSON object whose taskVariant is ${taskVariant}`,
+          api: '/api/workspaces/<workspace>/minds-tasks/prepare then /minds-tasks/confirm',
+          note: 'the private request travels stdin only; confirmation happens on this terminal with SEND <last 12 digest characters>; results appear in the Continuum Task Inbox',
+        }
+      : {
+          outcome: 'paid_path_unavailable',
+          subcommand,
+          replacementVariant: taskVariant,
+          refusedWith,
+          note: `${subcommand} moved to the durable task protocol, but ${taskVariant} is refused at preparation because it cannot settle, so there is no working path today and nothing is charged`,
+          reopensWhen:
+            'the missing source_events writer lands together with a store test that proves settlement (docs/LIMITATIONS.md #164)',
+        },
+  );
   return EXIT_BLOCKED;
 };
 
@@ -1284,7 +1306,11 @@ switch (subcommand) {
     exitCode = paidPathMoved('introduce', 'followup.operator_message');
     break;
   case 'capture-once':
-    exitCode = paidPathMoved('capture-once', 'capture.memory_extraction');
+    exitCode = paidPathMoved(
+      'capture-once',
+      'capture.memory_extraction',
+      'PREPARATION_VARIANT_CANNOT_SETTLE',
+    );
     break;
   case 'continue-work':
     exitCode = await continueWork();

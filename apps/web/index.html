@@ -14,7 +14,13 @@
           --trust-line:#31506a; --trust-grad-a:rgba(18,64,92,.33);
           --trust-grad-b:rgba(26,32,39,.96); --trust-glow:rgba(92,200,255,.1);
           --trust-hover-line:#497897; --manifest-line:#396887;
-          --manifest-bg:rgba(8,30,43,.78); --danger-line:#7c3a3a; }
+          --manifest-bg:rgba(8,30,43,.78); --danger-line:#7c3a3a;
+          /* Evidence cards nest inside a card and need to read as one level
+             deeper. This must be a token: the hard-coded dark literal it
+             replaces survived into the light theme and put body text on it
+             at 1.06:1 — the conflict screen, where the owner most needs to
+             read both sides carefully, was the worst-contrast surface. */
+          --panel-nested:#141a20; }
   /* The toggle is in-memory only: the page keeps its zero-browser-storage
      invariant, so the default follows the operating system and a manual
      choice lives for this page load. */
@@ -31,7 +37,8 @@
           --trust-line:#a9c2d4; --trust-grad-a:rgba(10,111,174,.1);
           --trust-grad-b:rgba(255,255,255,.97); --trust-glow:rgba(10,111,174,.08);
           --trust-hover-line:#7ab4d6; --manifest-line:#7ab4d6;
-          --manifest-bg:rgba(234,244,250,.88); --danger-line:#c98a88; }
+          --manifest-bg:rgba(234,244,250,.88); --danger-line:#c98a88;
+          --panel-nested:#e8ecf0; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text);
          font:15px/1.55 "SF Pro Text", "PingFang SC", system-ui, sans-serif; }
@@ -52,6 +59,7 @@
   .secnote { color:var(--dim); font-size:12.5px; margin:0 0 10px; }
   .card { background:var(--panel); border:1px solid var(--line);
           border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+  .card.nested { background:var(--panel-nested); margin:8px 0; }
   .card .title { font-weight:600; }
   .card .meta { color:var(--dim); font-size:12.5px; margin-top:2px; word-break:break-all; }
   .card .body { margin-top:8px; font-size:14px; white-space:pre-wrap; }
@@ -59,6 +67,11 @@
          padding:2px 0 2px 10px; }
   .why b { color:var(--text); }
   .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:flex-start; }
+  /* Two columns whenever there is room, never a horizontal scrollbar: a flat
+     280px floor overflowed a 320px viewport once padding was counted, and an
+     inline style would also have been immune to the narrow-screen block. */
+  .conflict-field { flex:1; min-width:min(280px, 100%); }
+  .conflict-field-narrow { flex:0 1 auto; min-width:min(240px, 100%); }
   .actionbox { display:flex; flex-direction:column; gap:3px; max-width:260px; }
   .actionbox .exp { color:var(--dim); font-size:11.5px; line-height:1.35; }
   button { background:var(--btn); color:var(--text); border:1px solid var(--line);
@@ -944,7 +957,7 @@
 
   <section id="sec-repairs">
     <h2>待决修复</h2>
-    <p class="secnote">纠正沿已登记的依赖边传播。已经产生真实效果的项目只会被标为「需要你决定」，Continuum 不会自行改动它们。</p>
+    <p class="secnote">纠正沿已登记的依赖边传播。已经产生真实效果的项目只会被标为「需要你决定」，Continuum 不会自行改动它们；你可以在这里接受或驳回每条提案，处理过的提案降级保留可查。</p>
     <div id="repairs"></div>
   </section>
 
@@ -1037,6 +1050,7 @@ let PENDING_REVIEW_ITEMS = [];
 let ACTIVE_MEMORY_ITEMS = [];
 let ACTION_ITEMS = [];
 let CONFLICT_CASES = [];
+let REPAIR_PROPOSALS = [];
 let REFRESH_GENERATION = 0;
 let REFRESH_CONTROLLER = null;
 let COLOPHON_LOAD_GENERATION = 0;
@@ -1298,7 +1312,7 @@ const actionExplainer = (id, effect) => {
 const WHY_BY_KIND = {
   review_pending: "有候选记忆等待你的审批——权威状态只能由你决定",
   conflict_open: "同一语义键出现互相矛盾的候选，需要你裁决",
-  commitment_due: "一个 Commitment 到期未闭合，工作可以从这里恢复",
+  commitment_due: "一个 Commitment 仍在册且未闭合，工作可以从这里恢复（本版本不记录到期时间，这张卡不代表已经逾期）",
   simulation_ready: "一份延续草稿已生成，等你决定是否采纳为候选",
   dangling_interaction: "存在未完成的付费调用（STARTED 无结果），重试会再次计费，需要你确认",
 };
@@ -3132,25 +3146,116 @@ async function prepareActionConfirmation(index, operation) {
   });
 }
 
-function renderRepairs(repairs) {
-  const rows = (repairs ?? []).filter((r) => r.status === "open").map((r) => {
-    const candidates = (r.affected ?? []).filter(
-      (a) => a.assessment === "already_executed_repair_candidate");
-    const reassess = (r.affected ?? []).filter(
-      (a) => a.assessment === "needs_reassessment");
-    return `<div class="row"><div><strong>${esc(r.correctionSummary)}</strong></div>` +
-      `<div class="sub">${esc(r.recommendation)}</div>` +
-      (candidates.length
-        ? `<div class="sub">已产生真实效果、需要你决定：${candidates.map((a) => `<code>${esc(a.ref.id)}</code>`).join("、")}</div>`
-        : "") +
-      (reassess.length
-        ? `<div class="sub">需重新推导：${reassess.map((a) => `<code>${esc(a.ref.id)}</code>`).join("、")}</div>`
-        : "") +
-      `</div>`;
+/** 服务端记录 id 的取法与 contracts 的 agencyRecordId 一致。 */
+const AGENCY_RECORD_ID_FIELD = Object.freeze({
+  "continuum.repair-proposal.v1": "repairProposalId",
+  "continuum.capability-gap.v1": "gapId",
+});
+
+/**
+ * 修复提案与能力缺口的收尾。
+ *
+ * 系统说「需要你决定」，就必须给得出决定的地方。状态不是自由输入：修复只能
+ * accepted / dismissed，缺口只能 resolved / rejected，与服务端 /agency/resolve
+ * 的判定一致。写入前先取服务端完整展示对象，第二次确认才落账。
+ */
+async function prepareRecordResolution(record, status, note, label) {
+  const trimmed = (note ?? "").trim();
+  if (!trimmed) throw new Error("请先写明处理说明");
+  if (trimmed.length > 256) throw new Error("处理说明最多 256 字");
+  const idField = AGENCY_RECORD_ID_FIELD[record?.protocol];
+  if (!idField) throw new Error("这种记录不通过此路径收尾");
+  const updated = { ...record, status };
+  const published = await post(wsPath("/agency/presentation"), {
+    record: updated,
+    kind: "updated",
+    changeSummary: trimmed,
   });
-  el("repairs").innerHTML = rows.length
-    ? `<div class="card"><div class="cardhead">待决修复（${rows.length}）</div>${rows.join("")}</div>`
-    : '<p class="empty">目前没有待决的修复提案。</p>';
+  const exact = requireServerPresentation(published, "/agency/presentation");
+  requireServerPresentationFields(exact.presentation, "/agency/presentation", {
+    protocol: "continuum.agency-declaration-presentation.v1",
+    kind: "updated",
+    changeSummary: trimmed,
+  });
+  if (
+    colophonSealCanonicalJson(exact.presentation.record) !==
+    colophonSealCanonicalJson(updated)
+  ) {
+    throw new Error("/agency/presentation 返回了另一份记录；写入已阻止");
+  }
+  openDeskConfirmation({
+    title: `审阅即将写入的处理：${label}`,
+    capabilityId: "agency.repair.propose",
+    operationLabel: label,
+    presentation: exact.presentation,
+    renderedContextSha256: exact.renderedContextSha256,
+    mutationPath: "/agency/resolve",
+    mutationBody: {
+      recordId: record[idField],
+      status,
+      note: trimmed,
+      renderedContextSha256: exact.renderedContextSha256,
+    },
+    executeLabel: `确认并${label}`,
+    successMessage: (result) => `记录处理：${outcomeLabel(result.outcome)}`,
+    onSuccess: () => refresh(),
+  });
+}
+
+async function prepareRepairResolution(index, status) {
+  const record = REPAIR_PROPOSALS[index];
+  if (!record) throw new Error("修复列表已经变化，请刷新后重试");
+  if (record.status !== "open") throw new Error("这条修复提案已经处理过了");
+  await prepareRecordResolution(
+    record,
+    status,
+    el(`repair-note-${index}`).value,
+    status === "accepted" ? "接受修复提案" : "驳回修复提案",
+  );
+}
+
+/**
+ * 修复提案 → 可裁决的卡片。
+ *
+ * 已处理的提案降级显示而不是消失：一条被驳回的提案如果和从未存在过一样，
+ * 所有者就无法确认自己的驳回是否真的写进去了。
+ */
+function renderRepairs(repairs) {
+  REPAIR_PROPOSALS = (repairs ?? []).filter(
+    (r) => r?.protocol === "continuum.repair-proposal.v1",
+  );
+  const open = REPAIR_PROPOSALS.filter((r) => r.status === "open").length;
+  const cards = REPAIR_PROPOSALS.map((r, index) => {
+    const decidable = r.status === "open";
+    const affected = (r.affected ?? []).map((a) =>
+      `<div class="meta"><code>${esc(a.ref?.id ?? "")}</code> · ${esc(a.assessment ?? "?")}` +
+      `${a.reason ? ` · ${esc(a.reason)}` : ""}` +
+      `${Array.isArray(a.path) && a.path.length
+        ? ` · 路径 ${a.path.map((node) => `${esc(node.kind)}:${esc(node.id)}`).join(" → ")}`
+        : ""}</div>`).join("");
+    return `<article class="card nested" id="repair-${esc(r.repairProposalId)}" aria-labelledby="repair-title-${index}"${
+      decidable ? "" : ' style="opacity:.6"'}>
+      <span class="pill${decidable ? " bad" : ""}">${esc(r.status ?? "?")}</span>
+      <div class="title" id="repair-title-${index}" style="margin-top:6px">${esc(r.correctionSummary ?? "")}</div>
+      <div class="why"><b>边界：</b>Continuum 只提出建议；已经产生真实效果的动作不会被自动改动，接受或驳回都只写下你的判断。</div>
+      <div class="body">${esc(r.recommendation ?? "")}</div>
+      <div class="meta">针对 <code>${esc(r.correctedRef?.kind ?? "")}:${esc(r.correctedRef?.id ?? "")}</code> · ${timeCell(r.createdAt)} · <code>${esc(r.repairProposalId ?? "")}</code></div>
+      ${affected ? `<details><summary>受影响对象与推导路径（${(r.affected ?? []).length}）</summary>${affected}</details>` : ""}
+      ${decidable ? `<div class="row">
+        <label class="field conflict-field">处理说明（必填，最多 256 字）
+          <textarea id="repair-note-${index}" aria-label="修复提案处理说明" rows="2" maxlength="256" placeholder="为什么接受或驳回"></textarea>
+        </label>
+      </div>
+      <div class="row">
+        <div class="actionbox"><button class="primary" onclick="run(this, () => prepareRepairResolution(${index},'accepted'))">准备接受确认</button><span class="exp">记录你接受这条修复建议；不会自动改动任何已执行的动作</span></div>
+        <div class="actionbox"><button onclick="run(this, () => prepareRepairResolution(${index},'dismissed'))">准备驳回确认</button><span class="exp">记录你驳回这条建议；提案保留在册可查</span></div>
+      </div>` : ""}
+    </article>`;
+  });
+  el("repairs").innerHTML = cards.length
+    ? `<div class="card"><div class="cardhead">修复提案（待决 ${open} / 共 ${REPAIR_PROPOSALS.length}）</div>` +
+      `<div class="sub">每次处理都会先取得服务端完整展示对象，第二次确认才写入只追加事件链。</div>${cards.join("")}</div>`
+    : '<p class="empty">目前没有修复提案。</p>';
 }
 
 function renderAgency(agency) {
@@ -3322,7 +3427,7 @@ const conflictEvidence = (label, evidence) => {
   const memory = evidence?.memory ?? {};
   const source = evidence?.proposalSource ?? {};
   const bindings = evidence?.evidenceBindings ?? [];
-  return `<div class="card" style="margin:8px 0;background:#141a20">
+  return `<div class="card nested conflict-evidence">
     <span class="pill">${esc(label)}</span>
     <span class="pill">${esc(memory.status ?? "?")} · v${esc(memory.version ?? "?")}</span>
     <div class="title" style="margin-top:6px">${esc(memory.subject ?? "")}</div>
@@ -3358,13 +3463,13 @@ function renderConflictCases(cases) {
         ${conflictEvidence("候选侧", proposed)}
         ${existing.map((side, sideIndex) => conflictEvidence(`现有权威侧 ${sideIndex + 1}`, side.evidence)).join("")}
         <div class="row">
-          <label class="field" style="min-width:280px;flex:1">裁决理由（必填）
+          <label class="field conflict-field">裁决理由（必填）
             <textarea id="conflict-rationale-${index}" aria-label="冲突裁决理由" rows="2" maxlength="8000" placeholder="为什么这是正确的权威处理"></textarea>
           </label>
-          <label class="field" style="min-width:280px;flex:1">新人工表述（仅 MERGE / SPLIT 必填）
+          <label class="field conflict-field">新人工表述（仅 MERGE / SPLIT 必填）
             <textarea id="conflict-correction-${index}" aria-label="冲突合并或拆分后的人工表述" rows="2" maxlength="8000" placeholder="写出最终准确表述"></textarea>
           </label>
-          <label class="field" style="min-width:240px">更窄作用域（仅 SPLIT 必填）
+          <label class="field conflict-field conflict-field-narrow">更窄作用域（仅 SPLIT 必填）
             <input id="conflict-scope-${index}" aria-label="冲突拆分后的更窄作用域" placeholder="${esc(proposed.memory.scopePath)}/print">
           </label>
         </div>
@@ -3866,6 +3971,12 @@ const MINDS_TASK_OPEN_DETAILS = new Set();
 const MINDS_LEGACY_OPEN_DETAILS = new Set();
 const MINDS_TASK_READ_IN_FLIGHT = new Set();
 const MINDS_TASK_OBSERVED = new Map();
+/** actionId → 已读回的完整结果记录。轮询重绘不丢；收起即从这里移除。 */
+const MINDS_TASK_RESULTS = new Map();
+const MINDS_TASK_PAGE_SIZE = 50;
+/** 已经「加载更早」到的游标，按顺序保存；每次轮询都会重取这些页。 */
+let MINDS_TASK_PAGE_CURSORS = [];
+let MINDS_TASK_NEXT_BEFORE = null;
 
 /**
  * 内部状态 → 用户语言主文案。专有先于笼统：blocked / expired / 最近一次
@@ -3905,6 +4016,58 @@ function mindsTaskStateLine(task) {
   return state;
 }
 
+/**
+ * 读回一次已结算任务的完整结果。
+ *
+ * 付费买到的是这段内容，不是一个绿色状态徽章：任务投影只带一个 resultRef，
+ * 证明结果存在却读不到它。这个读取不改变任何状态。
+ */
+async function loadMindsTaskResult(actionId) {
+  const payload = await api(
+    wsPath(`/minds-tasks/${encodeURIComponent(actionId)}/result`),
+  );
+  MINDS_TASK_RESULTS.set(actionId, payload.result);
+  renderMindsTasks();
+}
+
+function hideMindsTaskResult(actionId) {
+  MINDS_TASK_RESULTS.delete(actionId);
+  renderMindsTasks();
+}
+
+async function copyMindsTaskResult(actionId) {
+  const record = MINDS_TASK_RESULTS.get(actionId);
+  if (!record) throw new Error("没有已读回的结果可复制");
+  await navigator.clipboard.writeText(JSON.stringify(record.result, null, 2));
+  toast("已复制完整结果 JSON；Continuum 未向任何地方发送内容");
+}
+
+/**
+ * 结果对象 → 可读文本。
+ *
+ * 不同任务变体的结果形状不同，所以先把顶层字符串字段按原名逐段显示，再附完整
+ * JSON。两者都原样呈现：不改写、不摘要、不代 Mind 说话。
+ */
+function mindsTaskResultCard(actionId, record) {
+  const payload = record.result ?? {};
+  const prose = Object.entries(payload)
+    .filter(([, value]) => typeof value === "string" && value.trim() !== "")
+    .map(([key, value]) =>
+      `<div class="body"><b>${esc(key)}</b><br>${esc(value).replaceAll("\n", "<br>")}</div>`)
+    .join("");
+  return `<div class="card nested" id="minds-result-${esc(actionId)}">
+    <span class="pill">Mind 的回复</span>
+    <div class="why"><b>边界：</b>这是 Mind 的输出（resultKind ${esc(record.resultKind)} · authorityEffect ${esc(record.authorityEffect)}），不是已批准的记忆；要成为记忆必须另走确认流程。</div>
+    ${prose || '<div class="body">这次回复没有可直接阅读的顶层文本字段；完整结构见下方。</div>'}
+    <details open><summary>完整结果（原样）</summary><div class="body"><pre>${esc(JSON.stringify(payload, null, 2))}</pre></div></details>
+    <div class="row">
+      <div class="actionbox"><button onclick="run(this, () => copyMindsTaskResult('${esc(actionId)}'))">复制完整结果</button><span class="exp">复制到剪贴板；不向任何外部发送</span></div>
+      <div class="actionbox"><button onclick="run(this, () => hideMindsTaskResult('${esc(actionId)}'))">收起</button><span class="exp">只收起本机显示，不影响服务端记录</span></div>
+    </div>
+    <div class="meta">resultId <code>${esc(record.resultId)}</code> · 结算于 ${timeCell(record.createdAt)} · interactionId <code>${esc(record.interactionId)}</code></div>
+  </div>`;
+}
+
 function mindsTaskCard(task) {
   const actionId = task.preparation.actionId;
   const line = mindsTaskStateLine(task);
@@ -3926,6 +4089,13 @@ function mindsTaskCard(task) {
     controls.push(`<div class="actionbox"><button onclick="run(this, () => markMindsTaskRead('${esc(actionId)}'))">标记已读</button>` +
       `<span class="exp">读取未读通知并写入服务端已读事件；未读点由服务端投影决定</span></div>`);
   }
+  if (task.resultRef) {
+    const shown = MINDS_TASK_RESULTS.has(actionId);
+    controls.push(`<div class="actionbox"><button class="primary" onclick="run(this, () => ${shown
+      ? "hideMindsTaskResult" : "loadMindsTaskResult"}('${esc(actionId)}'))">${shown
+      ? "收起回复" : "查看回复"}</button>` +
+      `<span class="exp">读回这次付费任务的完整结果；只读，不改变任何状态</span></div>`);
+  }
   return `<div class="card" id="minds-task-${esc(actionId)}">
     <span class="pill">${esc(task.preparation.taskVariant)}</span>
     <div class="title" style="margin-top:6px">${task.unread === true
@@ -3944,6 +4114,9 @@ function mindsTaskCard(task) {
           ? `<code>${esc(task.resultRef.kind)}:${esc(task.resultRef.id)}</code>`
           : "无"}</div>
     </details>
+    ${MINDS_TASK_RESULTS.has(actionId)
+      ? mindsTaskResultCard(actionId, MINDS_TASK_RESULTS.get(actionId))
+      : ""}
     <div class="receiptline">未提供单次费用明细</div>
   </div>`;
 }
@@ -3989,8 +4162,10 @@ function mindsLegacyCard(entry) {
 function updateMindsInboxNote() {
   const unreadCount = MINDS_TASKS.filter((task) => task.unread === true).length;
   el("minds-inbox-note").textContent =
-    `当前视图：${MINDS_TASK_VIEW === "all" ? "全部任务" : "未完结或未读"}（单页最多 50 条）` +
+    `当前视图：${MINDS_TASK_VIEW === "all" ? "全部任务" : "未完结或未读"}` +
+    `（每页 ${MINDS_TASK_PAGE_SIZE} 条，已载入 ${MINDS_TASK_PAGE_CURSORS.length + 1} 页）` +
     ` · 共 ${MINDS_TASKS.length} 条 · 未读 ${unreadCount} 条` +
+    (MINDS_TASK_NEXT_BEFORE ? " · 还有更早的任务" : "") +
     (MINDS_LEGACY.length ? ` · 历史交互 ${MINDS_LEGACY.length} 条` : "");
 }
 
@@ -4007,11 +4182,15 @@ function renderMindsTasks() {
     : `<p class="empty">${MINDS_TASK_VIEW === "all"
         ? "还没有确认过付费 Minds 任务。"
         : "没有未完结或未读的 Minds 任务；已完结任务在「切换显示范围」的全部视图中。"}</p>`;
+  const morePagesSection = MINDS_TASK_NEXT_BEFORE
+    ? `<div class="actionbox"><button onclick="run(this, () => loadEarlierMindsTasks())">加载更早的任务</button>` +
+      `<span class="exp">再取一页并纳入后续轮询；只读，不改变任何任务状态</span></div>`
+    : "";
   const legacySection = MINDS_LEGACY.length
     ? `<h3 id="minds-legacy-title">任务协议之前的历史交互（只读）</h3>` +
       MINDS_LEGACY.map(mindsLegacyCard).join("")
     : "";
-  node.innerHTML = taskSection + legacySection;
+  node.innerHTML = taskSection + morePagesSection + legacySection;
 }
 
 /** 轮询失败只更新这一行说明，不 toast、不清空已渲染的数据。 */
@@ -4054,6 +4233,17 @@ function observeMindsTaskTransitions(tasks) {
   }
 }
 
+/**
+ * 取下一页更早的任务。游标存进 MINDS_TASK_PAGE_CURSORS，之后每次轮询都会连同
+ * 这些页一起重取，所以更早的任务和第一页一样是实时的，不是快照。
+ */
+async function loadEarlierMindsTasks() {
+  if (!MINDS_TASK_NEXT_BEFORE) throw new Error("没有更早的任务了");
+  MINDS_TASK_PAGE_CURSORS = [...MINDS_TASK_PAGE_CURSORS, MINDS_TASK_NEXT_BEFORE];
+  MINDS_TASK_REVISION = null;
+  await pollMindsTasks();
+}
+
 async function pollMindsTasks() {
   if (!WS) return;
   const generation = ++MINDS_TASK_POLL_GENERATION;
@@ -4061,18 +4251,35 @@ async function pollMindsTasks() {
   const controller = new AbortController();
   MINDS_TASK_POLL_CONTROLLER = controller;
   try {
-    const listing = await api(
-      wsPath(`/minds-tasks?view=${MINDS_TASK_VIEW}&limit=50`),
-      { signal: controller.signal },
-    );
+    // 每一页都在同一次轮询里重取，而不是把「加载更早」的结果留成快照：
+    // 收件箱里过期的状态比缺一页更危险。第 51 条之前完全不可达。
+    const pageQuery = (cursor) =>
+      `/minds-tasks?view=${MINDS_TASK_VIEW}&limit=${MINDS_TASK_PAGE_SIZE}` +
+      (cursor
+        ? `&beforeCreatedAt=${encodeURIComponent(cursor.createdAt)}` +
+          `&beforeActionId=${encodeURIComponent(cursor.actionId)}`
+        : "");
+    const listing = await api(wsPath(pageQuery(null)), { signal: controller.signal });
     if (generation !== MINDS_TASK_POLL_GENERATION) return;
+    const tasks = [...(listing.tasks ?? [])];
+    let nextBefore = listing.nextBefore ?? null;
+    for (const cursor of MINDS_TASK_PAGE_CURSORS) {
+      const page = await api(wsPath(pageQuery(cursor)), { signal: controller.signal });
+      if (generation !== MINDS_TASK_POLL_GENERATION) return;
+      tasks.push(...(page.tasks ?? []));
+      nextBefore = page.nextBefore ?? null;
+    }
     MINDS_TASK_GATE = null;
     setMindsInboxStatus("");
-    const revision = JSON.stringify(listing.revisionVector ?? null);
+    const revision = JSON.stringify([
+      listing.revisionVector ?? null,
+      MINDS_TASK_PAGE_CURSORS.length,
+    ]);
     if (revision === MINDS_TASK_REVISION) return;
     MINDS_TASK_REVISION = revision;
-    observeMindsTaskTransitions(listing.tasks ?? []);
-    MINDS_TASKS = listing.tasks ?? [];
+    observeMindsTaskTransitions(tasks);
+    MINDS_TASKS = tasks;
+    MINDS_TASK_NEXT_BEFORE = nextBefore;
     MINDS_LEGACY = listing.legacy ?? [];
     renderMindsTasks();
   } catch (error) {

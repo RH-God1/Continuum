@@ -292,6 +292,8 @@ test('the desk renders every authority mutation from the exact server object', (
     '/review',
     '/notes',
     '/promote',
+    // "Needs your decision" has to have a place to decide.
+    '/agency/resolve',
   ]) {
     assert.match(
       html,
@@ -548,6 +550,29 @@ test('the Continuity Desk exposes an evidence-backed conflict resolution flow', 
   assert.match(html, /renderConflictCases/u);
 });
 
+test('a repair proposal can actually be decided, not only displayed', () => {
+  // The panel used to say "this needs your decision" and give the owner no
+  // way to decide: the resolve route shipped, the surface never did.
+  assert.match(html, /\["repairs", "\/repairs"\]/u);
+  assert.match(html, /continuum\.repair-proposal\.v1/u);
+  assert.match(html, /prepareRepairResolution\(index, status\)/u);
+  for (const status of ['accepted', 'dismissed']) {
+    assert.match(
+      html,
+      new RegExp(`prepareRepairResolution\\(\\$\\{index\\},'${status}'\\)`, 'u'),
+    );
+  }
+  // The decision goes through the same presentation-then-confirm path as
+  // every other authority mutation, and carries the required note.
+  assert.match(html, /prepareRecordResolution\(\s*record,\s*status,/u);
+  assert.match(html, /el\(`repair-note-\$\{index\}`\)\.value/u);
+  assert.match(html, /mutationPath: "\/agency\/resolve"/u);
+  // Handled proposals are demoted, not hidden: a dismissal the owner cannot
+  // see afterwards is indistinguishable from one that never wrote.
+  assert.doesNotMatch(html, /repairs \?\? \[\]\)\.filter\(\(r\) => r\.status === "open"\)/u);
+  assert.match(html, /受影响对象与推导路径/u);
+});
+
 test('action controls are rendered only from server-published legal operations', () => {
   assert.match(html, /a\.availableOperations/u);
   assert.doesNotMatch(html, /const runnable = a\.state/u);
@@ -703,8 +728,16 @@ test('the Minds task inbox polls at the stated cadence with no push channel or c
   assert.match(html, /window\.addEventListener\("focus", \(\) => \{ pollMindsTasks\(\); \}\);/u);
   assert.match(html, /await pollMindsTasks\(\);/u);
   // Unchanged revision vectors skip the DOM re-render entirely.
-  assert.match(html, /JSON\.stringify\(listing\.revisionVector \?\? null\)/u);
+  // The revision key now also carries how many pages are loaded, so pulling
+  // an earlier page re-renders instead of being suppressed as "unchanged".
+  assert.match(html, /listing\.revisionVector \?\? null,\n\s*MINDS_TASK_PAGE_CURSORS\.length,/u);
   assert.match(html, /if \(revision === MINDS_TASK_REVISION\) return;/u);
+  // Item 51 used to be unreachable: the client asked for one page of 50 and
+  // the route rejected every cursor. Earlier pages are re-fetched on each
+  // poll rather than kept as a stale snapshot.
+  assert.match(html, /beforeCreatedAt=\$\{encodeURIComponent\(cursor\.createdAt\)\}/u);
+  assert.match(html, /for \(const cursor of MINDS_TASK_PAGE_CURSORS\)/u);
+  assert.match(html, /loadEarlierMindsTasks\(\)/u);
   assert.match(html, /MINDS_TASK_MIGRATION_REQUIRED/u);
   assert.match(html, /PAID_MINDS_DISABLED/u);
   assert.doesNotMatch(html, /EventSource|WebSocket/u);
@@ -719,7 +752,7 @@ test('the Minds task inbox polls at the stated cadence with no push channel or c
   assert.match(inboxSource, /requestId: newId\("req"\)/u);
   assert.match(
     inboxSource,
-    /\/minds-tasks\?view=\$\{MINDS_TASK_VIEW\}&limit=50/u,
+    /\/minds-tasks\?view=\$\{MINDS_TASK_VIEW\}&limit=\$\{MINDS_TASK_PAGE_SIZE\}/u,
   );
   assert.match(
     inboxSource,
@@ -1070,6 +1103,14 @@ test('trust-shell and manifest text stays readable in both themes (computed WCAG
   );
   assert.match(html, /\.manifest \{[^}]*var\(--manifest-line\)/u);
   assert.match(html, /background:var\(--manifest-bg\)/u);
+  // Nested evidence cards must consume a token as well. The hard-coded dark
+  // literal that used to sit here survived into the light theme and rendered
+  // conflict evidence at 1.06:1 — on the one screen where the owner has to
+  // read both sides carefully before deciding.
+  assert.match(html, /\.card\.nested \{[^}]*background:var\(--panel-nested\)/u);
+  assert.match(html, /class="card nested conflict-evidence"/u);
+  // And no card may reintroduce an inline colour the theme cannot reach.
+  assert.doesNotMatch(html, /style="[^"]*background:#/u);
 
   for (const [themeName, vars] of [
     ['dark', dark],
@@ -1088,14 +1129,20 @@ test('trust-shell and manifest text stays readable in both themes (computed WCAG
       over(resolve('trust-grad-b'), page),
     ];
     const manifest = over(resolve('manifest-bg'), gradEnds[1] as Rgba);
+    const accent = resolve('accent');
     for (const [surfaceName, surface] of [
       ['trust-grad-a over bg', gradEnds[0] as Rgba],
       ['trust-grad-b over bg', gradEnds[1] as Rgba],
       ['manifest over shell', manifest],
+      ['panel-nested', resolve('panel-nested')],
     ] as const) {
       for (const [inkName, ink] of [
         ['text', text],
         ['dim', dim],
+        // Nested cards print ids in <code>, which is --accent.
+        ...(surfaceName === 'panel-nested'
+          ? ([['accent', accent]] as const)
+          : ([] as const)),
       ] as const) {
         const ratio = contrast(ink, surface);
         assert.ok(

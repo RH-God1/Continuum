@@ -9,7 +9,7 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 
 `COLOPHON_MVP_LOCAL_OPERABLE` + `COLOPHON_SEAL_ASSURANCE_V0_2_LOCAL_OPERABLE` +
 `VERIFIABLE_AGENCY_SLICE_LOCAL_OPERABLE` +
-`MINDS_DURABLE_TASK_PATH_LANDED_FIRST_CANARY_EXPIRED_WITHOUT_SEND`（此前状态
+`MINDS_DURABLE_TASK_PATH_LANDED_FIRST_PAID_DELIVERY_LIVE_PATH_PROBED_20260815`（此前状态
 `BAZAAR_TRUST_LENS_V0_1_LOCAL_OPERABLE`、`CONTINUITY_DESK_LANDED` 与
 `DESKTOP_SLICE_LANDED_LIVE_RECALL_REVERIFIED` 全部保持）
 
@@ -74,8 +74,12 @@ Minds 或其他生成主体。ADR-004 规定本产品与任何前身项目零关
 - Personal Trust Lens：在上述确定性报告之后，由所有者选择同 Workspace 的 active
   human-approved 记忆和本次临时陈述；付费解释经耐久 Minds 任务两步完成——
   `/minds-tasks/prepare` 展示精确出站清单与摘要，`/minds-tasks/confirm` 回显四个
-  摘要 + `authorityHead` + 单次 token 后由 API 内 Runner 恰好一次发送，结果进入
-  Task Inbox。结构化 Mind 结果只引用
+  摘要 + `authorityHead` + 单次 token 后，由 API 内 Runner 执行**应用侧至多一次**
+  （at-most-once，可能为零）的 `message.send`：一条 Action 只能落一条 STARTED
+  （`beginConfirmedMindsTaskAttempt` 的 CAS + `attemptNumber=1`），STARTED 之后
+  永不重发 POST，任何异常一律进入 `completion_unknown` 并只以 GET-only 恢复归属；
+  发送窗口耗尽即零发送终态 `dispatch_expired`。结果进入 Task Inbox，已结算任务可在
+  收件箱内直接读回完整结果。结构化 Mind 结果只引用
   已发送 evidence/context，作为非权威解释原子入库并按 requestId 回放；不 Equip、
   不审批记忆、不改变确定性报告；
 - 127.0.0.1 API 与无外部依赖 Web 产品面：Host/Origin/JSON 媒体类型防护，
@@ -160,9 +164,10 @@ Worker 只能发出注册规则确定性派生的卡片；Workspace 隔离同时
   实际运行。Animoca Minds Auth 的 135/9 工具矛盾和通用 `ExecuteAction` 使首版分类
   缺陷暴露并已修正。2026-08-11 又把生产 API 接到无 Key 原生 Broker，加入独立
   Workspace 操作者、座席、持久 STARTED、预算、双摘要/单次 token 和执行期 context
-  守卫；API 进程会删除旧 Key 环境变量。当前已安装 Broker 的 Keychain ACL 尚未对
-  新签名授权，且最近已知余额低于默认 floor 1，因此解释记录仍为 0、Cognition 消耗
-  为 0，不能声称当前 Broker 路径的 live explanation 已完成；
+  守卫；API 进程会删除旧 Key 环境变量。所有者已于 2026-08-14 在 macOS
+  SecurityAgent 原生批准当前 Broker 签名的 Keychain read ACL，`secret-broker:verify`
+  以 problems 0 通过；live explanation 记录与 Cognition 消耗均已非零（证据见
+  `docs/CLAIMS.md` 的 2026-08-11 与 2026-08-15 两节）；
 - `LIVE_RECALL_REVERIFIED_POST_FIX`：2026-08-07 晚，在所有者按
   doctor→consent 顺序的明确授权下，修复后的发送路径完成第二次窄范围付费
   闭环（单次 grounded recall）：出站清单以当轮 payload SHA-256 绑定双同意，

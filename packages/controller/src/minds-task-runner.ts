@@ -85,6 +85,14 @@ export interface MindsTaskRunnerAuthority extends MindsTaskRecoveryAuthority {
       | 'BALANCE_BELOW_FLOOR'
       | 'HISTORY_SNAPSHOT_UNUSABLE';
   }): MindsTaskControlCommitResult;
+  commitMindsTaskAttention(input: {
+    readonly workspaceId: string;
+    readonly actionId: string;
+    readonly actorId: string;
+    readonly occurredAt: string;
+    readonly kind: 'attention_due' | 'circuit_opened';
+    readonly startedEventId: string;
+  }): MindsTaskControlCommitResult;
 }
 
 export type MindsTaskRunnerResult =
@@ -172,9 +180,13 @@ export const mindsTaskRecoveryDelayMs = (
 
 /**
  * Preflight retries never overshoot the send window: the final wake lands
- * just inside sendBy so a recovered transport still gets a last attempt and
- * the terminal expiry commits promptly, instead of a fixed cadence parking
- * the decisive wake past the deadline (observed live 2026-08-14).
+ * strictly inside sendBy so a recovered transport still gets a last attempt
+ * and the terminal expiry commits promptly, instead of a fixed cadence
+ * parking the decisive wake past the deadline (observed live 2026-08-14).
+ * Strictly inside matters: at now === sendBy the store already refuses
+ * STARTED and only expiry is legal, so a wake clamped to exactly `remaining`
+ * (or floored up past a nearly-closed window) structurally deleted the very
+ * last attempt it existed to protect.
  */
 export const mindsTaskPreflightRetryDelayMs = (
   preflightRetryMs: number,
@@ -183,8 +195,20 @@ export const mindsTaskPreflightRetryDelayMs = (
 ): number => {
   const remaining = Date.parse(sendByIso) - Date.parse(nowIso);
   if (!Number.isFinite(remaining)) return preflightRetryMs;
-  return Math.max(250, Math.min(preflightRetryMs, remaining));
+  if (remaining <= 0) return 250;
+  return Math.max(1, Math.min(preflightRetryMs, remaining - 1));
 };
+
+/**
+ * The instant a still-unknown paid task becomes due for the owner's
+ * attention, as absolute epoch milliseconds. It is derived from the durable
+ * STARTED time and the confirmed safety policy, never from when the Runner
+ * happened to look, so every recomputation after a crash or restart lands on
+ * exactly the same instant.
+ */
+const attentionDueMs = (task: RecoverableMindsTask): number =>
+  Date.parse(task.startedAt) +
+  task.projection.preparation.safetyPolicy.attentionAfterMs;
 
 export class MindsTaskRunner {
   readonly #authority: MindsTaskRunnerAuthority;
@@ -198,6 +222,8 @@ export class MindsTaskRunner {
   #runPromise: Promise<MindsTaskRunnerResult> | null = null;
   #controller: AbortController | null = null;
   #activeActionId: string | null = null;
+  /** Set only for the duration of the single paid POST; never abortable. */
+  #sendingActionId: string | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: MindsTaskRunnerOptions) {
@@ -273,9 +299,20 @@ export class MindsTaskRunner {
     await this.#runPromise?.catch(() => undefined);
   }
 
-  /** Called only after a durable pause control commits in the API layer. */
+  /**
+   * Called only after a durable pause control commits in the API layer.
+   *
+   * Refuses while that action is inside its one paid POST: the send is the
+   * only irreversible step, and cutting it would spend Cognition while the
+   * committed pause suppresses the unknown-settlement record. Everything it
+   * can abort is a GET-only recovery cycle.
+   */
   abortRecovery(actionId: string): boolean {
-    if (this.#activeActionId !== actionId || this.#controller === null) {
+    if (
+      this.#activeActionId !== actionId ||
+      this.#sendingActionId === actionId ||
+      this.#controller === null
+    ) {
       return false;
     }
     this.#controller.abort();
@@ -316,6 +353,7 @@ export class MindsTaskRunner {
     }
     if (claim.disposition === 'recover_only') {
       this.#activeActionId = claim.task.projection.preparation.actionId;
+      this.#noteAttentionThreshold(claim.task);
       const recovery = await this.#recovery.recover(claim.task, signal);
       this.#activeActionId = null;
       this.#scheduleAfterRecovery(claim.task, recovery);
@@ -560,14 +598,26 @@ export class MindsTaskRunner {
       return { disposition: 'recover_only', recovery };
     }
 
+    this.#activeActionId = preparation.actionId;
+    // The one paid POST. A pause must not cut this: aborting cannot un-spend
+    // the money, and the abort would land exactly where the now-durable pause
+    // makes the unknown-settlement path return early — leaving a charged send
+    // with nothing but STARTED on disk. The pause is already written, so the
+    // next cycle honours it without interrupting the send in flight.
+    this.#sendingActionId = preparation.actionId;
+    let sendFailed = false;
     try {
-      this.#activeActionId = preparation.actionId;
       await client.sendMessage({
         alias: preparation.alias,
         messageText: canonicalJson(preparation.canonicalProviderRequest),
         signal,
       });
     } catch {
+      sendFailed = true;
+    } finally {
+      this.#sendingActionId = null;
+    }
+    if (sendFailed) {
       const recovery = await this.#recovery.recordDispatchUnknown(recoverable);
       this.#activeActionId = null;
       this.#scheduleAfterRecovery(recoverable, recovery);
@@ -577,6 +627,37 @@ export class MindsTaskRunner {
     this.#activeActionId = null;
     this.#scheduleAfterRecovery(recoverable, recovery);
     return { disposition: 'dispatched', recovery };
+  }
+
+  /**
+   * A paid task whose result is still unknown has to say so on its own.
+   *
+   * The policy declares `attentionAfterMs`, and nothing on a schedule ever
+   * read it: an unknown task stayed silent until the 24-hour recovery horizon
+   * ran out, so the owner's only signal that their money was in limbo arrived
+   * a day late. The threshold instant is derived from the durable STARTED
+   * time, not from when the Runner happened to look, so every replay commits
+   * byte-identically and the second observation is `already_committed`.
+   *
+   * Recording attention must never be able to stop recovery, so a refusal
+   * here is swallowed: the check that follows is what actually settles money.
+   */
+  #noteAttentionThreshold(task: RecoverableMindsTask): void {
+    const dueMs = attentionDueMs(task);
+    if (Date.parse(this.#clock()) < dueMs) return;
+    try {
+      const dueAt = new Date(dueMs).toISOString();
+      this.#authority.commitMindsTaskAttention({
+        workspaceId: task.projection.preparation.workspaceId,
+        actionId: task.projection.preparation.actionId,
+        actorId: CONTINUUM_API_CONTROLLER_SERVICE_ID,
+        occurredAt: dueAt,
+        kind: 'attention_due',
+        startedEventId: task.startedEventId,
+      });
+    } catch {
+      /* An attention notice never blocks the check that settles money. */
+    }
   }
 
   #scheduleAfterRecovery(
@@ -591,11 +672,18 @@ export class MindsTaskRunner {
     ) {
       return;
     }
+    const backoffMs = mindsTaskRecoveryDelayMs(
+      task.projection.preparation.actionId,
+      task.recoveryCycleOrdinal,
+    );
+    // If the attention threshold lands before the next backoff wake, wake at
+    // the threshold instead — otherwise the notice is declared at five
+    // minutes and delivered whenever the ladder next happens to fire.
+    const untilAttentionMs = attentionDueMs(task) - Date.parse(this.#clock());
     this.#schedule(
-      mindsTaskRecoveryDelayMs(
-        task.projection.preparation.actionId,
-        task.recoveryCycleOrdinal,
-      ),
+      untilAttentionMs > 0 && untilAttentionMs < backoffMs
+        ? Math.max(250, untilAttentionMs)
+        : backoffMs,
     );
   }
 
@@ -620,10 +708,18 @@ export class MindsTaskRunner {
       | 'BALANCE_BELOW_FLOOR'
       | 'HISTORY_SNAPSHOT_UNUSABLE',
   ): MindsTaskRunnerResult {
-    this.#authority.commitMindsTaskPreflightWaiting({
-      ...this.#controlInput(preparation),
-      reasonCode,
-    });
+    // Recording that we are waiting is bookkeeping; continuing to wait is the
+    // behaviour. A refused note must never end the retry cadence, and must
+    // never be reported as an unexplained Runner failure.
+    let noted = true;
+    try {
+      this.#authority.commitMindsTaskPreflightWaiting({
+        ...this.#controlInput(preparation),
+        reasonCode,
+      });
+    } catch {
+      noted = false;
+    }
     this.#schedule(
       mindsTaskPreflightRetryDelayMs(
         preparation.safetyPolicy.preflightRetryMs,
@@ -631,7 +727,12 @@ export class MindsTaskRunner {
         preparation.sendBy,
       ),
     );
-    return { disposition: 'preflight_waiting', reasonCode };
+    return noted
+      ? { disposition: 'preflight_waiting', reasonCode }
+      : {
+          disposition: 'transient_failure',
+          reasonCode: 'PREFLIGHT_WAITING_COMMIT_FAILED',
+        };
   }
 
   #block(

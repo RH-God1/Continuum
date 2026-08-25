@@ -345,6 +345,20 @@ export const prepareMindsTask = (
     );
   }
   const taskVariant = MindsTaskVariantSchema.parse(request.taskVariant);
+  // This variant cannot settle, so it must never be authorized. Preparation
+  // derives its `sourceEventId` deterministically (further down) for a source
+  // event that nothing ever writes, and settlement requires that row to exist
+  // ('validated extraction source is absent'). Authorizing it would spend real
+  // Cognition and then wedge the task at completion_unknown with no reachable
+  // terminal state. Refuse before any money can be committed; this reopens
+  // when the missing source_events write lands together with a test that
+  // proves settlement. See docs/LIMITATIONS.md #164.
+  if (taskVariant === 'capture.memory_extraction') {
+    return fail(
+      'PREPARATION_VARIANT_CANNOT_SETTLE',
+      'capture.memory_extraction has no source-event writer, so a paid task could never settle',
+    );
+  }
   const transportTask = transportTaskForVariant(taskVariant);
   const alias = `ctm-${sha256Utf8(workspaceId).slice(0, 20)}-${transportTask}`;
 

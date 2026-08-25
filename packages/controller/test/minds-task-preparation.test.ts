@@ -4,7 +4,6 @@ import type { GroundedSnapshot } from '@continuum/storage-sqlite';
 import { describe, expect, it } from 'vitest';
 
 import {
-  deterministicId,
   MindsTaskPrepareRequestSchema,
   prepareMindsTask,
 } from '../src/index.js';
@@ -169,7 +168,13 @@ const resultProtocols = {
 } as const;
 
 describe('deterministic Minds task preparation', () => {
-  it.each(variants)('prepares $taskVariant twice with byte-stable evidence', (request) => {
+  const preparableVariants = variants.filter(
+    (variant) => variant.taskVariant !== 'capture.memory_extraction',
+  );
+
+  it.each(preparableVariants)(
+    'prepares $taskVariant twice with byte-stable evidence',
+    (request) => {
     const input = {
       workspaceId: WORKSPACE,
       mindId: MIND,
@@ -244,30 +249,28 @@ describe('deterministic Minds task preparation', () => {
     ).toBe(false);
   });
 
-  it('gives capture output one deterministic source identity before the Provider runs', () => {
-    const preview = prepareMindsTask({
-      workspaceId: WORKSPACE,
-      mindId: MIND,
-      request: variants[0],
-      responseNonce: NONCE,
-      evaluatedAt: TIME,
-      authorityHead: HEAD,
-      snapshot,
-      conflictContext: null,
-      publicEvidence: null,
-    });
-    expect(preview.canonicalProviderRequest.privateInput).toMatchObject({
-      taskInput: {
-        rawText: variants[0].rawText,
-        sourceType: variants[0].sourceType,
-        scopePath: variants[0].scopePath,
-        sourceEventId: deterministicId(
-          'src',
-          'continuum.minds-task.capture.source.v1',
-          [WORKSPACE, REQUEST],
-        ),
-      },
-    });
+  it('refuses to prepare the capture variant, which could take money and never settle', () => {
+    // This test used to assert that preparation minted a deterministic
+    // `sourceEventId` for the capture task. That id names a source_events row
+    // nothing ever writes, and settlement requires the row to exist
+    // ('validated extraction source is absent'), so a paid capture task could
+    // only ever burn Cognition and wedge at completion_unknown. The old
+    // assertion pinned the trap; this one pins the refusal. It goes back to
+    // asserting a successful preparation when the missing source-event write
+    // lands with a settlement test — see docs/LIMITATIONS.md #164.
+    expect(() =>
+      prepareMindsTask({
+        workspaceId: WORKSPACE,
+        mindId: MIND,
+        request: variants[0],
+        responseNonce: NONCE,
+        evaluatedAt: TIME,
+        authorityHead: HEAD,
+        snapshot,
+        conflictContext: null,
+        publicEvidence: null,
+      }),
+    ).toThrow(/PREPARATION_VARIANT_CANNOT_SETTLE/u);
   });
 
   it('binds both exact conflict memories in the Provider allowlist and egress evidence', () => {

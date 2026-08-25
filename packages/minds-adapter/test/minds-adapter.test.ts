@@ -294,7 +294,6 @@ const followUp: FollowUpContext = {
     {
       protocol: 'continuum.commitment.v1',
       memoryId: MEMORY_ID,
-      dueAt: T1,
       completionStatus: 'open',
     },
   ],

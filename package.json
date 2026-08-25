@@ -13,6 +13,7 @@
     "check": "node scripts/check.ts",
     "desktop:build": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/build-desktop-app.ts",
     "desktop:install": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/build-desktop-app.ts --install \"$HOME/Desktop\"",
+    "desktop:doctor": "node scripts/verify-installed-launcher.ts --json",
     "docs:capabilities": "node scripts/generate-capability-docs.ts",
     "docs:capabilities:check": "node scripts/generate-capability-docs.ts --check",
     "docs:file-registry": "node scripts/generate-file-registry.ts",

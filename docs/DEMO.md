@@ -116,8 +116,9 @@ pnpm journal-anchor:bootstrap
 ## 停止与边界
 
 用 `Ctrl-C` 停止本地 API。不要把端口转发到局域网或互联网；当前没有远程认证、
-TLS、反向代理信任、常驻 Worker 或生产部署支持。真实 Minds 操作只允许通过
-`scripts/live-minds.ts` 的显式同意门禁执行，不属于本演示。
+TLS、反向代理信任、常驻 Worker 或生产部署支持。真实 Minds 操作有两条路径，都不属于本演示：操作员命令行
+`scripts/live-minds.ts`，以及网页的耐久任务两步授权（`/minds-tasks/prepare` →
+`confirm`，见 `docs/LIMITATIONS.md` 第 148 条）。
 
 ## 可验证智能体层（v6）
 

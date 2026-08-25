@@ -1,7 +1,7 @@
 # @continuum/storage-sqlite
 
 Continuum 的本地持久化权威层，使用 Node 24 内置 `node:sqlite`。当前状态：
-`SCHEMA_V11_SOURCE_INTEGRATED_LIVE_DB_REMAINS_V10`。
+`SCHEMA_V14_SOURCE_AND_LIVE_MIGRATED_20260814`。
 
 ## 权威与派生
 
@@ -19,7 +19,19 @@ Continuum 的本地持久化权威层，使用 Node 24 内置 `node:sqlite`。�
 - `mind_audit_events`、`grounded_receipts`、`gate_receipts`、
   `simulation_records`、`attention_events` 与 `rate_limit_consumptions` 是追加证据；
 - `continuum_instance` 保存不可变数据库实例身份；
-- `attention_items` 是从 Attention Event 重建的当前投影。
+- `attention_items` 是从 Attention Event 重建的当前投影；
+- v14 的耐久 Minds 任务权威是四张表：`minds_task_preparations`（不可变的已确认
+  Preparation）、`minds_task_control_events`（append-only 控制事件，含
+  pause/resume/check-once/preflight_waiting/attention_due 等单例约束）、
+  `minds_task_notification_events`（终态通知 outbox）与 `minds_operational_results`
+  （一次任务至多一条操作性结果，`authority_effect` 恒为 `none`，是所有者读回付费
+  回复的来源）；
+- 行动与智能体平面是 `action_events`／`action_state`／`outcome_observations`／
+  `impact_edges`／`agency_events`／`agency_records`；
+- `trust_lens_explanations`、`validated_extractions`、`delegation_uses`、
+  `minds_principal_bindings`、`workspace_operator_bindings`、
+  `journal_anchor_bindings` 各自是追加证据或绑定链。
+  完整表清单以 `src/schema.ts` 为准（当前 33 张表）；本节只解释职责归类。
 
 打开文件时执行 SQLite 完整性、Schema、全 Workspace 哈希链、Replay、投影、摘要、
 序列和双向配对校验。任何权威链、领域 Payload、审计／回执配对、实例或外部锚点
@@ -75,7 +87,8 @@ pnpm --filter @continuum/storage-sqlite build
 ```
 
 测试覆盖持久、重放、投影重建、事务回滚、Writer Lock、冲突准入、双向配对、
-Gate／Simulation／Attention 表不变量、可信限速、v3→v11 迁移、Workspace 隔离、
+Gate／Simulation／Attention 表不变量、可信限速、v3→v14 迁移（含 v13→v14 的四张
+耐久任务表）、Workspace 隔离、
 capability-bound 回执、锚点 bootstrap／reopen／尾部截断检测和同文件系统约束。
 Colophon 另覆盖多事件原子提交、append-only trigger/authorizer、Workspace 范围、
 投影重建、摘要篡改、序列断裂、Receipt 配对和 v9→v11 纯追加迁移；Seal 覆盖原子
@@ -86,5 +99,13 @@ Colophon 另覆盖多事件原子提交、append-only trigger/authorizer、Works
 生产持久卷和跨设备 WORM。恢复必须同时匹配主库实例与锚点，参见
 `BACKUP_POLICY.md`。
 
-本轮没有打开或迁移 `data/live/continuum.sqlite`；它仍是 v10。任何 live v10→v11
-迁移都必须作为单独批准的高风险动作，在成对主库/Anchor 恢复点后执行。
+`data/live/continuum.sqlite` 已于 2026-08-14 由所有者执行 `schema-migrate apply`
+从 v13 迁移到 v14（`migrated_and_verified`，Anchor 覆盖 all_authority_journals），
+见 `PROJECT_STRUCTURE.md` 与 `docs/adr/ADR-012` 的 2026-08-15 注。任何后续 live
+迁移仍必须作为单独批准的高风险动作，在成对主库/Anchor 恢复点之后执行。
+
+一次性的历史 `authority.legacy-impact-lineage.repair` 收据在开机校验时按**它自己
+记录的**主体复算（receipt sequence + 因果记录 id），并与修复事务写下的那条 Anchor
+checkpoint 对账——该 checkpoint 记录了收据整行的摘要，所以收据字节不是自证的。
+校验不再要求「全库只有一条成功 note 收据／两条 simulation 记录／日志头仍停在修复
+当时」：那三条会把所有者的正常使用判成完整性失败。

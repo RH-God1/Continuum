@@ -672,6 +672,54 @@ const createLegacyPair = (
 const fileHash = (path: string): string =>
   createHash('sha256').update(readFileSync(path)).digest('hex');
 
+/**
+ * Edits the Anchor the way an offline file editor could: the append-only
+ * triggers stop the running process, not someone with the file.
+ */
+const tamperAnchorCheckpoint = (
+  anchorPath: string,
+  checkpointSequence: number,
+  mutate: (headsJson: string) => string | null,
+): void => {
+  const anchor = new DatabaseSync(anchorPath);
+  try {
+    const triggers = (
+      anchor
+        .prepare(
+          `SELECT sql FROM sqlite_schema WHERE type = 'trigger'
+             AND name LIKE 'anchor_checkpoints_%'`,
+        )
+        .all() as { sql: string }[]
+    ).map((row) => row.sql);
+    anchor.exec(
+      `DROP TRIGGER anchor_checkpoints_no_update;
+       DROP TRIGGER anchor_checkpoints_no_delete;`,
+    );
+    const current = anchor
+      .prepare(
+        `SELECT heads_json FROM anchor_checkpoints WHERE checkpoint_sequence = ?`,
+      )
+      .get(checkpointSequence) as { heads_json: string } | undefined;
+    if (current === undefined) throw new Error('checkpoint absent in fixture');
+    const next = mutate(current.heads_json);
+    if (next === null) {
+      anchor
+        .prepare(`DELETE FROM anchor_checkpoints WHERE checkpoint_sequence = ?`)
+        .run(checkpointSequence);
+    } else {
+      anchor
+        .prepare(
+          `UPDATE anchor_checkpoints SET heads_json = ?
+           WHERE checkpoint_sequence = ?`,
+        )
+        .run(next, checkpointSequence);
+    }
+    for (const sql of triggers) anchor.exec(sql);
+  } finally {
+    anchor.close();
+  }
+};
+
 const insertRawEdge = (databasePath: string, edge: ImpactEdge): void => {
   const database = new DatabaseSync(databasePath);
   try {
@@ -698,6 +746,198 @@ const insertRawEdge = (databasePath: string, edge: ImpactEdge): void => {
   } finally {
     database.close();
   }
+};
+
+type OpenStore = ReturnType<typeof ContinuumSQLiteStore.open>;
+
+/**
+ * Ordinary use after the repair: the owner captures another note through the
+ * same store path the product uses. A verifier that re-derives the legacy
+ * subjects by scanning would now see two successful note receipts.
+ */
+const captureNoteAfterRepair = (
+  store: OpenStore,
+  seed: number,
+  at: string,
+): string => {
+  const rawText = `later ${String(seed)}\n\nKeep using the product.`;
+  const quote = 'Keep using the product.';
+  const source: SourceEvent = {
+    protocol: 'continuum.source-event.v1',
+    sourceEventId: id('src', seed),
+    workspaceId: WORKSPACE_ID,
+    sourceType: 'manual',
+    authorId: USER_ID,
+    rawText,
+    rawTextSha256: digest(rawText),
+    occurredAt: at,
+    createdAt: at,
+  };
+  const candidate: MemoryCandidate = {
+    type: 'decision',
+    subject: `later ${String(seed)}`,
+    canonicalClaim: quote,
+    conflictKey: `note.later.${String(seed)}`,
+    scopePath: '/',
+    epistemicMode: 'observed',
+    quote,
+    startOffset: rawText.indexOf(quote),
+    endOffset: rawText.indexOf(quote) + quote.length,
+    offsetUnit: 'utf16_code_unit',
+    rationale: 'owner note captured after the historical repair',
+  };
+  const proposed = materializeProposal({
+    memoryId: id('mem', seed + 1),
+    workspaceId: WORKSPACE_ID,
+    candidate,
+    createdAt: at,
+  });
+  const bound = bindEvidenceToMemory(proposed, source, candidate, {
+    memoryId: proposed.memoryId,
+    expectedVersion: proposed.version,
+    fromStatus: proposed.status,
+    toStatus: 'evidence_bound',
+    actor: { kind: 'controller', actorId: SERVICE_ID },
+    occurredAt: at,
+    supersededBy: null,
+  });
+  const pending = transitionMemory(bound.memory, {
+    memoryId: bound.memory.memoryId,
+    expectedVersion: bound.memory.version,
+    fromStatus: bound.memory.status,
+    toStatus: 'pending_review',
+    actor: { kind: 'controller', actorId: SERVICE_ID },
+    occurredAt: at,
+    supersededBy: null,
+  });
+  const events = [
+    appendInput(seed + 2, 'SOURCE_CAPTURED', at, { source }, USER_ID),
+    appendInput(seed + 3, 'MEMORY_PROPOSED', at, {
+      sourceEventId: source.sourceEventId,
+      memory: proposed,
+    }),
+    appendInput(seed + 4, 'EVIDENCE_BOUND', at, {
+      memory: bound.memory,
+      binding: bound.binding,
+    }),
+    appendInput(seed + 5, 'MEMORY_SUBMITTED_FOR_REVIEW', at, { memory: pending }),
+  ] as const;
+  const bundle = gateBundle({
+    value: seed,
+    capabilityId: 'memory.note.capture',
+    principal: humanPrincipal,
+    executionInput: {
+      kind: 'memory.note.capture',
+      requestId: id('req', seed),
+      subject: `later ${String(seed)}`,
+      claim: quote,
+      type: 'decision',
+      scopePath: '/',
+      note: 'owner note captured after the historical repair',
+      capturedBy: USER_ID,
+      at,
+    } as unknown as JsonValue,
+    cursor: store.getWorkspaceJournalHead(WORKSPACE_ID),
+    at,
+    outcome: 'confirmed_executed',
+    verdict: 'CONFIRM_REQUIRED',
+    eventIds: events.map((event) => event.eventId),
+    detail: `captured note ${proposed.memoryId}`,
+  });
+  store.commitDomainEventsWithGateReceipt({
+    events,
+    impactEdges: [
+      impactEdge({
+        proposalId: bundle.proposal.proposalId,
+        fromKind: 'memory',
+        fromId: proposed.memoryId,
+        toKind: 'source',
+        toId: source.sourceEventId,
+        edgeKind: 'derived_from',
+        key: 'manual-memory-source',
+        detail: 'the memory candidate is derived from this owner-authored source',
+        createdAt: at,
+      }),
+    ],
+    ...bundle,
+  });
+  return proposed.memoryId;
+};
+
+/**
+ * Ordinary Continue Work after the repair, citing the same historical memory
+ * the two legacy simulations cited. A verifier that counts simulation records
+ * would now see three.
+ */
+const simulateAfterRepair = (
+  store: OpenStore,
+  seed: number,
+  citedMemoryId: string,
+  at: string,
+): void => {
+  const simulationId = id('sim', seed);
+  const brief = `later simulation ${String(seed)}`;
+  const concepts = [0, 1, 2].map((conceptIndex) => ({
+    protocol: 'continuum.simulation-proposal.v1' as const,
+    title: `later concept ${String(conceptIndex)}`,
+    description: 'fixture concept after the historical repair',
+    respectsMemoryIds: conceptIndex === 0 ? [citedMemoryId] : [],
+    challengesMemoryIds: [],
+    constraintWarnings: [],
+    simulation: true as const,
+  }));
+  const bundle = gateBundle({
+    value: seed,
+    capabilityId: 'simulation.continue',
+    principal: servicePrincipal,
+    executionInput: {
+      kind: 'simulation.continue',
+      requestId: id('req', seed),
+      brief,
+      scopePath: '/',
+      provider: 'stub',
+      interactionId: null,
+      concepts,
+    } as unknown as JsonValue,
+    cursor: store.getWorkspaceJournalHead(WORKSPACE_ID),
+    at,
+    outcome: 'simulated',
+    verdict: 'SIMULATION_ONLY',
+    eventIds: [],
+    detail: `simulation ${simulationId}`,
+  });
+  const record: SimulationRecord = {
+    protocol: 'continuum.simulation-record.v1',
+    simulationId,
+    requestId: bundle.proposal.requestId,
+    proposalId: bundle.proposal.proposalId,
+    workspaceId: WORKSPACE_ID,
+    provider: 'stub',
+    principal: servicePrincipal,
+    brief,
+    scopePath: '/',
+    concepts,
+    interactionId: null,
+    createdAt: at,
+  };
+  store.commitSimulationRecord({
+    record,
+    impactEdges: [
+      impactEdge({
+        proposalId: bundle.proposal.proposalId,
+        fromKind: 'simulation',
+        fromId: simulationId,
+        toKind: 'memory',
+        toId: citedMemoryId,
+        edgeKind: 'depends_on',
+        key: 'simulation-memory',
+        detail: 'the simulation explicitly cited this active memory',
+        createdAt: at,
+      }),
+    ],
+    ...bundle,
+    completedAudit: null,
+  });
 };
 
 describe('explicit legacy impact-lineage repair', () => {
@@ -1370,6 +1610,166 @@ describe('explicit legacy impact-lineage repair', () => {
       bindingVersion: 2,
     });
     reopened.close();
+  });
+
+  it('keeps the historical repair authority valid after ordinary later notes and simulations', () => {
+    const fixture = createLegacyPair();
+    const inspection = inspectLegacyImpactLineageRepair({
+      databasePath: fixture.databasePath,
+      journalAnchorPath: fixture.anchorPath,
+      now: T4,
+    });
+    applyLegacyImpactLineageRepair({
+      databasePath: fixture.databasePath,
+      journalAnchorPath: fixture.anchorPath,
+      plan: inspection.plan,
+      confirmation: {
+        confirmedBy: USER_ID,
+        confirmedAt: T4,
+        planSha256: inspection.plan.planSha256,
+        presentationSha256: inspection.plan.presentationSha256,
+        preRepairPrimarySha256: inspection.plan.preRepairPrimarySha256,
+        preRepairAnchorSha256: inspection.plan.preRepairAnchorSha256,
+        preRepairAnchorCheckpointDigest:
+          inspection.plan.preRepairAnchorCheckpointDigest,
+      },
+      clock: () => T4,
+    });
+
+    // The database is now repaired and in ordinary daily use: two more notes
+    // and one more Continue Work simulation, all through the product's own
+    // store path. None of this touches the repaired legacy lineage.
+    const used = ContinuumSQLiteStore.open({
+      databasePath: fixture.databasePath,
+      journalAnchorPath: fixture.anchorPath,
+      clock: () => T5,
+    });
+    expect(used.status()).toMatchObject({
+      mode: 'READ_WRITE',
+      authorityIntegrity: 'verified',
+    });
+    captureNoteAfterRepair(used, 60, T5);
+    captureNoteAfterRepair(used, 80, T5);
+    simulateAfterRepair(used, 70, id('mem', 7), T5);
+    used.close();
+
+    const reopened = ContinuumSQLiteStore.open({
+      databasePath: fixture.databasePath,
+      journalAnchorPath: fixture.anchorPath,
+      clock: () => T5,
+    });
+    expect(reopened.status().issues).toEqual([]);
+    expect(reopened.status()).toMatchObject({
+      mode: 'READ_WRITE',
+      authorityIntegrity: 'verified',
+      impactEdgeCount: 6,
+    });
+    reopened.close();
+
+    expect(
+      inspectLegacyImpactLineageRepair({
+        databasePath: fixture.databasePath,
+        journalAnchorPath: fixture.anchorPath,
+        now: T5,
+      }),
+    ).toMatchObject({
+      classification: 'LEGACY_IMPACT_LINEAGE_REPAIR_ALREADY_APPLIED',
+      plan: { planSha256: inspection.plan.planSha256 },
+    });
+  });
+
+  it('binds the reserved receipt to the Anchor checkpoint that recorded its bytes', () => {
+    // The verifier reads its subjects out of the reserved receipt, so those
+    // bytes must not be self-attested. Every digest column in the row is
+    // recomputed from that same row, and once a later receipt lands the
+    // Anchor's {rows, tailDigest} pair stops covering it — the repair's own
+    // post-repair checkpoint is the only external record of the exact bytes.
+    const applied = (): {
+      readonly databasePath: string;
+      readonly anchorPath: string;
+      readonly postSequence: number;
+    } => {
+      const fixture = createLegacyPair();
+      const inspection = inspectLegacyImpactLineageRepair({
+        databasePath: fixture.databasePath,
+        journalAnchorPath: fixture.anchorPath,
+        now: T4,
+      });
+      applyLegacyImpactLineageRepair({
+        databasePath: fixture.databasePath,
+        journalAnchorPath: fixture.anchorPath,
+        plan: inspection.plan,
+        confirmation: {
+          confirmedBy: USER_ID,
+          confirmedAt: T4,
+          planSha256: inspection.plan.planSha256,
+          presentationSha256: inspection.plan.presentationSha256,
+          preRepairPrimarySha256: inspection.plan.preRepairPrimarySha256,
+          preRepairAnchorSha256: inspection.plan.preRepairAnchorSha256,
+          preRepairAnchorCheckpointDigest:
+            inspection.plan.preRepairAnchorCheckpointDigest,
+        },
+        clock: () => T4,
+      });
+      // Ordinary use afterwards, so the receipt is no longer the journal tail
+      // and the Anchor's tail digest no longer covers it.
+      const used = ContinuumSQLiteStore.open({
+        databasePath: fixture.databasePath,
+        journalAnchorPath: fixture.anchorPath,
+        clock: () => T5,
+      });
+      captureNoteAfterRepair(used, 120, T5);
+      used.close();
+      return {
+        databasePath: fixture.databasePath,
+        anchorPath: fixture.anchorPath,
+        postSequence: inspection.plan.preRepairAnchorCheckpointSequence + 1,
+      };
+    };
+
+    const missing = applied();
+    tamperAnchorCheckpoint(missing.anchorPath, missing.postSequence, () => null);
+    const withoutCheckpoint = ContinuumSQLiteStore.open({
+      databasePath: missing.databasePath,
+      journalAnchorPath: missing.anchorPath,
+      clock: () => T5,
+    });
+    expect(withoutCheckpoint.status()).toMatchObject({
+      mode: 'READ_ONLY_INTEGRITY_FAILURE',
+      authorityIntegrity: 'failed',
+    });
+    expect(withoutCheckpoint.status().issues.join('\n')).toMatch(
+      /no post-repair Anchor checkpoint/u,
+    );
+    withoutCheckpoint.close();
+
+    const rewritten = applied();
+    tamperAnchorCheckpoint(
+      rewritten.anchorPath,
+      rewritten.postSequence,
+      (headsJson) => {
+        // Exactly what a rewritten receipt row would look like from the
+        // Anchor's side: the recorded tail digest no longer matches the row.
+        const heads = JSON.parse(headsJson) as {
+          journals: { journal: string; tailDigest: string }[];
+        };
+        for (const entry of heads.journals) {
+          if (entry.journal === 'gate_receipts') {
+            entry.tailDigest = `sha256:${'0'.repeat(64)}`;
+          }
+        }
+        return JSON.stringify(heads);
+      },
+    );
+    const drifted = ContinuumSQLiteStore.open({
+      databasePath: rewritten.databasePath,
+      journalAnchorPath: rewritten.anchorPath,
+      clock: () => T5,
+    });
+    expect(drifted.status().issues.join('\n')).toMatch(
+      /do not match the Anchor checkpoint that recorded them/u,
+    );
+    drifted.close();
   });
 
   it('reopens repaired lineage when the cited memory was active then but is retracted now', () => {

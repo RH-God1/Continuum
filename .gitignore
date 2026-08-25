@@ -11,3 +11,7 @@ coverage/
 
 data/*
 !data/README.md
+
+# Historical live-probe evidence: raw bytes live only in external secure evidence
+# storage (see ARCHIVE_MANIFEST.md, EV-REQUEST-JSON-20260815); never committed.
+request.json

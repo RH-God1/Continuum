@@ -258,6 +258,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "apps/api/test/minds-task-routes.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "apps/api/test/runtime-security.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
@@ -4306,6 +4317,17 @@
       "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
     },
     {
+      "path": "scripts/verify-installed-launcher.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: verify-installed-launcher.ts",
+      "owner": "scripts",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
       "path": "scripts/verify-product-identity.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: verify-product-identity.ts",
@@ -4421,6 +4443,17 @@
       "purpose": "Executable verification for tests",
       "owner": "tests",
       "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17"
+    },
+    {
+      "path": "tests/installed-launcher-report.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "non-ignored-worktree",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",

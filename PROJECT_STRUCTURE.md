@@ -104,7 +104,9 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
   `schema-migrate apply`，`migrated_and_verified`，Anchor 覆盖 all_authority_journals）。
   它保留干净切换后经正常 ProposalGate Capture → 人工 Review → APPROVE 恢复的活动记忆、
   此后真实本地运行产生的 Simulation、Attention、Gate Receipt 与 Minds 审计，以及首个
-  durable Minds 任务的授权与 dispatch_expired 控制记录；不得用 `sqlite3` 直接修改业务表。
+  durable Minds 任务的授权与 dispatch_expired 控制记录，以及 2026-08-15 首次真实
+  付费投递的完整链（STARTED／COMPLETION_UNKNOWN／COMPLETED 审计、`settled_succeeded`
+  与一条 `minds_operational_results`）；不得用 `sqlite3` 直接修改业务表。
 - `data/live/live-identity.json`：live Workspace／User／Request 身份、匹配
   Anchor 路径与 API 端口的非秘密记录（桌面启动器的唯一配置来源）；不得放
   API Key。
@@ -115,6 +117,10 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
   Anchor：切换前 v12 对，精确哈希、大小与恢复方法见同目录 `ARCHIVE_MANIFEST.md`；只读、
   不参与当前运行，必须成对恢复。
 - `/Users/r/Backups/Continuum/...`：经 `BACKUP_MANIFEST.md` 登记的外部恢复点。
+- `/Users/r/Backups/Continuum/evidence/`：外部安全证据存储。当前保存 2026-08-15
+  首次付费投递探针的历史合成载荷（原仓库根部 `request.json`，`EV-REQUEST-JSON-20260815`，
+  0600，SHA `1b3794ba…`；精确登记见 `ARCHIVE_MANIFEST.md`）。原始字节永不提交、
+  永不打印；`.gitignore` 阻止其再次入库。
 
 停止服务后才能复制数据库。恢复必须先保留失败版本、按 Manifest 校验哈希，再运行
 `pnpm check` 与 `pnpm journal-anchor:verify`。禁止自动删除备份、live 数据或归档。

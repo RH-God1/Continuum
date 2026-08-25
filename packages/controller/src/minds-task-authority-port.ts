@@ -37,6 +37,7 @@ export const mindsTaskRunnerAuthorityFromStore = (
     store.commitMindsTaskDispatchBlocked(input),
   commitMindsTaskPreflightWaiting: (input) =>
     store.commitMindsTaskPreflightWaiting(input),
+  commitMindsTaskAttention: (input) => store.commitMindsTaskAttention(input),
   getMindsTaskProjection: (workspaceId, actionId) =>
     store.getMindsTaskProjection(workspaceId, actionId),
   commitInitialMindsTaskUnknown: (input) =>

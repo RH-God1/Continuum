@@ -1,6 +1,6 @@
 # Continuum Minds Protocol
 
-> status: HISTORICAL_LIVE_CONTRACT_VERIFIED; CURRENT_DURABLE_TASK_PATH_LANDED_FIRST_CANARY_EXPIRED_WITHOUT_SEND
+> status: HISTORICAL_LIVE_CONTRACT_VERIFIED; CURRENT_DURABLE_TASK_PATH_LANDED_FIRST_PAID_DELIVERY_LIVE_PATH_PROBED_20260815
 > reviewed_at: 2026-08-15
 > transport: 第一方 Adapter + 原生固定操作 Secret Broker（ADR-003、ADR-007）
 
@@ -64,7 +64,7 @@ POST /minds-tasks/prepare        零权威写入、零任务正文外发、零 C
                                  Mind 绑定、余额下限、nonce 未预存在
   -> 原子 STARTED                Action started + v2 STARTED 审计（含 pre-send
                                  history snapshot）在一个 SQLite/Anchor 事务内
-  -> 恰好一次 message.send       应用侧 at-most-once；任何异常进入
+  -> 至多一次 message.send       应用侧 at-most-once、可能为零；任何异常进入
                                  completion_unknown，永不自动重发
   -> GET-only 恢复               nonce 绑定的 history 归属（四页/16MiB 上限）；
                                  unknown -> reconciling -> unknown 循环由耐久

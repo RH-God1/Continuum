@@ -1058,6 +1058,19 @@ describe('Schema 14 Minds task authority foundation', () => {
         reasonCode: 'PREFLIGHT_UNAVAILABLE',
       }).disposition,
     ).toBe('already_committed');
+    // A preflight outage outlives one retry, so the next honest observation
+    // of the same fact arrives at a later clock reading. That is a replay of
+    // one durable fact, not identity drift — rejecting it threw out of the
+    // Runner as an unexplained failure and dropped the retry cadence.
+    expect(
+      store.commitMindsTaskPreflightWaiting({
+        workspaceId: preparation.workspaceId,
+        actionId: preparation.actionId,
+        actorId: SERVICE_ID,
+        occurredAt: '2026-08-12T00:00:50.000Z',
+        reasonCode: 'PREFLIGHT_UNAVAILABLE',
+      }).disposition,
+    ).toBe('already_committed');
     expect(() =>
       store.commitMindsTaskDispatchExpired({
         workspaceId: preparation.workspaceId,
@@ -1174,6 +1187,18 @@ describe('Schema 14 Minds task authority foundation', () => {
       preparation.workspaceId,
       preparation.actionId,
     )).toMatchObject({ paused: true, recoveryAutomation: 'paused' });
+    // A user command is still keyed by its requestId, and one request id
+    // means exactly one command: reusing the pause's key for a resume is
+    // drift. Relaxing the service-side replay check must not relax this.
+    expect(() =>
+      store.commitMindsTaskResume({
+        workspaceId: preparation.workspaceId,
+        actionId: preparation.actionId,
+        actorId: USER_ID,
+        requestId: prefixedId('req', 911),
+        occurredAt: '2026-08-12T00:00:21.000Z',
+      }),
+    ).toThrow(/identity drift/u);
     expect(
       store.commitMindsTaskResume({
         workspaceId: preparation.workspaceId,
@@ -1325,7 +1350,7 @@ describe('Schema 14 Minds task authority foundation', () => {
     expect(store.countCredentialWideAttemptedMindsSendsSince(CREATED_AT)).toBe(1);
   });
 
-  it('rechecks the persisted global spend circuit before starting a later task', () => {
+  it('rechecks the persisted spend circuit per seat before starting a later task', () => {
     const directory = taskDirectory();
     const store = openStore(join(directory, 'continuum.sqlite'));
     const safetyPolicy = {
@@ -1375,6 +1400,33 @@ describe('Schema 14 Minds task authority foundation', () => {
     expect(
       store.listMindsAuditRecordsForAction(second.workspaceId, second.actionId),
     ).toEqual([]);
+
+    // The circuit is a per-seat spend brake, not a kill switch for the whole
+    // install: another Mind's task must still be able to start. An unanswered
+    // paid task stays completion_unknown by design, so an instance-wide
+    // refusal would have had no reachable exit.
+    const otherSeat = confirmedPreparationFixture(1_100, {
+      mindId: '00000000-0000-4000-8000-0000000009f1',
+      confirmedAt: '2026-08-12T00:14:00.000Z',
+      sendBy: '2026-08-12T00:15:00.000Z',
+      safetyPolicy,
+    });
+    const otherBundle = confirmedAuthorizationBundleFixture(
+      store,
+      otherSeat,
+      1_110,
+    );
+    store.commitConfirmedMindsTaskAuthorization(otherBundle);
+    expect(
+      store.beginConfirmedMindsTaskAttempt(
+        confirmedMindsStartedBundleFixture(
+          otherSeat,
+          otherBundle,
+          1_120,
+          '2026-08-12T00:14:20.000Z',
+        ),
+      ).disposition,
+    ).toBe('committed');
   });
 
   it('finds an exact confirmed task by Workspace and request without creating an identity oracle', () => {
@@ -1460,6 +1512,121 @@ describe('Schema 14 Minds task authority foundation', () => {
         startedAudit: startedInput.startedAudit.record,
         recoveryCycleOrdinal: 0,
         projection: { actionState: 'started' },
+      },
+    });
+  });
+
+  it('rotates the recovery claim to the least-attempted paid task instead of starving the later one', () => {
+    // Two tasks are paid and unresolved at once. The claim used to order the
+    // recovery tier by preparation order alone, so every round went to the
+    // earlier task and the later one waited out the earlier task's entire
+    // recovery horizon (up to 24 hours) without a single GET. The tier now
+    // rotates by ascending reconciling count, preparation order as
+    // tie-break.
+    const directory = taskDirectory();
+    const store = openStore(join(directory, 'continuum.sqlite'));
+    const generous = (seed: number) => ({
+      ...confirmedPreparationFixture(seed).safetyPolicy,
+      maxAttemptedSendsPerWindow: 8,
+    });
+
+    const first = confirmedPreparationFixture(2_900, {
+      safetyPolicy: generous(2_900),
+    });
+    const firstBundle = confirmedAuthorizationBundleFixture(store, first, 2_910);
+    store.commitConfirmedMindsTaskAuthorization(firstBundle);
+    const firstStarted = confirmedMindsStartedBundleFixture(
+      first,
+      firstBundle,
+      2_920,
+    );
+    store.beginConfirmedMindsTaskAttempt(firstStarted);
+    const firstUnknown = unknownMindsSettlementFixture(
+      first,
+      firstBundle,
+      firstStarted,
+      2_930,
+    );
+    store.commitInitialMindsTaskUnknown({
+      actionId: first.actionId,
+      interactionId: firstStarted.startedAudit.interactionId,
+      unknownSettlementEvent: firstUnknown.event,
+      unknownAudit: firstUnknown.audit,
+    });
+
+    const second = confirmedPreparationFixture(2_940, {
+      safetyPolicy: generous(2_940),
+    });
+    const secondBundle = confirmedAuthorizationBundleFixture(
+      store,
+      second,
+      2_950,
+    );
+    store.commitConfirmedMindsTaskAuthorization(secondBundle);
+    const secondStarted = confirmedMindsStartedBundleFixture(
+      second,
+      secondBundle,
+      2_960,
+    );
+    store.beginConfirmedMindsTaskAttempt(secondStarted);
+    const secondUnknown = unknownMindsSettlementFixture(
+      second,
+      secondBundle,
+      secondStarted,
+      2_970,
+    );
+    store.commitInitialMindsTaskUnknown({
+      actionId: second.actionId,
+      interactionId: secondStarted.startedAudit.interactionId,
+      unknownSettlementEvent: secondUnknown.event,
+      unknownAudit: secondUnknown.audit,
+    });
+
+    // Zero rounds each: preparation order breaks the tie.
+    expect(store.claimNextMindsTask()).toMatchObject({
+      disposition: 'recover_only',
+      task: {
+        projection: { actionId: first.actionId },
+        recoveryCycleOrdinal: 0,
+      },
+    });
+
+    // The first task consumes its round; the claim must now rotate to the
+    // second task instead of handing the first task every wake.
+    expect(
+      store.beginMindsTaskReconciliation({
+        actionId: first.actionId,
+        reconcilingEvent: reconcilingMindsEventFixture(
+          first,
+          firstBundle,
+          2_980,
+        ),
+      }).disposition,
+    ).toBe('committed');
+    expect(store.claimNextMindsTask()).toMatchObject({
+      disposition: 'recover_only',
+      task: {
+        projection: { actionId: second.actionId },
+        recoveryCycleOrdinal: 0,
+      },
+    });
+
+    // One round each: back to preparation order.
+    expect(
+      store.beginMindsTaskReconciliation({
+        actionId: second.actionId,
+        reconcilingEvent: reconcilingMindsEventFixture(
+          second,
+          secondBundle,
+          2_990,
+        ),
+      }).disposition,
+    ).toBe('committed');
+    expect(store.claimNextMindsTask()).toMatchObject({
+      disposition: 'recover_only',
+      task: {
+        projection: { actionId: first.actionId },
+        recoveryCycleOrdinal: 1,
       },
     });
   });

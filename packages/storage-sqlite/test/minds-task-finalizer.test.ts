@@ -1228,7 +1228,6 @@ describe('Schema 14 Minds task settlement finalizers', () => {
       recoveryAutomation: 'terminal',
       paused: false,
       unread: true,
-      resultRef: null,
     });
     expect(settled.latestAudit).toMatchObject({
       phase: 'COMPLETED',
@@ -1250,6 +1249,42 @@ describe('Schema 14 Minds task settlement finalizers', () => {
       createdAt: candidate.settledEvent.occurredAt,
     });
     expect(stored!.answer).toEqual(groundedAnswerResult());
+
+    // The owner's read-back. This assertion block used to read
+    // `resultRef: null`, which pinned the defect instead of the requirement:
+    // grounded recall settles into grounded_receipts, the reader decides from
+    // resultRef whether a read-back exists at all, and nothing in the product
+    // ever selected answer_json — so a paid answer sitting in the database was
+    // reported to the owner as "no result".
+    expect(settled.resultRef).toEqual({
+      kind: 'grounded_answer',
+      id: stored!.receipt.receiptId,
+    });
+    const readBack = store.getMindsTaskGroundedResultByActionId(
+      preparation.workspaceId,
+      preparation.actionId,
+    );
+    expect(readBack).not.toBeNull();
+    expect(readBack!.record).toMatchObject({
+      protocol: 'continuum.minds-task-grounded-result-view.v1',
+      resultId: stored!.receipt.receiptId,
+      actionId: preparation.actionId,
+      taskVariant: 'conversation.grounded_recall',
+      resultKind: 'grounded_answer',
+      authorityEffect: 'none',
+      interactionId: started.startedAudit.interactionId,
+      answerOrigin: 'mind',
+    });
+    // The bytes handed back are the stored answer verbatim, not a summary.
+    expect(readBack!.record.result).toEqual(groundedAnswerResult());
+    // The operational path stays empty for this variant: the two readers are
+    // disjoint, so the route's fallback can never double-answer.
+    expect(
+      store.getMindsOperationalResultByActionId(
+        preparation.workspaceId,
+        preparation.actionId,
+      ),
+    ).toBeNull();
 
     // Terminal notification causality: the enqueue cites the settled event.
     const enqueue = terminalEnqueueRow(databasePath, preparation.actionId);
@@ -1290,6 +1325,18 @@ describe('Schema 14 Minds task settlement finalizers', () => {
     expect(
       reopened.getGroundedReceiptByRequestId(preparation.requestId),
     ).toEqual(stored);
+    // Restart is where a read path that only existed in memory would vanish:
+    // the read-back is rebuilt from the reopened database, not carried over.
+    expect(projectionOf(reopened, preparation).resultRef).toEqual({
+      kind: 'grounded_answer',
+      id: stored!.receipt.receiptId,
+    });
+    expect(
+      reopened.getMindsTaskGroundedResultByActionId(
+        preparation.workspaceId,
+        preparation.actionId,
+      ),
+    ).toEqual(readBack);
   });
 
   it('settles a reconciled candidate whose settlement carries reconciled: true', () => {
@@ -1500,6 +1547,20 @@ describe('Schema 14 Minds task settlement finalizers', () => {
           preparation.actionId,
         ),
       ).toBe(1);
+      // A resultRef only proves a result exists. This is the owner's read
+      // path for the bytes they actually paid for.
+      expect(
+        store.getMindsOperationalResultByActionId(
+          WORKSPACE_ID,
+          preparation.actionId,
+        )?.record,
+      ).toMatchObject({
+        actionId: preparation.actionId,
+        taskVariant: variant,
+        resultKind: 'non_authoritative_output',
+        authorityEffect: 'none',
+        result,
+      });
       settledActions.push(preparation.actionId);
     }
 
@@ -1510,6 +1571,10 @@ describe('Schema 14 Minds task settlement finalizers', () => {
       expect(
         reopened.getMindsTaskProjection(WORKSPACE_ID, actionId)?.actionState,
       ).toBe('settled_succeeded');
+      expect(
+        reopened.getMindsOperationalResultByActionId(WORKSPACE_ID, actionId)
+          ?.record.result,
+      ).toBeDefined();
     }
   });
 

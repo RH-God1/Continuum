@@ -1457,7 +1457,9 @@ Keychain ACL 新批准次数                   0（本轮未重建 Broker）
 
 - 耗尽有界重试后仍诚实落 `COMPLETION_UNKNOWN`；280s 付费等待预算不变，传输完全
   中断时现在会吸收到该上限才上抛（发送后钱已付出，为有意取舍）。
-- 结算仍只支持 `explanation` 任务。
+- 结算已覆盖八个 task variant 的领域写入路径；截至 2026-08-15 只有
+  `probe.native_recall` 在真实付费通道上结算过一次（`docs/LIMITATIONS.md` 第 158
+  条），其余变体仅有本地与 fake-provider 证据。
 - Broker 的 `validISO8601` 仍拒绝小数秒，应在本来就需要重建 Broker 的轮次中放宽。
 - 每次调用级扣费归因仍不成立（bucket 按日聚合且异步入账）。
 - `settle-unknown` 的 history 读未接入新的有界重试（操作者驱动、可重复执行）。

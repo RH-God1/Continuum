@@ -737,3 +737,129 @@
      `data/live/*.sqlite(-wal/-shm)` 的**内容**豁免断名扫描：文件与目录
      **名**仍全量强制，`live-identity.json` 等配置文件的内容也仍全量
      强制（回归用例已钉住豁免边界的两侧）。
+160. **Commitment 只有「在册」，没有生命周期；本轮删掉了它做不到的承诺，没有补上
+     状态机。** `commitment` 是记忆的一种 type，不是独立实体。合同里的 `dueAt`
+     从未被任何代码写入、也从未被任何代码读取，注意力规则
+     `attention.commitment-open` 对每一条 `status=active && type=commitment` 的
+     记忆都发卡，与日期无关——网页文案却宣称「到期未闭合」。`COMMITMENT_COMPLETED`
+     是一个完整声明的领域事件（事件枚举、payload schema、actor 校验、投影分支）
+     却**零写入方**，而且它的投影分支本身就是刻意的 no-op；`cancelled` 连事件类型
+     都没有。本轮做了两件事：网页文案改为如实表述（在册未闭合，本版本不记录到期
+     时间），并把 `CommitmentSchema` 收窄——删除 `dueAt`（从未写入，删除无损）与
+     `snoozed`（它重复了注意力卡上**已经实现且持久化**的暂缓机制，那是卡的状态，
+     不是承诺的状态）。**仍未实现：完成与取消。** 代价已经查清：不需要 SQL 迁移，
+     也不需要新表（`memory_events.event_type` 只由 Zod 约束，且已有
+     `memory_events_workspace_type` 索引可直接派生闭合），需要的是新增
+     `COMMITMENT_CANCELLED` 事件类型、两个人工确认的写入方、gate 能力、API 与网页
+     表面。这属于产品决策而非缺陷修复，并且有一个时间窗：在第一条闭合事件写入
+     之前收窄合同是免费的，写入之后 DTO 形状就冻结进只追加日志。等所有者决定。
+161. **Minds 5 分钟注意力阈值已接通；15 分钟熔断的**耐久事件**仍未接通，但本轮把
+     那条闸门的作用域修正为「按座席」。** 更正上一版本此条的表述：
+     `circuitOpenAfterMs` **并非死值**——`evaluateMindsTaskSafety` 在每次 Confirm
+     时都会读它，并按 (Workspace, Mind) 拒绝新的付费任务；真正没有生产写入方的，
+     只是耐久的 `circuit_opened` 控制事件。本轮修正的是与它配套的那条闸门：
+     `beginConfirmedMindsTaskAttempt` 里的复核查询原本**不带任何参数**，只要全库
+     任何一条非终态动作带着 `circuit_opened`，就拒绝**整台机器**上的所有任务进入
+     STARTED；而一条无人回应的付费任务按设计会永远停在 `completion_unknown`，
+     所以那条拒绝没有可达的解除路径。现在该查询按 (Workspace, Mind) 限定，与
+     Confirm 时的评估同尺度，并有回归用例钉住「A 座席熔断不影响 B 座席」。
+     写出第一条 `circuit_opened` 仍是所有者决定：它会让这条闸门第一次真正生效，
+     且触发后的解除仍依赖该动作到达终态。
+     另一项本轮**未**修复、需如实披露的限制：注意力通知只在任务被 claim 时才写，
+     而 `claimNextMindsTask` 每轮只返回一条任务且没有到期时间过滤，所以两条同时
+     未决的付费任务里，较早那条会持续被选中，较晚那条的 5 分钟通知可能长期不发。
+     阈值瞬时是确定性的（由耐久 STARTED 推导），被延迟的是投递，不是记录。
+     **（2026-08-16 更正：上一版本把后果说小了。）** 复核了两处代码后确认：
+     `#runClaim` 每次唤醒只处理**一条** claim，而 `claimNextMindsTask` 的排序是
+     「先恢复后派发，再按 `preparation_sequence` 升序」并返回第一条命中——因此被
+     压住的不只是那条通知，而是较晚任务的**整个 GET-only 恢复循环**：它一个恢复
+     周期也拿不到，已经付过钱的回复就一直不会从 history 取回。上界是较早那条任务
+     的恢复窗口：一旦它耗尽，`recoveryAutomation === 'exhausted'` 会让 claim 直接
+     `continue` 跳过它，较晚那条才开始被处理；所以这是「最长约一个恢复地平线
+     （当前 24 小时）的停摆」，不是永久饿死。修法本身是一个产品选择而非纯缺陷
+     修复——要先决定多条未决付费任务之间谁优先被追钱：最小改动是在 claim 的
+     recovery 候选之间按已发生的 `reconciling` 次数升序（再以
+     `preparation_sequence` 破平）轮转，这样 A 跑完一轮后 B 必然接上；代价是
+     单条任务的退避节奏不再连续。该改动落在花钱路径的调度上，且当前没有任何
+     多任务并发的真实付费证据可供验证，因此留给所有者决定，不在本轮静默更改。
+162. **正式构建／安装的分类闸门仍未接入构建链；接入前必须由所有者先处置
+     `request.json`，且今天会有两个阻断项而不是一个。** `scripts/lib/product-identity.ts`
+     把仓库根部未登记文件判为 `QUARANTINE / MANDATORY_CATCH_ALL`，按策略应阻断
+     build/install/release/authority_decision。核查后比上一版本记录的更糟：唯一的
+     npm 入口 `product-identity:verify` 跑的是 `--operation audit`，而 `audit`
+     根本不在可阻断操作集合里，`--check` 参数被解析后从未被读取——也就是说这条
+     闸门在产品里**没有任何会真正执行的调用方**。真正接入后今天会阻断两处：
+     (1) 根部的 `request.json`（222 字节的探针载荷，`probe.native_recall` 的
+     requestId／问题／`NO_VERIFIED_MEMORY_INJECTED`，无凭据、无个人内容，从未提交
+     进 git，任何代码都不读它）；(2) `apps/desktop/dist/Continuum.app` 的记录
+     因工作树已变动而 `SOURCE_WORKTREE_DRIFT`。
+     **2026-08-25 更新（RC1-W1.2）：阻断项 (1) 已处置。** 所有者经 RC1 工作单决定
+     采用外部安全证据存储（而非早前设想的仓库内
+     `archive/2026-08-15-live-probe-request/`）：原始字节已按 0600 外移至
+     `/Users/r/Backups/Continuum/evidence/`，在目标位置以 SHA-256
+     `1b3794ba…d054` 逐字节复验后才从工作树移除，`.gitignore` 阻止再次入库，
+     精确登记见 `ARCHIVE_MANIFEST.md`（`EV-REQUEST-JSON-20260815`，分类
+     `REQUIRES_EXTERNAL_SECURE_EVIDENCE_STORAGE`，用途 historical synthetic
+     probe evidence）。原始字节永不提交、永不打印。阻断项 (2) 与「分类闸门
+     无真实调用方」的缺陷本身仍未解决。
+163. **已安装的桌面 App 现在可以被检查了，但仍无法证明「正在运行的进程」就是当前
+     构建。** 本轮新增只读的 `pnpm desktop:doctor`（`scripts/verify-installed-launcher.ts`），
+     它对 `$HOME/Desktop/Continuum.app` 报告 ABSENT／PAYLOAD_MATCHES_CURRENT_BUILD／
+     PAYLOAD_DIVERGED／PROVENANCE_STALE 等结论，并**永远以 0 退出**：安装态属于
+     所有者的机器状态，不是仓库的合规项，把它做成会红的门会让 `pnpm check` 长期
+     红着而不再有人读。载重字段是**载荷等值**（Info.plist／launcher／PkgInfo 的
+     SHA-256 与构建证据记录逐一比较），因为 `sourceCommit`／`sourceWorktreeState`
+     在构建后第一次编辑工作树就会过期，而载荷等值不会。仍然成立的限制：没有任何
+     运行时组件读取 `ContinuumBuildIdentity.json`，`/api/status` 也只暴露一个随机
+     实例 token，所以常驻进程仍不能自证它跑的是哪一次构建；两个 App 均未正式签名。
+164. **`capture.memory_extraction`在真实付费通道上无法结算，本轮改为在准备阶段直接
+     拒绝，而不是留着让它烧钱。** 准备阶段用
+     `deterministicId('src','continuum.minds-task.capture.source.v1',[workspaceId,requestId])`
+     为这次抽取**凭空推导**一个 `sourceEventId`，但没有任何代码把对应的
+     `source_events` 行写进库；结算时
+     `#saveValidatedExtractionInTransaction` 第一件事就是
+     `#sourceById(sourceEventId)`，找不到就以「validated extraction source is
+     absent」在结算事务里硬失败。也就是说：钱已经花出去，任务却永远停在
+     `completion_unknown`，且没有可达的终态。现在 `prepareMindsTask` 对该变体直接
+     返回稳定码 `PREPARATION_VARIANT_CANNOT_SETTLE`，在任何授权与消费之前拒绝。
+     两个原本断言「准备成功并给出确定性 source 身份」的用例已改为断言这条拒绝，
+     并在注释里写明它们钉住的是陷阱而不是需求。**解除条件**：补上缺失的
+     `source_events` 写入（由所有者提供的 rawText 生成，且必须与准备阶段推导的
+     id 一致），并配一个真正走完结算的 store 用例；在那之前该变体对 CLI 与网页
+     一律不可用。~~同轮复核的其余七个变体中，`conversation.grounded_recall`
+     结算进 `grounded_receipts`、`creation.continue_work` 结算进
+     `simulation_records`，两者都不写 `minds_operational_results`，因此本轮新增的
+     「查看回复」读回路径对它们不适用。~~ **该表述把缺陷说成了设计，见第 165 条。**
+
+## 付费结果读回补齐后的边界（2026-08-16，`CONTINUUM-ADVERSARIAL-REAUDIT-20260816`）
+
+165. **`conversation.grounded_recall` 的付费回答此前在整个产品里没有任何读回方；
+     第 164 条把它记成「读回路径不适用」，那是把缺陷写成了设计。** 该变体结算进
+     `grounded_receipts`，回答原文就存在 `answer_json` 列里，但：`resultRef` 只查
+     `minds_operational_results`，所以投影恒为 `null`、网页恒不显示「查看回复」；
+     `GET /minds-tasks/:actionId/result` 只读同一张表，因此对它必然
+     `MINDS_TASK_RESULT_NOT_FOUND`；全仓库唯一读取该列的
+     `packages/controller/src/grounded-recall.ts` 只被 `index.ts` 导出，没有任何
+     路由、脚本或页面调用它。也就是说所有者付了钱，回答躺在库里，产品的每一个
+     表面都告诉他「没有结果」——与 P0-2 同一类缺陷，且与
+     `getMindsOperationalResultByActionId` 自己的注释（「只给状态徽章而不给字节
+     就是没有交付」）直接矛盾。**本轮修复**：新增
+     `getMindsTaskGroundedResultByActionId`（按 workspace + preparation.requestId
+     命中 `grounded_receipts`，request_id 在该表唯一），投影的 `resultRef` 在
+     operational 落空且变体为 grounded recall 时回落到
+     `{kind:'grounded_answer', id:receiptId}`，`/result` 路由按「operational 优先、
+     grounded 兜底」应答。读回信封 `continuum.minds-task-grounded-result-view.v1`
+     刻意沿用 operational 记录的字段名，因此网页一行未改即可渲染；
+     `authorityEffect` 仍为 `none`（收据本身是权威记录，回答不批准任何记忆）。
+     回归证据：finalizer 用例原本断言 `resultRef: null`——那条断言钉住的是缺陷，
+     已改为断言可读回，并加上重开数据库后仍可读回；路由层新增「兜底命中」与
+     「operational 命中时不触发兜底」两个用例。**仍未验证**：该变体从未在真实付费
+     通道上跑过（第 158 条：只有 `probe.native_recall` 达到 LIVE_PATH_PROBED），
+     因此读回路径的证据止于真实 SQLite 上的真实结算与重开，不含真实付费投递。
+     `creation.continue_work` 不在此列：它结算进 `simulation_records`，而
+     `/simulations` 与网页 `renderSimulations` 一直可读，不是无声吞掉。
+166. **`live-minds.ts capture-once` 此前把所有者指向一条必然被拒的路径。**
+     `paidPathMoved('capture-once','capture.memory_extraction')` 打印的是常规
+     「改用 `task` 子命令，结果会出现在收件箱」话术，而第 164 条已让该变体在
+     准备阶段稳定拒绝（`PREPARATION_VARIANT_CANNOT_SETTLE`）。现在该出口改为
+     `paid_path_unavailable`，直接给出拒绝码与解除条件，不再给一份走不通的配方。

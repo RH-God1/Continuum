@@ -901,21 +901,69 @@ const gateIdentity = (gate: ParsedGateRow): GateAuthorityIdentity => ({
   executionInputSha256: gate.executionInputSha256,
 });
 
-const deriveRelationships = (
-  database: DatabaseSync,
+const SIMULATION_RECORD_COLUMNS = `simulation_sequence, simulation_id, request_id, proposal_id,
+              workspace_id, provider, principal_kind, principal_id,
+              brief_sha256, interaction_id, record_json, record_digest,
+              created_at`;
+
+const recordedIdentity = (
+  source: LegacyImpactLineageRelationshipSource,
+): GateAuthorityIdentity => ({
+  receiptSequence: source.receiptSequence,
+  proposalId: source.proposalId,
+  proposalSha256: source.proposalSha256,
+  decisionId: source.decisionId,
+  decisionSha256: source.decisionSha256,
+  receiptSha256: source.receiptSha256,
+  executionInputSha256: source.executionInputSha256,
+});
+
+const assertRecordedGateIdentity = (
+  gate: ParsedGateRow,
+  identity: GateAuthorityIdentity,
+  label: string,
+): void => {
+  if (
+    canonicalJson(gateIdentity(gate) as unknown as JsonValue) !==
+    canonicalJson(identity as unknown as JsonValue)
+  ) {
+    fail(`recorded ${label} authority receipt drifted from its recorded identity`);
+  }
+};
+
+const recordedGate = (
   gates: readonly ParsedGateRow[],
-): readonly LegacyImpactLineageRelationship[] => {
-  const noteGates = gates.filter(
-    (gate) =>
-      gate.proposal.capabilityId === 'memory.note.capture' &&
-      gate.receipt.outcome === 'confirmed_executed',
+  source: LegacyImpactLineageRelationshipSource,
+  label: string,
+): ParsedGateRow => {
+  const gate = gates.find(
+    (candidate) => candidate.receiptSequence === source.receiptSequence,
   );
-  if (noteGates.length !== 1) {
+  if (gate === undefined) {
     return fail(
-      `exact legacy plan requires one successful note receipt, found ${String(noteGates.length)}`,
+      `recorded ${label} authority receipt ${String(source.receiptSequence)} is absent`,
     );
   }
-  const note = noteGates[0]!;
+  assertRecordedGateIdentity(gate, recordedIdentity(source), label);
+  return gate;
+};
+
+interface LegacyNoteSubject {
+  readonly relationship: LegacyImpactLineageRelationship;
+  readonly memoryId: string;
+  readonly workspaceId: string;
+}
+
+/**
+ * Recomputes the manual-candidate relationship carried by one note receipt.
+ * The caller chooses the gate; every value returned here is read back from
+ * live rows, so a receipt that recorded this relationship can be compared
+ * against it rather than trusted.
+ */
+const noteRelationship = (
+  database: DatabaseSync,
+  note: ParsedGateRow,
+): LegacyNoteSubject => {
   const detail = /^captured note (mem_[0-9a-f-]+)$/u.exec(note.receipt.detail ?? '');
   if (detail === null || note.receipt.eventIds.length !== 4) {
     return fail('legacy note receipt does not name its exact four-event transition');
@@ -999,8 +1047,8 @@ const deriveRelationships = (
     proposalId: note.proposal.proposalId,
     createdAt: note.receipt.completedAt,
   });
-  const relationships: LegacyImpactLineageRelationship[] = [
-    {
+  return {
+    relationship: {
       edge: noteEdge,
       source: {
         ...gateIdentity(note),
@@ -1009,14 +1057,182 @@ const deriveRelationships = (
         causalRecordSha256: noteCausalDigest,
       },
     },
-  ];
+    memoryId,
+    workspaceId: note.proposal.workspaceId,
+  };
+};
 
+/**
+ * Recomputes one simulation relationship from its stored record row.
+ *
+ * `expectedSequence` is asserted only while planning the legacy repair, where
+ * the two historical records are the entire subject of the plan. A verifier
+ * resolving already-recorded subjects must tolerate later simulations sitting
+ * after them in the same table, and pins its record by identity instead.
+ */
+const simulationRelationship = (parts: {
+  readonly gates: readonly ParsedGateRow[];
+  readonly row: SQLiteRow;
+  readonly memoryId: string;
+  readonly workspaceId: string;
+  readonly events: readonly MemoryEventSnapshot[];
+  readonly label: string;
+  readonly expectedSequence: number | null;
+  readonly pinnedIdentity: GateAuthorityIdentity | null;
+}): LegacyImpactLineageRelationship => {
+  const { row, label } = parts;
+  if (
+    parts.expectedSequence !== null &&
+    rowNumber(row, 'simulation_sequence') !== parts.expectedSequence
+  ) {
+    return fail(`simulation sequence is not contiguous at ${label}`);
+  }
+  const raw = rowString(row, 'record_json');
+  const record = SimulationRecordSchema.parse(
+    parseJson(raw, `simulation record ${label}`),
+  );
+  const recordDigest = sha256CanonicalJson(record);
+  if (
+    canonicalJson(record as unknown as JsonValue) !== raw ||
+    recordDigest !== rowString(row, 'record_digest') ||
+    record.simulationId !== rowString(row, 'simulation_id') ||
+    record.requestId !== rowString(row, 'request_id') ||
+    record.proposalId !== rowString(row, 'proposal_id') ||
+    record.workspaceId !== rowString(row, 'workspace_id') ||
+    record.provider !== rowString(row, 'provider') ||
+    record.principal.kind !== rowString(row, 'principal_kind') ||
+    record.principal.principalId !== rowString(row, 'principal_id') ||
+    sha256CanonicalJson(record.brief) !== rowString(row, 'brief_sha256') ||
+    (row['interaction_id'] ?? null) !== record.interactionId ||
+    record.createdAt !== rowString(row, 'created_at') ||
+    record.workspaceId !== parts.workspaceId
+  ) {
+    return fail(`simulation record ${label} is inconsistent`);
+  }
+  const gate = parts.gates.find(
+    (candidate) =>
+      candidate.proposal.proposalId === record.proposalId &&
+      candidate.proposal.capabilityId === 'simulation.continue' &&
+      ['simulated', 'executed', 'confirmed_executed'].includes(
+        candidate.receipt.outcome,
+      ),
+  );
+  if (
+    gate === undefined ||
+    gate.proposal.requestId !== record.requestId ||
+    gate.proposal.workspaceId !== record.workspaceId
+  ) {
+    return fail(`simulation ${record.simulationId} lacks its exact dispatch receipt`);
+  }
+  if (parts.pinnedIdentity !== null) {
+    assertRecordedGateIdentity(
+      gate,
+      parts.pinnedIdentity,
+      `simulation ${record.simulationId}`,
+    );
+  }
+  const cited = [
+    ...new Set(
+      record.concepts.flatMap((concept) => [
+        ...concept.respectsMemoryIds,
+        ...concept.challengesMemoryIds,
+      ]),
+    ),
+  ].sort();
+  if (cited.length !== 1 || cited[0] !== parts.memoryId) {
+    return fail(`simulation ${record.simulationId} does not cite the exact legacy memory`);
+  }
+  // This is intentionally historical-time validation. The current
+  // projection may be retracted later without invalidating what the
+  // simulation actually cited when it was created.
+  if (memoryStatusAt(parts.events, parts.memoryId, record.createdAt) !== 'active') {
+    return fail(
+      `simulation ${record.simulationId} did not cite an active memory at its historical creation time`,
+    );
+  }
+  return {
+    edge: ImpactEdgeSchema.parse({
+      protocol: 'continuum.impact-edge.v1',
+      impactEdgeId: deterministicId('ime', 'continuum.impact-edge.v1', [
+        record.proposalId,
+        'simulation-memory',
+        record.simulationId,
+        parts.memoryId,
+      ]),
+      workspaceId: record.workspaceId,
+      from: { kind: 'simulation', id: record.simulationId },
+      to: { kind: 'memory', id: parts.memoryId },
+      edgeKind: 'depends_on',
+      detail: 'the simulation explicitly cited this active memory',
+      proposalId: record.proposalId,
+      createdAt: record.createdAt,
+    }),
+    source: {
+      ...gateIdentity(gate),
+      authorityKind: 'simulation_record',
+      causalRecordId: record.simulationId,
+      causalRecordSha256: recordDigest,
+    },
+  };
+};
+
+const assertSimulationSequenceContiguous = (database: DatabaseSync): void => {
+  const row = database
+    .prepare(
+      `SELECT COUNT(*) AS row_count,
+              COALESCE(MAX(simulation_sequence), 0) AS highest
+       FROM simulation_records`,
+    )
+    .get() as SQLiteRow;
+  if (rowNumber(row, 'row_count') !== rowNumber(row, 'highest')) {
+    fail('simulation record sequence is not contiguous');
+  }
+};
+
+const assertOneWorkspaceTriple = (
+  relationships: readonly LegacyImpactLineageRelationship[],
+): readonly LegacyImpactLineageRelationship[] => {
+  const workspaceIds = new Set(relationships.map(({ edge }) => edge.workspaceId));
+  if (workspaceIds.size !== 1 || relationships.length !== 3) {
+    return fail('legacy plan is not one Workspace with exactly three relationships');
+  }
+  // Three entries is not three edges. A recorded plan naming the same
+  // simulation twice would resolve to two identical relationships, and the
+  // edge presence check — which matches each expected edge against the same
+  // row — would then report a two-edge database as fully repaired.
+  const edgeIds = new Set(relationships.map(({ edge }) => edge.impactEdgeId));
+  const causalIds = new Set(
+    relationships.map(({ source }) => source.causalRecordId),
+  );
+  if (edgeIds.size !== 3 || causalIds.size !== 3) {
+    return fail('legacy plan names the same relationship more than once');
+  }
+  return relationships;
+};
+
+/**
+ * Planner derivation, for a database that has not been repaired yet. Here the
+ * exact legacy shape — one confirmed note capture, two simulation records —
+ * is the subject being planned, so anything else is genuinely ambiguous.
+ */
+const deriveRelationships = (
+  database: DatabaseSync,
+  gates: readonly ParsedGateRow[],
+): readonly LegacyImpactLineageRelationship[] => {
+  const noteGates = gates.filter(
+    (gate) =>
+      gate.proposal.capabilityId === 'memory.note.capture' &&
+      gate.receipt.outcome === 'confirmed_executed',
+  );
+  if (noteGates.length !== 1) {
+    return fail(
+      `exact legacy plan requires one successful note receipt, found ${String(noteGates.length)}`,
+    );
+  }
+  const subject = noteRelationship(database, noteGates[0]!);
   const simulations = database
     .prepare(
-      `SELECT simulation_sequence, simulation_id, request_id, proposal_id,
-              workspace_id, provider, principal_kind, principal_id,
-              brief_sha256, interaction_id, record_json, record_digest,
-              created_at
+      `SELECT ${SIMULATION_RECORD_COLUMNS}
        FROM simulation_records ORDER BY simulation_sequence`,
     )
     .all() as SQLiteRow[];
@@ -1025,98 +1241,114 @@ const deriveRelationships = (
       `exact legacy plan requires two simulation records, found ${String(simulations.length)}`,
     );
   }
-  const events = memoryEvents(database, note.proposal.workspaceId);
-  for (const [index, row] of simulations.entries()) {
-    if (rowNumber(row, 'simulation_sequence') !== index + 1) {
-      return fail(`simulation sequence is not contiguous at ${String(index + 1)}`);
-    }
-    const raw = rowString(row, 'record_json');
-    const record = SimulationRecordSchema.parse(
-      parseJson(raw, `simulation record ${String(index + 1)}`),
-    );
-    const recordDigest = sha256CanonicalJson(record);
-    if (
-      canonicalJson(record as unknown as JsonValue) !== raw ||
-      recordDigest !== rowString(row, 'record_digest') ||
-      record.simulationId !== rowString(row, 'simulation_id') ||
-      record.requestId !== rowString(row, 'request_id') ||
-      record.proposalId !== rowString(row, 'proposal_id') ||
-      record.workspaceId !== rowString(row, 'workspace_id') ||
-      record.provider !== rowString(row, 'provider') ||
-      record.principal.kind !== rowString(row, 'principal_kind') ||
-      record.principal.principalId !== rowString(row, 'principal_id') ||
-      sha256CanonicalJson(record.brief) !== rowString(row, 'brief_sha256') ||
-      (row['interaction_id'] ?? null) !== record.interactionId ||
-      record.createdAt !== rowString(row, 'created_at') ||
-      record.workspaceId !== note.proposal.workspaceId
-    ) {
-      return fail(`simulation record ${String(index + 1)} is inconsistent`);
-    }
-    const gate = gates.find(
-      (candidate) =>
-        candidate.proposal.proposalId === record.proposalId &&
-        candidate.proposal.capabilityId === 'simulation.continue' &&
-        ['simulated', 'executed', 'confirmed_executed'].includes(
-          candidate.receipt.outcome,
-        ),
-    );
-    if (
-      gate === undefined ||
-      gate.proposal.requestId !== record.requestId ||
-      gate.proposal.workspaceId !== record.workspaceId
-    ) {
-      return fail(`simulation ${record.simulationId} lacks its exact dispatch receipt`);
-    }
-    const cited = [
-      ...new Set(
-        record.concepts.flatMap((concept) => [
-          ...concept.respectsMemoryIds,
-          ...concept.challengesMemoryIds,
-        ]),
-      ),
-    ].sort();
-    if (cited.length !== 1 || cited[0] !== memoryId) {
-      return fail(`simulation ${record.simulationId} does not cite the exact legacy memory`);
-    }
-    // This is intentionally historical-time validation. The current
-    // projection may be retracted later without invalidating what the
-    // simulation actually cited when it was created.
-    if (memoryStatusAt(events, memoryId, record.createdAt) !== 'active') {
-      return fail(
-        `simulation ${record.simulationId} did not cite an active memory at its historical creation time`,
-      );
-    }
-    relationships.push({
-      edge: ImpactEdgeSchema.parse({
-        protocol: 'continuum.impact-edge.v1',
-        impactEdgeId: deterministicId('ime', 'continuum.impact-edge.v1', [
-          record.proposalId,
-          'simulation-memory',
-          record.simulationId,
-          memoryId,
-        ]),
-        workspaceId: record.workspaceId,
-        from: { kind: 'simulation', id: record.simulationId },
-        to: { kind: 'memory', id: memoryId },
-        edgeKind: 'depends_on',
-        detail: 'the simulation explicitly cited this active memory',
-        proposalId: record.proposalId,
-        createdAt: record.createdAt,
+  const events = memoryEvents(database, subject.workspaceId);
+  return assertOneWorkspaceTriple([
+    subject.relationship,
+    ...simulations.map((row, index) =>
+      simulationRelationship({
+        gates,
+        row,
+        memoryId: subject.memoryId,
+        workspaceId: subject.workspaceId,
+        events,
+        label: String(index + 1),
+        expectedSequence: index + 1,
+        pinnedIdentity: null,
       }),
-      source: {
-        ...gateIdentity(gate),
-        authorityKind: 'simulation_record',
-        causalRecordId: record.simulationId,
-        causalRecordSha256: recordDigest,
-      },
-    });
-  }
-  const workspaceIds = new Set(relationships.map(({ edge }) => edge.workspaceId));
-  if (workspaceIds.size !== 1 || relationships.length !== 3) {
-    return fail('legacy plan is not one Workspace with exactly three relationships');
-  }
-  return relationships;
+    ),
+  ]);
 };
+
+/**
+ * Verifier resolution, for a database whose reserved repair receipt already
+ * exists. The receipt names its three subjects by receipt sequence and causal
+ * record id, so the answer must not depend on how much the owner has used the
+ * product since: capturing a second note or running a third simulation is
+ * normal use, not lineage drift. The recorded ids only select rows; every
+ * value is recomputed from live rows and compared against the receipt by
+ * `validateAppliedRepairReceiptPrimary`.
+ */
+const resolveRecordedRelationships = (
+  database: DatabaseSync,
+  gates: readonly ParsedGateRow[],
+  recorded: readonly LegacyImpactLineageRelationship[],
+): readonly LegacyImpactLineageRelationship[] => {
+  const noteEntries = recorded.filter(
+    ({ source }) => source.authorityKind === 'manual_candidate_receipt',
+  );
+  const simulationEntries = recorded.filter(
+    ({ source }) => source.authorityKind === 'simulation_record',
+  );
+  if (
+    recorded.length !== 3 ||
+    noteEntries.length !== 1 ||
+    simulationEntries.length !== 2
+  ) {
+    return fail(
+      'recorded legacy plan is not one note receipt and two simulation records',
+    );
+  }
+  const noteGate = recordedGate(gates, noteEntries[0]!.source, 'note');
+  if (
+    noteGate.proposal.capabilityId !== 'memory.note.capture' ||
+    noteGate.receipt.outcome !== 'confirmed_executed'
+  ) {
+    return fail('recorded legacy note receipt is not a successful note capture');
+  }
+  const subject = noteRelationship(database, noteGate);
+  const events = memoryEvents(database, subject.workspaceId);
+  // The planner asserted simulation_sequence contiguity while walking the
+  // whole table; resolving by id would otherwise stop looking at the table at
+  // all, and the read-only inspect path has no other contiguity check.
+  assertSimulationSequenceContiguous(database);
+  return assertOneWorkspaceTriple(
+    recorded.map((entry) => {
+      if (entry.source.authorityKind === 'manual_candidate_receipt') {
+        return subject.relationship;
+      }
+      const row = database
+        .prepare(
+          `SELECT ${SIMULATION_RECORD_COLUMNS}
+           FROM simulation_records WHERE simulation_id = ?`,
+        )
+        .get(entry.source.causalRecordId) as SQLiteRow | undefined;
+      if (row === undefined) {
+        return fail(
+          `recorded simulation ${entry.source.causalRecordId} is absent`,
+        );
+      }
+      return simulationRelationship({
+        gates,
+        row,
+        memoryId: subject.memoryId,
+        workspaceId: subject.workspaceId,
+        events,
+        label: entry.source.causalRecordId,
+        expectedSequence: null,
+        pinnedIdentity: recordedIdentity(entry.source),
+      });
+    }),
+  );
+};
+
+/**
+ * The relationships a verifier must compare against: recorded subjects once
+ * the reserved receipt exists, freshly derived ones before that.
+ */
+const relationshipsUnderVerification = (
+  database: DatabaseSync,
+  gates: readonly ParsedGateRow[],
+  reserved: ParsedGateRow | undefined,
+): readonly LegacyImpactLineageRelationship[] =>
+  reserved === undefined
+    ? deriveRelationships(database, gates)
+    : resolveRecordedRelationships(
+        database,
+        gates,
+        LegacyImpactLineageRepairExecutionInputSchema.parse(
+          reserved.executionInput,
+        ).relationships,
+      );
 
 const sameEdge = (left: ImpactEdge, right: ImpactEdge): boolean =>
   canonicalJson(left as unknown as JsonValue) ===
@@ -1280,6 +1512,51 @@ const planFromExecutionInput = (
   return plan;
 };
 
+interface ProjectionCursor {
+  readonly workspaceId: string;
+  readonly sequence: number;
+  readonly digest: string;
+}
+
+/**
+ * The journal cursor the repair actually ran at.
+ *
+ * The repair appends no memory events, so its recorded cursor is the head at
+ * the moment it ran — not the head for all time. Ordinary use extends the
+ * journal past it. So this asserts the recorded cursor really was a head of
+ * this Workspace's chain (its sequence carries exactly that digest, or the
+ * journal was empty), instead of asserting that the owner never wrote again.
+ */
+const historicalCursorAtRepair = (
+  database: DatabaseSync,
+  workspaceId: string,
+  recorded: ProjectionCursor,
+): ProjectionCursor => {
+  if (recorded.workspaceId !== workspaceId) {
+    return fail('reserved repair receipt cursor crosses its Workspace');
+  }
+  if (recorded.sequence === 0) {
+    if (recorded.digest !== GENESIS_DIGEST) {
+      return fail('reserved repair receipt cursor is not a historical journal head');
+    }
+    return { workspaceId, sequence: 0, digest: GENESIS_DIGEST };
+  }
+  const row = database
+    .prepare(
+      `SELECT digest FROM memory_events
+       WHERE workspace_id = ? AND sequence = ?`,
+    )
+    .get(workspaceId, recorded.sequence) as SQLiteRow | undefined;
+  if (row === undefined || rowString(row, 'digest') !== recorded.digest) {
+    return fail('reserved repair receipt cursor is not a historical journal head');
+  }
+  return {
+    workspaceId,
+    sequence: recorded.sequence,
+    digest: recorded.digest,
+  };
+};
+
 const validateAppliedRepairReceiptPrimary = (parts: {
   readonly gate: ParsedGateRow;
   readonly database: DatabaseSync;
@@ -1353,24 +1630,11 @@ const validateAppliedRepairReceiptPrimary = (parts: {
     'continuum.legacy-impact-lineage-repair.request.v1',
     [execution.databaseInstanceId, execution.planSha256],
   );
-  const head = parts.database
-    .prepare(
-      `SELECT sequence, digest FROM memory_events
-       WHERE workspace_id = ? ORDER BY sequence DESC LIMIT 1`,
-    )
-    .get(execution.workspaceId) as SQLiteRow | undefined;
-  const expectedCursor =
-    head === undefined
-      ? {
-          workspaceId: execution.workspaceId,
-          sequence: 0,
-          digest: GENESIS_DIGEST,
-        }
-      : {
-          workspaceId: execution.workspaceId,
-          sequence: rowNumber(head, 'sequence'),
-          digest: rowString(head, 'digest'),
-        };
+  const expectedCursor = historicalCursorAtRepair(
+    parts.database,
+    execution.workspaceId,
+    parts.gate.proposal.basedOnProjectionCursor,
+  );
   const memoryId = execution.relationships.find(
     ({ edge }) => edge.from.kind === 'memory',
   )?.edge.from.id;
@@ -1409,26 +1673,82 @@ const validateAppliedRepairReceiptPrimary = (parts: {
   return plan;
 };
 
-const verifyAppliedRepairAnchorReference = (
-  anchor: DatabaseSync,
-  plan: LegacyImpactLineageRepairPlan,
-  attached = false,
-): void => {
-  const checkpointTable = attached
-    ? 'journal_anchor.anchor_checkpoints'
-    : 'anchor_checkpoints';
-  const priorCheckpoint = anchor
-    .prepare(
-      `SELECT heads_digest FROM ${checkpointTable}
-       WHERE checkpoint_sequence = ?`,
-    )
-    .get(plan.preRepairAnchorCheckpointSequence) as SQLiteRow | undefined;
+/**
+ * Binds the reserved receipt's own bytes to the external Anchor.
+ *
+ * The verifier reads its subjects out of that receipt, so the receipt must not
+ * be self-authenticating: every digest column in a gate_receipts row is
+ * recomputed from the same row, and once later receipts land, the Anchor's
+ * per-journal {rows, tailDigest} pair no longer covers it either. Anyone who
+ * could edit the file could then re-point the repair at subjects the owner
+ * created later — whose edges already exist — and every other check would
+ * still pass.
+ *
+ * The repair already wrote the proof: its own transaction appended the next
+ * Anchor checkpoint, and that immutable checkpoint hashes the whole reserved
+ * receipt row as the gate_receipts tail. Reading it back turns those bytes
+ * from self-attested into externally anchored.
+ */
+const verifyAppliedRepairAnchorReference = (parts: {
+  readonly anchor: DatabaseSync;
+  readonly database: DatabaseSync;
+  readonly plan: LegacyImpactLineageRepairPlan;
+  readonly attached?: boolean;
+}): void => {
+  const checkpointTable =
+    parts.attached === true
+      ? 'journal_anchor.anchor_checkpoints'
+      : 'anchor_checkpoints';
+  const checkpointAt = (sequence: number): SQLiteRow | undefined =>
+    parts.anchor
+      .prepare(
+        `SELECT heads_json, heads_digest FROM ${checkpointTable}
+         WHERE checkpoint_sequence = ?`,
+      )
+      .get(sequence) as SQLiteRow | undefined;
+  const priorCheckpoint = checkpointAt(
+    parts.plan.preRepairAnchorCheckpointSequence,
+  );
   if (
     priorCheckpoint === undefined ||
     rowString(priorCheckpoint, 'heads_digest') !==
-      plan.preRepairAnchorCheckpointDigest
+      parts.plan.preRepairAnchorCheckpointDigest
   ) {
     fail('reserved repair receipt does not bind an existing pre-repair checkpoint');
+  }
+  const postCheckpoint = checkpointAt(
+    parts.plan.preRepairAnchorCheckpointSequence + 1,
+  );
+  if (postCheckpoint === undefined) {
+    fail('reserved repair receipt has no post-repair Anchor checkpoint');
+    return;
+  }
+  const heads = parseJson(
+    rowString(postCheckpoint, 'heads_json'),
+    'post-repair Anchor checkpoint',
+  ) as { readonly journals?: readonly unknown[] };
+  const journal = (heads.journals ?? []).find(
+    (entry) =>
+      entry !== null &&
+      typeof entry === 'object' &&
+      (entry as { journal?: unknown }).journal === 'gate_receipts',
+  ) as { readonly rows?: unknown; readonly tailDigest?: unknown } | undefined;
+  if (journal === undefined) {
+    return fail('post-repair Anchor checkpoint does not cover gate_receipts');
+  }
+  const reserved = parts.database
+    .prepare(
+      `SELECT * FROM gate_receipts WHERE capability_id = ?`,
+    )
+    .get(LEGACY_IMPACT_LINEAGE_REPAIR_CAPABILITY) as SQLiteRow | undefined;
+  if (reserved === undefined) {
+    return fail('reserved repair receipt vanished between checks');
+  }
+  if (
+    journal.tailDigest !== sha256CanonicalJson(reserved as unknown as JsonValue) ||
+    journal.rows !== rowNumber(reserved, 'receipt_sequence')
+  ) {
+    fail('reserved repair receipt bytes do not match the Anchor checkpoint that recorded them');
   }
 };
 
@@ -1455,7 +1775,9 @@ const reservedRepairReceiptCount = (database: DatabaseSync): number =>
 /**
  * Open-time primary authority verifier for the reserved offline capability.
  * No reserved receipt means no work; an existing one must be the sole exact
- * receipt for the sole exact legacy plan and all three canonical edges.
+ * receipt for the exact legacy plan it recorded and all three canonical edges.
+ * The subjects come from that receipt, so ordinary use after the repair — more
+ * notes, more simulations — cannot turn a repaired database into a failed one.
  */
 export const verifyLegacyImpactLineageRepairPrimaryAuthority = (
   database: DatabaseSync,
@@ -1471,7 +1793,11 @@ export const verifyLegacyImpactLineageRepairPrimaryAuthority = (
   if (reserved.length !== 1) {
     fail(`exact repaired state requires one reserved receipt, found ${String(reserved.length)}`);
   }
-  const relationships = deriveRelationships(database, gates);
+  const relationships = relationshipsUnderVerification(
+    database,
+    gates,
+    reserved[0]!,
+  );
   if (inspectTargetEdges(database, relationships) !== 'present') {
     fail('reserved repair receipt exists without all three canonical edges');
   }
@@ -1498,7 +1824,12 @@ export const verifyLegacyImpactLineageRepairAnchorAuthority = (
     gate.executionInput,
   );
   const plan = planFromExecutionInput(execution);
-  verifyAppliedRepairAnchorReference(databaseWithAttachedAnchor, plan, true);
+  verifyAppliedRepairAnchorReference({
+    anchor: databaseWithAttachedAnchor,
+    database: databaseWithAttachedAnchor,
+    plan,
+    attached: true,
+  });
 };
 
 /**
@@ -1534,11 +1865,29 @@ export const inspectLegacyImpactLineageRepair = (
     const anchorSha256 = fileSha256(journalAnchorPath);
     const pair = verifyMatchedV13V4Pair(database, anchor);
     const gates = parseGateRows(database);
-    const relationships = deriveRelationships(database, gates);
-    const workspaceId = relationships[0]?.edge.workspaceId ?? fail('legacy plan is empty');
-    const noteGate = gates.find(
-      (gate) => gate.proposal.capabilityId === 'memory.note.capture',
+    const reservedReceipts = gates.filter(
+      (gate) => gate.proposal.capabilityId === LEGACY_IMPACT_LINEAGE_REPAIR_CAPABILITY,
     );
+    if (reservedReceipts.length > 1) {
+      return fail(
+        `exact repaired state requires one reserved receipt, found ${String(reservedReceipts.length)}`,
+      );
+    }
+    const relationships = relationshipsUnderVerification(
+      database,
+      gates,
+      reservedReceipts[0],
+    );
+    const workspaceId = relationships[0]?.edge.workspaceId ?? fail('legacy plan is empty');
+    const noteSource = relationships.find(
+      ({ source }) => source.authorityKind === 'manual_candidate_receipt',
+    )?.source;
+    const noteGate =
+      noteSource === undefined
+        ? undefined
+        : gates.find(
+            (gate) => gate.receiptSequence === noteSource.receiptSequence,
+          );
     if (noteGate === undefined) {
       return fail('legacy lineage source has no note capture receipt');
     }
@@ -1555,9 +1904,6 @@ export const inspectLegacyImpactLineageRepair = (
       );
     }
     const state = inspectTargetEdges(database, relationships);
-    const reservedReceipts = gates.filter(
-      (gate) => gate.proposal.capabilityId === LEGACY_IMPACT_LINEAGE_REPAIR_CAPABILITY,
-    );
     if (state === 'missing' && reservedReceipts.length !== 0) {
       return fail('repair receipt exists while one or more required edges are absent');
     }
@@ -1583,7 +1929,9 @@ export const inspectLegacyImpactLineageRepair = (
             primarySha256,
             anchorSha256,
           });
-    if (state === 'present') verifyAppliedRepairAnchorReference(anchor, plan);
+    if (state === 'present') {
+      verifyAppliedRepairAnchorReference({ anchor, database, plan });
+    }
     return {
       classification:
         state === 'missing'

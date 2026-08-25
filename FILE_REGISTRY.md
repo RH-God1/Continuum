@@ -2,7 +2,7 @@
 
 > current_task: CONTINUUM-MINDS-RELIABLE-TASK-PLAN-20260812
 > generated: false
-> current_pre_mutation_backup: CONTINUUM-ADAPTER-POLL-HARDENING-PRESPEND-20260812-023648-f67abf17
+> current_pre_mutation_backup: CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1
 > severance_note: ADR-004（2026-08-06）全面切断——原以前身命名的内核包更名为 `packages/memory-kernel`；全部来源证据与对照验证器已整束外移出仓库（archive_id `SEV-BUNDLE-20260806`，绝对路径与校验见 `ARCHIVE_MANIFEST.md`），仓库工作树不再含任何前身名称文件，不参与任何验证或运行时。
 
 `backup_reference` 指向首次核心修改前逐文件验证的外部基线。该恢复点位于
@@ -685,3 +685,12 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `docs/project-map/file-registry.json` | generated registry | 登记 Git tracked 与未忽略正式文件，包括 ADR 与五份计划文档 | 同上 | generator／filesystem／本文件 backup pointer | structure gate | yes | generator only | GENERATED_PENDING_CHECK | current external pointer + Git HEAD `841fcc3` |
 | `FILE_REGISTRY.md` | registry | 更新当前任务指针并登记本轮全部正式文件与恢复边界 | 同上 | actual task diff | completion report | no | yes | CURRENT_PENDING_GATE | current external pointer + Git HEAD `841fcc3` |
 | `docs/STATUS.md` | generated evidence projection | 通过 `CI=true corepack pnpm status:generate` 更新为当前 `841fcc3`、372 paths 与 801/801；不作为新任务能力证据 | 同上 | complete root gate transcript／generator | metadata gate／readers | yes | generator only | ROOT_GATE_PASS_CURRENT | current external pointer + Git HEAD `841fcc3` |
+
+## RC1 基线保全（2026-08-25 · RC1-W1.2 / W1.3，工作单 `CLAUDE_CODE_WORK_ORDER.md` Rev 2.1）
+
+| path | type | purpose | created_or_modified_by_task | dependencies | called_by | generated | editable | status | backup_reference |
+|---|---|---|---|---|---|---|---|---|---|
+| `request.json`（已外移，不在树内） | historical evidence | 2026-08-15 `probe.native_recall` 首次付费投递探针的历史合成载荷；原始字节只存于外部安全证据存储，永不提交、永不打印 | RC1-W1.2 | 无（无代码读取） | 无 | no | no（externalized） | `REQUIRES_EXTERNAL_SECURE_EVIDENCE_STORAGE` | `EV-REQUEST-JSON-20260815`（见 `ARCHIVE_MANIFEST.md`；SHA `1b3794ba…`，0600） |
+| `.gitignore` | config | 新增 `request.json` 条目，阻止历史探针载荷再次入库 | RC1-W1.2 | Git | Git/tools | no | yes | active | EV-REQUEST-JSON-20260815 |
+| `ARCHIVE_MANIFEST.md` | registry | 新增 `EV-REQUEST-JSON-20260815` 外部证据登记 | RC1-W1.2 | BACKUP_POLICY.md | restore work | no | yes | active | 同上 |
+| `AGENTS.md` | policy | 修正第 16 与 44 行两处已失效的仓库内 ADR-004 归档路径为外部归档束绝对路径（`SEV-BUNDLE-20260806`；所有者批准，2026-08-25）；事实清单所记 `AGENTS.md:18` 实为第 16 行，已作勘误记录 | RC1-W1.3 | ARCHIVE_MANIFEST.md | all work | no | owner-approved changes only | active | Git HEAD `4bf0dd4` |

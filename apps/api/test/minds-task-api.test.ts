@@ -168,6 +168,23 @@ describe('durable Minds task HTTP API', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.task.preparation.canonicalProviderRequest.privateInput)
       .toBeDefined();
+    // The owner's result route exists before a result does, and distinguishes
+    // "this task has no result yet" from "no such task" instead of returning
+    // an empty success for either.
+    const missingResult = await get(
+      base,
+      ws(WORKSPACE, `/minds-tasks/${confirmed.body.actionId}/result`),
+    );
+    expect(missingResult.status).toBe(404);
+    expect(missingResult.body).toMatchObject({
+      error: 'MINDS_TASK_RESULT_NOT_FOUND',
+    });
+    const unknownTask = await get(
+      base,
+      ws(WORKSPACE, `/minds-tasks/${id('acn', 299)}/result`),
+    );
+    expect(unknownTask.status).toBe(404);
+    expect(unknownTask.body).toMatchObject({ error: 'MINDS_TASK_NOT_FOUND' });
     await vi.waitFor(() => expect(wake).toHaveBeenCalledOnce());
   });
 

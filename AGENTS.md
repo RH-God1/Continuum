@@ -13,7 +13,7 @@
 - [用户决定 2026-08-06] 全面切断：不存在"来源项目"、"抽取通道"或"对照上游"。`packages/memory-kernel` 是 Continuum 的第一方代码，无上游身份。
 - 运行时代码、配置、脚本与测试中不得出现被切断前身的名字；`pnpm check` 内的 `verify:boundary` 以 `no_severed_predecessor_name` 不变量强制执行（唯一豁免：封存在历史事件摘要链内的冻结线格式字面量，见 ADR-004）。
 - Continuum 正式文件不得通过绝对路径、相对路径、符号链接、Git Submodule、`file:`/`link:` 依赖或运行时文件读取到达任何外部仓库。
-- 切断前的来源证据（抽取审计、基线收据、适配日志）已按不可删除原则整体归档于 `archive/2026-08-06-severance/`，仅供所有者查阅，不属于产品文档，不参与任何验证。
+- 切断前的来源证据（抽取审计、基线收据、适配日志）已按不可删除原则整束外移至外部归档 `/Users/r/Backups/Continuum/continuum-severance-archive（Archive）__20260806-213109__ADR-004__b504e4b5/`（archive_id `SEV-BUNDLE-20260806`，精确登记见 `ARCHIVE_MANIFEST.md`），仅供所有者查阅，不属于产品文档，不参与任何验证。
 
 ## 2. 冻结实施顺序
 
@@ -41,7 +41,7 @@
 ## 3. 第一方代码原则（取代原抽取证据条款）
 
 - ADR-004 之后不存在抽取通道：`packages/memory-kernel` 与其余全部代码同为 Continuum 第一方代码，接受同一套测试、审阅与登记纪律（`FILE_REGISTRY.md`）。
-- 历史抽取证据整体归档于 `archive/2026-08-06-severance/docs-provenance/`，不再维护、不再引用、不参与验证。
+- 历史抽取证据整束外移于外部归档 `/Users/r/Backups/Continuum/continuum-severance-archive（Archive）__20260806-213109__ADR-004__b504e4b5/`（束内 `2026-08-06-severance/docs-provenance/`，见 `ARCHIVE_MANIFEST.md`），不再维护、不再引用、不参与验证。
 
 ## 4. 真实性与权威性
 
