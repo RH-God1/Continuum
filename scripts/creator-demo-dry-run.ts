@@ -14,7 +14,16 @@
  *   → Session B settles → result + egress receipt via the resolver
  *   → credits data: both contributions + the correction's influence
  *
- * Prints a machine-readable C3 receipt and exits non-zero on any failed beat.
+ * `--scene 2` (R3 §7 W4) runs the autonomy arc instead: the seed adds the
+ * human's standing authorizations, the delegation grant and a constraint that
+ * forbids autonomous preparation on the newsletter scope; after Session A
+ * settles the follow-up preparer fires at the derived due time and prepares
+ * the X thread from CURRENT authority (the correction recorded after the
+ * authorization is in the agent's manifest); the human confirms the agent's
+ * challenge (Session B); the newsletter follow-up is REFUSED by the gate;
+ * a full restart proves every follow-up state is derived. Zero spend.
+ *
+ * Prints a machine-readable receipt and exits non-zero on any failed beat.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync } from 'node:fs';
@@ -67,6 +76,13 @@ const check = (condition: boolean, name: string, detail: string): void => {
 };
 
 const port = 8791;
+const SCENE = process.argv.includes('--scene')
+  ? Number(process.argv[process.argv.indexOf('--scene') + 1])
+  : 1;
+if (SCENE !== 1 && SCENE !== 2) {
+  console.error(JSON.stringify({ outcome: 'creator_dry_run_usage', scenes: [1, 2] }));
+  process.exit(2);
+}
 const BASE = `http://127.0.0.1:${String(port)}`;
 const WS = `${BASE}/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}`;
 
@@ -101,6 +117,8 @@ const startInstance = async (dataRoot: string): Promise<ChildProcess> => {
       dataRoot,
       '--port',
       String(port),
+      // Scene 2: a visible grace (the "clock advances" beat) and a fast poll.
+      ...(SCENE === 2 ? ['--followup-grace-ms', '3000', '--followup-poll-ms', '300'] : []),
     ],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
@@ -261,6 +279,178 @@ const recordCorrection = async (): Promise<void> => {
   );
 };
 
+const waitForFollowUp = async (
+  platform: string,
+  statuses: readonly string[],
+  timeoutMs: number,
+): Promise<any> => {
+  const deadline = Date.now() + timeoutMs;
+  let last: any = null;
+  while (Date.now() < deadline) {
+    const card = await cardByPlatform(platform);
+    last = card?.followUp ?? null;
+    if (last !== null && statuses.includes(String(last.status))) return card;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+  }
+  check(false, `followup_${platform}`, `follow-up never reached ${statuses.join('|')} (last ${JSON.stringify(last)})`);
+  throw new Error('unreachable');
+};
+
+const finishWithResult = async (
+  sessionBTaskId: string,
+  settledB: any,
+  linkedin: any,
+): Promise<void> => {
+  const result = await http(
+    'GET',
+    `/minds-tasks/${encodeURIComponent(sessionBTaskId)}/result`,
+  );
+  check(
+    result.status === 200 &&
+      result.payload.result.resultKind === 'simulation' &&
+      result.payload.result.result.concepts.length === 3,
+    'result_via_resolver',
+    'settled X-thread draft read back through the actionId resolver',
+  );
+  const egressBindings = settledB.preparation.selectedMemoryBindings as readonly any[];
+  const correctionEgressed = egressBindings.length;
+  check(
+    correctionEgressed > 0 &&
+      String(settledB.preparation.payloadSha256).startsWith('sha256:'),
+    'egress_receipt',
+    `egress receipt: produced from exactly ${String(correctionEgressed)} memories (versions + hashes bound), payloadSha256 present`,
+  );
+  const ancestry = buildAncestry(
+    await fetchAncestryViews(BASE, WORKSPACE_ID, sessionBTaskId),
+  );
+  const ancestryText = renderAncestry(ancestry);
+  check(
+    ancestry.context.bindings.length === correctionEgressed &&
+      ancestry.context.payloadSha256 === String(settledB.preparation.payloadSha256) &&
+      ancestryText.includes(ancestry.context.payloadSha256) &&
+      ancestry.gate?.outcome === 'confirmed_executed' &&
+      ancestry.gate?.principalKind === 'human' &&
+      ancestry.settlement !== null &&
+      ancestry.intent?.advancedBy?.simulationId === linkedin.settlement.simulationId &&
+      ancestry.seat.simulated === true,
+    'ancestry_command',
+    `one-command ancestry: ${String(ancestry.context.bindings.length)} memories bound, gate ${String(ancestry.gate?.outcome)} by ${String(ancestry.gate?.principalKind)}, ${String(ancestry.neverLeft.length)} never left, seat disclosed as simulated`,
+  );
+};
+
+/** Scene 2 — autonomy with confirm + refusal (R3 §7 W4), zero spend. */
+const sceneTwo = async (input: {
+  readonly instance: ChildProcess;
+  readonly runRoot: string;
+  readonly linkedin: any;
+  readonly sessionA: { readonly taskId: string; readonly prepared: any };
+}): Promise<void> => {
+  let instance = input.instance;
+  let xThread = await cardByPlatform('x_thread');
+  check(
+    xThread?.followUp?.status === 'scheduled' &&
+      typeof xThread.followUp.dueAt === 'string' &&
+      xThread.followUp.authorization?.state === 'authorized',
+    'followup_scheduled',
+    `X follow-up authorized in advance by the human; due at ${String(xThread.followUp.dueAt)} (dependency settled at ${String(xThread.advancedBy.settledAt)} + grace) — the agent decides when`,
+  );
+
+  // A correction recorded AFTER the authorization, BEFORE the fire.
+  await recordCorrection();
+
+  xThread = await waitForFollowUp('x_thread', ['prepared'], 20_000);
+  const prepared = xThread.followUp.prepared;
+  check(
+    prepared !== null && typeof prepared.prepareRequestId === 'string',
+    'autonomous_prepare_fired',
+    `follow-up preparer fired at the due time: action ${String(prepared.actionId).slice(0, 16)}… settled_succeeded (STARTED-before-effect, independent read-back), challenge ${String(prepared.prepareRequestId).slice(0, 16)}…`,
+  );
+  const serviceReceipts = (await http('GET', '/receipts')).payload.receipts as readonly any[];
+  const fire = serviceReceipts.find(
+    (entry) =>
+      entry.proposal.principal.kind === 'service' &&
+      entry.proposal.capabilityId === 'creation.followup.prepare' &&
+      entry.receipt.outcome === 'executed',
+  );
+  check(
+    fire !== undefined && fire.decision.verdict === 'ALLOW' && fire.decision.obligations.notifyOwner === true,
+    'fire_audit_chain',
+    `gate receipt for the fire: service principal, verdict ALLOW under grant ${String(fire?.decision.policyContext?.delegationGrantId ?? '')}, notifyOwner obligation — nobody confirmed, nothing was sent`,
+  );
+
+  const live = await http(
+    'GET',
+    `/minds-tasks/prepared?requestId=${encodeURIComponent(prepared.prepareRequestId)}`,
+  );
+  const listed = (live.payload.presentation?.preparationPreview?.selectedMemories ?? []) as readonly any[];
+  check(
+    live.status === 200 &&
+      live.payload.providerMessagePostsPerformed === 0 &&
+      listed.some((memory) => memory.subject === 'corrected.ending.no-slogan'),
+    'agent_manifest_includes_correction',
+    `the agent's live challenge lists ${String(listed.length)} memories incl. the correction recorded after the authorization; 0 provider posts`,
+  );
+
+  // The confirm beat: the human confirms the AGENT's manifest.
+  const confirmed = await http('POST', '/minds-tasks/confirm', {
+    confirmationToken: live.payload.confirmationToken,
+    requestId: live.payload.requestId,
+    prepareRequestSha256: live.payload.prepareRequestSha256,
+    requestSha256: live.payload.requestSha256,
+    payloadSha256: live.payload.payloadSha256,
+    renderedManifestSha256: live.payload.renderedManifestSha256,
+    authorityHead: live.payload.authorityHead,
+  });
+  check(
+    confirmed.status === 202,
+    'confirm_beat_human',
+    `human confirmed the agent-prepared manifest: task ${String(confirmed.payload.taskId)} authorized (${String(confirmed.payload.disposition)}) — the only step that spends`,
+  );
+  const settledB = await pollSettled(String(confirmed.payload.taskId));
+
+  // Refusal beat: the newsletter follow-up is forbidden by a declared constraint.
+  const newsletter = await waitForFollowUp('newsletter_post', ['refused'], 20_000);
+  check(
+    newsletter.followUp.refusal?.verdict === 'FORBIDDEN' &&
+      String(newsletter.followUp.refusal?.reasons ?? []).includes('declared constraints'),
+    'followup_refused',
+    `newsletter follow-up refused at fire time: ${String(newsletter.followUp.refusal?.verdict)} — ${String((newsletter.followUp.refusal?.reasons ?? []).join(' | ')).slice(0, 160)}`,
+  );
+
+  // Full stop → restart: every follow-up state is derived, nothing scheduled in memory.
+  await stopInstance(instance);
+  beat('full_stop', 'dev instance stopped (SIGTERM, graceful)');
+  instance = await startInstance(input.runRoot);
+  beat('restart', 'dev instance restarted over the same authority');
+  const xAfter = await cardByPlatform('x_thread');
+  const newsletterAfter = await waitForFollowUp('newsletter_post', ['refused'], 10_000);
+  check(
+    xAfter?.state === 'settled' &&
+      newsletterAfter.followUp.status === 'refused' &&
+      newsletterAfter.followUp.refusal?.verdict === 'FORBIDDEN',
+    'followup_state_survives_restart',
+    'after restart: X settled, newsletter still refused — derived from authority, not from a scheduler',
+  );
+
+  await finishWithResult(String(confirmed.payload.taskId), settledB, input.linkedin);
+  await stopInstance(instance);
+  console.log(
+    JSON.stringify(
+      {
+        outcome: 'creator_dry_run_passed',
+        scene: 2,
+        zeroSpend: true,
+        dataRoot: input.runRoot,
+        sessionA: input.sessionA.taskId,
+        sessionB: String(confirmed.payload.taskId),
+        beats,
+      },
+      null,
+      2,
+    ),
+  );
+};
+
 const main = async (): Promise<void> => {
   const runRoot = join(
     projectRoot,
@@ -273,7 +463,12 @@ const main = async (): Promise<void> => {
   let instance = await startInstance(runRoot);
   const seed = spawn(
     process.execPath,
-    [join(projectRoot, 'scripts/creator-demo-seed.ts'), '--port', String(port)],
+    [
+      join(projectRoot, 'scripts/creator-demo-seed.ts'),
+      '--port',
+      String(port),
+      ...(SCENE === 2 ? ['--with-followups'] : []),
+    ],
     { stdio: ['ignore', 'ignore', 'inherit'] },
   );
   const seedExit = await new Promise<number | null>((resolveExit) => {
@@ -307,6 +502,11 @@ const main = async (): Promise<void> => {
     'afu_flip',
     'X card flipped ready autonomously; provenance records the settling simulation',
   );
+
+  if (SCENE === 2) {
+    await sceneTwo({ instance, runRoot, linkedin, sessionA });
+    return;
+  }
 
   await recordCorrection();
 
@@ -350,56 +550,20 @@ const main = async (): Promise<void> => {
     `${SOURCE_ARTIFACT_EXCERPT}\n\n任务：${String(xThread.title)}`,
   );
   const settledB = await pollSettled(sessionB.taskId);
-  const result = await http(
-    'GET',
-    `/minds-tasks/${encodeURIComponent(sessionB.taskId)}/result`,
-  );
-  check(
-    result.status === 200 &&
-      result.payload.result.resultKind === 'simulation' &&
-      result.payload.result.result.concepts.length === 3,
-    'result_via_resolver',
-    'settled X-thread draft read back through the actionId resolver',
-  );
-  const egressBindings = settledB.preparation.selectedMemoryBindings as readonly any[];
-  const correctionEgressed = egressBindings.length;
-  check(
-    correctionEgressed > 0 &&
-      String(settledB.preparation.payloadSha256).startsWith('sha256:'),
-    'egress_receipt',
-    `egress receipt: produced from exactly ${String(correctionEgressed)} memories (versions + hashes bound), payloadSha256 present`,
-  );
   const finalCards = await cards();
   check(
     finalCards.every((card) => card.state === 'settled'),
     'credits_data',
     'both contributions settled; credits view derives contributions + correction influence',
   );
-
-  // Scene 3 — the one-command ancestry, run against the same instance and
-  // checked against what this script itself just observed.
-  const ancestry = buildAncestry(
-    await fetchAncestryViews(BASE, WORKSPACE_ID, sessionB.taskId),
-  );
-  const ancestryText = renderAncestry(ancestry);
-  check(
-    ancestry.context.bindings.length === correctionEgressed &&
-      ancestry.context.payloadSha256 === String(settledB.preparation.payloadSha256) &&
-      ancestryText.includes(ancestry.context.payloadSha256) &&
-      ancestry.gate?.outcome === 'confirmed_executed' &&
-      ancestry.gate?.principalKind === 'human' &&
-      ancestry.settlement !== null &&
-      ancestry.intent?.advancedBy?.simulationId === linkedin.settlement.simulationId &&
-      ancestry.seat.simulated === true,
-    'ancestry_command',
-    `one-command ancestry: ${String(ancestry.context.bindings.length)} memories bound, gate ${String(ancestry.gate?.outcome)} by ${String(ancestry.gate?.principalKind)}, ${String(ancestry.neverLeft.length)} never left, seat disclosed as simulated`,
-  );
+  await finishWithResult(sessionB.taskId, settledB, linkedin);
 
   await stopInstance(instance);
   console.log(
     JSON.stringify(
       {
         outcome: 'creator_dry_run_passed',
+        scene: 1,
         checkpoint: 'C3',
         zeroSpend: true,
         dataRoot: runRoot,

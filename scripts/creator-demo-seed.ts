@@ -10,12 +10,32 @@
  *   commitment     open-task:<platform>[:after=<platform>]  (the two cards)
  *
  * Idempotent: a subject that already has an active memory is skipped.
+ *
+ * `--with-followups` (scene 2, R3 W4) additionally seeds, all as the human:
+ *   - the source excerpt memory (`source.artifact.excerpt`) the autonomous
+ *     prepare reads its brief from;
+ *   - a third card `open-task:newsletter_post:after=x_thread`;
+ *   - a delegation grant letting the follow-up preparer SERVICE execute
+ *     `creation.followup.prepare` under the project scope;
+ *   - a constraint that FORBIDS autonomous preparation on the newsletter
+ *     scope (the refusal beat);
+ *   - two standing authorizations (`action.request`, human-confirmed):
+ *     "prepare the X thread when it is due" and the same for the newsletter.
+ * Everything is idempotent by id/effect key; nothing spends.
  */
 import process from 'node:process';
 
 const port = Number(
   process.argv[process.argv.indexOf('--port') + 1] ?? '8788',
 );
+const WITH_FOLLOWUPS = process.argv.includes('--with-followups');
+const OPERATOR_ID = 'usr_00000000-0000-4000-8000-00000000d002';
+const FOLLOWUP_PREPARER_ID = 'svc_00000000-0000-4000-8000-000000000102';
+const FOLLOWUP_CAPABILITY = 'creation.followup.prepare';
+const GRANT_ID = 'dlg_00000000-0000-4000-8000-00000000d0a1';
+const CONSTRAINT_ID = 'cns_00000000-0000-4000-8000-00000000d0a2';
+export const SOURCE_EXCERPT =
+  '《海风与霓虹：一个创作者的连续性实验》（节选，供改写）\n这一周我把创作交给了一套会记账的系统：我说过的边界它记下来，我拒绝过的词它不再用，我关掉页面再打开，任务还在原地等我。它不神奇——它只是把「记忆」当成权威数据，把模型的每一次输出都当成待审的提案。每一次外发之前，它把要出门的每一条记忆列成清单，版本、哈希、一条不多。我按下确认，才有一次真正的调用。';
 const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-00000000d001';
 const BASE = `http://127.0.0.1:${String(port)}`;
 const WS = `${BASE}/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}`;
@@ -89,6 +109,128 @@ const SEEDS: readonly Seed[] = [
   },
 ];
 
+const FOLLOWUP_SEEDS: readonly Seed[] = [
+  {
+    type: 'project_state',
+    subject: 'source.artifact.excerpt',
+    claim: SOURCE_EXCERPT,
+    scopePath: PROJECT_SCOPE,
+  },
+  {
+    type: 'commitment',
+    subject: 'open-task:newsletter_post:after=x_thread',
+    claim:
+      '把《海风与霓虹》改写为一期 newsletter 段落（约 300 字，结尾给出一个可验证的事实句）；此任务在 X thread 结算后开启。',
+    scopePath: `${PROJECT_SCOPE}/tasks/newsletter_post`,
+  },
+];
+
+/** Two-step human declaration through the real gate (presentation → declare). */
+const declare = async (record: Record<string, unknown>): Promise<string> => {
+  const presented = await http('POST', '/agency/presentation', {
+    record,
+    kind: 'declared',
+    changeSummary: null,
+  });
+  if (presented.status !== 200) {
+    throw new Error(`agency presentation failed: ${JSON.stringify(presented.payload)}`);
+  }
+  const declared = await http('POST', '/agency/declare', {
+    record,
+    kind: 'declared',
+    changeSummary: null,
+    renderedContextSha256: presented.payload.renderedContextSha256,
+  });
+  if (declared.status !== 200 || declared.payload.outcome !== 'confirmed_executed') {
+    throw new Error(`agency declare failed: ${JSON.stringify(declared.payload)}`);
+  }
+  return String(declared.payload.outcome);
+};
+
+/** The human's standing authorization: "prepare this follow-up when it is due". */
+const authorizeFollowUp = async (scopePath: string): Promise<string> => {
+  const body = {
+    capabilityId: FOLLOWUP_CAPABILITY,
+    params: { scopePath, selection: 'exact_and_parents' },
+    goalId: null,
+    taskId: null,
+  };
+  const presented = await http('POST', '/actions/presentation', body);
+  if (presented.status !== 200) {
+    throw new Error(`action presentation failed: ${JSON.stringify(presented.payload)}`);
+  }
+  const requested = await http('POST', '/actions/request', {
+    ...body,
+    renderedContextSha256: presented.payload.renderedContextSha256,
+  });
+  if (requested.status !== 200 || requested.payload.outcome !== 'confirmed_executed') {
+    throw new Error(`action request failed: ${JSON.stringify(requested.payload)}`);
+  }
+  return String(requested.payload.result?.actionId ?? '');
+};
+
+const seedFollowUps = async (nowIso: string): Promise<Record<string, unknown>> => {
+  const agency = await http('GET', '/agency');
+  const grants = (agency.payload.grants as readonly { grantId: string }[]) ?? [];
+  const constraints = (agency.payload.constraints as readonly { constraintId: string }[]) ?? [];
+  const summary: Record<string, unknown> = {};
+  if (!grants.some((grant) => grant.grantId === GRANT_ID)) {
+    summary['grant'] = await declare({
+      protocol: 'continuum.delegation-grant.v1',
+      grantId: GRANT_ID,
+      workspaceId: WORKSPACE_ID,
+      grantedBy: OPERATOR_ID,
+      granteePrincipalId: FOLLOWUP_PREPARER_ID,
+      granteeKind: 'service',
+      capabilityIds: [FOLLOWUP_CAPABILITY],
+      scopePath: PROJECT_SCOPE,
+      expiresAt: new Date(Date.parse(nowIso) + 7 * 24 * 3_600_000).toISOString(),
+      maxUses: null,
+      status: 'active',
+      createdAt: nowIso,
+    });
+  } else summary['grant'] = 'existing';
+  if (!constraints.some((constraint) => constraint.constraintId === CONSTRAINT_ID)) {
+    summary['constraint'] = await declare({
+      protocol: 'continuum.constraint-record.v1',
+      constraintId: CONSTRAINT_ID,
+      workspaceId: WORKSPACE_ID,
+      statement: 'newsletter 段落不得由代理自主准备：这个平台我要亲自开气闸。',
+      scope: {
+        principalKinds: [],
+        capabilityIds: [FOLLOWUP_CAPABILITY],
+        capabilityPrefixes: [],
+        scopePath: `${PROJECT_SCOPE}/tasks/newsletter_post`,
+      },
+      effect: 'forbid',
+      machineCheck: { kind: 'verdict_cap', cap: 'FORBIDDEN' },
+      exceptions: [],
+      relations: [],
+      intentId: null,
+      evidenceMemoryIds: [],
+      sourceEventId: null,
+      status: 'active',
+      supersedesConstraintId: null,
+      declaredBy: OPERATOR_ID,
+      createdAt: nowIso,
+    });
+  } else summary['constraint'] = 'existing';
+  const actions = await http('GET', '/actions');
+  const authorized = new Set(
+    ((actions.payload.actions as readonly { effectKey: string; state: string }[]) ?? [])
+      .filter((action) => action.state === 'authorized' || action.state === 'settled_succeeded')
+      .map((action) => action.effectKey),
+  );
+  for (const platform of ['x_thread', 'newsletter_post']) {
+    const scopePath = `${PROJECT_SCOPE}/tasks/${platform}`;
+    const effectKey = `followup-prepare:${scopePath.split('/').filter(Boolean).join(':')}`;
+    summary[`authorization:${platform}`] = authorized.has(effectKey)
+      ? 'existing'
+      : await authorizeFollowUp(scopePath);
+  }
+  return summary;
+};
+
 const main = async (): Promise<void> => {
   const existing = await http('GET', '/memories');
   const activeSubjects = new Set(
@@ -97,7 +239,8 @@ const main = async (): Promise<void> => {
       .map((memory) => memory.subject),
   );
   const seeded: string[] = [];
-  for (const seed of SEEDS) {
+  const plan = WITH_FOLLOWUPS ? [...SEEDS, ...FOLLOWUP_SEEDS] : SEEDS;
+  for (const seed of plan) {
     if (activeSubjects.has(seed.subject)) continue;
     const noteBody = {
       claim: seed.claim,
@@ -155,13 +298,17 @@ const main = async (): Promise<void> => {
     }
     seeded.push(seed.subject);
   }
+  const followUps = WITH_FOLLOWUPS
+    ? await seedFollowUps(new Date().toISOString())
+    : null;
   const cards = await http('GET', '/creator-cards');
   console.log(
     JSON.stringify(
       {
         outcome: 'creator_demo_seeded',
         seeded,
-        skippedExisting: SEEDS.length - seeded.length,
+        skippedExisting: plan.length - seeded.length,
+        followUps,
         cards: cards.payload.cards,
       },
       null,

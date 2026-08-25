@@ -49,6 +49,7 @@ const DELEGATION_GATED_DOMAINS: ReadonlySet<string> = new Set([
   'agency_authority',
   'lineage_authority',
   'local_effect',
+  'preparation',
 ]);
 
 /**
@@ -276,6 +277,27 @@ const baseVerdict = (
       if (capability.effectDomain === 'simulation') {
         reasons.push('an internal service may act autonomously only in simulation space');
         return 'SIMULATION_ONLY';
+      }
+      /**
+       * Autonomy of initiative, never of spend (A11 / Invariants 22, 80): a
+       * delegated internal service may self-execute a PREPARATION — an
+       * in-process, zero-spend, expiring step whose registry entry names no
+       * approver; preparing a follow-up up to the spend line is the
+       * canonical case. Delegation (a live, in-scope, unexhausted grant) and
+       * declared constraints are weighed after this base verdict and can
+       * only tighten it. Every world-touching domain (external_egress,
+       * local_effect, memory_authority, lineage_authority) and every
+       * capability with an owner-human approver stays CONFIRM_REQUIRED for
+       * a service exactly as before.
+       */
+      if (
+        capability.effectDomain === 'preparation' &&
+        capability.requiredApprover === 'none'
+      ) {
+        reasons.push(
+          'a delegated internal service may self-execute a zero-spend preparation whose registry entry names no approver; delegation and constraints are weighed separately',
+        );
+        return 'ALLOW';
       }
       reasons.push('an internal service requires human confirmation for effects');
       return 'CONFIRM_REQUIRED';

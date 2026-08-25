@@ -19,7 +19,8 @@ import {
   CAPABILITY_REGISTRY,
   CaptureToMemoryController,
   ProposalGate,
-  createContinuityBriefExporter,
+  createActionAdapters,
+  previewBaseVerdict,
   findCapability,
   mindsCapabilityIdForVariant,
 } from '../src/index.js';
@@ -279,6 +280,28 @@ describe('BEHAVIOR: high-risk capabilities never self-approve', () => {
     }
   });
 
+  it('lets a service self-approve only a zero-spend preparation; every other domain needs a human or stays in simulation', () => {
+    for (const capability of CAPABILITY_REGISTRY) {
+      if (!capability.allowedPrincipals.includes('service')) continue;
+      const verdict = previewBaseVerdict(capability.capabilityId, 'service');
+      const autonomousPreparation =
+        capability.effectDomain === 'preparation' &&
+        capability.requiredApprover === 'none';
+      if (autonomousPreparation) {
+        expect(verdict, capability.capabilityId).toBe('ALLOW');
+        expect(capability.taintSensitive).toBe(true);
+        expect(capability.reversibility).not.toBe('irreversible');
+        expect(capability.dispatch).toBe('gate');
+        // A preparation never spends, never writes authority, never leaves the machine.
+        expect(capability.expectedEvents.join(' ')).not.toMatch(
+          /message\.send|memory_events|colophon_lineage_events/u,
+        );
+      } else {
+        expect(['CONFIRM_REQUIRED', 'SIMULATION_ONLY'], capability.capabilityId).toContain(verdict);
+      }
+    }
+  });
+
   it('never lets a worker reach outside its attention surface', () => {
     for (const capability of CAPABILITY_REGISTRY) {
       if (!capability.allowedPrincipals.includes('worker')) continue;
@@ -336,9 +359,21 @@ describe('BEHAVIOR: a capability that does not exist is never improvised', () =>
      * the whole failure mode it was written to catch: a capability with no
      * adapter is a promise the system cannot keep.
      */
-    const registry = new ActionAdapterRegistry([
-      createContinuityBriefExporter('/tmp/behavioral-ci-does-not-write'),
-    ]);
+    const registry = new ActionAdapterRegistry(
+      createActionAdapters({
+        exportRoot: '/tmp/behavioral-ci-does-not-write',
+        followUp: {
+          resolver: { resolve: () => null },
+          confirmations: {
+            prepare: async () => {
+              throw new Error('behavioral pin never prepares');
+            },
+            findLive: () => null,
+            discard: () => undefined,
+          },
+        },
+      }),
+    );
     // The set the GATE routes to adapters, derived from the registry
     // itself, not a hand-listed copy that can drift away from it.
     expect(ADAPTER_BACKED_CAPABILITY_IDS.size).toBeGreaterThan(0);

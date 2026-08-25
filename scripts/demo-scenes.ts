@@ -7,10 +7,14 @@
  *      correction → full stop → restart → card still ready → confirm →
  *      result + egress receipt → credits → one-command ancestry.
  *      Delegates to `scripts/creator-demo-dry-run.ts` (zero Minds-side cost).
- *   2  autonomy-with-confirm + refusal beat — PENDING W4 (R3 §7): until the
- *      clock-fired autonomous prepare lands, this exits 2 with a
- *      machine-readable `scene_pending` record. Scene 2 is removable at the
- *      cut checkpoint; nothing here pretends otherwise (E4).
+ *   2  autonomy with confirm + refusal (R3 §7 W4): the same dry run in
+ *      scene-2 mode — standing authorization → dependency settles → the
+ *      follow-up preparer fires at the derived due time and prepares from
+ *      CURRENT authority (a correction recorded after the authorization is
+ *      in the manifest) → the human confirms the agent's manifest → the
+ *      newsletter follow-up is refused by a declared constraint → restart
+ *      keeps every state (all derived). Scene 2 stays removable at the cut
+ *      checkpoint.
  *   3  one-command ancestry of an output — delegates to `scripts/ancestry.ts`
  *      with the remaining arguments.
  *
@@ -40,21 +44,12 @@ switch (scene) {
     delegate('scripts/creator-demo-dry-run.ts', rest);
     break;
   case '2':
-    console.log(
-      JSON.stringify(
-        {
-          outcome: 'scene_pending',
-          scene: 2,
-          workstream: 'W4',
-          reason:
-            'clock-fired autonomous prepare, the human confirmation beat and the refusal beat are not built yet (R3 §7 W4); scene 2 is removable at the cut checkpoint',
-          disclosure: 'E4',
-        },
-        null,
-        2,
-      ),
-    );
-    process.exit(2);
+    // Autonomy with confirm + refusal: the dry run in scene-2 mode seeds the
+    // standing authorizations, the grant and the forbidding constraint; the
+    // follow-up preparer fires at the derived due time; the human confirms
+    // the agent's manifest; the newsletter follow-up is refused; a restart
+    // proves every state is derived. Deterministic engine, disclosed.
+    delegate('scripts/creator-demo-dry-run.ts', ['--scene', '2', ...rest]);
     break;
   case '3':
     delegate('scripts/ancestry.ts', rest);

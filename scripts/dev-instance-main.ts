@@ -66,6 +66,11 @@ if (!dataRootVerdict.ok) {
 }
 const dataRoot = dataRootVerdict.dataRoot;
 const port = Number(argument('--port', '8788'));
+// Follow-up preparer timing (R3 W4): grace after a dependency settles before
+// the follow-up is due, and the poll interval while something is in flight.
+// Dev default: due immediately, poll fast — the dry run asserts the beats.
+const followUpGraceMs = Number(argument('--followup-grace-ms', '0'));
+const followUpPollMs = Number(argument('--followup-poll-ms', '300'));
 const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-00000000d001';
 const OPERATOR_ID = 'usr_00000000-0000-4000-8000-00000000d002';
 const MIND_ID = '00000000-0000-4000-8000-00000000d003';
@@ -279,6 +284,8 @@ const api = createContinuumApiServer({
   webIndexPath: join(projectRoot, 'apps/web/index.html'),
   mindsTaskRunnerTransport: transport,
   mindsTaskPaidAttemptCap: 8,
+  followUpGraceMs,
+  followUpPollMs,
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

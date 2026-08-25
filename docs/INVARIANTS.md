@@ -197,3 +197,12 @@
 79. **报告与外部证据共同绑定**：报告全部决策字段进入 transcript digest；单独提供的
     Non-equivocation policy/receipts 进入 verification identity 和持久化 context，删改
     任一部分都必须失败关闭。
+80. **自主只限「准备」，永不限「花费」（A11）**：非人类主体唯一可自主执行的非模拟效果域是
+    `preparation`——进程内、零消耗、会过期、不写权威、不写文件、不出站；且仅当能力登记
+    `requiredApprover: none`、主体持有未过期／范围包含／次数未用尽的 DelegationGrant、并经
+    约束图只收紧裁决之后。`action.request` 保持人类专属：自主准备的耐久意图是人类事先请求并
+    确认的 `action.request`，服务主体只能在到期时**执行**它；到期时门重新按当前 grants／
+    constraints 推导——撤销的授权或声明的约束把执行拒绝为 `rejected_forbidden`，动作保持
+    `authorized`，治理记录变化前不重试。任何 `external_egress`／`memory_authority`／
+    `lineage_authority`／`local_effect` 能力对服务主体恒为 CONFIRM_REQUIRED 或更严。
+

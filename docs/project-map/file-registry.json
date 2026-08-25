@@ -247,6 +247,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "apps/api/test/followup-api.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "apps/api/test/live-trust-lens.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
@@ -2799,6 +2810,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "packages/controller/src/action-adapter-set.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "packages/controller/src/action-adapters.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/controller/src",
@@ -2965,6 +2987,17 @@
     },
     {
       "path": "packages/controller/src/critic.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by packages/controller/src",
+      "owner": "packages/controller/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "packages/controller/src/followup-prepare.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by packages/controller/src",
       "owner": "packages/controller/src",
@@ -3361,6 +3394,17 @@
     },
     {
       "path": "packages/controller/test/creator-cards.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/controller/test",
+      "owner": "packages/controller/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "packages/controller/test/followup-prepare.test.ts",
       "type": "test",
       "purpose": "Executable verification for packages/controller/test",
       "owner": "packages/controller/test",

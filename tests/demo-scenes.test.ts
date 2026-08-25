@@ -29,16 +29,10 @@ test('package.json exposes demo:scene1/2/3 through the scene dispatcher', () => 
   assert.equal(pkg.scripts['demo:scene3'], 'node scripts/demo-scenes.ts 3');
 });
 
-test('scene 2 exits 2 with a machine-readable pending record while W4 is unbuilt', () => {
-  const result = spawnSync(process.execPath, ['scripts/demo-scenes.ts', '2'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  });
-  assert.equal(result.status, 2);
-  const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
-  assert.equal(parsed['outcome'], 'scene_pending');
-  assert.equal(parsed['workstream'], 'W4');
-  assert.equal(parsed['disclosure'], 'E4');
+test('scene 2 dispatches the dry run in scene-2 mode (no pending placeholder remains)', () => {
+  const source = readFileSync(join(repoRoot, 'scripts/demo-scenes.ts'), 'utf8');
+  assert.match(source, /delegate\('scripts\/creator-demo-dry-run\.ts', \['--scene', '2'/u);
+  assert.doesNotMatch(source, /scene_pending/u);
 });
 
 test('an unknown scene number fails closed', () => {

@@ -140,3 +140,32 @@
   synthetic fixture shaped identically is enough); building scene 2 as a scripted stub (would
   misrepresent an unbuilt capability).
 
+## D-013 · 2026-08-26 · D1 (Claude Code; policy surface change flagged for Moon) · W4 slice mechanism
+- **Choice:** the autonomous follow-up rides the existing action plane. Durable intent = the human's
+  own `action.request` for a new registered capability `creation.followup.prepare` (confirmed once,
+  in advance; `action.request` stays human-only exactly as the plane was designed — "the seat's path
+  is execution"). Due time is derived (`dependency.settledAt + grace`) and consulted by a poll over
+  the derived card projection with an injected clock (no scheduler). At the due time the follow-up
+  preparer **service** principal executes the action under a human-declared delegation grant:
+  STARTED-before-effect, the same confirm-time Prepare a human airlock runs (bindings and brief
+  resolved from CURRENT authority — a correction recorded after the authorization is in the
+  manifest), independent read-back of the live challenge, settlement + observation, notifyOwner →
+  effect-notice card. The human confirms the agent's challenge through the unchanged
+  `/minds-tasks/confirm`. Refusal is the gate's own re-derivation at fire time (revoked/expired grant,
+  declared constraint) → `rejected_forbidden`, no retry until governance changes.
+- **Policy surface change (for Moon's eyes):** a new effect domain `preparation` (in-process,
+  zero-spend, expiring; no authority write, no file, no third party) and one policy lane: a service
+  principal's base verdict is ALLOW **only** for `preparation` + `requiredApprover: none`, still
+  subject to delegation and constraints. `local_effect` keeps its pin ("world-touching never
+  self-approves") untouched; a new behavioral pin covers the new domain via the gate's own
+  `previewBaseVerdict`. Recorded as Invariant 80; every prior verdict is unchanged
+  (`packages/controller/test/behavioral-ci.test.ts`, `followup-prepare.test.ts`).
+- **Rejected:** classifying the prepare as `local_effect` and relaxing that pin (E3); letting a
+  service `action.request` (a wider lane than the objective needs); re-preparing silently after
+  challenge expiry (hides state from the human).
+- **Defect found by the scene-2 dry run:** the HTTP `action.request` carried no scope, so the
+  standing authorization was scoped `/`, the grant's containment failed and a newsletter-only
+  constraint over-applied to the X thread. Fix: the adapter declares the effect's scope from its own
+  parameters (as it already declares the effect key) and the gate binds it when the request carries
+  none — executed evidence in the rerun.
+

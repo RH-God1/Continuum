@@ -32,6 +32,8 @@
 | w0_verify_run1_20260826 | `corepack pnpm verify` @ canonical `b17d92e`（0 dirty records）**FAIL**：身份腿（build evidence `4bf0dd4` ≠ HEAD）+ 根门禁 `file_registry_projection_stale`；log SHA `bf9f9363…dad2`；修复见 GROUND_TRUTH F1/F2 | VERIFIED_CURRENT（失败如实记录） |
 | money_truth_tests | requestId 幂等回放 · STARTED 后 GET-only · 单次读失败有界恢复 · 确认时刻 head 漂移拒绝（AUTHORITY_HEAD_CHANGED）· 过期任务零发送（dispatch_expired） | VERIFIED_CURRENT |
 | accessibility | tests/web-accessibility.test.ts 33/33（两主题计算对比度含内） | VERIFIED_CURRENT |
+| w4_target_slice_20260826 | scene 2 dry run `creator_dry_run_passed` 22/22（自主准备触发、审计链 ALLOW under grant、代理清单含授权后纠正、人类确认、约束拒绝、重启后状态派生一致）；controller 295/295、api 71/71、root 178/178 | VERIFIED_CURRENT（确定性引擎、模拟传输，E4 已披露） |
+| w4_live_variant | 真实 Mind 结算代理准备的清单 | NOT_CHECKED（待 canary；scene 2 的 live 变体） |
 | w0_reexec_landing_gate_20260826 | run B `corepack pnpm status:generate` @ canonical `b17d92e` + 本提交暂存：PASS，root 168 + packages 950 = 1118，0 failed/skipped/todo，442 formal paths，`desktopBuildEvidence: executed`；log SHA `ca034e53…2d9e`。run C0 `corepack pnpm verify`（提交前，16 dirty records）PASS，log SHA `bf7dddf2…` | VERIFIED_CURRENT |
 
 ## 3. Canary（显式空槽 · 只能由 Moon 发起后填写）

@@ -532,6 +532,8 @@
   .egress-receipt-list { list-style:none; margin:0 0 8px; padding:0; display:flex;
     flex-direction:column; gap:4px; }
   .egress-receipt-list li { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .creator-followup { margin:8px 0 4px; padding:8px 10px; border-left:3px solid var(--line); font-size:.92em; line-height:1.5; }
+  .creator-followup-refused { border-left-color:#b23a3a; }
   .credits-sheet { margin-top:6px; padding:26px 18px 22px; border:1px solid var(--line);
     border-radius:12px; text-align:center;
     background:linear-gradient(180deg, var(--trust-grad-a), var(--trust-grad-b)); }
@@ -3031,8 +3033,14 @@ const CREATOR_STATE_LABEL = {
   ready: "就绪", waiting_on: "等待依赖", running: "进行中", settled: "已结算",
 };
 const CREATOR_PLATFORM_LABEL = {
-  linkedin_post: "LinkedIn 帖子", x_thread: "X thread",
+  linkedin_post: "LinkedIn 帖子", x_thread: "X thread", newsletter_post: "Newsletter 段落",
 };
+
+async function refreshCreatorCards() {
+  const data = await api(wsPath("/creator-cards"));
+  CREATOR_CARDS = data.cards ?? [];
+  renderCreatorCards(CREATOR_CARDS);
+}
 
 function creatorCardByPlatform(platform) {
   return CREATOR_CARDS.find((card) => card.platform === platform) ?? null;
@@ -3056,8 +3064,12 @@ function renderCreatorCards(cards) {
     const running = card.state === "running" && card.latestTask
       ? `<div class="sub">任务 <code>${esc(card.latestTask.actionId.slice(0, 16))}…</code> · ${esc(card.latestTask.actionState)} · 由本机 Runner 结算，关闭页面不影响</div>`
       : "";
+    const followUp = renderCreatorFollowUp(card);
     const action = card.state === "ready"
-      ? `<div class="row"><button class="primary" onclick="run(this, () => openCreatorAirlock('${esc(card.platform)}'))">与 Mind 继续</button><span class="exp">打开出站气闸：先看清单，后授权</span></div>`
+      ? (card.followUp && card.followUp.status === "prepared"
+          ? `<div class="row"><button class="primary" onclick="run(this, () => reviewAgentPreparation('${esc(card.platform)}'))">审阅代理准备的出站清单并确认</button><span class="exp">代理已把清单准备好；确认才是那一次调用（不变量 22）</span></div>
+             <div class="row"><button onclick="run(this, () => openCreatorAirlock('${esc(card.platform)}'))">改为自己打开气闸</button></div>`
+          : `<div class="row"><button class="primary" onclick="run(this, () => openCreatorAirlock('${esc(card.platform)}'))">与 Mind 继续</button><span class="exp">打开出站气闸：先看清单，后授权</span></div>`)
       : card.state === "settled"
         ? `<div class="row"><button class="primary" onclick="run(this, () => openCreatorResult('${esc(card.platform)}'))">查看成果与出站回执</button></div>`
         : "";
@@ -3068,9 +3080,92 @@ function renderCreatorCards(cards) {
       </div>
       <div class="creator-title">${esc(card.title)}</div>
       <div class="sub">任务记忆 <code>${esc(card.memoryId.slice(0, 16))}…</code> v${esc(String(card.memoryVersion))} · ${esc(card.scopePath)}</div>
-      ${provenance}${waiting}${running}${action}
+      ${provenance}${waiting}${running}${followUp}${action}
     </div>`;
   }).join("") + `</div>`;
+}
+
+/**
+ * The follow-up preparer's state for a card — DERIVED on the server from the
+ * human's standing authorization (an ordinary action.request), the settled
+ * dependency and the gate receipts. Autonomy of initiative: the agent decides
+ * when and prepares what; the cost-incurring call still waits for a human.
+ */
+function renderCreatorFollowUp(card) {
+  const f = card.followUp;
+  if (!f || !card.dependsOnPlatform) return "";
+  const dependency = esc(CREATOR_PLATFORM_LABEL[card.dependsOnPlatform] ?? card.dependsOnPlatform);
+  switch (f.status) {
+    case "unauthorized":
+      return card.state === "waiting_on" || card.state === "ready"
+        ? `<div class="creator-followup"><span class="sub">代理尚未获授权自主准备这一步。</span> <button onclick="run(this, () => authorizeFollowUp('${esc(card.scopePath)}'))">授权一次：${dependency} 结算后由代理自动准备（零消耗，仍需你确认才发送）</button></div>`
+        : "";
+    case "scheduled":
+      return `<div class="creator-followup" role="status">代理将在 <b>${esc(localTime(f.dueAt))}</b> 自动准备（依赖于 ${dependency} 的结算时间 + 宽限）；准备零消耗，发送仍需你确认。</div>`;
+    case "due":
+    case "preparing":
+      return `<div class="creator-followup" role="status">已到期 · 代理正在用<b>当前</b>记忆版本准备出站清单…</div>`;
+    case "prepared":
+      return `<div class="creator-followup" role="status">代理已于 <b>${esc(localTime(f.prepared?.settledAt ?? ""))}</b> 准备好出站清单（动作 <code>${esc(String(f.prepared?.actionId ?? "").slice(0, 16))}…</code>，独立读回已验证）。尚未发送、零消耗——由你确认。若确认窗口已过期，请改为自己打开气闸。</div>`;
+    case "refused":
+      return `<div class="creator-followup creator-followup-refused" role="status"><b>代理的自主准备被门拒绝</b>（裁决 ${esc(String(f.refusal?.verdict ?? ""))}，${esc(localTime(f.refusal?.at ?? ""))}）：${esc((f.refusal?.reasons ?? []).join("；"))}。在治理记录变化之前不会重试；你仍可自己打开气闸。</div>`;
+    case "failed":
+      return `<div class="creator-followup creator-followup-refused" role="status">代理的准备多次失败，已隔离（不再自动重试）。你仍可自己打开气闸。</div>`;
+    default:
+      return "";
+  }
+}
+
+/** The human's standing authorization: an ordinary action.request, confirmed with the server hash. */
+async function authorizeFollowUp(scopePath) {
+  const body = {
+    capabilityId: "creation.followup.prepare",
+    params: { scopePath, selection: "exact_and_parents" },
+    goalId: null,
+    taskId: null,
+  };
+  const presented = await post(wsPath("/actions/presentation"), body);
+  const requested = await post(wsPath("/actions/request"), {
+    ...body,
+    renderedContextSha256: presented.renderedContextSha256,
+  });
+  if (requested.outcome !== "confirmed_executed") {
+    throw new Error(`授权未生效：${requested.outcome}`);
+  }
+  toast("已授权：依赖结算后由代理自动准备；发送仍需你确认");
+  await refreshCreatorCards();
+}
+
+/** The confirm beat: fetch the challenge the agent prepared and run the ordinary confirm sheet. */
+async function reviewAgentPreparation(platform) {
+  const card = creatorCardByPlatform(platform);
+  if (!card || !card.followUp || !card.followUp.prepared) { toast("代理的准备已不存在，请刷新"); return; }
+  CREATOR_ACTIVE_PLATFORM = platform;
+  CREATOR_PREPARED = null;
+  el("creator-result").innerHTML = "";
+  let preview;
+  try {
+    preview = await api(wsPath(`/minds-tasks/prepared?requestId=${encodeURIComponent(card.followUp.prepared.prepareRequestId)}`));
+  } catch (error) {
+    el("creator-airlock").innerHTML =
+      `<div class="receiptline" role="alert"><b>代理准备的确认窗口已过期或随重启丢失。</b> 代理不会自行再准备；请改为自己打开气闸，用当前版本重新准备。</div>`;
+    throw error;
+  }
+  if (typeof preview.confirmationToken !== "string" ||
+      preview.providerMessagePostsPerformed !== 0 ||
+      preview.externalWritesPerformed !== 0) {
+    throw new Error("代理准备的响应不符合任务协议，已丢弃");
+  }
+  CREATOR_PREPARED = preview;
+  el("creator-airlock").innerHTML = `<div class="airlock-sheet">
+    <div class="airlock-head">
+      <div class="cardhead">代理准备的出站清单 · ${esc(CREATOR_PLATFORM_LABEL[platform] ?? platform)}</div>
+      <div class="sub">这份清单由代理在到期时用<b>当前</b>记忆版本渲染（你在授权之后记录的纠正也在其中）。下面的确认才是那一次调用——代理不能替你按下它。</div>
+    </div>
+    <div id="creator-confirmation"></div>
+  </div>`;
+  renderCreatorConfirmation(preview, platform);
+  el("creator-airlock").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function openCreatorAirlock(platform) {

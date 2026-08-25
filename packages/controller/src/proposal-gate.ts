@@ -189,7 +189,8 @@ const unique = (values: readonly string[]): readonly string[] =>
 export const ADAPTER_BACKED_CAPABILITY_IDS: ReadonlySet<string> = new Set(
   CAPABILITY_REGISTRY.filter(
     (capability) =>
-      capability.effectDomain === 'local_effect' &&
+      (capability.effectDomain === 'local_effect' ||
+        capability.effectDomain === 'preparation') &&
       capability.dispatch === 'gate' &&
       // Operations ON an action are not themselves adapter-backed effects.
       !capability.capabilityId.startsWith('action.'),
@@ -1016,12 +1017,25 @@ export class ProposalGate {
       fail(
         `capability ${request.capabilityId} has no registered execution adapter; it is absent, not merely gated`,
       );
-    const effectKey = adapter.effectKey({
+    const adapterInput = {
       store: this.#store,
       workspaceId: request.workspaceId,
       params: request.params,
       now: request.at,
-    });
+    };
+    const effectKey = adapter.effectKey(adapterInput);
+    // The scope grants must contain and constraints overlap: explicit from
+    // the caller when given, otherwise the adapter's own reading of its
+    // parameters, otherwise the root. An HTTP action request carries no
+    // scope, so without the adapter's word a scoped grant could never
+    // authorize it and a narrower constraint would over-apply.
+    const explicitScope =
+      typeof (rawRequest as { readonly scopePath?: unknown }).scopePath === 'string';
+    const scopePath = explicitScope
+      ? request.scopePath
+      : MemoryScopePathSchema.parse(
+          adapter.scopePath?.(adapterInput) ?? request.scopePath,
+        );
     const actionId = deterministicId('acn', 'continuum.action-request.v1', [
       request.workspaceId,
       request.requestId,
@@ -1035,7 +1049,7 @@ export class ProposalGate {
       effectKey,
       goalId: request.goalId,
       taskId: request.taskId,
-      scopePath: request.scopePath,
+      scopePath,
     } as unknown as JsonValue) as JsonValue;
     return this.#compile({
       request,

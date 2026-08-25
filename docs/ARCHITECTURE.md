@@ -218,6 +218,25 @@ Policy 现在读取存储事实：`PolicyDecision.policyContext` 绑定当轮约
 `completion_unknown` 即使读回一致也不升格为成功：一致的读回可能是上一次尝试的
 产物，把它当成功正是重试变成重复发送的原因。
 
+### 3.6 自主后续准备（R3 W4，A11）
+
+```text
+人类一次性授权：action.request(creation.followup.prepare, { scopePath })  ← CONFIRM_REQUIRED，人工确认
+  -> action_state authorized（耐久意图，重启不丢）
+依赖任务结算 -> 卡片派生 ready + advancedBy.settledAt
+  -> dueAt = settledAt + grace（由权威推导；注入时钟决定「何时」）
+  -> API 进程内 pass（轮询派生投影，非调度器）在到期时以服务主体 svc_…102 执行：
+       compileActionExecution -> decide（preparation 域 + none approver -> ALLOW；
+       DelegationGrant 包含 + 约束只收紧）-> executeAction：
+         started（先于效果）-> 适配器用当前权威解析 bindings/brief -> 同一 confirm-time Prepare
+         -> 独立读回进程内挑战 -> settled_succeeded + OutcomeObservation（同事务）
+         -> notifyOwner -> attention.effect-notice 卡片
+  -> GET /minds-tasks/prepared?requestId= -> 人类在标准确认面确认（唯一可能花费的一步）
+撤销 grant／声明约束 -> 到期执行被拒绝为 rejected_forbidden，动作保持 authorized，治理变化前不重试
+```
+
+`preparation` 是唯一允许服务主体自主执行的非模拟效果域（不变量 80）；`action.request` 仍是人类专属。
+
 ## 4. Principal Gate
 
 Gate 的三个阶段具有独立且相互绑定的摘要：

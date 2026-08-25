@@ -38,6 +38,15 @@ export interface ActionAdapter {
   readonly capabilityId: string;
   /** Deterministic effect identity for this parameter set. */
   effectKey(input: ActionAdapterInput): string;
+  /**
+   * The scope the effect operates in, derived from its own parameters, for
+   * grant containment and constraint overlap. Optional: an adapter that
+   * declares none leaves the caller's scope (default '/') in force. The
+   * gate consults it only when the request carries no explicit scope — an
+   * HTTP `action.request` never does, and an authorization evaluated at '/'
+   * can never be contained by a scoped grant (2026-08-26, scene-2 dry run).
+   */
+  scopePath?(input: ActionAdapterInput): string;
   /** Content hash the verifier must find; computed before the effect runs. */
   expectedOutcome(input: ActionAdapterInput): {
     readonly sha256: string;

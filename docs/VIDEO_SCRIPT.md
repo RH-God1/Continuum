@@ -1,11 +1,11 @@
 # Demo Video — Script and Shot List (W6.5)
 
 > status: DRAFT for Moon's comprehension check (Moon queue item 6).
-> **Adjusted 2026-08-26 (Moon ruling (b) · `DECISIONS.md` D-002 · R2.1 Amendment A1):** Beat 2 now
-> features the human confirm **as the product, not a workaround** — the agent's clock-fired
-> autonomous *prepare* stops exactly at the confirmation, and a refused follow-up is shown as a
-> log-line beat. Rows 5b–5d are ⚠PENDING-W4(iii) until the minimal slice lands; if scene 2 is cut
-> (FLOOR), rows 5b–5d go with it. Per-scene second budgets are re-cut in W5a. Three
+> **Adjusted 2026-08-26 (Moon ruling (b) · `DECISIONS.md` D-002/D-013 · R3 §7 W4):** Beat 2
+> features the human confirm **as the product, not a workaround** — the agent's autonomous *prepare*
+> (fired at the derived due time under a standing authorization) stops exactly at the confirmation,
+> and a refused follow-up is shown with the rule that refused it. Rows 5a–5d are built and executed
+> by `corepack pnpm demo:scene2`; if scene 2 is cut (FLOOR), rows 5a–5d go with it. Three
 > beats, one arc, only the four polished surfaces on screen. No schema dumps,
 > no hash walls, no Broker logs — deep evidence stays on the product's
 > receipt surfaces for judges who go looking. Waiting time is edited out and
@@ -20,7 +20,7 @@ Total target: **1:30–2:00** (R3 §1: demo video 1.5–2 minutes). Per-scene se
 | scene | budget | beats below | runnable as |
 |---|---|---|---|
 | 1 · continuity story | ~60 s | Beat 1 shots 1–4, Beat 2 shot 5 (the derived flip), 6–7, Beat 3 shots 8–10 | `corepack pnpm demo:scene1` |
-| 2 · autonomy with confirm + refusal | ~30 s, **removable** | Beat 2 rows 5b–5d (⚠PENDING-W4) | `corepack pnpm demo:scene2` (exits `scene_pending` until W4) |
+| 2 · autonomy with confirm + refusal | ~30 s, **removable** | Beat 2 rows 5a–5d | `corepack pnpm demo:scene2` (dry run in scene-2 mode: standing authorization → derived due time → autonomous prepare from current authority → human confirm → refused newsletter → restart) |
 | 3 · verification | ~20 s | Beat 3 shots 11–12 with the ancestry command on screen | `corepack pnpm demo:scene3 -- --latest` |
 
 ---
@@ -39,9 +39,10 @@ Total target: **1:30–2:00** (R3 §1: demo video 1.5–2 minutes). Per-scene se
 | # | Shot | Line (VO) |
 |---|---|---|
 | 5 | Back on the inbox: the X-thread card is now **ready**, provenance line visible | “I didn't touch anything. The moment the first task settled, the next one opened itself. No reminder, no scheduler — it's derived from the record of what happened.” |
-| 5b | ⚠PENDING-W4(iii) · The clock advances (on-screen time or one log line). The airlock sheet for the X-thread card opens **by itself**: “prepared by the agent at HH:MM — awaiting your confirmation”, the exact manifest already rendered | “At the moment it decided the follow-up was due, it prepared the next step itself — through the same gate — and stopped exactly here. Nothing has left my machine.” |
-| 5c | Press confirm — **the governance beat, shown as the product** | “This confirmation is the product, not a workaround: initiative is the agent's; spend is mine.” |
-| 5d | ⚠PENDING-W4(iii) · Log-line beat: a second follow-up is **refused** (policy violation or revoked binding), visible in the audit line | “And a follow-up that breaks a rule is refused — visibly, in the record.” |
+| 5a | Earlier, on the waiting X-thread card: press **授权一次：… 结算后由代理自动准备** — one ordinary confirmation (the standing authorization) | “I authorize the follow-up once, in advance: prepare it when it's due. Preparing costs nothing; sending will still be mine.” |
+| 5b | The card shows **代理将在 HH:MM:SS 自动准备** (due = settlement + grace); the clock reaches it; the card flips to **代理已准备好出站清单** with the action id and “独立读回已验证” | “When it decided the follow-up was due, it prepared the next step itself — through the same gate, from my *current* memory — and stopped exactly here. Nothing has left my machine.” |
+| 5c | Press **审阅代理准备的出站清单并确认**: the standard confirm sheet opens on the agent's manifest — it lists the correction I recorded *after* authorizing; press confirm — **the governance beat, shown as the product** | “Its manifest already includes the correction I made after I authorized it. This confirmation is the product, not a workaround: initiative is the agent's; spend is mine.” |
+| 5d | The newsletter card: **代理的自主准备被门拒绝（裁决 FORBIDDEN）** with the declared constraint named — the refusal beat | “And a follow-up that breaks a rule I declared is refused — visibly, in the record, with the rule that refused it.” |
 | 6 | Result view → **拒绝并记录纠正**; type the correction; approve it in the inline human gate | “I reject one habit in the draft — and my correction becomes a rule, through the same human approval as everything else.” |
 | 7 | Quit the app / stop the process on camera (dock or terminal, brief) | “Now the part where most agents lose you —” |
 

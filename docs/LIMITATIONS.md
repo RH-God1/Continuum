@@ -907,4 +907,17 @@
      beat）尚未构建，命令以 `scene_pending`（退出码 2）退出并指向 R3 §7 W4。scene 2 在 cut checkpoint
      可被移除（FLOOR）；在它构建并留下回执之前，任何材料不得声称自主 prepare 已存在。scene 1/3 的
      live 变体仍待 canary（#169）。
+174. **自主准备（W4 切片）的边界：一次授权、一次准备、单进程、挑战会过期。** 后续任务的
+     自主准备由人类事先的 `action.request`（标准授权，人工确认）作为耐久意图，到期后由
+     `svc_…102` 服务主体在授权范围内执行 `creation.followup.prepare`（`preparation` 域，
+     零消耗，不变量 80）。边界：(1) 一次授权只产生一次自主准备——挑战（默认 10 分钟）过期或
+     进程重启后代理**不会**再准备，卡片如实提示并提供普通气闸；(2) 只有 API 进程运行一个
+     pass（单活跃工作者），到期时间 `dueAt = 依赖结算时间 + 宽限` 由权威推导，宽限是策略
+     常量（`CONTINUUM` API 选项 `followUpGraceMs`，dev 实例默认 0，产品默认 120 s），不是
+     每任务日程；(3) 拒绝（撤销授权／约束封顶）保留为 `rejected_forbidden` 回执，动作保持
+     authorized，治理记录变化前不重试；适配器三次失败后隔离为 `failed`；(4) 付费调用仍只由
+     人工在 `/minds-tasks/confirm` 确认；live 变体（真实 Mind 结算代理准备的清单）待 canary。
+175. **（更正）#173 已被取代：`demo:scene2` 于 2026-08-26 构建并留下回执。** scene 2 现在真实运行
+     （22 beats，确定性引擎、模拟传输、E4 披露）；#173 描述的占位符状态不再存在。仍未发生的是
+     scene 2 的 live 变体（真实 Mind 结算代理准备的清单），待 canary；#174 列出切片边界。
 

@@ -277,6 +277,15 @@ export class MindsTaskRouteHandler {
         wakeRunnerAfterResponse: summary.disposition === 'committed',
       };
     }
+    if (method === 'GET' && rest === '/minds-tasks/prepared') {
+      // The confirm beat of an autonomous prepare: the same-origin UI fetches
+      // the challenge the follow-up preparer created and confirms it through
+      // the ordinary human path. Absent or expired → 404, never a re-prepare.
+      const requestId = RequestIdSchema.parse(searchParams.get('requestId'));
+      const live = this.#service.findLive(workspaceId, requestId);
+      if (live === null) return apiFail(404, 'PREPARATION_NOT_LIVE');
+      return { status: 200, payload: live, wakeRunnerAfterResponse: false };
+    }
     if (method === 'GET' && rest === '/minds-tasks/egress-candidates') {
       const scopePath = MemoryScopePathSchema.parse(
         searchParams.get('scopePath') ?? '/',
@@ -682,6 +691,30 @@ export class MindsTaskApiService {
   clear(): void {
     this.#byToken.clear();
     this.#byRequest.clear();
+  }
+
+  /**
+   * The live challenge for a request, if any. This is the INDEPENDENT
+   * read-back path the follow-up adapter verifies against: it consults the
+   * service's own table, never a value `prepare` returned.
+   */
+  findLive(
+    rawWorkspaceId: string,
+    rawRequestId: string,
+  ): MindsTaskPreparationHttpPreview | null {
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const requestId = RequestIdSchema.parse(rawRequestId);
+    this.#pruneExpired(this.#nowMs());
+    const existing = this.#byRequest.get(this.#requestKey(workspaceId, requestId));
+    return existing === undefined ? null : existing.response;
+  }
+
+  /** Drop a live challenge (compensation of an autonomous prepare). */
+  discard(rawWorkspaceId: string, rawRequestId: string): void {
+    const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
+    const requestId = RequestIdSchema.parse(rawRequestId);
+    const existing = this.#byRequest.get(this.#requestKey(workspaceId, requestId));
+    if (existing !== undefined) this.#delete(existing);
   }
 
   async prepare(

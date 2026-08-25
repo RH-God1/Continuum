@@ -1536,3 +1536,22 @@ Broker 只读：`channel.status`／`balance`／`usage` 三次 HTTP 200，`keyExp
 `docs/GROUND_TRUTH_STATEMENT.md` §3）。未测试：真实付费路径（零调用）、live 重启、canary、
 `secret-broker:verify`。修复：F1 投影在暂存后重生成（零检查弱化）；F2 以顺序约束记录
 （LIMITATIONS #172）。
+
+### RC1 · R3-W4 自主后续准备切片（2026-08-26 凌晨 Asia/Taipei；规范检出）
+
+| run | command | where | result | log SHA-256 |
+|---|---|---|---|---|
+| controller 全套 | `corepack pnpm exec vitest run`（packages/controller） | canonical | **295/295**（含新 `followup-prepare.test.ts` 8 项：注入时钟不提前触发／到期触发一次并留下完整审计链、幂等、撤销授权拒绝→治理变化后触发、约束拒绝、依赖未结算失败、三次失败隔离、策略车道；`behavioral-ci` 新钉定：服务主体仅 `preparation` 域可自主） | `39d27c86…`（runF 汇总日志） |
+| api 全套 | `corepack pnpm exec vitest run`（apps/api） | canonical | **71/71**（含新 `followup-api.test.ts`：`/creator-cards` 派生 followUp、人类 standing authorization、注入时钟、`/minds-tasks/prepared` 诚实 404） | 同上 |
+| scene 2 dry run | `node scripts/creator-demo-dry-run.ts --scene 2`（= `pnpm demo:scene2`） | canonical `.agent-tmp`，端口 8791，grace 3 s | `creator_dry_run_passed`，**22/22 beats**：followup_scheduled → correction → **autonomous_prepare_fired** → fire_audit_chain（service ALLOW under grant，notifyOwner）→ **agent_manifest_includes_correction**（7 条记忆含授权后纠正，0 provider posts）→ **confirm_beat_human** → **followup_refused**（newsletter，FORBIDDEN，声明约束）→ full_stop/restart → followup_state_survives_restart → result/egress/ancestry | `6fa39564…`（receipt JSON） |
+| scene 1 dry run | `node scripts/creator-demo-dry-run.ts` | 同上，grace 0 | `creator_dry_run_passed`，22/22 beats（回归） | `0633b4b7…` |
+| 根级测试 | `node scripts/run-root-tests.ts` | canonical | **178/178**（Seal 审查包重冻结 0.2.19 后） | `1b1b6a22…` |
+| 首次 scene 2 运行（修复前） | 同 scene 2 | 同上 | **FAIL @ beat 12**：X 后续被拒绝——`action.request` 经 HTTP 无 scope → 授权落在 `/`，grant 包含失败、newsletter 约束重叠过度适用；修复：适配器声明效果 scope（`ActionAdapter.scopePath`），门在请求无显式 scope 时采用之（D-013） | 会话 scratchpad |
+
+Seal 审查包：`apps/api/src/server.ts`、`apps/web/index.html`、`packages/controller/src/capabilities.ts`、
+`packages/controller/src/proposal-gate.ts` 四个钉定文件因本切片变更而重冻结为 `0.2.19-experimental`；
+Seal 本体逐字节未变；`independent_crypto_review` 仍为 `none`。未测试：live 变体（真实 Mind 结算代理准备
+的清单，待 canary）；`attention` sweep 对 effect-notice 卡片的实际发射（规则派生已由 controller 测试
+覆盖）；浏览器人工走查（W4 卡片状态与「审阅代理准备的清单并确认」路径由 a11y 结构测试与 dry run 的
+HTTP 路径覆盖，未在浏览器中人工点击）。
+

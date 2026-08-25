@@ -50,6 +50,7 @@ CONFIRM_REQUIRED / SIMULATION_ONLY / FORBIDDEN，由 效果域 × 所需批准�
 | `action.reconcile` | medium | agency_authority | reversible | owner_human | human | CONFIRM_REQUIRED | 15m | — | gate |
 | `action.compensate` | medium | local_effect | compensable | owner_human | human | CONFIRM_REQUIRED | 15m | 24 | gate |
 | `export.continuity.brief` | medium | local_effect | compensable | owner_human | human, mind, service | CONFIRM_REQUIRED | 15m | 24 | gate |
+| `creation.followup.prepare` | low | preparation | compensable | none | service, human | CONFIRM_REQUIRED | 15m | 24 | gate |
 
 ## `memory.review.approve` — 批准候选记忆
 
@@ -567,4 +568,18 @@ Step 11：人类对卡片的 dismissed/snoozed/acted 生命周期动作。
 - 幂等规则：effectKey 决定目标文件；同一动作重放读回既有文件；重试递增 attemptNumber
 - 失败与恢复：写入超时或不确定时结算为 completion_unknown（绝不当作失败），进入 reconciling 由读回决定真实状态；读回不匹配的成功声明被拒绝
 - 义务：决策 TTL 15 分钟；每日上限 24；通知所有者；确认必须携带渲染上下文哈希
+- 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED
+
+## `creation.followup.prepare` — 自主准备后续创作任务（零消耗，待人工确认）
+
+依赖任务结算且到期后，由本机服务主体在授权范围内自主运行确认时刻的 Prepare：装配上下文、渲染精确出站清单、生成一次性确认挑战。不发送、不消耗 Cognition；付费调用仍只能由人工确认（不变量 22 / A11）。
+
+- 风险等级：low（由效果域/可逆性/批准者推导）
+- 输入合同：ActionPlane.compileActionRequest — { capabilityId: creation.followup.prepare, params: FollowUpPrepareParams, scopePath }，随后 compileActionExecution { actionId }
+- 输出合同：ExecutionReceipt + action_events（requested/authorized/started/settled）+ OutcomeObservation（独立读回进程内挑战）；成功回执经 attention.effect-notice 派生「已准备，待确认」卡片
+- 前置状态：依赖平台任务已结算且 dueAt 已到；服务主体持有未过期、范围包含、次数未用尽的 DelegationGrant；同 effectKey 无未结算动作；同 requestId 无仍有效的挑战
+- 预期持久记录：action_events：requested、authorized、started、settled；outcome_observations：独立读回挑战（与结算同事务）；rate_limit_consumptions；delegation_uses；gate_receipts；attention_events：effect_notice（由注册规则派生）
+- 幂等规则：effectKey = followup-prepare:<scopePath>:<dependencySimulationId>；同键同时最多一个未结算动作；挑战有效期内不重复准备；挑战过期或进程重启后以新的 generation 重新准备并留下新回执
+- 失败与恢复：准备失败结算为 settled_failed 并留下回执；适配器超时报告 unknown 时结算为 completion_unknown（挑战可能已存在），只由独立读回决定后续；被拒绝（rejected_forbidden）时动作保持 authorized，治理记录变化后才再次尝试；三次失败后隔离为 failed；人工随时可经气闸自行准备
+- 义务：决策 TTL 15 分钟；每日上限 24；通知所有者
 - 污点：external_untrusted 证据封顶 CONFIRM_REQUIRED

@@ -109,6 +109,13 @@ export const EffectDomainSchema = z.enum([
   'lineage_authority',
   /** Real effects on this machine outside the database (e.g. file export) — no third party. */
   'local_effect',
+  /**
+   * In-process, zero-spend, expiring preparation of a governed step (e.g. a
+   * confirm-time Prepare challenge): no authority write, no file, no third
+   * party, no cognition. The only domain a delegated internal service may
+   * self-execute (A11: autonomy of initiative, never of spend).
+   */
+  'preparation',
 ]);
 
 export const ReversibilitySchema = z.enum([

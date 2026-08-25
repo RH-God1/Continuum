@@ -57,8 +57,13 @@ import {
   ColophonController,
   ColophonSealController,
   CONTINUUM_API_CONTROLLER_SERVICE_ID,
+  CONTINUUM_FOLLOWUP_PREPARER_SERVICE_ID,
   GatePersistenceUnavailableError,
-  createContinuityBriefExporter,
+  createActionAdapters,
+  deriveFollowUps,
+  nextFollowUpDueAt,
+  runFollowUpPass,
+  SOURCE_EXCERPT_MEMORY_SUBJECT,
   deriveCapabilityRiskLevel,
   ProposalGate,
   PersonalTrustLensController,
@@ -86,6 +91,10 @@ import {
   type ColophonMutationPlan,
   type ColophonSealImportPlan,
   type CompiledProposal,
+  type CreatorCard,
+  type FollowUpConfirmationPort,
+  type FollowUpContext,
+  type FollowUpMemoryBinding,
   type PersonalTrustLensExplanationProvider,
 } from '@continuum/controller';
 import { sha256CanonicalJson } from '@continuum/memory-kernel';
@@ -97,9 +106,15 @@ import {
   MindsTaskApiError,
   MindsTaskApiService,
   MindsTaskRouteHandler,
+  type MindsTaskPreparationHttpPreview,
 } from './minds-task-routes.js';
 
 const CONTROLLER_SERVICE_ID = CONTINUUM_API_CONTROLLER_SERVICE_ID;
+/** Default grace after a dependency settles before its follow-up is due. */
+const DEFAULT_FOLLOWUP_GRACE_MS = 120_000;
+/** Default poll interval while a creator task runs or a follow-up is due. */
+const DEFAULT_FOLLOWUP_POLL_MS = 2_000;
+const MAX_FOLLOWUP_TIMER_MS = 2_147_483_647;
 const MAX_BODY_BYTES = 1_048_576;
 const BAZAAR_CACHE_MAX_ENTRIES = 128;
 const BAZAAR_CACHE_TTL_MS = 5 * 60_000;
@@ -648,6 +663,12 @@ export interface ContinuumApiOptions {
    * durably authorized/unknown until a runner-equipped process opens them.
    */
   readonly mindsTaskRunnerTransport?: MindsInvocationScopedClientPort;
+  /** Injected clock (ISO-8601) for timestamps and the follow-up pass; tests inject. */
+  readonly now?: () => string;
+  /** Grace after a dependency settles before its follow-up is due (ms). */
+  readonly followUpGraceMs?: number;
+  /** Poll interval while a creator task runs or a follow-up is due (ms). */
+  readonly followUpPollMs?: number;
 }
 
 export interface ContinuumApiServer {
@@ -751,10 +772,33 @@ export const createContinuumApiServer = (
     },
     controllerServiceId: CONTROLLER_SERVICE_ID,
   });
-  const actionAdapters =
-    options.exportRoot === undefined
-      ? []
-      : [createContinuityBriefExporter(options.exportRoot)];
+  // The follow-up preparer's ports are bound after the confirmation service
+  // exists (it is built from the gate, which needs the adapters first); the
+  // adapter only ever calls them at execute/verify time, long after startup.
+  let followUpConfirmations: FollowUpConfirmationPort | null = null;
+  const requireFollowUpConfirmations = (): FollowUpConfirmationPort => {
+    if (followUpConfirmations === null) {
+      throw new Error('follow-up confirmation port is not bound yet');
+    }
+    return followUpConfirmations;
+  };
+  const actionAdapters = createActionAdapters({
+    ...(options.exportRoot === undefined ? {} : { exportRoot: options.exportRoot }),
+    followUp: {
+      resolver: {
+        resolve: (workspaceId, scopePath, now) =>
+          resolveFollowUpContext(workspaceId, scopePath, now),
+      },
+      confirmations: {
+        prepare: (workspaceId, request) =>
+          requireFollowUpConfirmations().prepare(workspaceId, request),
+        findLive: (workspaceId, requestId) =>
+          requireFollowUpConfirmations().findLive(workspaceId, requestId),
+        discard: (workspaceId, requestId) =>
+          requireFollowUpConfirmations().discard(workspaceId, requestId),
+      },
+    },
+  });
   const actionAdapterRegistry = new ActionAdapterRegistry(actionAdapters);
   const gate = new ProposalGate({
     store,
@@ -1001,30 +1045,195 @@ export const createContinuumApiServer = (
       }),
     findCommitted: findConfirmedMindsTaskByRequest,
   });
+  // Bind the follow-up preparer's confirmation port to the real service:
+  // the same prepare a human airlock runs, the same live-challenge table.
+  const toFollowUpChallenge = (
+    preview: MindsTaskPreparationHttpPreview,
+  ): {
+    readonly requestId: string;
+    readonly strictRequestSha256: string;
+    readonly renderedManifestSha256: string;
+    readonly payloadSha256: string;
+    readonly confirmationExpiresAt: string;
+  } => ({
+    requestId: preview.requestId,
+    strictRequestSha256: preview.prepareRequestSha256,
+    renderedManifestSha256: preview.renderedManifestSha256,
+    payloadSha256: preview.payloadSha256,
+    confirmationExpiresAt: preview.confirmationExpiresAt,
+  });
+  followUpConfirmations = {
+    prepare: async (workspaceId, request) =>
+      toFollowUpChallenge(await mindsTaskApi.prepare(workspaceId, request)),
+    findLive: (workspaceId, requestId) => {
+      const live = mindsTaskApi.findLive(workspaceId, requestId);
+      return live === null ? null : toFollowUpChallenge(live);
+    },
+    discard: (workspaceId, requestId) => mindsTaskApi.discard(workspaceId, requestId),
+  };
+
+  /** Everything eligible at a scope, nothing selected yet (the airlock's list). */
+  const egressSelectionFor = (
+    workspaceId: string,
+    scopePath: string,
+    evaluatedAt: string,
+  ): ReturnType<typeof selectMindsEgressContext> => {
+    const snapshot = store.readGroundedSnapshot(workspaceId);
+    try {
+      return selectMindsEgressContext({
+        workspaceId,
+        snapshot,
+        requestedScopePath: scopePath,
+        evaluatedAt,
+        // Empty selections: everything eligible surfaces as a candidate
+        // (with its full binding), nothing is selected yet.
+        selectedExactBindings: [],
+        selectedParentBindings: [],
+      });
+    } catch (error) {
+      if (error instanceof MindsEgressSelectionError) {
+        throw new HttpError(409, error.code);
+      }
+      throw error;
+    }
+  };
+
+  /**
+   * W3.3/W3.4: purely DERIVED creator task cards — active open-task
+   * commitment memories + durable Minds task settlement state in, card
+   * states (including the autonomous ready-flip) out. No new storage, no
+   * writes, no Provider traffic; recomputation is idempotent and
+   * restart-proof because both inputs are authority.
+   */
+  const creatorCards = (workspaceId: string): readonly CreatorCard[] => {
+    const schemaCapabilities = store.status().schemaCapabilities;
+    const tasks =
+      schemaCapabilities.mindsTaskAuthority === 'available_schema_14'
+        ? store
+            .listMindsTaskProjections(workspaceId, {
+              view: 'all',
+              limit: 100,
+              before: null,
+            })
+            .tasks.map((task) => {
+              const privateInput = task.preparation.canonicalProviderRequest
+                .privateInput as Record<string, unknown>;
+              return {
+                actionId: task.preparation.actionId,
+                taskVariant: task.preparation.taskVariant,
+                actionState: task.actionState,
+                scopePath:
+                  typeof privateInput['scopePath'] === 'string'
+                    ? privateInput['scopePath']
+                    : '',
+                resultRef: task.resultRef,
+              };
+            })
+        : [];
+    return deriveCreatorCards({
+      openTaskMemories: store
+        .listMemories(workspaceId)
+        .filter((memory) => memory.status === 'active'),
+      tasks,
+      simulations: store.listSimulationRecords(workspaceId).map((record) => ({
+        simulationId: record.simulationId,
+        scopePath: record.scopePath,
+        provider: record.provider,
+        requestId: record.requestId,
+        createdAt: record.createdAt,
+      })),
+    });
+  };
+
+  const followUpGraceMs = options.followUpGraceMs ?? DEFAULT_FOLLOWUP_GRACE_MS;
+  const followUpPollMs = options.followUpPollMs ?? DEFAULT_FOLLOWUP_POLL_MS;
+  for (const [name, value] of [
+    ['followUpGraceMs', followUpGraceMs],
+    ['followUpPollMs', followUpPollMs],
+  ] as const) {
+    if (!Number.isSafeInteger(value) || value < 0 || (name === 'followUpPollMs' && value < 1)) {
+      throw new Error(`${name} must be a non-negative safe integer (poll ≥ 1 ms)`);
+    }
+  }
+  const followUpsFor = (
+    workspaceId: string,
+    cards: readonly CreatorCard[],
+    now: string,
+  ): ReturnType<typeof deriveFollowUps> =>
+    deriveFollowUps({
+      workspaceId,
+      cards,
+      actions: store.listActionStates(workspaceId),
+      receipts: store.listGateReceipts(workspaceId),
+      now,
+      graceMs: followUpGraceMs,
+    });
+
+  /**
+   * What an autonomous prepare needs, read from CURRENT authority at fire
+   * time: the open-task card, its settled dependency, the excerpt memory and
+   * everything eligible to leave at this scope. Null when it is not due.
+   */
+  const resolveFollowUpContext = (
+    workspaceId: string,
+    scopePath: string,
+    now: string,
+  ): FollowUpContext | null => {
+    const card =
+      creatorCards(workspaceId).find((entry) => entry.scopePath === scopePath) ??
+      null;
+    if (card === null || card.advancedBy === null || card.state !== 'ready') {
+      return null;
+    }
+    const selection = egressSelectionFor(workspaceId, scopePath, now);
+    const projectScope = scopePath.replace(/\/tasks\/[^/]+$/u, '');
+    const excerpt =
+      store
+        .listMemories(workspaceId)
+        .find(
+          (memory) =>
+            memory.status === 'active' &&
+            memory.subject === SOURCE_EXCERPT_MEMORY_SUBJECT &&
+            (memory.scopePath === projectScope || memory.scopePath === scopePath),
+        ) ?? null;
+    const strip = (
+      items: readonly {
+        readonly memoryId: string;
+        readonly version: number;
+        readonly scopePath: string;
+        readonly recordSha256: string;
+        readonly utf8Bytes: number;
+      }[],
+    ): readonly FollowUpMemoryBinding[] =>
+      items.map(({ memoryId, version, scopePath: bindingScope, recordSha256, utf8Bytes }) => ({
+        memoryId,
+        version,
+        scopePath: bindingScope,
+        recordSha256,
+        utf8Bytes,
+      }));
+    return {
+      scopePath,
+      title: card.title,
+      dependencyScopePath:
+        card.dependsOnPlatform === null
+          ? null
+          : `${projectScope}/tasks/${card.dependsOnPlatform}`,
+      dependencySimulationId: card.advancedBy.simulationId,
+      dependencySettledAt: card.advancedBy.settledAt,
+      excerpt: excerpt === null ? null : excerpt.canonicalClaim,
+      exact: strip(selection.unselectedExactCandidates.items),
+      parents: strip(selection.optionalParentCandidates.items),
+    };
+  };
+
   const mindsTaskRoutes = new MindsTaskRouteHandler({
     service: mindsTaskApi,
     store,
     operatorUserId: options.operatorUserId,
     listEgressCandidates: (workspaceId, scopePath) => {
       const snapshot = store.readGroundedSnapshot(workspaceId);
-      let selection;
-      try {
-        selection = selectMindsEgressContext({
-          workspaceId,
-          snapshot,
-          requestedScopePath: scopePath,
-          evaluatedAt: nowIso(),
-          // Empty selections: everything eligible surfaces as a candidate
-          // (with its full binding), nothing is selected yet.
-          selectedExactBindings: [],
-          selectedParentBindings: [],
-        });
-      } catch (error) {
-        if (error instanceof MindsEgressSelectionError) {
-          throw new HttpError(409, error.code);
-        }
-        throw error;
-      }
+      const selection = egressSelectionFor(workspaceId, scopePath, nowIso());
       const byId = new Map(
         snapshot.memories.map((memory) => [memory.memoryId, memory] as const),
       );
@@ -1081,6 +1290,11 @@ export const createContinuumApiServer = (
         })()
       : null;
   const wakeMindsTaskRunner = (): void => {
+    // A settlement is what makes a follow-up due: whenever the Runner is
+    // woken, the follow-up pass re-derives shortly after.
+    queueMicrotask(() => {
+      void runFollowUps();
+    });
     if (mindsTaskRunner !== null) {
       mindsTaskRunner.wake();
       return;
@@ -1093,6 +1307,71 @@ export const createContinuumApiServer = (
       return;
     }
     options.abortMindsTaskRecovery?.(actionId);
+  };
+
+  // ---------------------------------------------------------------------
+  // Follow-up preparer (R3 W4): a poll over the derived card projection
+  // consulting the injected clock — not a scheduler. Runs at startup, after
+  // every Runner wake, on a timer to the next due time, and at a short
+  // interval only while a creator task is running or a follow-up is due.
+  // ---------------------------------------------------------------------
+  const followUpPrincipal = (workspaceId: string): PrincipalBinding => ({
+    protocol: 'continuum.principal-binding.v1',
+    principalId: CONTINUUM_FOLLOWUP_PREPARER_SERVICE_ID as PrincipalBinding['principalId'],
+    kind: 'service',
+    displayName: 'follow-up preparer',
+    workspaceId: workspaceId as PrincipalBinding['workspaceId'],
+    mindId: null,
+    ruleId: null,
+    ruleVersion: null,
+  });
+  let followUpTimer: NodeJS.Timeout | null = null;
+  let followUpInFlight: Promise<void> | null = null;
+  let followUpStopped = false;
+  const scheduleFollowUps = (delayMs: number): void => {
+    if (followUpStopped) return;
+    if (followUpTimer !== null) clearTimeout(followUpTimer);
+    followUpTimer = setTimeout(
+      () => {
+        followUpTimer = null;
+        void runFollowUps();
+      },
+      Math.min(Math.max(delayMs, 0), MAX_FOLLOWUP_TIMER_MS),
+    );
+    followUpTimer.unref();
+  };
+  const runFollowUps = (): Promise<void> => {
+    if (followUpStopped) return Promise.resolve();
+    if (followUpInFlight !== null) return followUpInFlight;
+    followUpInFlight = (async () => {
+      try {
+        const workspaceId = options.defaultWorkspaceId;
+        if (workspaceId === null || !store.workspaceHasAuthority(workspaceId)) return;
+        const result = await runFollowUpPass({
+          workspaceId,
+          store,
+          gate,
+          principal: followUpPrincipal(workspaceId),
+          clock: nowIso,
+          graceMs: followUpGraceMs,
+          cards: () => creatorCards(workspaceId),
+        });
+        const next = nextFollowUpDueAt(result.views);
+        const active =
+          result.views.some((view) => view.status === 'due' || view.status === 'preparing') ||
+          creatorCards(workspaceId).some((card) => card.state === 'running');
+        if (active) scheduleFollowUps(followUpPollMs);
+        else if (next !== null) {
+          scheduleFollowUps(Date.parse(next) - Date.parse(nowIso()));
+        }
+      } catch (error) {
+        options.onRuntimeError?.(error instanceof Error ? error : new Error(String(error)));
+        scheduleFollowUps(followUpPollMs * 5);
+      } finally {
+        followUpInFlight = null;
+      }
+    })();
+    return followUpInFlight;
   };
 
   const mindSeatPrincipal = (workspaceId: string): PrincipalBinding => {
@@ -1117,7 +1396,8 @@ export const createContinuumApiServer = (
     };
   };
 
-  const nowIso = (): string => new Date().toISOString();
+  const nowIso: () => string =
+    options.now ?? ((): string => new Date().toISOString());
   const freshRequestId = (): string => `req_${randomUUID()}`;
   const preparedColophon = new Map<
     string,
@@ -1546,58 +1826,22 @@ export const createContinuumApiServer = (
       }
       switch (rest) {
         case '/creator-cards': {
-          // W3.3/W3.4: purely DERIVED creator task cards — active open-task
-          // commitment memories + durable Minds task settlement state in,
-          // card states (including the autonomous ready-flip) out. No new
-          // storage, no writes, no Provider traffic; recomputation is
-          // idempotent and restart-proof because both inputs are authority.
-          const schemaCapabilities = store.status().schemaCapabilities;
-          const tasks =
-            schemaCapabilities.mindsTaskAuthority === 'available_schema_14'
-              ? store
-                  .listMindsTaskProjections(workspaceId, {
-                    view: 'all',
-                    limit: 100,
-                    before: null,
-                  })
-                  .tasks.map((task) => {
-                    const privateInput = task.preparation
-                      .canonicalProviderRequest.privateInput as Record<
-                      string,
-                      unknown
-                    >;
-                    return {
-                      actionId: task.preparation.actionId,
-                      taskVariant: task.preparation.taskVariant,
-                      actionState: task.actionState,
-                      scopePath:
-                        typeof privateInput['scopePath'] === 'string'
-                          ? privateInput['scopePath']
-                          : '',
-                      resultRef: task.resultRef,
-                    };
-                  })
-              : [];
+          const cards = creatorCards(workspaceId);
+          const now = nowIso();
+          const followUps = followUpsFor(workspaceId, cards, now);
           return {
             status: 200,
             payload: {
-              cards: deriveCreatorCards({
-                openTaskMemories: store
-                  .listMemories(workspaceId)
-                  .filter((memory) => memory.status === 'active'),
-                tasks,
-                simulations: store
-                  .listSimulationRecords(workspaceId)
-                  .map((record) => ({
-                    simulationId: record.simulationId,
-                    scopePath: record.scopePath,
-                    provider: record.provider,
-                    requestId: record.requestId,
-                    createdAt: record.createdAt,
-                  })),
-              }),
+              cards: cards.map((card) => ({
+                ...card,
+                followUp:
+                  followUps.find((entry) => entry.scopePath === card.scopePath) ??
+                  null,
+              })),
               derivedView: true,
               storageWrites: 0,
+              followUpGraceMs,
+              now,
             },
           };
         }
@@ -3378,6 +3622,7 @@ export const createContinuumApiServer = (
           // Startup scan: recover durable started/unknown tasks and pick up
           // authorized-but-undispatched work from a previous process life.
           mindsTaskRunner?.start();
+          void runFollowUps();
           server.on('error', (error) => {
             if (options.onRuntimeError !== undefined) {
               options.onRuntimeError(error);
@@ -3420,9 +3665,15 @@ export const createContinuumApiServer = (
         void (async () => {
           // allSettled, never await-then-close: a rejected stop must not be
           // able to strand this promise unsettled with the Store still open.
+          followUpStopped = true;
+          if (followUpTimer !== null) {
+            clearTimeout(followUpTimer);
+            followUpTimer = null;
+          }
           const outcomes = await Promise.allSettled([
             httpDrained,
             mindsTaskRunner?.stop() ?? Promise.resolve(),
+            followUpInFlight ?? Promise.resolve(),
           ]);
           let storeError: unknown;
           try {

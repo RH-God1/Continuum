@@ -213,3 +213,18 @@ cannot be excluded for the 08-06 FAILED captures from audits alone (pre-Invarian
 | causal-ledger entries since 08-25: zero | confirmed (§11) | none |
 | root gate: one command, 1118 | run B/C 1118 | none |
 
+## 13. Delta after W4 (2026-08-26, append-only correction to §4 H4 and §5)
+
+- **H4 update:** a clock-fired autonomous path now exists — not a scheduler: a poll over the derived
+  card projection consulting an injected clock (`createContinuumApiServer({ now })`), firing the
+  human's standing authorization (`action.request` for `creation.followup.prepare`) at
+  `dueAt = dependency.settledAt + graceMs` by the follow-up preparer service under a delegation grant.
+  Executed evidence: `packages/controller/test/followup-prepare.test.ts` (fake clock: no fire at
+  +30 s, one fire at +61 s), scene-2 dry run 22/22 beats (`docs/TEST_REPORT.md`).
+- **§5 AFU/durable-task contract update:** the fire uses the action plane's existing claim and
+  settlement semantics (STARTED-before-effect, independent read-back, effectKey uniqueness); the
+  cost-incurring step is unchanged (human `POST /minds-tasks/confirm`). Refusal = gate re-derivation
+  at fire time (`rejected_forbidden`), retried only after grants/constraints change; 3 adapter
+  failures → quarantined `failed`. Single API process = single active worker (LIMITATIONS #174).
+- **Policy surface change flagged for Moon:** effect domain `preparation` + Invariant 80 (D-013).
+

@@ -1,15 +1,17 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.18-experimental`
+> packet_version: `0.2.19-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-25T19:55:00+08:00`
-> refrozen_by_task: `RC1-W3/W4.1`（W3 表面 + W4.1 身份视图钉定刷新；不触及 Seal 本体）
+> refrozen_at: `2026-08-26T04:22:48+08:00`
+> refrozen_by_task: `RC1-R3-W4`（W4 自主准备切片：`preparation` 效果域、服务主体策略车道、适配器 scope 声明、API 到期 pass 与 prepared 路由；不触及 Seal 本体）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
+
+> 0.2.19 重冻结（2026-08-26，RC1-R3-W4）：钉定文件 `apps/api/src/server.ts`、`apps/web/index.html`、`packages/controller/src/capabilities.ts`、`packages/controller/src/proposal-gate.ts` 因 W4 自主准备切片变更（新增 `preparation` 效果域与其服务主体自主车道、`creation.followup.prepare` 能力登记、`action.request` 无显式 scope 时采用适配器声明的效果范围、API 到期 pass／`GET /minds-tasks/prepared`）。Seal 本体（`packages/colophon-seal`、`apps/colophon-verifier`）逐字节未变；`independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
 
 > **Re-freeze notice (0.2.18, 2026-08-25, RC1 W4.1 身份轮).** 在 0.2.17 之上恰好
 > 两个钉定文件变更，均不触及 Seal 本体：`apps/api/src/main.ts`（W4.1：组装
@@ -366,7 +368,7 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 ```text
 05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
 522e56f13cfafe06b61da37233f261dc4bc001f6cb6876cf5096b39bea136ce0  apps/api/src/main.ts
-c6240650eda510a1bc915b9ca6744e7b07d69af4b2b23758fb3f47b71adfe456  apps/api/src/server.ts
+fbe9273c97e1cc24962787869f3a8eb68934134601f9706934eacbc5fcef6357  apps/api/src/server.ts
 87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md
@@ -376,7 +378,7 @@ be25d24cd3649c8f284724d6aa87e733b91c3a1475d8a2cc2076d11a7edb566e  apps/colophon-
 649ee08ccf529f268177b7de6894d8edc5f415281f800bf2c7044d6a36d825a8  apps/colophon-verifier/tsconfig.build.json
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  apps/colophon-verifier/tsconfig.json
 096b8d1fb438e2b53e00b7cc90f0b5c195c4870983e9a6d2918591ea54f4bb5c  apps/colophon-verifier/vitest.config.ts
-431c426d393c4ef83d99c954803a2eb769ca8ed141ea4002e10a29563d34f6b6  apps/web/index.html
+6c42c248f5deef9469238b22a497f9824f11a002a0ebcdfcbad23a070b6efd46  apps/web/index.html
 a93587fd7b78a1597a44739b3ab136449628f1324edc1a05805e11c676495f66  docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md
 e6a0ef5d79c358c3030a71f980a70e516d149a2551283c960c0bd9b80a6c12d7  docs/COLOPHON_SEAL_CRYPTO_REVIEW_PACKET.md
 d40525a359791d1607ec63d8c6c61c28dfde9c0adf4c01d392da3be49cf2f010  docs/COLOPHON_SEAL_SECURITY_AND_EVIDENCE_SPEC.md
@@ -424,9 +426,9 @@ eff2a6660190b3418d53c628a74af806283b9c47e67d4b2ad72259632de54174  packages/colop
 9c908d2e353776a60dfa79d594d40bed150a1dc0d228a5280f4fd0c638f5b977  packages/colophon-seal/tsconfig.json
 590744d52560a9c72fcb1924b528b9e266fad059da58d636dfe718e08e779995  packages/colophon-seal/vitest.config.ts
 120e2fc9757a60ac92bc9b73f6af1ca8bc153baf8407d4a5ef411de94d3c2ef1  packages/controller/package.json
-2f41fd031ba13aac750ec32be0ac27dc2f7e5b4da8546e61030c5a4c064acdff  packages/controller/src/capabilities.ts
+be3200547bbf390dd9a35eccd5952c78bf7ae59e27d08b05572c54ec89d3606d  packages/controller/src/capabilities.ts
 4b9ce71f9a59ee066997451454fb97137548733f445fe71999768dbc95b097f8  packages/controller/src/colophon-seal-controller.ts
-db34ecaf0d357efe81a1d81ad2283bdacc3237312519f8114cd162deebea6172  packages/controller/src/proposal-gate.ts
+61105664b7aa8af2defaec43b3747154d1580e5672b5cb108cab433b3d26d300  packages/controller/src/proposal-gate.ts
 acbc0ced4c703dbb1b00cf9edc8ba52da157fcaf546e416543668f69e37c3746  packages/controller/test/proposal-gate.test.ts
 3c62d6fd811792a5676608832a52b4a41c82c15333537ccf085dea350b3584bf  packages/storage-sqlite/package.json
 7a3d942c63c218a3e609472c44bfd0e5e8eddc0f19f5cea6252b2c599e4fc161  packages/storage-sqlite/src/schema.ts

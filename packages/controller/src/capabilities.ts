@@ -987,6 +987,38 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     failureRecovery:
       '写入超时或不确定时结算为 completion_unknown（绝不当作失败），进入 reconciling 由读回决定真实状态；读回不匹配的成功声明被拒绝',
   },
+  {
+    capabilityId: 'creation.followup.prepare',
+    title: '自主准备后续创作任务（零消耗，待人工确认）',
+    summary:
+      '依赖任务结算且到期后，由本机服务主体在授权范围内自主运行确认时刻的 Prepare：装配上下文、渲染精确出站清单、生成一次性确认挑战。不发送、不消耗 Cognition；付费调用仍只能由人工确认（不变量 22 / A11）。',
+    effectDomain: 'preparation',
+    reversibility: 'compensable',
+    requiredApprover: 'none',
+    allowedPrincipals: ['service', 'human'],
+    taintSensitive: true,
+    taintCap: 'CONFIRM_REQUIRED',
+    obligations: obligations({ rateLimitPerDay: 24, notifyOwner: true }),
+    dispatch: 'gate',
+    inputContract:
+      'ActionPlane.compileActionRequest — { capabilityId: creation.followup.prepare, params: FollowUpPrepareParams, scopePath }，随后 compileActionExecution { actionId }',
+    outputContract:
+      'ExecutionReceipt + action_events（requested/authorized/started/settled）+ OutcomeObservation（独立读回进程内挑战）；成功回执经 attention.effect-notice 派生「已准备，待确认」卡片',
+    prerequisiteState:
+      '依赖平台任务已结算且 dueAt 已到；服务主体持有未过期、范围包含、次数未用尽的 DelegationGrant；同 effectKey 无未结算动作；同 requestId 无仍有效的挑战',
+    expectedEvents: [
+      'action_events：requested、authorized、started、settled',
+      'outcome_observations：独立读回挑战（与结算同事务）',
+      'rate_limit_consumptions',
+      'delegation_uses',
+      'gate_receipts',
+      'attention_events：effect_notice（由注册规则派生）',
+    ],
+    idempotencyRule:
+      'effectKey = followup-prepare:<scopePath>:<dependencySimulationId>；同键同时最多一个未结算动作；挑战有效期内不重复准备；挑战过期或进程重启后以新的 generation 重新准备并留下新回执',
+    failureRecovery:
+      '准备失败结算为 settled_failed 并留下回执；适配器超时报告 unknown 时结算为 completion_unknown（挑战可能已存在），只由独立读回决定后续；被拒绝（rejected_forbidden）时动作保持 authorized，治理记录变化后才再次尝试；三次失败后隔离为 failed；人工随时可经气闸自行准备',
+  },
 ];
 
 const REGISTRY_INDEX = new Map(
