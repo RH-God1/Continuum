@@ -1586,7 +1586,7 @@ describe('Schema 14 Minds task authority foundation', () => {
     expect(store.claimNextMindsTask()).toMatchObject({
       disposition: 'recover_only',
       task: {
-        projection: { actionId: first.actionId },
+        projection: { preparation: { actionId: first.actionId } },
         recoveryCycleOrdinal: 0,
       },
     });
@@ -1606,7 +1606,7 @@ describe('Schema 14 Minds task authority foundation', () => {
     expect(store.claimNextMindsTask()).toMatchObject({
       disposition: 'recover_only',
       task: {
-        projection: { actionId: second.actionId },
+        projection: { preparation: { actionId: second.actionId } },
         recoveryCycleOrdinal: 0,
       },
     });
@@ -1625,7 +1625,7 @@ describe('Schema 14 Minds task authority foundation', () => {
     expect(store.claimNextMindsTask()).toMatchObject({
       disposition: 'recover_only',
       task: {
-        projection: { actionId: first.actionId },
+        projection: { preparation: { actionId: first.actionId } },
         recoveryCycleOrdinal: 1,
       },
     });
