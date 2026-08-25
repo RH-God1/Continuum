@@ -737,3 +737,9 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `tests/web-accessibility.test.ts` | test | 钉定参数化 taskVariant 合同与离线模拟室新文案；33 用例全部保持绿色（含两主题对比度与内联程序语法有效性） | RC1-W3.7 | index.html | root tests | no | yes | UNIT_VERIFIED | Git |
 | `apps/api/src/main.ts` | entry | W4.1：组装非秘密 build/runtime 身份视图（构建证据记录展示读取 + 入口自哈希 + pid/启动时刻/平台），传入 server `identity` 选项 | RC1-W4.1 | 构建证据记录（可缺席） | 启动 | no | yes | INTEGRATED | Git |
 | `docs/CANARY_RUNBOOK.md` | runbook | W5：live canary 全流程（Moon 亲自执行）：两卡两确认、AFU 观察、纠正、全停/重启、四个哈希采集点、COMPLETION_UNKNOWN GET-only 语义、STOP 与降级；含 Moon 待审合成源文与 live 播种清单。本文档零 requestId、零 prepare/confirm、零 Broker 调用 | RC1-W5 | 工作单 §9/§10、verbatim 引文 | Moon | no | owner-approved changes only | STAGED_ONLY | Git |
+| `scripts/verify.ts` | judge entry | W6.1 `pnpm verify`：指纹重算 + 身份一致性（构建证据/已安装报告/缺席如实报告）+ 完整根门禁（dev-gate 语义继承），单一 PASS/FAIL 摘要；吸收独立审计脚本职责 | RC1-W6.1 | dev-gate、verify-installed-launcher | 评委三命令路径 | no | yes | OPERABLE | Git |
+| `README.md` | guide | W6.2 评委 60 秒路径：一段话定位、三命令 verify、三项要求映射表（合取裁定 + 主动权/花钱权治理论点）、90 秒架构；中文深度文档保留在下方 | RC1-W6.2 | JAM_REQUIREMENTS_VERBATIM | judges/users | no | yes | active | Git |
+| `docs/EVIDENCE_MANIFEST.md` | evidence scaffold | W6.3：knowable-now 字段已填（W0/W1/W2/W3 回执），canary 与 W4 字段为显式空槽；§L6.1 精确字段集待 Moon 确认（所有者裁定 (b) 下不可从许可来源恢复） | RC1-W6.3 | receipts | Moon/judges | no | yes | SCAFFOLD | Git |
+| `docs/BUIDL_SUBMISSION_DRAFT.md` | submission copy | W6.4：问题、用户任务、三要求逐条演示、verify 路径、诚实限制；⚠PENDING 行待官方回复后修订 | RC1-W6.4 | README、verbatim 引文 | Moon | no | owner-approved changes only | DRAFT | Git |
+| `docs/VIDEO_SCRIPT.md` | video script | W6.5：三拍一弧线镜头表（四个表面、无 schema/哈希墙/Broker 日志；等待剪除并注明；模拟标注不得裁剪） | RC1-W6.5 | 四表面 | Moon | no | owner-approved changes only | DRAFT | Git |
+| `docs/LIMITATIONS.md` | disclosure | 新增 #168 不公证、#169 creation 变体 live 未证（staged+rehearsed）、#170 independent_review not_performed | RC1-W6.5 | 无 | readers | no | yes | active | Git |

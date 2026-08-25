@@ -874,3 +874,17 @@
      单次发送；过期任务此后永不再被领取。测试：
      `packages/controller/test/minds-task-expired-dispatch.test.ts`。这使历史上的
      过期任务成为诚实的 fail-closed 展品：窗口耗尽即零发送终态，不是缺陷残留。
+168. **RC1 构建不做公证（notarization）。** 桌面产物按本地演示构建 ad-hoc 签名，
+     `codesign --verify --strict` 在 W4.3 作为验收步骤执行并记录；`spctl` 的拒绝
+     属于预期（非 Developer ID、未公证），作为已声明限制记录而不是缺陷。分发级
+     签名/公证不在本轮范围。
+169. **`creation.continue_work` 的 live 付费投递仍未发生（pending canary）。**
+     卡片流全弧线已在零消耗 dry run（进程内模拟传输）上端到端通过（21 beats，
+     含两个 AFU beat、全停/重启、纠正纳入确认时刻清单），钱与真相性质另有
+     离线测试矩阵覆盖；但该变体从未在真实付费通道上结算过。live canary 只能由
+     所有者发起（`docs/CANARY_RUNBOOK.md`）；在其发生并留下回执之前，任何
+     提交材料只能声明 staged + rehearsed，不得声明 live 已证。
+170. **RC1 全轮 `independent_review: not_performed`。** 实现、测试与审查是同一
+     执行主体（同一 Claude Code 会话），子代理审查也不构成独立审查（不变量 42）。
+     Colophon Seal 的密码学审查状态不变：`independent_crypto_review = none`、
+     `production_security_approval = false`。

@@ -1,4 +1,62 @@
-# Continuum
+# Continuum — Persistent Creator Continuity Agent
+
+**For a creator who works with a persistent Mind, Continuum is the memory the
+Mind cannot own.** Memory lives outside the model as an append-only local
+SQLite authority; the Mind can only propose. Every outbound call carries an
+exact, human-confirmed manifest of which memories leave the machine — versions
+and hashes, nothing else. Close the page, kill the process, restart: the tasks,
+the boundaries, and the follow-up are still there. Jam vertical: **Track 2,
+content repurposing across platforms** — one long-form piece becomes a LinkedIn
+post and an X thread through task cards that remember your style, your rules,
+and what you rejected. Colophon is the verifiable proof layer over all of it.
+
+## Verify it yourself (three commands, ~60 seconds to start)
+
+```bash
+git clone <this repository> && cd <it>
+corepack pnpm install
+corepack pnpm verify
+```
+
+`verify` recomputes the working-tree fingerprint, checks build/installed/
+runtime identity consistency, and runs the full root gate (structure, boundary,
+types, every suite, smoke), printing one PASS/FAIL summary. A fresh clone runs
+everything except producing desktop build evidence for a live identity it does
+not have — and says so machine-readably instead of pretending.
+
+## The three requirements, demonstrated
+
+The jam requires all three (verbatim text and the conjunctive ruling:
+`docs/JAM_REQUIREMENTS_VERBATIM.md`):
+
+| Requirement | How Continuum demonstrates it | Where to look |
+|---|---|---|
+| **Memory** — remembers context across sessions | Style, hard constraints, rejected patterns, project facts and open tasks are human-approved records in an append-only local authority; each paid call binds the exact records + versions disclosed | 权威记忆 panel · airlock egress manifest · `packages/storage-sqlite` |
+| **Narrative continuity** — continues where it left off | The card flow continues the same long-form piece across sessions and a full restart; a correction recorded after session A is automatically part of session B's confirm-time manifest | creator cards · `scripts/creator-demo-dry-run.ts` (scripted proof incl. restart) |
+| **Autonomous follow-up actions** — acts without constant reminders | When a task settles, the dependent card flips to ready **by derivation over authority** — zero human input, zero extra calls, provenance recorded, restart-proof | the X-thread card's autonomous flip · `packages/controller/src/creator-cards.ts` |
+
+**Governance thesis — autonomy of initiative, never autonomy of spend.** The
+agent decides *that* the next task is ready (initiative is derived and free);
+only a human confirmation can release *money or egress* (one confirmed
+manifest = at most one send, STARTED-before-POST, GET-only recovery). This
+split is why the autonomous beat is safe to leave running.
+
+## Architecture in 90 seconds
+
+One local process, no cloud: a **127.0.0.1 API** serves a single-file web
+surface. The **SQLite append-only event log** is the only memory authority
+(projections rebuild from it; a repo-external journal anchor detects head
+rollback). Models — persistent Minds via a Keychain-holding native **Broker**
+(the API process never sees a credential), or a labeled zero-spend stub — only
+produce **proposals**; a human gate turns proposals into authority. Paid work
+travels one durable protocol: prepare (zero writes) → exact confirm → an
+in-process **Runner** with at-most-once send and crash-safe recovery →
+settlement → readable results with their egress receipts. `Colophon` renders
+the machine-verifiable contribution lineage — including what was never shared.
+
+---
+
+以下为完整中文深度文档（历史演进、能力边界、验证入口与阅读顺序）。
 
 Continuum 是一个完全独立的连续性记忆产品。它以模型外、只追加的 SQLite
 事件日志作为记忆权威，以严格合同、人工审批、证据绑定和可验证回执约束

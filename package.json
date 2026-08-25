@@ -12,6 +12,7 @@
     "build": "corepack pnpm -r --workspace-concurrency=1 build && node scripts/build-secret-broker.ts && node scripts/build-desktop-app.ts",
     "check": "node scripts/check.ts",
     "check:dev": "node scripts/dev-gate.ts",
+    "verify": "node scripts/verify.ts",
     "desktop:build": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/build-desktop-app.ts",
     "desktop:install": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/build-desktop-app.ts --install \"$HOME/Desktop\"",
     "desktop:doctor": "node scripts/verify-installed-launcher.ts --json",
