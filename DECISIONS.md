@@ -169,3 +169,38 @@
   parameters (as it already declares the effect key) and the gate binds it when the request carries
   none — executed evidence in the rerun.
 
+## D-014 · 2026-08-26 · RULING (Moon, closing ruling 1) · D-013 confirmed with a condition
+- **Ruling:** D-013 CONFIRMED on one condition — a structural-enforcement test proving a
+  `preparation`-domain action cannot produce egress or Minds-side cost even if mislabeled (the lane
+  must be *incapable* of spend, not merely labeled non-spend). Landed this session as
+  `tests/preparation-lane-cannot-spend.test.ts` (static pins: adapters receive no transport /
+  coordinator / Broker handle; the follow-up port is exactly prepare/findLive/discard; the
+  preparation modules never name the send/confirm/Runner path; the API binds the port to
+  prepare/findLive/discard only; every preparation-domain registry entry promises no spend record;
+  the single-sender gate still pins the Runner) plus a dynamic proof in
+  `packages/controller/test/followup-prepare.test.ts` (a sealed Proxy port throws on any member but
+  the three; the full gate path still fires and settles). D-013 is final with this test. No other new
+  work started after it.
+
+## D-015 · 2026-08-26 · RULING (Moon, closing ruling 2) · fallback tag
+- **Ruling:** `rc2` @ `16ab7df` CONFIRMED as the gate-verified fallback. `rc1` (`b17d92e`) stays
+  deprecated and unmoved. Later commits (`ebd9965`, `5d317ce`, `651c839`, this handoff) are each
+  post-commit `verify` PASS but are NOT tagged; re-pointing is Moon's call (P8).
+
+## D-016 · 2026-08-26 · RULING (Moon, closing ruling 3) · §9.1 test cap
+- **Ruling:** `[MOON-FILL: ]` intentionally blank — the metering unit is unconfirmed, so no cap is
+  invented. **NOT YET GIVEN.** Until a Moon-filled cap exists, no Continuum-initiated test invocation
+  is started (R3 §10 S4). Default rule recorded: any blank `[MOON-FILL]` = NOT YET GIVEN, never assumed.
+
+## D-017 · 2026-08-26 · RULING (Moon, closing ruling 4) · metered-delta attribution
+- **Ruling:** `[MOON-FILL: ]` intentionally blank — the check has not been performed. **NOT YET
+  GIVEN. Not waived.** The first reconciliation (`docs/GROUND_TRUTH_STATEMENT.md` §11) stands as
+  Continuum's non-causation attestation; attribution remains Moon's account-side action.
+
+## D-018 · 2026-08-26 · RULING (Moon, closing ruling 5) · restart HOLD, two-stage release
+- **Ruling:** the W4.4 restart is on **HOLD** pending read-only confirmation of the canary's metering
+  unit, the required balance, and a Moon-filled §9.1 cap. **No paid Minds invocation is authorized.**
+  Release is TWO-STAGE, each requiring a new recorded Moon ruling in the next session:
+  **GO-RESTART** (W4.4, zero-spend) first, then **GO-CANARY** (the spend) separately after it.
+  This supersedes the "APPROVED as load-bearing" sequencing note in D-004 for execution purposes.
+

@@ -80,3 +80,37 @@
 - §2 的 W0 余额是 2026-08-25T05:05Z 读数；2026-08-26 的重读与差额见 `docs/GROUND_TRUTH_STATEMENT.md` §3。
 - 本报告引用的执行权威 `docs/CLAUDE_CODE_WORK_ORDER.md` 已按 Moon 裁定 (a) 标注 SUPERSEDED；此后的方法
   与约束由 `docs/EXECUTION_PLAN_R2.1.md` 约束，决策登记在 `DECISIONS.md`。
+
+## 8. Session close — 2026-08-26（R3 session 1 · Claude Code · append-only）
+
+**执行权威：** `docs/EXECUTION_PLAN_R3.md`（SHA `e6915f7b…8049`）。R2.1 与本报告开头引用的工作单均已 SUPERSEDED。
+
+**当前状态（收盘时，已执行核验）：** `main` `4bf0dd4` 未动、无 remote；RC 分支 `continuum/creative-continuity-rc1` 与 worktree `continuum/rc1-dev` 同在本收盘提交，两树干净；`rc2` = `16ab7df`（Moon 确认的 fallback，D-015），`rc1` = `b17d92e` 弃用不动；live API PID 83247 仍运行 pre-RC bits（**未重启**，D-018 HOLD）；live DB／Anchor／Broker 状态零变更；无后台任务、无等待、无 dev 实例、根目录无 `db/`／`anchor/`（D-012 类已清理）。
+
+**本会话提交：**
+
+| commit | 内容 | 门禁 |
+|---|---|---|
+| `16ab7df` | R2.1-W0 重执行、裁定 (a)–(c) 落地、投影修复（W0 会话） | verify PASS 1118 |
+| `ebd9965` | R3 落地、R2.1 取代、`rc2` 标签、首次账本对账、JAM-RULES 迁至 `docs/` | verify PASS 1118 |
+| `5d317ce` | W5a 脚手架：scene 命令、一命令谱系、dev 数据根守卫 | verify PASS（root 178） |
+| `651c839` | W4 TARGET 切片：自主准备（initiative, never spend）、scene 2 可执行、`preparation` 域 + 不变量 80、Seal 审查包重冻结 0.2.19 | 门禁 PASS 1139；verify PASS |
+| （本提交） | D-013 条件测试（结构性不可花费）、D-014–D-018 收盘裁定、本节 | 见会话报告 |
+
+**因果账本（本会话）：** Continuum 发起的 Minds 调用 **0**；只读通道 `channel.status` ×1、`balance` ×3、`usage` ×2（两会话合计）。最近计量读数 swarm 1184.3768 / credits 0.0371（2026-08-25T18:1xZ）。
+
+**在途事项：** 无代码在途。未提交或未落地的工作：无。scene 2 的 live 变体（真实 Mind 结算代理准备的清单）未发生。
+
+**Moon 待决项（含空白填充，按默认规则均为 NOT YET GIVEN）：**
+1. §9.1 测试用量上限：`[MOON-FILL: ]` 空白 — 计量单位未确认（D-016）。
+2. 计量差额归因（swarm −19.96／credits −101.00）：`[MOON-FILL: ]` 空白 — 未检查、未豁免（D-017）。
+3. GO-RESTART（W4.4，零消耗）— 需下一会话新的记录裁定（D-018）。
+4. GO-CANARY（花费）— 在 GO-RESTART 之后另行裁定（D-018）。
+5. `docs/JAM-RULES.md` 表头五值签署（W5a scope freeze 前置）。
+6. `rc2` 之后各提交的 fallback 重指（可选，P8）。
+7. 可选：浏览器人工走查 W4 卡片状态与「审阅代理准备的清单并确认」路径；`/chrome`。
+
+**下一会话预期序列：** bootstrap（R3 §4 再核验：fresh verify at HEAD、ground-truth deltas、账本对账）→ D-013 测试若被延后则先落地（本会话已落地，见 D-014）→ 只读计费预检（canary 的计量单位、所需余额；Broker 只读 GET）→ Moon 裁定（cap、GO-RESTART、GO-CANARY）→ W4.4 重启（零消耗，`docs/GROUND_TRUTH_STATEMENT.md` §9 清单）→ canary（`docs/CANARY_RUNBOOK.md`，Moon 发起）。
+
+**未测试范围：** live 变体；attention sweep 对 effect-notice 卡片的实际发射；浏览器人工点击。`independent_review: not_performed`。
+

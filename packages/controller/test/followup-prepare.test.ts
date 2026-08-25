@@ -516,4 +516,47 @@ describe('the follow-up pass', () => {
     expect(quarantined.refused).toHaveLength(0);
     expect(h.store.getActionState(actionId)?.state).toBe('authorized');
   });
+
+  it('reaches nothing on its port but prepare/findLive/discard, even through the full gate path (D-013 condition)', async () => {
+    // A sealed port: any other property access — confirm, send, a transport,
+    // a coordinator — throws before it can do anything. If the lane could
+    // spend, this pass would fail; it fires, verifies and settles instead.
+    const h = harness();
+    const seen: string[] = [];
+    const sealed = new Proxy(h.confirmations, {
+      get(target, property) {
+        if (property === 'prepare' || property === 'findLive' || property === 'discard') {
+          seen.push(String(property));
+          return Reflect.get(target, property).bind(target);
+        }
+        throw new Error(`preparation lane reached forbidden port member ${String(property)}`);
+      },
+    }) as FollowUpConfirmationPort;
+    const gate = new ProposalGate({
+      store: h.store,
+      controller: new CaptureToMemoryController({
+        store: h.store,
+        extractor: { extract: async () => { throw new Error('no capture'); } },
+        controllerServiceId: CONTROLLER_ID,
+      }),
+      adapters: new ActionAdapterRegistry([
+        createFollowUpPrepareAdapter({ resolver: h.resolver, confirmations: sealed }),
+      ]),
+    });
+    const sealedHarness: Harness = { ...h, gate };
+    declare(sealedHarness, grant());
+    const actionId = authorize(sealedHarness);
+    const result = await runFollowUpPass({
+      workspaceId: WORKSPACE_ID,
+      store: h.store,
+      gate,
+      principal: preparer,
+      clock: () => plus(61),
+      graceMs: 60_000,
+      cards,
+    });
+    expect(result.fired).toHaveLength(1);
+    expect(h.store.getActionState(actionId)?.state).toBe('settled_succeeded');
+    expect([...new Set(seen)].sort()).toEqual(['findLive', 'prepare']);
+  });
 });

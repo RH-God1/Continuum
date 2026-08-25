@@ -794,4 +794,7 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `docs/VIDEO_SCRIPT.md` / `README.md` / `scripts/README.md` / `DECISIONS.md` | docs | scene 2 行 5a–5d 落地；README 场景表与要求映射更新；脚本登记；D-013 | RC1-R3-W4-20260826 | 无 | Moon / judges | no | yes | active | Git |
 | `docs/TEST_REPORT.md` / `docs/EVIDENCE_MANIFEST.md` / `docs/GROUND_TRUTH_STATEMENT.md` / `docs/LIMITATIONS.md` | evidence | W4 切片证据段（scene 2 22/22、controller 295、api 71、root 178、修复前失败如实记录）、证据行、§13 H4/§5 差异、#175 更正 | RC1-R3-W4-20260826 | logs | Moon / judges | no | append-only | CURRENT | Git |
 | `docs/COLOPHON_SEAL_IMPLEMENTATION_REVIEW_PACKET.md` | review packet | 重冻结 `0.2.19-experimental`：四个钉定文件因 W4 切片变更；Seal 本体未变；审查状态不变 | RC1-R3-W4-20260826 | pinned sources | tests/colophon-seal-implementation-review.test.ts | no | refreeze only | experimental_not_reviewed | Git |
+| `tests/preparation-lane-cannot-spend.test.ts` | root test | D-013 条件：`preparation` 车道结构性不可花费（适配器无传输句柄；端口仅 prepare/findLive/discard；模块不命名发送路径；API 绑定不含 confirm；登记项无花费记录；单发送者门仍在） | RC1-R3-CLOSE-20260826 | production sources | root gate | no | yes | active | Git |
+| `packages/controller/test/followup-prepare.test.ts` | test | 新增密封 Proxy 端口用例：完整门路径下只触达 prepare/findLive（D-014） | RC1-R3-CLOSE-20260826 | followup-prepare | controller gate | no | yes | active | Git |
+| `DECISIONS.md` / `docs/HANDOFF_REPORT.md` | decision log / session handoff | Moon 收盘裁定 D-014–D-018（D-013 确认+条件、rc2 确认、cap 与差额归因 NOT YET GIVEN、重启 HOLD 两阶段）；会话收盘记录 §8 | RC1-R3-CLOSE-20260826 | 无 | Moon | no | append-only | CURRENT | Git |
 

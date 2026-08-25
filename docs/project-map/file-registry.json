@@ -4889,6 +4889,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "tests/preparation-lane-cannot-spend.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for tests",
+      "owner": "tests",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "tests/product-identity.test.ts",
       "type": "test",
       "purpose": "Executable verification for tests",
