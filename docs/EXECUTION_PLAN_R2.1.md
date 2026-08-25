@@ -1,3 +1,8 @@
+> **STATUS: SUPERSEDED (2026-08-26) by `docs/EXECUTION_PLAN_R3.md` (Moon; file SHA-256 `e6915f7b839d6c8de4c18254c7d8c6145f47177f8457c8260ff09b838ad8a049`).**
+> R3 consolidates this plan, its Amendment A1, and the rulings of 2026-08-26 and is now the sole binding
+> instruction (`DECISIONS.md` D-011). This file is retained verbatim as history: the marker-bounded body and
+> both hashes recorded below are unchanged; the supersession notice is also appended as §B.
+
 # Execution Plan R2.1 — repository copy (Moon-issued; verbatim body with one ADR-004 redaction + appended amendments)
 
 > provenance: pasted by Moon into the Claude Code session `c7640697-8186-49bf-8106-38f32086b929`
@@ -222,3 +227,9 @@ system prepares through the same gate (manifest rendered, on screen) → the hum
 governance beat, presented as the product) → result → a refused second follow-up as a log-line
 beat. Scene 2 remains removable (the floor/target seam); the repository script lives in
 `docs/VIDEO_SCRIPT.md` Beat 2.
+
+## §B. Supersession (2026-08-26, append-only)
+
+Superseded by `docs/EXECUTION_PLAN_R3.md` (SHA-256 `e6915f7b839d6c8de4c18254c7d8c6145f47177f8457c8260ff09b838ad8a049`), Moon's consolidated plan, which
+absorbs this document and Amendment A1. Nothing here binds any longer except as historical record;
+the body between the marker lines is untouched (original `db794246…`, redacted `c1a6837c…`).

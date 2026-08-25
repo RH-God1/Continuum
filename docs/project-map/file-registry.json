@@ -104,17 +104,6 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
-      "path": "JAM-RULES.md",
-      "type": "md",
-      "purpose": "Formal project file owned by repository root",
-      "owner": "repository-root",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
       "path": "PROJECT_STRUCTURE.md",
       "type": "md",
       "purpose": "Formal project file owned by repository root",
@@ -984,6 +973,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/EXECUTION_PLAN_R3.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: EXECUTION_PLAN_R3.md",
+      "owner": "docs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/GROUND_TRUTH_STATEMENT.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: GROUND_TRUTH_STATEMENT.md",
@@ -1020,6 +1020,17 @@
       "path": "docs/INVARIANTS.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: INVARIANTS.md",
+      "owner": "docs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/JAM-RULES.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: JAM-RULES.md",
       "owner": "docs",
       "inventorySource": "git-index",
       "generated": false,

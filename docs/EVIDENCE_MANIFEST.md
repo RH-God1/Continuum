@@ -20,6 +20,7 @@
 | cognition_balance_w0 | swarm 1204.33460779 · credits 101.03710004372192 | VERIFIED_HISTORICAL（2026-08-25T05:05Z 读数） |
 | broker_acl_reread_20260826 | `channel.status` + `balance` + `usage` 三次 HTTP 200，`keychainAccessed: true`、`keyExposed: false`，无 macOS 提示（requestIds `scr_8ff8c023…`、`scr_0636b1c4…`、`scr_cae24c55…`；2026-08-25T18:12–18:20Z ≈ 08-26 02:1x Asia/Taipei） | VERIFIED_CURRENT |
 | cognition_balance_reread_20260826 | swarm **1184.37683737** · credits 0.03710004372191657 · creditsMinted 57.01672133 · creditsStaged 1127.36011604（Δ vs 08-25：swarm −19.96、credits −101.00，两会话零 Continuum 付费调用；归因 `BACKLOG.md` B-008） | VERIFIED_CURRENT（读取时点） |
+| ledger_reconciliation_first_pass | R3 §3 因果／计量首次对账（`docs/GROUND_TRUTH_STATEMENT.md` §11）：08-15T07:5xZ 后 Continuum 零发起；08-16…08-25 计量消耗全部非 Continuum 所致；08-12 五次 scratch-DB 发送（四次 COMPLETION_UNKNOWN）；credits −101.00 无用量对应（账户侧事件） | VERIFIED_CURRENT（只读读数） |
 
 ## 2. 测试与门禁（knowable now）
 

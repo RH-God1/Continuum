@@ -158,3 +158,58 @@ Zero paid calls are involved; the canary that follows is Moon-initiated (D-004).
 - `secret-broker:verify`, `journal-anchor:verify` (live pair), `recovery:verify` not run today (not required by W0; live pair integrity taken from `/api/status`).
 - W4 (iii) clock-fired prepare: not designed or implemented here — next workstream after Moon's restart/canary sequence.
 - Independent review: not performed.
+
+## 11. Ledger reconciliation — first pass (R3 §3; executed 2026-08-25T18:40–18:55Z, read-only)
+
+**Method.** Causal side = every Continuum-initiated Minds invocation found in *any* Continuum authority
+file on this machine: the live pair (via `GET /api/workspaces/…/minds-tasks?view=all`, 2 durable tasks +
+4 legacy interactions = 12 audits, matching `/api/status`), the archived v12 live DB (pre-08-11 cutover),
+and the scratch DBs under `.agent-tmp/` (`sqlite3 … mode=ro&immutable=1`, `mind_audit_events` by
+`created_at` day/phase/task). Metered side = the Broker read-only `usage` daily buckets (UTC) and the
+three `balance` reads. Dev dry-run DBs use the simulated transport: audits exist, **zero real sends**
+(E4). A STARTED audit = at most one send (Invariant 24; STARTED-before-POST). No causal ledger with
+`TEST` / `OUT_OF_PIPELINE_PROBE` markers exists yet (D-011 iii) — this table *is* the reconstruction.
+
+| UTC day | metered usage | Continuum-initiated invocations (source) | attestation |
+|---|---|---|---|
+| 08-03 / 08-04 / 08-05 | 27.76 / 83.28 / 73.42 | none — Continuum's first live call was 08-06 | **not caused by Continuum** |
+| 08-06 | 19.79 | archived v12 live DB: capture ×4 STARTED (1 COMPLETED, 3 FAILED), conversation ×1, creation ×1 → ≤ 6 sends | partially causal (first live closed loop, owner-authorized) |
+| 08-07 | 2.90 | archived v12: conversation ×1 (grounded recall; README records "≈2.90 Cognition") | **causal, exact match** |
+| 08-08 / 08-10 | 9.11 / 7.11 | none in any authority file (08-08 Trust Lens work was keyless / prepare-only) | not caused by Continuum |
+| 08-11 | 8.66 | live legacy: explanation ×4 STARTED (2 COMPLETED, 2 FAILED); the `MINDS-FULL-LANDING` repro DB carries the same 2 FAILED rows (copy, not extra sends) | causal (≤ 4 sends) |
+| 08-12 | **52.97** | scratch DBs only: `MINDS-EVALUATION` capture ×1, conversation ×1, explanation ×1 (all `COMPLETION_UNKNOWN`); `FULL-EXPERIENCE` creation ×1 (`COMPLETION_UNKNOWN`), explanation ×1 (COMPLETED) → 5 sends, 4 with unknown completion | partially causal; the `COMPLETION_UNKNOWN` corollary applies (cognition may have been consumed without a recorded result) |
+| 08-13 | 7.30 | none | not caused by Continuum |
+| 08-14 | 6.57 | live durable `acn_f0dfa47d` `probe.native_recall` — confirmed, **zero sends**, `dispatch_expired` | **not caused by Continuum** (attested by the zero-send terminal state) |
+| 08-15 | 7.63 | live durable `acn_824bdda4` `probe.native_recall` — **one send** at 07:4x, COMPLETED 07:50:58Z via `history_recovery`; `cognitionBalanceBefore` 1248.0087 | causal (1 send) |
+| 08-16 … 08-24 | 4.76, 4.46, 5.85, 5.25, 3.87, 3.75, 4.81, 3.80, 3.91 (Σ 40.46) | none anywhere (no live session; RC1 sessions used the simulated transport) | **not caused by Continuum** — a ≈4–6/day platform-side baseline |
+| 08-25 | 14.02 (at read time) | none — both sessions used the Broker read lane only (`channel.status`, `balance` ×3, `usage` ×2 total) | **not caused by Continuum** |
+
+**Balance points (metered ledger, swarm):** 1248.0087 (08-15T07:50, before the one send) → 1204.3346
+(08-25T05:05) → 1184.3768 (08-25T18:1x). The 08-15→08-25 drop of 43.67 is consistent with the daily
+buckets (08-15 remainder + 40.46 + part of 08-25); the intra-day 08-25 drop of 19.96 is consistent with
+the 14.02 bucket plus the UTC-day boundary. **Credits** 101.0371 → 0.0371 (−101.00) has no counterpart
+in the usage buckets; the same read shows `creditsStaged 1127.36` / `creditsMinted 57.02` — this looks
+like an account-side conversion or staging event, which Continuum cannot see. **Attestation:** Continuum
+initiated zero invocations after 2026-08-15T07:5xZ; every metered delta since then is non-causal.
+Attribution of the credits movement and of the 08-25 usage is Moon's account-side action (R3 §11 item 5).
+
+**Residual:** the 08-12 scratch-DB sends are real Continuum-initiated invocations that never entered the
+live authority — the causal ledger R3 §3 defines must fold *every* authority file or, going forward, every
+invocation must land in the live-lane ledger with its marker (live-lane work). Two-sends-per-interaction
+cannot be excluded for the 08-06 FAILED captures from audits alone (pre-Invariant-24 code), only from the
+2026-08-06 session records.
+
+## 12. R3 §4 re-verification (2026-08-25T18:4xZ, read-only, at HEAD `16ab7df` before the R3 landing commit)
+
+| R3 §4 statement | observed | delta |
+|---|---|---|
+| `main` = `4bf0dd4`, no push | `main 4bf0dd4`, no remote | none |
+| RC branch = `16ab7df`, clean, verify PASS at HEAD | `16ab7df`, 0 dirty records before this landing; run C `verify_passed` (log `7cdaf49c…`) | none |
+| worktree fast-forwarded | `continuum/rc1-dev 16ab7df` | none |
+| live API PID 83247 on 8787, pre-RC bits | listening, elapsed 10 d 10 h, `/api/status` ready / READ_WRITE / integrity + anchor verified / 0 issues | none |
+| tag `rc1` = `b17d92e` deprecated; `rc2` @ `16ab7df` | `rc1 b17d92e` untouched; **`rc2` did not exist → created at `16ab7df`** (lightweight; P8 satisfied by run C) | executed per §4/§11-2, awaiting Moon's confirm |
+| `docs/JAM-RULES.md` | file was at the repository root → **relocated with `git mv`**, content unchanged | path delta resolved (D-011) |
+| `docs/EXECUTION_PLAN_R2.1.md` (+A1/A2) | only A1 exists; **no A2 was ever committed** | factual delta (D-011 i) |
+| causal-ledger entries since 08-25: zero | confirmed (§11) | none |
+| root gate: one command, 1118 | run B/C 1118 | none |
+

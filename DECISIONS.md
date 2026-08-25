@@ -101,3 +101,25 @@
 - **Flag for Moon:** confirm the redaction is acceptable as the repo copy; otherwise the file is
   removed from the repository and referenced by hash from the external backup root.
 
+## D-011 · 2026-08-26 · D1 (Moon landing instruction, executed by Claude Code) · R3 landed
+- **Choice:** `docs/EXECUTION_PLAN_R3.md` committed as received (23,872 B; SHA-256
+  `e6915f7b839d6c8de4c18254c7d8c6145f47177f8457c8260ff09b838ad8a049`; transcribed from Moon's chat message — no independent
+  byte source exists, so this hash is the file's identity from here on) and is the sole binding
+  instruction. `docs/EXECUTION_PLAN_R2.1.md` marked SUPERSEDED (top status line + appended §B;
+  marker-bounded body and both hashes unchanged). Tag `rc2` created at `16ab7df` per R3 §4 (P8: run C
+  `verify` PASS at that exact commit, log `7cdaf49c…`); `rc1` unmoved, deprecated. `JAM-RULES.md`
+  relocated to `docs/JAM-RULES.md` (R3's consistent path; content unchanged, quote-block hash
+  `2a97a892…` preserved) — a path conflict with R2.1's root placement, resolved by the latest explicit
+  instruction as R3 §10 directs, flagged here.
+- **Factual deltas flagged (no constraint impact):** (i) R3 lists "Amendment A2 (cost accounting)" and
+  "the standing Minds live-testing authorization" among the documents it supersedes — neither was ever
+  committed; only A1 exists in the repository. R3 §3/§9.1 carry that content in full, so nothing is
+  lost. (ii) The §9.1 usage cap is `[MOON-FILL]`: until the two numbers exist, no Continuum-initiated
+  test invocation is started (S4). (iii) A causal ledger with `TEST`/`OUT_OF_PIPELINE_PROBE` markers
+  does not exist as a distinct structure; the substrate is `mind_audit_events` (STARTED/COMPLETED per
+  invocation), the durable-task tables, `rate_limit_consumptions` and `CONTINUUM_MINDS_PAID_ATTEMPT_CAP`
+  — the marker and the fold are live-lane/W4 work. (iv) First causal-vs-metered reconciliation:
+  `docs/GROUND_TRUTH_STATEMENT.md` §11.
+- **Rejected:** leaving `JAM-RULES.md` at the root and asking (a trivial path, two consistent
+  references in the binding plan); treating the missing A2 as a blocker (its content is present in R3).
+

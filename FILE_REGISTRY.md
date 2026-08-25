@@ -757,3 +757,10 @@ ADR-012 与四阶段测试驱动实施计划。产品代码、live SQLite／Anch
 | `docs/EVIDENCE_MANIFEST.md` | evidence scaffold | 新增 2026-08-26 Broker/余额重读、dry run 再执行、run1 FAIL 行；rc1_tag_commit 填入 `b17d92e` | RC1-R2.1-W0-20260826 | receipts | Moon/judges | no | yes | SCAFFOLD | Git |
 | `README.md` | guide | 追加执行权威与决策记录指引段（R2.1 副本、DECISIONS、BACKLOG、JAM-RULES、GROUND_TRUTH） | RC1-R2.1-W0-20260826 | docs | users/developers | no | yes | active | Git |
 | `PROJECT_STRUCTURE.md` | map | updated 2026-08-26；登记规则新增根级 DECISIONS/BACKLOG/JAM-RULES 与 R2.1 副本／W0 陈述位置 | RC1-R2.1-W0-20260826 | repository | all work | no | yes | active | Git |
+| `docs/EXECUTION_PLAN_R3.md` | execution plan (sole binding) | Moon 签发的合并执行计划 R3（2026-08-26）：按 landing instruction 原样提交；文件 SHA-256 `e6915f7b839d6c8d…`（D-011）；取代 R2.1+A1 与全部 08-26 裁定 | RC1-R3-LANDING-20260826 | 无 | all work | no | Moon amends only | authoritative_sole_binding | Git |
+| `docs/JAM-RULES.md` | competition rules authority | 自仓库根 `JAM-RULES.md` 按 R3 §8 路径迁移（`git mv`，内容不变，引文块 SHA `2a97a892…` 保持；自引用与标题改为 R3）；表头五值仍 `PENDING_MOON_SIGNATURE` | RC1-R3-LANDING-20260826 | docs/JAM_REQUIREMENTS_VERBATIM.md | W5a scope freeze / claim audit | no | Moon signs header; corrections append | PROVISIONAL_SEED | Git |
+| `docs/EXECUTION_PLAN_R2.1.md` | execution plan (superseded) | 顶部 SUPERSEDED 状态行 + 追加 §B（引用 R3 SHA）；标记界定正文与两个哈希不变 | RC1-R3-LANDING-20260826 | docs/EXECUTION_PLAN_R3.md | historical readers | no | append-only | superseded_historical_record | Git |
+| `DECISIONS.md` | decision log | 追加 D-011（R3 落地、rc2 标签、JAM-RULES 迁移、四项事实差异） | RC1-R3-LANDING-20260826 | docs/EXECUTION_PLAN_R3.md | Moon / Claude Code | no | append-only | active | Git |
+| `docs/GROUND_TRUTH_STATEMENT.md` | ground-truth statement | 追加 §11 因果／计量账本首次对账（R3 §3）与 §4 状态复验 | RC1-R3-LANDING-20260826 | live task inbox (GET), Broker usage | Moon | no | append-only corrections | CURRENT | Git |
+| `README.md` / `PROJECT_STRUCTURE.md` | guide / map | 权威指引改指 R3；JAM-RULES 路径改为 `docs/` | RC1-R3-LANDING-20260826 | docs | readers | no | yes | active | Git |
+

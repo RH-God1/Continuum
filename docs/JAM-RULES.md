@@ -1,9 +1,9 @@
-# JAM-RULES.md — Creative Minds Jam #1 official rules (repository-local authority under R2.1 E1)
+# JAM-RULES.md — Creative Minds Jam #1 official rules (repository-local authority under R3 §8 / E1)
 
 > status: **PROVISIONAL_SEED — header values unsigned.** Seeded 2026-08-26 by Claude Code from
 > `docs/JAM_REQUIREMENTS_VERBATIM.md` (Entry 1; quote-block SHA-256
 > `2a97a89257d79088cc67f00bca3da1bfc5757e0f58bd3bf50b9b89a112e4a19a`) per Moon ruling (c).
-> Per R2.1 §9 **Moon signs every header value**; until then the W5a scope freeze does not consume
+> Per R3 §8 **Moon signs every header value**; until then the W5a scope freeze does not consume
 > this file, and Claude Code neither interprets rules nor reconstructs them from the plan's summary
 > (S5, §9). Corrections append with a new capture time — never edit the signed block in place.
 > Authority flow: current official rules and submission form → captured by Moon → this file →
@@ -11,7 +11,7 @@
 > the live form: if Moon's final form check finds a change, Moon interprets it and updates this
 > file first; only then does the final claim audit run.
 
-## 1. Provenance header (R2.1 §9 — five required fields)
+## 1. Provenance header (R3 §8 — five required fields)
 
 | field | value (Moon signs) | unsigned seed candidate, taken from the 2026-08-25 verbatim record — for Moon's convenience only, carries no authority |
 |---|---|---|
@@ -36,9 +36,9 @@ line to `SIGNED — <ISO-8601 capture time>`, and commit as Moon. Claude Code do
 
 The seven lines above, including the `>` markers and the final newline, hash to
 `2a97a89257d79088cc67f00bca3da1bfc5757e0f58bd3bf50b9b89a112e4a19a` (verify:
-`sed -n '/^> Every submission must include/,/^> Both single-agent/p' JAM-RULES.md | shasum -a 256`).
+`sed -n '/^> Every submission must include/,/^> Both single-agent/p' docs/JAM-RULES.md | shasum -a 256`).
 
-## 3. Statements R2.1 §1 makes about the jam that are NOT covered by the quote above
+## 3. Statements the plan (R2.1 §1 / R3 §1) makes about the jam that are NOT covered by the quote above
 
 These are the plan's *summary*, not captured rules. Under E1 this file — once signed and extended
 by Moon's capture — is the authority; until Moon captures the corresponding official text they
