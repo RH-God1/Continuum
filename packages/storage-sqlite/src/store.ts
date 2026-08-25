@@ -12597,11 +12597,21 @@ export class ContinuumSQLiteStore {
           });
           return;
         }
+        // Template v1 (continuum.creation-context.v1) carries brief and
+        // scopePath at the top level; the pre-template envelope nested them
+        // under taskInput. Both settle — a confirmed preparation's shape is
+        // frozen at confirm time and must remain finalizable forever.
         const taskInput = privateInput['taskInput'] as
           | Record<string, unknown>
           | undefined;
-        const brief = taskInput?.['brief'];
-        const scopePath = taskInput?.['scopePath'];
+        const brief =
+          typeof privateInput['brief'] === 'string'
+            ? privateInput['brief']
+            : taskInput?.['brief'];
+        const scopePath =
+          typeof privateInput['scopePath'] === 'string'
+            ? privateInput['scopePath']
+            : taskInput?.['scopePath'];
         if (typeof brief !== 'string' || typeof scopePath !== 'string') {
           fail('creation task input lost its brief or scope');
         }

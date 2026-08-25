@@ -1563,12 +1563,6 @@ export const createContinuumApiServer = (
                         typeof privateInput['scopePath'] === 'string'
                           ? privateInput['scopePath']
                           : '',
-                      settledAt:
-                        task.actionState === 'settled_succeeded'
-                          ? ((task.latestAudit?.['occurredAt'] as
-                              | string
-                              | undefined) ?? null)
-                          : null,
                       resultRef: task.resultRef,
                     };
                   })
@@ -1581,6 +1575,15 @@ export const createContinuumApiServer = (
                   .listMemories(workspaceId)
                   .filter((memory) => memory.status === 'active'),
                 tasks,
+                simulations: store
+                  .listSimulationRecords(workspaceId)
+                  .map((record) => ({
+                    simulationId: record.simulationId,
+                    scopePath: record.scopePath,
+                    provider: record.provider,
+                    requestId: record.requestId,
+                    createdAt: record.createdAt,
+                  })),
               }),
               derivedView: true,
               storageWrites: 0,

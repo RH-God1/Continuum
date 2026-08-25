@@ -7,16 +7,19 @@
  *   open-task:<platform>[:after=<platform>]
  *
  * and whose scopePath ends in `…/tasks/<platform>`. Card states derive from
- * exactly two durable inputs — those memories and the durable Minds task
- * settlement state — so every state (including the autonomous ready-flip of
- * a dependent card when its dependency settles) is recomputable at any time,
+ * exactly three durable inputs — those memories, the append-only
+ * `simulation_records` at each task's scope (the settlement authority for
+ * creation output, whether the provider was a paid Mind or the labeled
+ * zero-spend stub), and the durable Minds task lifecycle (for the running
+ * state) — so every state, including the autonomous ready-flip of a
+ * dependent card when its dependency settles, is recomputable at any time,
  * is idempotent across recomputation, and survives a full restart because
- * both inputs are authority-backed. Zero human input and zero POSTs are
+ * every input is authority-backed. Zero human input and zero POSTs are
  * involved in a flip: it is the same derivation run over new authority.
  *
  * Provenance: a card that became ready because a dependency settled records
- * which settlement advanced it (the dependency's actionId and settlement
- * time).
+ * which settlement advanced it (the settling simulation, its provider, and
+ * its settlement time).
  */
 import type { MemoryRecord } from '@continuum/contracts';
 
@@ -26,9 +29,15 @@ export interface CreatorCardTaskInput {
   readonly actionState: string;
   /** The task's bound scope path (template v1 records it in privateInput). */
   readonly scopePath: string;
-  /** Settlement instant for settled tasks; null before settlement. */
-  readonly settledAt: string | null;
   readonly resultRef: { readonly kind: string; readonly id: string } | null;
+}
+
+export interface CreatorCardSimulationInput {
+  readonly simulationId: string;
+  readonly scopePath: string;
+  readonly provider: string;
+  readonly requestId: string;
+  readonly createdAt: string;
 }
 
 export type CreatorCardState = 'ready' | 'waiting_on' | 'running' | 'settled';
@@ -41,11 +50,19 @@ export interface CreatorCard {
   readonly scopePath: string;
   readonly state: CreatorCardState;
   readonly dependsOnPlatform: string | null;
+  /** This card's own settlement, when it has one. */
+  readonly settlement: {
+    readonly simulationId: string;
+    readonly provider: string;
+    readonly settledAt: string;
+    readonly requestId: string;
+  } | null;
   /** Which settlement advanced this card to ready; null unless it has a
    *  settled dependency. */
   readonly advancedBy: {
-    readonly actionId: string;
-    readonly settledAt: string | null;
+    readonly simulationId: string;
+    readonly provider: string;
+    readonly settledAt: string;
   } | null;
   readonly latestTask: {
     readonly actionId: string;
@@ -67,6 +84,7 @@ const RUNNING_STATES = new Set([
 export interface DeriveCreatorCardsInput {
   readonly openTaskMemories: readonly MemoryRecord[];
   readonly tasks: readonly CreatorCardTaskInput[];
+  readonly simulations: readonly CreatorCardSimulationInput[];
 }
 
 export const deriveCreatorCards = (
@@ -93,6 +111,21 @@ export const deriveCreatorCards = (
             : 1,
     );
 
+  const settlementFor = (
+    scopePath: string,
+  ): CreatorCardSimulationInput | null =>
+    [...input.simulations]
+      .filter((simulation) => simulation.scopePath === scopePath)
+      .sort((left, right) =>
+        left.createdAt < right.createdAt
+          ? -1
+          : left.createdAt > right.createdAt
+            ? 1
+            : left.simulationId < right.simulationId
+              ? -1
+              : 1,
+      )[0] ?? null;
+
   const tasksForScope = (scopePath: string): readonly CreatorCardTaskInput[] =>
     input.tasks
       .filter(
@@ -104,22 +137,15 @@ export const deriveCreatorCards = (
         left.actionId < right.actionId ? -1 : left.actionId > right.actionId ? 1 : 0,
       );
 
-  const settlementFor = (
-    scopePath: string,
-  ): CreatorCardTaskInput | null =>
-    tasksForScope(scopePath).find(
-      (task) => task.actionState === 'settled_succeeded',
-    ) ?? null;
-
   const scopeByPlatform = new Map(
     parsed.map((entry) => [entry.platform, entry.memory.scopePath]),
   );
 
   return parsed.map(({ memory, platform, dependsOnPlatform }) => {
     const own = tasksForScope(memory.scopePath);
-    const settled = settlementFor(memory.scopePath);
+    const settlement = settlementFor(memory.scopePath);
     const running =
-      settled === null
+      settlement === null
         ? (own.find((task) => RUNNING_STATES.has(task.actionState)) ?? null)
         : null;
     const dependencyScope =
@@ -129,14 +155,14 @@ export const deriveCreatorCards = (
     const dependencySettlement =
       dependencyScope === null ? null : settlementFor(dependencyScope);
     const state: CreatorCardState =
-      settled !== null
+      settlement !== null
         ? 'settled'
         : running !== null
           ? 'running'
           : dependsOnPlatform !== null && dependencySettlement === null
             ? 'waiting_on'
             : 'ready';
-    const latest = settled ?? running ?? own.at(-1) ?? null;
+    const latest = running ?? own.at(-1) ?? null;
     return {
       platform,
       title: memory.canonicalClaim,
@@ -145,12 +171,22 @@ export const deriveCreatorCards = (
       scopePath: memory.scopePath,
       state,
       dependsOnPlatform,
+      settlement:
+        settlement === null
+          ? null
+          : {
+              simulationId: settlement.simulationId,
+              provider: settlement.provider,
+              settledAt: settlement.createdAt,
+              requestId: settlement.requestId,
+            },
       advancedBy:
         dependencySettlement === null
           ? null
           : {
-              actionId: dependencySettlement.actionId,
-              settledAt: dependencySettlement.settledAt,
+              simulationId: dependencySettlement.simulationId,
+              provider: dependencySettlement.provider,
+              settledAt: dependencySettlement.createdAt,
             },
       latestTask:
         latest === null

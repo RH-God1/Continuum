@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   deriveCreatorCards,
+  type CreatorCardSimulationInput,
   type CreatorCardTaskInput,
 } from '../src/creator-cards.js';
 
@@ -50,17 +51,25 @@ const task = (
   n: number,
   scopePath: string,
   actionState: string,
-  settledAt: string | null = null,
 ): CreatorCardTaskInput => ({
   actionId: id('acn', n),
   taskVariant: 'creation.continue_work',
   actionState,
   scopePath,
-  settledAt,
-  resultRef:
-    actionState === 'settled_succeeded'
-      ? { kind: 'simulation', id: id('sim', n) }
-      : null,
+  resultRef: null,
+});
+
+const simulation = (
+  n: number,
+  scopePath: string,
+  provider = 'mind',
+  createdAt = '2026-08-20T01:00:00.000Z',
+): CreatorCardSimulationInput => ({
+  simulationId: id('sim', n),
+  scopePath,
+  provider,
+  requestId: id('req', n),
+  createdAt,
 });
 
 describe('creator card derivation (AFU as a derived view)', () => {
@@ -68,6 +77,7 @@ describe('creator card derivation (AFU as a derived view)', () => {
     const cards = deriveCreatorCards({
       openTaskMemories: [LINKEDIN, X_THREAD],
       tasks: [],
+      simulations: [],
     });
     expect(cards.map(({ platform, state }) => [platform, state])).toEqual([
       ['linkedin_post', 'ready'],
@@ -80,58 +90,69 @@ describe('creator card derivation (AFU as a derived view)', () => {
     const cards = deriveCreatorCards({
       openTaskMemories: [LINKEDIN, X_THREAD],
       tasks: [task(10, LINKEDIN.scopePath, 'completion_unknown')],
+      simulations: [],
     });
     expect(cards[0]?.state).toBe('running');
-    // No settlement -> no flip: an in-flight or even failed task is not a
-    // settlement, so the dependent card must keep waiting.
+    // No settlement -> no flip: an in-flight task is not a settlement, so
+    // the dependent card must keep waiting.
     expect(cards[1]?.state).toBe('waiting_on');
   });
 
-  it('a failed settlement is not a settlement: the card returns to ready and nothing flips', () => {
+  it('a failed task without a settlement record is not a settlement: ready again, nothing flips', () => {
     const cards = deriveCreatorCards({
       openTaskMemories: [LINKEDIN, X_THREAD],
       tasks: [task(10, LINKEDIN.scopePath, 'settled_failed')],
+      simulations: [],
     });
     expect(cards[0]?.state).toBe('ready');
     expect(cards[1]?.state).toBe('waiting_on');
   });
 
   it('flips the dependent card to ready on settlement with zero human input and records provenance', () => {
-    const settlement = task(
-      10,
-      LINKEDIN.scopePath,
-      'settled_succeeded',
-      '2026-08-20T01:00:00.000Z',
-    );
+    const settled = simulation(30, LINKEDIN.scopePath, 'mind');
     const cards = deriveCreatorCards({
       openTaskMemories: [LINKEDIN, X_THREAD],
-      tasks: [settlement],
+      tasks: [task(10, LINKEDIN.scopePath, 'settled_succeeded')],
+      simulations: [settled],
     });
     expect(cards[0]?.state).toBe('settled');
-    expect(cards[0]?.latestTask?.resultRef?.kind).toBe('simulation');
+    expect(cards[0]?.settlement?.simulationId).toBe(settled.simulationId);
     expect(cards[1]?.state).toBe('ready');
     expect(cards[1]?.advancedBy).toEqual({
-      actionId: settlement.actionId,
-      settledAt: '2026-08-20T01:00:00.000Z',
+      simulationId: settled.simulationId,
+      provider: 'mind',
+      settledAt: settled.createdAt,
     });
+  });
+
+  it('a labeled stub settlement advances the flow identically and stays labeled in provenance', () => {
+    const settled = simulation(31, LINKEDIN.scopePath, 'stub');
+    const cards = deriveCreatorCards({
+      openTaskMemories: [LINKEDIN, X_THREAD],
+      tasks: [],
+      simulations: [settled],
+    });
+    expect(cards[0]?.state).toBe('settled');
+    expect(cards[0]?.settlement?.provider).toBe('stub');
+    expect(cards[1]?.state).toBe('ready');
+    expect(cards[1]?.advancedBy?.provider).toBe('stub');
   });
 
   it('is idempotent across recomputation: the same authority derives byte-identical cards', () => {
     const inputs = {
       openTaskMemories: [LINKEDIN, X_THREAD],
-      tasks: [
-        task(10, LINKEDIN.scopePath, 'settled_succeeded', '2026-08-20T01:00:00.000Z'),
-        task(11, X_THREAD.scopePath, 'started'),
-      ],
+      tasks: [task(11, X_THREAD.scopePath, 'started')],
+      simulations: [simulation(30, LINKEDIN.scopePath, 'mind')],
     };
     const first = deriveCreatorCards(inputs);
     const second = deriveCreatorCards(inputs);
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
     // Exactly one card per open task, regardless of how many tasks exist.
     expect(first).toHaveLength(2);
+    expect(first[1]?.state).toBe('running');
   });
 
-  it('ignores memories that are not open-task commitments and tasks of other variants or scopes', () => {
+  it('ignores memories that are not open-task commitments and inputs at other scopes', () => {
     const style: MemoryRecord = {
       ...openTask(3, 'voice.style', '/creator/demo'),
       type: 'preference',
@@ -140,11 +161,11 @@ describe('creator card derivation (AFU as a derived view)', () => {
       openTaskMemories: [LINKEDIN, style],
       tasks: [
         {
-          ...task(12, LINKEDIN.scopePath, 'settled_succeeded', '2026-08-20T01:00:00.000Z'),
+          ...task(12, LINKEDIN.scopePath, 'settled_succeeded'),
           taskVariant: 'conversation.grounded_recall',
         },
-        task(13, '/somewhere/else/tasks/linkedin_post', 'settled_succeeded', '2026-08-20T01:00:00.000Z'),
       ],
+      simulations: [simulation(33, '/somewhere/else/tasks/linkedin_post')],
     });
     expect(cards).toHaveLength(1);
     expect(cards[0]?.state).toBe('ready');

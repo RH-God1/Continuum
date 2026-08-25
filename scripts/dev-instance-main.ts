@@ -1,0 +1,296 @@
+/**
+ * Dev-instance entry (W3.6, Erratum §2) — NEVER the RC or production entry.
+ *
+ * Starts the real API server (real HTTP surface, real dev-scoped SQLite
+ * authority + Journal Anchor, real durable Runner) with one substitution: the
+ * Minds transport is an IN-PROCESS simulated client, the same mocked-client
+ * shape the W3.1 runner tests use. No Unix socket, no Broker, no credential,
+ * no fake-broker daemon — every "send" terminates inside this process and
+ * every reply is generated locally and labeled simulated. Zero Cognition can
+ * be spent from here structurally: there is no paid transport in the process.
+ *
+ * The data directory must be dev-scoped (inside the worktree); refuses to
+ * start if the resolved database path is a canonical live path.
+ */
+import { mkdirSync, existsSync, realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+const projectRoot = realpathSync(
+  fileURLToPath(new URL('..', import.meta.url)),
+);
+
+import { createContinuumApiServer } from '../apps/api/dist/src/server.js';
+import { conversationAlias } from '../packages/minds-adapter/dist/src/index.js';
+import { ContinuumSQLiteStore } from '../packages/storage-sqlite/dist/src/index.js';
+
+const FORBIDDEN_PATH_FRAGMENTS = [
+  '/Documents/ChatGPT/香港黑马/data/live',
+  '/Backups/Continuum/journal-anchors',
+];
+
+const argument = (flag: string, fallback: string | null = null): string => {
+  const index = process.argv.indexOf(flag);
+  const value = index === -1 ? null : (process.argv[index + 1] ?? null);
+  if (value === null) {
+    if (fallback !== null) return fallback;
+    console.error(
+      JSON.stringify({ outcome: 'dev_instance_missing_argument', flag }),
+    );
+    process.exit(1);
+  }
+  return value;
+};
+
+const dataRoot = resolve(argument('--data'));
+const port = Number(argument('--port', '8788'));
+const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-00000000d001';
+const OPERATOR_ID = 'usr_00000000-0000-4000-8000-00000000d002';
+const MIND_ID = '00000000-0000-4000-8000-00000000d003';
+const NOW = new Date().toISOString();
+
+for (const fragment of FORBIDDEN_PATH_FRAGMENTS) {
+  if (dataRoot.includes(fragment)) {
+    console.error(
+      JSON.stringify({
+        outcome: 'dev_instance_refused_canonical_live_path',
+        dataRoot,
+      }),
+    );
+    process.exit(1);
+  }
+}
+mkdirSync(join(dataRoot, 'db'), { recursive: true });
+mkdirSync(join(dataRoot, 'anchor'), { recursive: true });
+const canonicalRoot = realpathSync(dataRoot);
+const databasePath = join(canonicalRoot, 'db', 'continuum.sqlite');
+const journalAnchorPath = join(
+  canonicalRoot,
+  'anchor',
+  'continuum-anchor.sqlite',
+);
+
+const TASKS = [
+  'capture',
+  'conversation',
+  'creation',
+  'explanation',
+  'followup',
+  'probe',
+] as const;
+const alias = (task: string): string => conversationAlias(WORKSPACE_ID, task);
+
+// First boot: create the dev authority pair and seed the two bindings the
+// prepare/confirm/Runner path requires (same seeding the smoke harness uses).
+if (!existsSync(databasePath)) {
+  const seed = ContinuumSQLiteStore.open({
+    databasePath,
+    journalAnchorPath,
+    allowJournalAnchorBootstrap: true,
+  });
+  seed.recordWorkspaceOperatorBinding({
+    protocol: 'continuum.workspace-operator-binding.v1',
+    bindingId: 'wob_00000000-0000-4000-8000-00000000d004',
+    bindingVersion: 1,
+    workspaceId: WORKSPACE_ID,
+    operatorUserId: OPERATOR_ID,
+    supersedesBindingId: null,
+    boundAt: NOW,
+    reason: 'creator-demo dev instance operator (dev fixture, zero spend)',
+  });
+  seed.recordMindsPrincipalBinding({
+    protocol: 'continuum.minds-principal-binding.v1',
+    bindingId: 'mpb_00000000-0000-4000-8000-00000000d005',
+    bindingVersion: 1,
+    workspaceId: WORKSPACE_ID,
+    mindId: MIND_ID,
+    operatorUserId: OPERATOR_ID,
+    taskAliases: Object.fromEntries(TASKS.map((task) => [task, alias(task)])),
+    permittedOutboundTasks: [...TASKS],
+    introduceAuthorization: {
+      evidenceClass: 'operator_attested',
+      interactionId: null,
+      acknowledgedAt: NOW,
+      tenetSha256: `sha256:${'d'.repeat(64)}`,
+      tenetSummary: 'dev-instance simulated seat; every reply is simulated',
+    },
+    protocolVersion: 'continuum.protocol.v1',
+    policyVersion: 'continuum.policy.v1',
+    capabilityManifestVersion: 'continuum.capabilities.v1',
+    supersedesBindingId: null,
+    boundAt: NOW,
+  });
+  seed.close();
+}
+
+interface SentMessage {
+  readonly messageText: string;
+  readonly fingerprint: string;
+}
+const sentByAlias = new Map<string, SentMessage[]>();
+let fingerprintCounter = 0;
+
+const simulatedReplyFor = (messageText: string): string => {
+  const envelope = JSON.parse(messageText) as {
+    readonly taskVariant: string;
+    readonly responseNonce: string;
+    readonly allowedMemoryIds: readonly string[];
+    readonly privateInput: Record<string, unknown>;
+  };
+  if (envelope.taskVariant !== 'creation.continue_work') {
+    throw new Error(
+      `dev transport only simulates creation.continue_work, got ${envelope.taskVariant}`,
+    );
+  }
+  const context = envelope.privateInput;
+  const platform = String(context['platform'] ?? 'unspecified');
+  const brief = String(context['brief'] ?? '').slice(0, 160);
+  const facts = (context['projectFacts'] as readonly { claim?: string }[]) ?? [];
+  const factLine = String(facts[0]?.claim ?? brief).slice(0, 200);
+  const respects = [...envelope.allowedMemoryIds];
+  const shape = (title: string, description: string): unknown => ({
+    protocol: 'continuum.simulation-proposal.v1',
+    title,
+    description,
+    respectsMemoryIds: respects,
+    challengesMemoryIds: [],
+    constraintWarnings: [],
+    simulation: true,
+  });
+  const drafts =
+    platform === 'x_thread'
+      ? [
+          shape(
+            '模拟 · X thread 草稿 A（六条）',
+            `1/ ${brief}\n2/ ${factLine}\n3/ 机制：每条产出只来自被明确允许的记忆。\n4/ 边界：被拒绝过的说法不会再次出现。\n5/ 停机重启后，任务、边界与后续动作都还在。\n6/ 这不是承诺，是可以验证的记录。（模拟回复）`,
+          ),
+          shape(
+            '模拟 · X thread 草稿 B（机制优先）',
+            `1/ 记忆是权威，模型只能提案。\n2/ ${factLine}\n3/ 每条草稿附带出站清单：记忆、版本与哈希。\n4/ 结尾回到长文本体。（模拟回复）`,
+          ),
+          shape(
+            '模拟 · X thread 草稿 C（最小三条）',
+            `1/ ${brief}\n2/ ${factLine}\n3/ 全文与验证入口见原文链接位。（模拟回复）`,
+          ),
+        ]
+      : [
+          shape(
+            '模拟 · LinkedIn 帖子草稿 A（直述）',
+            `我把一篇长文压成了一次可以复现的过程。\n\n${factLine}\n\n先说什么成立，再说为什么成立，最后说它对创作者意味着什么。（模拟回复）`,
+          ),
+          shape(
+            '模拟 · LinkedIn 帖子草稿 B（提问开场）',
+            `如果关掉页面，你的创作助手还记得你拒绝过什么吗？\n\n${factLine}\n\n两段说明机制，结尾落在一个可验证的结论上。（模拟回复）`,
+          ),
+          shape(
+            '模拟 · LinkedIn 帖子草稿 C（最小版）',
+            `一句话版本：${brief}\n\n${factLine}\n\n只保留最强的一个事实与一个结论。（模拟回复）`,
+          ),
+        ];
+  return JSON.stringify({
+    protocol: 'continuum.minds-task-reply.v2',
+    taskVariant: envelope.taskVariant,
+    responseNonce: envelope.responseNonce,
+    result: { protocol: 'continuum.simulation-list.v1', concepts: drafts },
+  });
+};
+
+const scopedClient = {
+  async getMind(mindId: string) {
+    return { mindId, isEnabled: true };
+  },
+  async getCognitionBalance(mindId: string) {
+    return { mindId, cognition: 999 };
+  },
+  async ensureConversation(conversationAlias: string, mindId: string) {
+    return { conversationId: `cnv-dev-${conversationAlias}`, alias: conversationAlias, mindId };
+  },
+  async getLatestHistoryFingerprint() {
+    return undefined;
+  },
+  async sendMessage(input: { readonly alias: string; readonly messageText: string }) {
+    fingerprintCounter += 1;
+    const rows = sentByAlias.get(input.alias) ?? [];
+    rows.push({
+      messageText: input.messageText,
+      fingerprint: `fp-dev-sent-${String(fingerprintCounter).padStart(4, '0')}`,
+    });
+    sentByAlias.set(input.alias, rows);
+    return {};
+  },
+  async waitForReply(): Promise<never> {
+    throw new Error('Runner must not use the synchronous wait surface');
+  },
+  async getHistory(conversationAlias: string) {
+    const rows = sentByAlias.get(conversationAlias) ?? [];
+    return rows.flatMap((row, index) => [
+      {
+        alias: conversationAlias,
+        senderType: 1,
+        senderId: OPERATOR_ID,
+        fingerprint: row.fingerprint,
+        messageText: row.messageText,
+      },
+      {
+        alias: conversationAlias,
+        senderType: 0,
+        senderId: MIND_ID,
+        fingerprint: `fp-dev-reply-${String(index + 1).padStart(4, '0')}`,
+        messageText: simulatedReplyFor(row.messageText),
+      },
+    ]);
+  },
+};
+
+const transport = {
+  ...scopedClient,
+  forInvocation: () => scopedClient,
+};
+
+const api = createContinuumApiServer({
+  databasePath,
+  journalAnchorPath,
+  operatorUserId: OPERATOR_ID,
+  defaultWorkspaceId: WORKSPACE_ID,
+  mindId: MIND_ID,
+  webIndexPath: join(projectRoot, 'apps/web/index.html'),
+  mindsTaskRunnerTransport: transport,
+  mindsTaskPaidAttemptCap: 8,
+  onRuntimeError: () => {
+    console.error(JSON.stringify({ outcome: 'runtime_error' }));
+  },
+});
+
+api
+  .start(port)
+  .then((boundPort: number) => {
+    console.log(
+      JSON.stringify({
+        outcome: 'listening',
+        mode: 'dev_instance_simulated_transport',
+        port: boundPort,
+        workspaceId: WORKSPACE_ID,
+        databasePath,
+        zeroSpend: true,
+      }),
+    );
+  })
+  .catch((error: unknown) => {
+    console.error(
+      JSON.stringify({
+        outcome: 'failed_to_start',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    process.exit(1);
+  });
+
+const stop = (): void => {
+  api
+    .stop()
+    .then(() => process.exit(0))
+    .catch(() => process.exit(1));
+};
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);
