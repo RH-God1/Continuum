@@ -188,6 +188,10 @@ const webIndexPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../web/index.html',
 );
+const studioRootPath = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../web/studio',
+);
 
 let webIndexIsUsable = false;
 try {
@@ -201,6 +205,21 @@ if (!webIndexIsUsable) {
     'Continuum Web entry is missing or unsafe',
     'a regular, non-symbolic-link apps/web/index.html built with this checkout',
     webIndexPath,
+  );
+}
+let studioRootIsUsable = false;
+try {
+  const studioRootState = lstatSync(studioRootPath);
+  studioRootIsUsable =
+    studioRootState.isDirectory() && !studioRootState.isSymbolicLink();
+} catch {
+  studioRootIsUsable = false;
+}
+if (!studioRootIsUsable) {
+  refuseConfigured(
+    'Continuum Studio entry is missing or unsafe',
+    'a regular, non-symbolic-link apps/web/studio directory built with this checkout',
+    studioRootPath,
   );
 }
 
@@ -318,6 +337,8 @@ const api = createContinuumApiServer({
   defaultWorkspaceId: workspaceId,
   mindId,
   webIndexPath,
+  studioRootPath,
+  studioMode: mindId === null ? 'demo' : 'live',
   identity: { build: buildIdentityView, runtime: runtimeIdentityView },
   ...(exportRoot === undefined ? {} : { exportRoot }),
   ...(desktopInstanceToken === null ? {} : { desktopInstanceToken }),

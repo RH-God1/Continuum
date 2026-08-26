@@ -282,6 +282,8 @@ const api = createContinuumApiServer({
   defaultWorkspaceId: WORKSPACE_ID,
   mindId: MIND_ID,
   webIndexPath: join(projectRoot, 'apps/web/index.html'),
+  studioRootPath: join(projectRoot, 'apps/web/studio'),
+  studioMode: 'demo',
   mindsTaskRunnerTransport: transport,
   mindsTaskPaidAttemptCap: 8,
   followUpGraceMs,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import {
   createServer,
   type IncomingMessage,
@@ -7,6 +7,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { extname, isAbsolute, join, relative, sep } from 'node:path';
 
 import {
   PublicBazaarClient,
@@ -151,6 +152,86 @@ const HTML_CONTENT_SECURITY_POLICY = [
   "style-src 'unsafe-inline'",
   "script-src 'unsafe-inline'",
 ].join('; ');
+
+const STUDIO_CONTENT_SECURITY_POLICY = [
+  "default-src 'none'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "frame-src 'none'",
+  "form-action 'none'",
+  "connect-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "style-src 'self'",
+  "script-src 'self'",
+].join('; ');
+
+const STUDIO_MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+});
+
+interface StudioAsset {
+  readonly body: Buffer;
+  readonly contentType: string;
+  readonly html: boolean;
+}
+
+const loadStudioAssets = (
+  rootPath: string | null | undefined,
+): ReadonlyMap<string, StudioAsset> => {
+  if (rootPath === null || rootPath === undefined) return new Map();
+  if (!isAbsolute(rootPath)) {
+    throw new Error('Studio root must be an absolute path');
+  }
+  const rootState = lstatSync(rootPath);
+  if (!rootState.isDirectory() || rootState.isSymbolicLink()) {
+    throw new Error('Studio root must be a regular, non-symbolic-link directory');
+  }
+  const assets = new Map<string, StudioAsset>();
+  const pending: readonly [string, string][] = [[rootPath, '']];
+  const queue = [...pending];
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (current === undefined) break;
+    const [directory, relativeDirectory] = current;
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const absolute = join(directory, entry.name);
+      const relativePath = join(relativeDirectory, entry.name);
+      const state = lstatSync(absolute);
+      if (state.isSymbolicLink()) {
+        throw new Error(`Studio asset may not be a symbolic link: ${relativePath}`);
+      }
+      if (entry.isDirectory()) {
+        queue.push([absolute, relativePath]);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const contentType = STUDIO_MEDIA_TYPES[extname(entry.name).toLowerCase()];
+      if (contentType === undefined) {
+        throw new Error(`Studio asset type is not allowlisted: ${relativePath}`);
+      }
+      const urlPath = `/studio/${relative(rootPath, absolute).split(sep).join('/')}`;
+      assets.set(urlPath, {
+        body: readFileSync(absolute),
+        contentType,
+        html: contentType.startsWith('text/html'),
+      });
+    }
+  }
+  const index = assets.get('/studio/index.html');
+  if (index === undefined) throw new Error('Studio index.html is missing');
+  assets.set('/studio', index);
+  assets.set('/studio/', index);
+  return assets;
+};
 
 const TrustLensSearchQuerySchema = z.object({
   kind: z.enum(['app', 'skill']),
@@ -628,6 +709,10 @@ export interface ContinuumApiOptions {
   readonly defaultWorkspaceId: string | null;
   /** Absolute path of the static demo page; null serves API only. */
   readonly webIndexPath: string | null;
+  /** Absolute root of the additive native-module Studio; omitted disables it. */
+  readonly studioRootPath?: string | null;
+  /** Explicit truth-strip mode; stub lanes must declare demo. */
+  readonly studioMode?: 'demo' | 'live';
   /** Platform Mind bound to the mind-seat principal for stub runs. */
   readonly mindId: string | null;
   /** Where verified exports land. Omit to keep file-effect capabilities disabled. */
@@ -1717,6 +1802,7 @@ export const createContinuumApiServer = (
           },
           store: { ...storeStatus, issueCount: issues.length },
           identity: options.identity ?? null,
+          studioMode: options.studioMode ?? 'demo',
           defaultWorkspaceId: options.defaultWorkspaceId,
           // The desk needs the declaring identity to build a record; it is
           // a non-secret local operator id, and every write still travels
@@ -3459,6 +3545,7 @@ export const createContinuumApiServer = (
     options.webIndexPath === null
       ? null
       : readFileSync(options.webIndexPath, 'utf8');
+  const studioAssets = loadStudioAssets(options.studioRootPath);
 
   const server = createServer((request, response) => {
     void route(request, response);
@@ -3550,6 +3637,25 @@ export const createContinuumApiServer = (
           'x-frame-options': 'DENY',
         });
         response.end(webIndex);
+        return;
+      }
+      const studioAsset = studioAssets.get(url.pathname);
+      if (
+        studioAsset !== undefined &&
+        (request.method === 'GET' || request.method === 'HEAD')
+      ) {
+        response.writeHead(200, {
+          ...BASE_RESPONSE_HEADERS,
+          'content-type': studioAsset.contentType,
+          'content-length': String(studioAsset.body.byteLength),
+          ...(studioAsset.html
+            ? {
+                'content-security-policy': STUDIO_CONTENT_SECURITY_POLICY,
+                'x-frame-options': 'DENY',
+              }
+            : {}),
+        });
+        response.end(request.method === 'HEAD' ? undefined : studioAsset.body);
         return;
       }
       const result = await handle(

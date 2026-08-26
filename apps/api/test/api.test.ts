@@ -211,6 +211,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     expect('journalAnchorPath' in status.store).toBe(false);
     expect(status.store.issues).toBeUndefined();
     expect(status.defaultWorkspaceId).toBe(WORKSPACE_ID);
+    expect(status.studioMode).toBe('demo');
     expect(status.liveCallsFromApi).toBe(
       'confirmed durable Minds tasks only; every legacy synchronous Cognition-spending entry point is closed',
     );
@@ -256,6 +257,9 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       webIndexPath: fileURLToPath(
         new URL('../../web/index.html', import.meta.url),
       ),
+      studioRootPath: fileURLToPath(
+        new URL('../../web/studio', import.meta.url),
+      ),
     });
     const webPort = await webServer.start(0);
     try {
@@ -271,6 +275,38 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
       expect(await response.text()).toContain('<title>Continuum Colophon');
+
+      const studioBase = `http://127.0.0.1:${String(webPort)}`;
+      const studio = await fetch(`${studioBase}/studio/`);
+      expect(studio.status).toBe(200);
+      expect(studio.headers.get('content-type')).toContain('text/html');
+      expect(studio.headers.get('content-security-policy')).toContain(
+        "script-src 'self'",
+      );
+      expect(studio.headers.get('content-security-policy')).not.toContain(
+        "script-src 'unsafe-inline'",
+      );
+      expect(await studio.text()).toContain('<title>Continuum Studio</title>');
+
+      for (const [path, mediaType] of [
+        ['/studio/styles/tokens.css', 'text/css'],
+        ['/studio/js/main.js', 'text/javascript'],
+        ['/studio/i18n/zh-Hans.json', 'application/json'],
+      ] as const) {
+        const asset = await fetch(`${studioBase}${path}`);
+        expect(asset.status).toBe(200);
+        expect(asset.headers.get('content-type')).toContain(mediaType);
+        expect((await asset.text()).length).toBeGreaterThan(20);
+      }
+
+      for (const path of [
+        '/studio/not-present.js',
+        '/studio/%2e%2e/package.json',
+        '/studio/%2f..%2fpackage.json',
+      ]) {
+        const refused = await fetch(`${studioBase}${path}`);
+        expect(refused.status).toBe(404);
+      }
     } finally {
       await webServer.stop();
     }
