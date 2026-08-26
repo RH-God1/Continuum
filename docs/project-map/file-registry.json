@@ -1934,7 +1934,7 @@
       "type": "index",
       "purpose": "Human-readable boundary and entry map for docs/review-20260827",
       "owner": "docs/review-20260827",
-      "inventorySource": "non-ignored-worktree",
+      "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
