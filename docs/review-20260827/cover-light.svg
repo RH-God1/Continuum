@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title description">
+  <title id="title">Continuum DoraHacks cover</title>
+  <desc id="description">The Continuum mark and the line Memory the Mind is not allowed to own.</desc>
+  <rect width="1920" height="1080" fill="#FAFAF8"/>
+  <g transform="translate(280 330) scale(4)" fill="none" stroke="#5B5BD6" stroke-width="2" stroke-linecap="round">
+    <path d="M8 28 C14 28 15 12 22 12 S27 20 32 20"/>
+    <circle cx="8" cy="28" r="4"/>
+    <circle cx="32" cy="20" r="4"/>
+  </g>
+  <text x="280" y="560" fill="#20201E" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="72" font-weight="600">Continuum</text>
+  <text x="280" y="664" fill="#6E6E68" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="40" font-weight="400">Memory the Mind is not allowed to own.</text>
+</svg>
