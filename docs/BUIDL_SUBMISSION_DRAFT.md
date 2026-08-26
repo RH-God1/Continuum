@@ -1,5 +1,7 @@
 # DoraHacks BUIDL Page — Submission Copy (Draft, W6.4)
 
+> status: SUPERSEDED 2026-08-26 — the submission text now lives in `docs/SUBMISSION_STAGING.md` (P1 staging under the landing order, D-023). This draft is kept as W6.4 history; do not post from it.
+
 > status: DRAFT — lines marked ⚠PENDING may need amendment once the pending
 > official response arrives (Moon queue item 7). Everything else is grounded
 > in receipts that already exist. Final posting is Moon's action; nothing in

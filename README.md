@@ -24,6 +24,21 @@ types, every suite, smoke), printing one PASS/FAIL summary. A fresh clone runs
 everything except producing desktop build evidence for a live identity it does
 not have — and says so machine-readably instead of pretending.
 
+## Quickstart — run the three scenes (zero Minds-side cost)
+
+```bash
+corepack pnpm install
+corepack pnpm -r --workspace-concurrency=1 build   # packages + apps/api (the scenes run the built API in-process)
+corepack pnpm demo:scene1        # continuity: seed → airlock → confirm → settle → card opens itself → correction → full stop → restart → confirm → result + receipt → ancestry
+corepack pnpm demo:scene2        # autonomy: one standing authorization → clock-fired prepare through the gate → human confirm → a refused follow-up → restart
+corepack pnpm demo:scene3 -- --base http://127.0.0.1:8787 --workspace <wsp_…> --latest   # ancestry of any output on a running instance (read-only)
+```
+
+Scenes 1–2 start a throw-away dev instance on port 8791 with an in-process **deterministic engine** (disclosed in
+their receipts: `zeroSpend: true`, simulated seat binding); the recorded demo video shows the same arc on the live
+instance with a real Mind (`docs/CANARY_SHOT_LIST.md`). Node ≥ 24 (the scripts run as TypeScript under Node's
+type stripping).
+
 ## The three requirements, demonstrated
 
 The jam requires all three (verbatim text and the conjunctive ruling:

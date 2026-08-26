@@ -89,3 +89,54 @@ sqlite3 "file:/Users/r/Documents/ChatGPT/香港黑马/data/live/continuum.sqlite
 | project_state | project.facts | 长文约 4200 字；记忆是权威、模型只能提案、出站有精确清单、重启不丢 |
 | commitment | open-task:linkedin_post | 改写为 LinkedIn 帖子（scopePath `/creator/hong-kong-notes/tasks/linkedin_post`） |
 | commitment | open-task:x_thread:after=linkedin_post | 改写为 X thread（scopePath `/creator/hong-kong-notes/tasks/x_thread`） |
+
+## 6. 2026-08-26 amendments（append-only · Moon landing order D-023 · executed by Claude Code）
+
+1. **Precondition replaced:** "C4 == `rc1`" → the live PID's `/api/status` runtime **and** build identity name the
+   demonstrated HEAD (tonight `dc5efc7`, PID 520), and a zero-write `probe.native_recall` prepare on that PID reads
+   `safetyPolicy.maxAttemptedSendsPerWindow = 3` (H2). Moon re-checks the same value on screen (「查看完整授权呈现」)
+   **before** confirm #1 and collapses it (it also shows mindId/workspaceId — D-022 #4/#5).
+2. **Budget:** cap 3 = Session A + Session B + one retry; §0's "≤ 3 paid actions" unchanged. Balance figure in the
+   header (B-009) is superseded by the read-lane reads before-A / after-B recorded in the private evidence packet.
+3. **Abort (H3):** a credits-shaped refusal at confirm #1 → stop, report the exact error verbatim; `COMPLETION_UNKNOWN`
+   consumes the retry — no automatic resend (Invariant 34; §5 unchanged), Claude Code flags Moon.
+4. **Sequence tonight:** before-A balance read → Session A prepare → Moon confirms → observe to terminal → Session B →
+   Moon confirms → terminal → after-B balance read. §2.7 (correction) and §3.1–3.3 (mid-run restart) are OPTIONAL
+   cut items for Moon (`docs/CANARY_SHOT_LIST.md` §1 shot 7, §3).
+5. **Hash points (§4) superseded by D-020:** Anchor unchanged · anchored-journal digests unchanged · per-table logical
+   digest diff confined to declared non-authoritative tables (+ the expected authority movement: preparations +2
+   (+1 retry), STARTED +2 (+1), per-send receipts/events) · replay-and-compare. Tools: `.agent-tmp/evidence-20260826/
+   R-compare.sh` / `logical-digest.sh` (read-only, `immutable=1`).
+6. **Live recording:** an observer polls `/minds-tasks?view=all` and `/creator-cards` every 2 s and appends every
+   transition with UTC timestamps to `.agent-tmp/evidence-20260826/C-live-observation.jsonl`; RequestIds, actionIds,
+   audit phases, terminal states and `interactionId`s come from there, not from memory.
+7. **Seeding the live workspace** is a UI step by Moon (「记一条」→「批准」× 6, values = `scripts/creator-demo-seed.ts`
+   SEEDS; the dev seed never targets live). Confirmed necessary tonight: `/creator-cards` = 0 before seeding.
+8. **Stale launcher PID record after an ungraceful exit:** verify (PID absent, no listener, no handles on the live pair,
+   `api.log` without `stopping`) → archive-rename `api.pid` → `api.pid.stale-<YYYYMMDD-HHMMSS>` → Moon relaunches via
+   LaunchServices (D-024, LIMITATIONS #176). Never delete the record; never start the API from a tool (H1/D-019).
+
+## 7. Phase 0 amendments（2026-08-27 · Moon FREEZE · executed by Claude Code）— identity, balance range, STOP ladder
+
+1. **Identity precondition (replaces §1.1 and §6.1's wording):** the demonstrated build is tag **`rc3` = `dc5efc7`**
+   (annotated 2026-08-27, receipt: `docs/STATUS.md` committed in `dc5efc7`, PASS 1146). A canary is valid only when the
+   live PID's `/api/status` runtime **and** build identity both name the tag's commit and a zero-write prepare on that
+   PID reads `safetyPolicy.maxAttemptedSendsPerWindow` equal to the launcher-carried cap (tonight 3). Later
+   revisions move the tag forward only after `verify` PASS at that exact commit (P8; `rc4` = the Phase 0 docs commit).
+2. **Balance range (metered, swarm; replaces §0's stale figure and B-009):** observed tonight 2026-08-26, two
+   `creation.continue_work` sends: usage +8.2470 for both (≈ 4.12 per send); historical per-send 2.45–10.47
+   (`docs/GROUND_TRUTH_STATEMENT.md` §11). Budget rule: hold ≥ cap × 10.5 swarm of headroom above the structural floor
+   (`minimumCognitionBalance` 1) before confirm #1 — for cap 3 that is ≥ 32 swarm. `creditsStaged` movements are
+   valuation, never spend; only the daily `usage` bucket and −Δ`creditsMinted` count as consumption.
+3. **STOP ladder (supersedes §5 where they differ; each rung verified tonight):**
+   - `CONFIRMATION_CHALLENGE_GONE` (confirm clicked after the 10-minute TTL) → zero cost by construction; verify
+     read-only (task list, Broker audit effect lane, usage bucket) then re-open the airlock and render again.
+   - `AUTHORITY_HEAD_CHANGED` → normal protection; re-render (zero cost).
+   - `COMPLETION_UNKNOWN` after STARTED → the retry slot is consumed (H3); GET-only recovery runs by itself
+     (2.5–4.5 min observed); do nothing for ≥ 15 min; then 「再查一次」 only; never a second POST.
+   - `settled_failed` (reply failed strict validation) → one retry allowed only while STARTED count < cap; otherwise stop.
+   - Credits-shaped refusal at confirm → stop, quote the exact error, Moon rules (no degradation is self-selected).
+   - Stale launcher PID record after an ungraceful exit → §6.8 (archive-rename, never delete; Moon relaunches).
+4. **Graceful stop for the record (Phase 0.1):** `kill -TERM <pid>` is the checklist path when the agent stops the API
+   (the launcher payload is never executed by the agent, D-019); after exit, archive `api.pid` per §6.8 so the next
+   LaunchServices start is not blocked. Cold A2 after the stop must equal the last live digests.

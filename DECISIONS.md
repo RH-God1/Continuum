@@ -204,3 +204,129 @@
   **GO-RESTART** (W4.4, zero-spend) first, then **GO-CANARY** (the spend) separately after it.
   This supersedes the "APPROVED as load-bearing" sequencing note in D-004 for execution purposes.
 
+
+## D-019 · 2026-08-26 · RULING (Moon, forensic close-out (a)) · STRUCTURAL — no API start from inside a tool invocation
+- **Ruling:** the agent must never start the Continuum API from inside a tool invocation. The restart
+  path is LaunchServices only (`open ~/Desktop/Continuum.app`), performed by Moon. Direct execution
+  of the launcher payload is prohibited.
+- **Record (Claude Code, OS record only):** the RC-bit process PID 87298 was started by the launcher
+  at 2026-08-26 15:55:38 local (`~/Library/Logs/Continuum/api.log`,
+  `~/Library/Application Support/Continuum/api.pid`), logged `listening`, and is gone without a
+  `stopping` line — see D-021. The agent's own tool invocations never started it and never will.
+
+## D-020 · 2026-08-26 · RULING (Moon, forensic close-out (b)) · GATE AMENDMENT — W4.4 "DB byte hash unchanged" superseded
+- **Ruling:** the W4.4 gate "DB byte hash unchanged" (`docs/GROUND_TRUTH_STATEMENT.md` §9 step 6) is
+  superseded. Replacement gates, all required: (1) Anchor unchanged; (2) anchored-journal digests
+  unchanged; (3) per-table logical-digest diff confined to declared non-authoritative tables;
+  (4) replay-and-compare of the projection.
+- **Fact behind it:** `data/live/continuum.sqlite` mtime moved to 2026-08-26 15:55:38 (size unchanged,
+  794,624 B) at the 87298 start while the Anchor (`continuum-live-anchor.sqlite`, mtime 08-15 15:51)
+  did not change — an open that writes non-authoritative state defeats a byte-hash gate without
+  touching authority. Baseline for every post-restart comparison: `.agent-tmp/evidence-20260826/`
+  (F1 cold pre-image, F2 logical digests), taken with the API down.
+
+## D-021 · 2026-08-26 · RULING (Moon, forensic close-out (c)) · PID 87298 root cause UNDETERMINED
+- **Ruling:** recorded as UNDETERMINED between H-R1 (harness process-group reap) and H-R2 (first-run
+  RC-bit early exit). No further forensics on the dead PID. The Phase R restart — Moon-performed via
+  LaunchServices, one attempt, agent observes only — is the discriminating experiment.
+- **Collected evidence, no interpretation:** after the 15:55:38 start `api.log` (stdout and stderr
+  both redirected there by the launcher) holds only the `listening` line; no DiagnosticReports for
+  node/Continuum; `api.pid` records `nodePath /Users/r/.local/bin/node` (the 2026-08-15 process ran
+  `/usr/local/bin/node`).
+
+## D-022 · 2026-08-26 · RULING (Moon) · public-export / on-screen redaction set — `[MOON-FILL: verbatim ruling text]`
+- **Recorded from the landing order only (S5 — not reconstructed):** Moon's landing order of 2026-08-26 cites
+  "D-022 #4–6" as the redaction set for the public export and for on-screen fields during recording:
+  **#4 mindId · #5 workspace identifiers · #6 balances.** Items #1–#3 and the ruling's own wording are not in this
+  repository; Moon pastes the text here. Claude Code applied #4–#6 exactly as described in D-025 and flagged the
+  on-screen fields in `docs/CANARY_SHOT_LIST.md` §2. Blank `[MOON-FILL]` = NOT YET GIVEN (D-016 default rule).
+
+## D-023 · 2026-08-26 · RULING (Moon, "LANDING ORDER — 2026-08-26") · supersedes open phase plans; D-019..D-022 stand
+- **Mission:** FLOOR lands tonight — recorded live canary + evidence packet + staged submission assets. Hard rules,
+  verbatim: **H1** "Never start the API from a tool invocation. I run R0." **H2** "No confirm until the prepare
+  presentation reads safetyPolicy.maxAttemptedSendsPerWindow = 3 for the live PID." **H3** "Abort: credits-shaped
+  refusal at confirm #1 → stop, report exact error. COMPLETION_UNKNOWN → consumes the retry; no auto-resend; flag me."
+  **H4** "No push, publish, visibility change, or history rewrite. Staging only." **H5** "Evidence records what
+  happened, verbatim; unknowns stay labeled unknown."
+- **Two-stage release (D-018) satisfied by this order:** GO-RESTART = Moon's own R0 via LaunchServices (executed
+  22:24:59 local, PID 520); GO-CANARY = "CONDITIONAL GO-CANARY (pre-issued; valid only if R = GO and I am present)":
+  balance read → Session A (LinkedIn) prepare → Moon confirms in UI → observe → Session B (X thread) → Moon confirms →
+  balance read; RequestIds + terminal states + timestamps recorded live. Paid sends remain Moon's clicks (A11, Invariant 22).
+- **Sequencing deltas vs `docs/CANARY_RUNBOOK.md` (latest explicit instruction wins, flagged per R3 §10):** no mid-run
+  restart and no correction step in C; both kept as OPTIONAL cut items in `docs/CANARY_SHOT_LIST.md` §1/§3 for Moon.
+- **Morning queue (A3), one line each — Moon rules:** license choice · export scope OK · ADR-004 disclosure stance ·
+  video cut notes (correction step? on-camera restart?) · D-022 verbatim text · JAM-RULES header signature.
+
+## D-024 · 2026-08-26 · FACT (Claude Code) · R0 was blocked by a stale launcher PID record; resolved by archive-rename
+- **Observed:** `~/Library/Application Support/Continuum/api.pid` still named PID 87298 (D-019/D-021); PID absent from
+  the process table, no listener on 8787, no handles on the live pair, `api.log` ending at `listening` — the launcher's
+  guard (`launcher-template.zsh:354`) refused to start. The repository has no scripted recovery for this state; the
+  launcher removes the record only after a verified stop (`:280`) or a failed start (`:377`) and its text delegates the
+  decision to the operator. On-machine precedent: `api.pid.stale-20260814-171752`.
+- **Action (Moon-instructed "resolve the state"; archive-not-delete):** `mv -n api.pid api.pid.stale-20260826-222209`
+  (bytes preserved, sha256 `c4928ac0…`, 0600). No launcher execution by the agent (H1, D-019). Evidence:
+  `.agent-tmp/evidence-20260826/R0-pid-record-resolution.md`.
+- **Discriminating experiment (D-021):** Moon's LaunchServices start at 22:24:59 local produced PID 520, alive at
+  t+0 / t+144 s / t+173 s with `listening` and no exit — the RC bits do not early-exit under LaunchServices. The root
+  cause of 87298's death stays UNDETERMINED as ruled; no further forensics.
+
+## D-025 · 2026-08-26 · D1 (Claude Code) · R = GO evidence; export-staging mechanics
+- **R (≤5 min, 14:25–14:29Z):** same PID 520 at t+0/t+144/t+173 s; `/api/status` runtime and build identity both
+  `dc5efc7…`, `authorityIntegrity: verified`, anchor verified, 0 issues, READ_WRITE; one zero-write
+  `probe.native_recall` prepare (HTTP 200, 0 external writes / 0 provider posts / 0 authority writes, `externalReads []`)
+  read `safetyPolicy.maxAttemptedSendsPerWindow = 3` (H2) and was left to expire (14:37:52Z; never confirmed).
+  D-020 gates: Anchor `1f74a06e…` unchanged; 33/33 logical digests == F2; live DB bytes `2a422655…` equal F3's
+  predicted write-mode rebuild hash (byte-exact replay-and-compare). Balance before-A read on the read lane
+  (`keyExposed:false`); values live in the private packet only (D-022 #6).
+- **Export staging (P3):** `git archive` of the tracked tree → fresh `git init` → single commit; tracked archived v12
+  DB withheld (replaced by `WITHHELD_FROM_PUBLIC_EXPORT.md` carrying its SHA-256); D-022 #4–#6 applied as
+  content-hash tags `⟦kind:sha256-<12hex>⟧` for IDs (full and truncated forms) and `⟦balance⟧` for absolute balances in
+  docs (JSON evidence keeps valid JSON with string tags; deltas and usage buckets kept); `LICENSE` placeholder;
+  `docs/EXPORT_REDACTION_NOTE.md` discloses the redaction; registry projection regenerated inside the export;
+  `file-registry --check`, `verify:structure`, `verify:boundary` executed in the export. Private map:
+  `.agent-tmp/evidence-20260826/export-redaction-map.private.json`. Re-runnable script in the same directory.
+- **Rejected:** dropping the three `LIVE-*-EVIDENCE` JSON files from the export (would orphan cross-references);
+  redacting balance *deltas* (they are the reconciliation's content; flagged for Moon's "export scope OK" ruling);
+  editing `docs/JAM-RULES.md` (header values are Moon-signed; file untouched, ready for signature).
+
+## D-026 · 2026-08-26 · FACT (Claude Code) · the recorded live canary executed; results and reconciliation
+- **Executed (Moon's clicks, agent observed):** seed of six memories (after the operator incident in
+  `docs/EVIDENCE_MANIFEST.md` §5) → Session A `acn_f8f49732…` confirmed 16:17:36Z, one STARTED 16:17:48Z,
+  `COMPLETION_UNKNOWN` (`REPLY_NOT_FOUND`) 16:17:58Z, `settled_succeeded` via `history_recovery` 16:20:16Z → X card
+  flipped to `ready` by derivation at 16:20:16Z (live AFU beat, observed) → Session B `acn_e71e09e2…` confirmed
+  16:38:55Z, one STARTED 16:39:12Z, unknown 16:39:26Z, settled 16:43:41Z. Sends: 2 of cap 3; resends: 0; the retry slot
+  was never used. Incident 01 (confirm clicked after challenge expiry, `CONFIRMATION_CHALLENGE_GONE`) verified as
+  zero-send before proceeding. Both results: `resultKind: simulation`, `authorityEffect: none`, 3 concepts each.
+- **A2:** logical digests vs F2 moved exactly by the canary + seed (preparations +2, audits +6, simulations +2,
+  outbox +2, observations +2; seed-side deltas reconciled); Anchor advanced to `bc030a97…` and verifies against the DB
+  copy (`verified`, `all_authority_journals`, `issues []`). Metered usage bucket 2026-08-26 +8.2470 == −Δ`creditsMinted`;
+  `credits` unchanged; staging valuation accounts for the rest. Causal = metered for tonight's two invocations.
+- **Not done / unchanged:** no mid-run restart, no correction step (both OPTIONAL per D-023); scene 2 live variant
+  (LIMITATIONS #174); `independent_review: not_performed`. Balances live only in the private packet (D-022 #6).
+
+## D-027 · 2026-08-27 · RULING (Moon, "PHASE 0 — FREEZE") executed · D1 notes (Claude Code)
+- **Ruling (verbatim scope):** 0.1 graceful API stop per checklist (starts remain prohibited per D-019; stops are not);
+  0.2 A2 replay-and-compare vs F2; 0.3 deferred gates + one full docs commit (DECISIONS, runbook amendments, handoff
+  close, signed JAM-RULES); 0.4 `desktop:build` + `verify` at the new HEAD, tag `rc4`; create `rc3` at `dc5efc7` if
+  absent; 0.5 `git bundle` of the full repo + refs to an off-repo path; 0.6 one-block report.
+- **Executed:** 0.1 `kill -TERM 520` at 17:35:39Z (checklist SIGTERM path; the launcher payload is never executed by the
+  agent), `stopping` logged, 0 listeners / 0 processes / 0 handles, cold hashes == last live read, `api.pid` archived
+  as `api.pid.stale-20260827-013619`. 0.2 cold digests identical to the post-canary digests; vs F2: preparations +2,
+  audits +6 (2 × STARTED/COMPLETION_UNKNOWN/COMPLETED-via-history_recovery), simulations +2, outbox +2,
+  outcome_observations +2, action_state +2, action_events +30 (recovery transitions), seed-side +13/+13/+32/+65;
+  **`minds_task_control_events` unchanged (2)** — history recovery is recorded in audits + action events, not as control
+  events (the order's "history_recovery control events" wording does not match the schema; reported, not chased).
+  Anchor advanced to `bc030a97…`, `journal-anchor verify` on cold copies = verified / issues []. 0.4 `rc3` was absent →
+  created as an annotated tag at `dc5efc7` citing the committed `docs/STATUS.md` receipt (PASS 1146).
+- **D1 — JAM-RULES not signed in this commit:** the five header values are Moon-owned (R3 §8, S5); the file is committed
+  unchanged with `PENDING_MOON_SIGNATURE`. Moon supplies the values → a follow-up docs commit signs it.
+- **D1 — bundle after the commit:** the bundle must contain the commit and `rc4`, so it is created after them; its
+  manifest row is staged for the next commit and its hash is in the Phase 0 report and the session memory.
+- **A2 recovery record, exact (cold image, immutable read):** per task the action plane holds `requested` →
+  `authorized` → `started` → 11 `reconciling` events across both tasks → settlements: 2 × `completion_unknown`
+  (initial, `reconciled:false`), 9 × `completion_unknown` (`reconciled:true`, GET-only rounds), 2 × `succeeded`
+  (`reconciled:true`, "validated Minds reply recovered through GET-only history", observation ids
+  `obs_14dadaf5…`, `obs_d59b2c4b…`); audits per task STARTED (`deliveryPath: none`) → COMPLETION_UNKNOWN
+  (`REPLY_NOT_FOUND`) → COMPLETED (`deliveryPath: history_recovery`). Capability on both requests:
+  `minds.creation.continue-work`. This is where "history_recovery" lives in the schema; `minds_task_control_events`
+  stays at 2 (human pause/resume/check-once controls only — none were used).

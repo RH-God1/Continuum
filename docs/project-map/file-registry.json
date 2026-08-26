@@ -852,6 +852,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/CANARY_SHOT_LIST.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: CANARY_SHOT_LIST.md",
+      "owner": "docs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/CAPABILITIES.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: CAPABILITIES.md",
@@ -965,6 +976,17 @@
       "path": "docs/EVIDENCE_MANIFEST.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: EVIDENCE_MANIFEST.md",
+      "owner": "docs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/EVIDENCE_PACKET_PUBLIC_20260826.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: EVIDENCE_PACKET_PUBLIC_20260826.md",
       "owner": "docs",
       "inventorySource": "git-index",
       "generated": false,
@@ -1145,6 +1167,17 @@
       "inventorySource": "git-index",
       "generated": true,
       "editable": "regenerate-only",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/SUBMISSION_STAGING.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: SUBMISSION_STAGING.md",
+      "owner": "docs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
       "status": "active",
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },

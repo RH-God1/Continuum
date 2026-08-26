@@ -921,3 +921,13 @@
      （22 beats，确定性引擎、模拟传输、E4 披露）；#173 描述的占位符状态不再存在。仍未发生的是
      scene 2 的 live 变体（真实 Mind 结算代理准备的清单），待 canary；#174 列出切片边界。
 
+176. **启动器 PID 所有权记录在非优雅退出后需要操作者手工归档；仓库没有脚本化的恢复路径。** 2026-08-26 的
+     RC-bit 进程 87298 在记录 `listening` 后消失（D-019/D-021），`~/Library/Application Support/Continuum/api.pid`
+     仍指向它；启动器守卫（`launcher-template.zsh:354`）正确拒绝启动，但只在「已验证的停止」或「启动失败」两条
+     路径上自行移除记录。本轮按机上先例以 `mv -n api.pid api.pid.stale-<时间戳>` 归档（不删除、字节保留、哈希登记，
+     `DECISIONS.md` D-024）。这是设计上的 fail-closed 行为，不是缺陷；脚本化的「核验后归档」入口列入 `BACKLOG.md` B-011。
+177. **（更正）#169 已被取代：`creation.continue_work` 的 live 付费投递于 2026-08-26 发生并留下回执。** 所有者发起的
+     canary（`DECISIONS.md` D-023/D-026）在 live 实例（PID 520，`dc5efc7`）上以真实 Mind 结算两次 creation 任务
+     （`acn_f8f49732…` 16:20:16Z、`acn_e71e09e2…` 16:43:41Z，均经 STARTED → COMPLETION_UNKNOWN → `history_recovery`
+     COMPLETED，各一次发送、零重发），X 卡片的派生翻转被实时观察到。仍未发生的：scene 2 的 live 变体（真实 Mind 结算代理
+     准备的清单，#174）与录制间的中途重启（可选剪辑项）。证据：`docs/EVIDENCE_PACKET_PUBLIC_20260826.md`。

@@ -56,3 +56,29 @@
 | installed_identity_match | —（W4.3） | NOT_CHECKED |
 | runtime_identity_bound | —（W4.4 `/api/status`） | NOT_CHECKED |
 | codesign_verify | —（W4.3 `codesign --verify --strict`；`spctl` 拒绝将如实记录为 stated limitation） | NOT_CHECKED |
+
+## 5. 2026-08-26 landing（Phase R 已执行 · canary 槽位在 C 之后回填）
+
+| field | value | class |
+|---|---|---|
+| stale_pid_record_resolution | `api.pid`（PID 87298，sha256 `c4928ac0…`）经核验为陈旧记录后归档为 `api.pid.stale-20260826-222209`；零删除、零启动（D-024） | VERIFIED_CURRENT |
+| restart_phase_r | Moon 经 LaunchServices 于 22:24:59 本地启动；PID **520**，`processStartedAt 2026-08-26T14:25:00.270Z`；t+0/t+144 s/t+173 s 同 PID 存活 | VERIFIED_CURRENT |
+| runtime_identity_bound_20260826 | `/api/status` `identity.runtime.sourceCommit` == `identity.build.sourceCommit` == `dc5efc79537d9c1a127d25aac4428e63ca0ea602`；`authorityIntegrity: verified`、`journalTailAnchor: verified`、`issueCount 0`、READ_WRITE | VERIFIED_CURRENT |
+| d020_gates_post_restart | Anchor `1f74a06e…` 不变；33/33 逻辑摘要 == F2；live DB 字节 `2a422655…` == F3 预测的重建哈希（逐字节 replay-and-compare） | VERIFIED_CURRENT |
+| h2_cap_read_live_pid | 零写入 `probe.native_recall` prepare（HTTP 200；外部写 0 / Provider 消息 0 / 权威写 0；`externalReads []`）读得 `safetyPolicy.maxAttemptedSendsPerWindow = 3`；挑战于 14:37:52Z 自然过期，从未确认 | VERIFIED_CURRENT |
+| balance_before_A | 读取通道 HTTP 200，`keyExposed:false`；数值仅存私有证据包 `C-balance-before.json`（D-022 #6） | VERIFIED_CURRENT（读取时点） |
+| live_seed_precondition | Session A 前 `/creator-cards` = 0；需 Moon 在界面播种附录 A 六条 | VERIFIED_CURRENT |
+| canary_session_a_taskId / canary_session_b_taskId / afu_flip_live_observation / canary_cognition_spent / live_creation_variant_delivery | —（C 之后由 `C-live-observation.jsonl` 与 after-B 读数回填；公开层以哈希替代 ID 与余额） | NOT_CHECKED |
+| export_quickstart_proof_20260826 | 在公开导出副本（fresh history，commit `f20a750`）上执行 README quickstart：`corepack pnpm install --offline --frozen-lockfile`（exit 0；4 条 workspace bin 预链接 WARN，构建后消失）→ `corepack pnpm -r --workspace-concurrency=1 build`（exit 0）→ `corepack pnpm demo:scene1` → `creator_dry_run_passed`、22 beats、`zeroSpend: true`、端口 8791 释放；日志 `.agent-tmp/evidence-20260826/P3-export-runnability.log` | VERIFIED_CURRENT（确定性引擎，E4） |
+| canary_session_a_taskId | `acn_f8f49732-abb3-4057-87ab-830165e49581`（`req_7d95e84a…`；confirmed 16:17:36.945Z；STARTED 16:17:48.419Z；COMPLETION_UNKNOWN 16:17:58.930Z `REPLY_NOT_FOUND`；settled_succeeded 16:20:16.093Z via `history_recovery`；5 bindings；cap 3） | VERIFIED_CURRENT（observer JSONL + live DB） |
+| canary_session_b_taskId | `acn_e71e09e2-a61a-469c-82bc-53ab606693b2`（`req_bb1be0cc…`；confirmed 16:38:55.971Z；STARTED 16:39:12.165Z；COMPLETION_UNKNOWN 16:39:26.509Z；settled_succeeded 16:43:41.472Z via `history_recovery`；5 bindings；cap 3） | VERIFIED_CURRENT |
+| afu_flip_live_observation | X 卡片于 16:20:17Z 由观察者记录为 `ready`，`advancedBy: mind · sim_f66e7442… @ 2026-08-26T16:20:16.093Z`（零人工输入；派生翻转） | VERIFIED_CURRENT |
+| live_creation_variant_delivery | 两次 `creation.continue_work` 真实 Mind 结算（各 3 concepts；resultKind `simulation`、authorityEffect `none`）；LIMITATIONS #169 由 #177 取代 | VERIFIED_CURRENT |
+| canary_cognition_spent | 计量侧：usage bucket 2026-08-26 +8.24701670 == −Δ`creditsMinted`（before-A → after-B，两次发送）；绝对余额仅存私有包（D-022 #6） | VERIFIED_CURRENT（读取时点） |
+| canary_a2_replay_and_compare | 逻辑摘要 vs F2：preparations +2、mind_audit_events +6、simulations +2、notification outbox +2、outcome_observations +2、action_state +2；播种侧 +13 sources/records、+32 receipts、+65 memory events（含 incident 记录）；Anchor 前进至 `bc030a97…`，对副本 `journal-anchor verify` = verified / all_authority_journals / issues [] | VERIFIED_CURRENT |
+| canary_incident_01 | 第一次确认在挑战过期后点击 → `CONFIRMATION_CHALLENGE_GONE`；只读核验零发送（Broker audit 效果通道自 14:00Z 起 0 次、usage 不变、计数器不变）；`C-incident-01-expired-challenge.md` | VERIFIED_CURRENT |
+| canary_seed_operator_incident | 播种时误选 `memory.review.reject` ×7（含 4 次内容重放）；只读核验后以 `（重记）` 变体重新记录 1–4、按正确 scope 记录 5、新增 6，全部 `memory.review.approve`；7 条 rejected 记录只追加保留、对卡片与气闸无效 | VERIFIED_CURRENT |
+| evidence_packet | 私有全层 `.agent-tmp/evidence-20260826/EVIDENCE_PACKET_FULL_20260826.md`；公开层 `docs/EVIDENCE_PACKET_PUBLIC_20260826.md`（ID→哈希标签、余额→标签、差额保留；由 `build-evidence-packet.mjs` 从实录文件生成） | VERIFIED_CURRENT |
+| phase0_stop_20260827 | `kill -TERM 520` 17:35:39Z（0 open actions before）；`{"outcome":"stopping","signal":"SIGTERM"}`；0 listener / 0 process / 0 handles；cold hashes DB `80c2a242…` Anchor `bc030a97…`；`api.pid` → `api.pid.stale-20260827-013619` | VERIFIED_CURRENT |
+| phase0_a2_cold | cold logical digests == post-canary digests（stop changed nothing）；vs F2 as D-027；`journal-anchor verify` on cold copies = verified / issues [] | VERIFIED_CURRENT |
+| rc3_tag | annotated `rc3` → `dc5efc7`（created 2026-08-27；receipt = `docs/STATUS.md` in `dc5efc7`, PASS 1146） | VERIFIED_CURRENT |

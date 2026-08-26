@@ -114,3 +114,26 @@
 
 **未测试范围：** live 变体；attention sweep 对 effect-notice 卡片的实际发射；浏览器人工点击。`independent_review: not_performed`。
 
+
+## 9. Session close — 2026-08-27 Phase 0 FREEZE（landing night 2026-08-26 → 27 · Claude Code · append-only）
+
+**Authority:** `docs/EXECUTION_PLAN_R3.md` + Moon's landing order (D-023) and Phase 0 FREEZE order (D-027).
+
+**Achieved (evidence in `.agent-tmp/evidence-20260826/` and `docs/EVIDENCE_PACKET_PUBLIC_20260826.md`):**
+FLOOR core path ran live on `rc3` = `dc5efc7` (PID 520, LaunchServices start by Moon after the stale-PID fix): two
+owner-confirmed `creation.continue_work` sends, both settled via `history_recovery` (`acn_f8f49732…` 16:20:16Z,
+`acn_e71e09e2…` 16:43:41Z), live AFU flip observed 16:20:16Z, 0 resends, cap 3 with 2 used. Incident 01 (expired
+challenge) and the seed operator incident were each verified zero-effect before proceeding. Causal = metered
+(usage +8.2470 == −Δminted). Graceful stop 17:35:39Z (SIGTERM, `stopping` logged); cold A2 identical to the last live
+digests; Anchor `bc030a97…` verifies on cold copies.
+
+**Staged for morning (H4: nothing pushed/published):** submission text `docs/SUBMISSION_STAGING.md`, shot list
+`docs/CANARY_SHOT_LIST.md`, public export `/Users/r/Documents/ChatGPT/continuum-export-staging/rc1-floor-export-20260826/`
+(fresh history, DB withheld, D-022 #4–#6 tags, LICENSE placeholder; quickstart proven), evidence packet (two layers).
+
+**Moon-owned open items (NOT YET GIVEN unless stated):** D-022 verbatim text; `docs/JAM-RULES.md` five header values
+(still `PENDING_MOON_SIGNATURE` — Claude Code cannot sign, S5); license choice; export scope ruling (balance deltas and
+`/Users/r/…` paths remain in 27 tracked docs); ADR-004 disclosure stance; video cut notes (correction beat / on-camera
+restart); off-machine copy of the git bundle (Phase 0.5); rc tag policy after `rc4`.
+
+**Not done:** scene 2 live variant (#174); on-camera restart; `independent_review: not_performed`.
