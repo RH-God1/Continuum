@@ -91,7 +91,15 @@ Expected movement (landing order A2): `minds_task_preparations` +2 (+1 if a retr
 
 **Reconciliation (R3 §3):** causal ledger tonight = 2 Continuum-initiated invocations (both `creation.continue_work`, one STARTED each, both settled via history recovery); metered usage bucket 2026-08-26 moved +8.24701670 between before-A and after-B, equal to −Δ`creditsMinted` to 7 dp; `credits` unchanged; the remaining swarm movement is `creditsStaged` valuation. Per-send ≈ 4.12 (metered, both sends) — recorded, not chased.
 
-## 6. Unknowns (labeled)
+## 6. Governed continuity across Sessions A and B (read-only derivation, 2026-08-27)
+
+The recorded task projections bind both `creation.continue_work` preparations and their completed audits to the same persistent alias, `⟦alias:sha256-dcc5d2120aea⟧`. Both tasks then settled through `history_recovery` on that alias. In Continuum's recorded transport contract, native conversation and history operations are addressed by alias; this is evidence that Session B continued in the same alias-addressed native Minds conversation as Session A.
+
+This finding does **not** claim a separate Provider conversation ID: no such field is present in the recorded projections. Session A and Session B retain distinct action, request, preparation, and interaction identities, and each required its own confirmation and one-send execution.
+
+Video caption: **Session B continues in Session A's native Minds conversation — persistent alias, fresh confirmation, one send.**
+
+## 7. Unknowns (labeled)
 
 - Whether Minds-side metering attributes tonight's usage exactly to the sends above is the account owner's check (R3 §3); this packet attests the causal side only.
 - Anything not present in `C-live-observation.jsonl` (poll interval 2 s) is unknown (not observed).
