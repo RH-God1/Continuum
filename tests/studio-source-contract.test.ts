@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 
 const root = resolve('apps/web/studio');
@@ -79,6 +80,20 @@ describe('Studio static source contract', () => {
       const source = await readFile(path, 'utf8');
       assert.doesNotMatch(source, /\.innerHTML\s*=/u, relative(root, path));
       assert.doesNotMatch(source, /insertAdjacentHTML/u, relative(root, path));
+    }
+  });
+
+  it('parses every browser module before runtime', async () => {
+    for (const path of await filesUnder(join(root, 'js'))) {
+      if (extname(path) !== '.js') continue;
+      const checked = spawnSync(process.execPath, ['--check', path], {
+        encoding: 'utf8',
+      });
+      assert.equal(
+        checked.status,
+        0,
+        `${relative(root, path)}: ${checked.stderr}`,
+      );
     }
   });
 

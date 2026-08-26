@@ -20,6 +20,9 @@ import {
   allValidatorsPass,
   failedValidators,
 } from '../apps/web/studio/js/domain/platform-validators.js';
+import {
+  buildTimelineModel,
+} from '../apps/web/studio/js/domain/timeline-model.js';
 
 const readLocale = async (name: string): Promise<Record<string, string>> =>
   JSON.parse(
@@ -135,5 +138,50 @@ describe('Studio state and store foundation', () => {
     assert.equal(allValidatorsPass(rows), false);
     assert.deepEqual(failedValidators(rows), [rows[1]]);
   });
-});
 
+  it('turns an unresolved backend token into a supervised human timeline', () => {
+    const model = buildTimelineModel(
+      {
+        state: 'completion_unknown',
+        confirmedAt: '2026-08-27T02:00:00.000Z',
+        latestAt: '2026-08-27T02:00:02.000Z',
+        recovered: false,
+      },
+      '2026-08-27T02:01:02.000Z',
+    );
+    assert.deepEqual(
+      model.steps.map(({ id, phase }) => [id, phase]),
+      [
+        ['prepared', 'complete'],
+        ['confirmed', 'complete'],
+        ['sent', 'complete'],
+        ['waiting', 'current'],
+        ['recovering', 'upcoming'],
+        ['settled', 'upcoming'],
+      ],
+    );
+    assert.equal(model.steps[3]?.narrativeKey, 'narrative.waitingHistory');
+    assert.equal(model.steps[3]?.elapsedMs, 60_000);
+    assert.equal(model.steps[3]?.pulse, true);
+    assert.deepEqual(model.threadEdges, [
+      ['prepared', 'confirmed'],
+      ['confirmed', 'sent'],
+      ['sent', 'waiting'],
+    ]);
+  });
+
+  it('shows recovery only when the durable projection proves that edge', () => {
+    const model = buildTimelineModel(
+      {
+        state: 'settled_succeeded',
+        confirmedAt: '2026-08-27T02:00:00.000Z',
+        latestAt: '2026-08-27T02:00:06.000Z',
+        recovered: true,
+      },
+      '2026-08-27T02:00:10.000Z',
+    );
+    assert.equal(model.steps[4]?.phase, 'complete');
+    assert.equal(model.steps[5]?.phase, 'current');
+    assert.deepEqual(model.threadEdges.at(-1), ['recovering', 'settled']);
+  });
+});

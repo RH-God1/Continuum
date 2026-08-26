@@ -23,6 +23,8 @@
   "today.title": "接下来应该继续什么？",
   "today.intro": "Continuum 只给出一份简短、由真实依赖关系支撑的今日答案。",
   "today.continue": "继续",
+  "today.viewResult": "查看已完成工作",
+  "today.waitingAction": "正在等待前置任务",
   "today.whyNext": "为什么现在轮到它",
   "today.predecessor": "从 {label} 继续",
   "today.reason": "{predecessor} 已于 {time} 完成 → {title} 现在可以继续。",
@@ -71,7 +73,15 @@
   "preflight.fail": "需要处理",
   "preflight.demoMeaning": "演示模式不需要账户或秘密配置。",
   "preflight.liveMeaning": "实时模式只有在精确确认后才会使用真实认知。",
+  "preflight.demoConnection": "确定性的本地引擎已经可用，不需要 Minds 账户。",
+  "preflight.liveConnection": "实时任务传输已经绑定；这不代表健康状态已经验证。",
+  "preflight.demoBinding": "场景夹具提供了模拟 Mind 绑定。",
+  "preflight.liveBinding": "所选 Mind 具有有效的本地绑定记录。",
+  "preflight.demoBroker": "演示模式不使用 Broker。",
+  "preflight.liveBroker": "这个状态响应没有验证 Broker 健康状态。",
+  "preflight.capMeaning": "服务器上限为每个窗口尝试发送 {cap} 次。",
   "preflight.setup": "设置实时 Minds",
+  "preflight.setupCommand": "运行现有的只读 Broker 验证器，然后使用经所有者批准的 Mind 绑定流程。Studio 永远不会显示或更改凭据。",
   "preflight.close": "关闭预检",
   "memory.title": "Continuum 记得什么，为什么记住？",
   "memory.intro": "每一条保留的陈述都能追溯到它的来源和会话。",
@@ -176,4 +186,3 @@
   "time.since": "从 {time} 开始",
   "lineage.edge": "从 {source} 延续到 {target}"
 }
-

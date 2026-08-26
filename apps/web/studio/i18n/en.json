@@ -23,6 +23,8 @@
   "today.title": "What should continue?",
   "today.intro": "Continuum keeps today's answer short and grounded in real dependencies.",
   "today.continue": "Continue",
+  "today.viewResult": "View settled work",
+  "today.waitingAction": "Waiting for prerequisite",
   "today.whyNext": "Why this is next",
   "today.predecessor": "Continues from {label}",
   "today.reason": "{predecessor} settled at {time} → {title} is ready to continue.",
@@ -71,7 +73,15 @@
   "preflight.fail": "Needs attention",
   "preflight.demoMeaning": "Demo mode needs no account or secret setup.",
   "preflight.liveMeaning": "Live mode uses real cognition only after exact confirmation.",
+  "preflight.demoConnection": "The deterministic local engine is available; no Minds account is required.",
+  "preflight.liveConnection": "A live task transport is bound; this is not a health claim.",
+  "preflight.demoBinding": "The scene fixture supplies a simulated Mind binding.",
+  "preflight.liveBinding": "The selected Mind has an active local binding record.",
+  "preflight.demoBroker": "Demo mode does not use the Broker.",
+  "preflight.liveBroker": "Broker health is not verified by this status response.",
+  "preflight.capMeaning": "The server cap is {cap} attempted sends per window.",
   "preflight.setup": "Set up Live Minds",
+  "preflight.setupCommand": "Run the existing read-only Broker verifier, then use the owner-approved Mind binding procedure. Studio never displays or changes credentials.",
   "preflight.close": "Close preflight",
   "memory.title": "What does Continuum remember, and why?",
   "memory.intro": "Every retained statement points back to its source and session.",
@@ -176,4 +186,3 @@
   "time.since": "Since {time}",
   "lineage.edge": "Continues from {source} to {target}"
 }
-

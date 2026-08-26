@@ -2,7 +2,8 @@ import { proofValue, redactText, redactValue } from './redact.js';
 
 const jsonHeaders = Object.freeze({ 'content-type': 'application/json' });
 
-const cardView = (card) => Object.freeze({
+const cardView = (card, ref) => Object.freeze({
+  ref,
   key: proofValue(card.memoryId),
   title: redactText(card.title),
   platform: redactText(card.platform),
@@ -39,8 +40,8 @@ const taskView = (task) => Object.freeze({
   state: String(task.actionState ?? task.state ?? 'unknown'),
   variant: redactText(task.taskVariant ?? task.preparation?.taskVariant ?? ''),
   confirmedAt: task.preparation?.confirmedAt ?? task.confirmedAt ?? null,
-  startedAt: task.startedAt ?? task.latestAudit?.occurredAt ?? null,
-  settledAt: task.settledAt ?? null,
+  latestAt: task.latestAudit?.occurredAt ?? task.confirmedAt ?? null,
+  recovered: task.latestAudit?.reconciled === true,
   result: task.result === undefined ? null : redactValue(task.result),
   proof: Object.freeze({
     receipt: proofValue(task.preparation?.renderedManifestSha256 ?? ''),
@@ -55,7 +56,9 @@ export const createApi = (options = {}) => {
   const fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
   let workspaceId = null;
   let nextPreparation = 1;
+  let nextCard = 1;
   const preparations = new Map();
+  const cardsByRef = new Map();
 
   const request = async (path, init = {}) => {
     const response = await fetcher(`${baseUrl}${path}`, {
@@ -81,17 +84,26 @@ export const createApi = (options = {}) => {
     status: async () => {
       const dto = await request('/api/status');
       workspaceId = dto.defaultWorkspaceId;
+      const preflight = dto.studioPreflight ?? {};
       return Object.freeze({
         mode: dto.studioMode === 'live' ? 'live' : 'demo',
-        connectionOk: dto.store?.initialized === true || dto.store?.schemaVersion !== undefined,
-        bindingOk: dto.operatorBinding?.status === 'bound' || dto.operatorBinding !== null,
-        brokerOk: dto.brokerHealth?.ok === true || dto.trustLens?.brokerHealth?.ok === true,
-        cap: dto.safetyPolicy?.maxAttemptedSendsPerWindow ?? dto.pushBudget?.cap ?? 0,
+        connectionOk: preflight.mindsConnection === true,
+        bindingOk: preflight.mindBinding === true,
+        brokerOk: preflight.brokerHealth === true,
+        capOk: preflight.paidAttemptCap === true,
+        cap: preflight.paidAttemptCapValue ?? 0,
+        modeOk: preflight.mode === true,
       });
     },
     cards: async () => {
       const dto = await request(workspacePath('/creator-cards'));
-      return Object.freeze((dto.cards ?? []).slice(0, 5).map(cardView));
+      cardsByRef.clear();
+      return Object.freeze((dto.cards ?? []).slice(0, 5).map((card) => {
+        const ref = `card-${String(nextCard)}`;
+        nextCard += 1;
+        cardsByRef.set(ref, card);
+        return cardView(card, ref);
+      }));
     },
     memories: async () => {
       const dto = await request(workspacePath('/memories'));
@@ -107,17 +119,33 @@ export const createApi = (options = {}) => {
       );
       return taskView(dto.task ?? dto);
     },
-    prepare: async (body) => {
+    prepareCard: async (ref) => {
+      const card = cardsByRef.get(ref);
+      if (card === undefined) throw new Error('Studio card is unavailable.');
+      const candidates = await request(workspacePath(
+        `/minds-tasks/egress-candidates?scopePath=${encodeURIComponent(card.scopePath)}`,
+      ));
+      const binding = ({ memoryId, version, scopePath, recordSha256, utf8Bytes }) =>
+        ({ memoryId, version, scopePath, recordSha256, utf8Bytes });
+      const byMemoryId = (left, right) => left.memoryId.localeCompare(right.memoryId);
+      const body = {
+        taskVariant: 'creation.continue_work',
+        requestId: `req_${crypto.randomUUID()}`,
+        brief: card.title,
+        scopePath: card.scopePath,
+        selectedExactBindings: (candidates.exact ?? []).map(binding).sort(byMemoryId),
+        selectedParentBindings: (candidates.parents ?? []).map(binding).sort(byMemoryId),
+      };
       const dto = await request(workspacePath('/minds-tasks/prepare'), {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      const ref = `preparation-${String(nextPreparation)}`;
+      const preparationRef = `preparation-${String(nextPreparation)}`;
       nextPreparation += 1;
-      preparations.set(ref, dto);
+      preparations.set(preparationRef, dto);
       const preview = dto.presentation?.preparationPreview ?? dto.presentation;
       return Object.freeze({
-        ref,
+        ref: preparationRef,
         outbound: redactValue(preview?.disclosure ?? {}),
         validators: Object.freeze(
           (preview?.validators ?? []).map((entry) => Object.freeze({

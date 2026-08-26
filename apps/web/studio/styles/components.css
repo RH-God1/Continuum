@@ -127,6 +127,105 @@
   color: var(--ink2);
 }
 
+.button {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--motion-control), color var(--motion-control),
+    transform var(--motion-control);
+}
+
+.button--primary {
+  background: var(--thread);
+  color: white;
+}
+
+.button--secondary {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.button--quiet {
+  background: transparent;
+  color: var(--thread);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.button:not(:disabled):active { transform: translateY(1px); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-chip);
+  color: var(--ink2);
+  background: var(--line-tint);
+  font-size: var(--chip-size);
+  font-weight: 500;
+  line-height: var(--chip-line);
+}
+
+.chip[data-hue="waiting"] { color: var(--waiting); background: var(--waiting-tint); }
+.chip[data-hue="recovering"] { color: var(--recovering); background: var(--recovering-tint); }
+.chip[data-hue="settled"] { color: var(--settled); background: var(--settled-tint); }
+.chip[data-hue="refused"] { color: var(--refused); background: var(--refused-tint); }
+
+.continuity-card {
+  position: relative;
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.continuity-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.continuity-card h2 {
+  margin-bottom: var(--space-4);
+  font-size: var(--body-size);
+  line-height: var(--body-line);
+}
+
+.continuity-card__why {
+  margin-bottom: var(--space-1);
+  color: var(--ink2);
+  font-weight: 500;
+}
+
+.continuity-card__predecessor {
+  position: relative;
+  display: inline-flex;
+  margin: 0 0 var(--space-4) var(--space-4);
+  color: var(--thread);
+  font-size: var(--chip-size);
+  font-weight: 500;
+}
+
+.continuity-card__predecessor::before {
+  position: absolute;
+  top: 9px;
+  right: calc(100% + 4px);
+  width: var(--space-4);
+  height: 2px;
+  background: var(--thread);
+  content: "";
+}
+
+.continuity-card .button--primary { margin-top: var(--space-2); }
+
 @media (max-width: 900px) {
   .app-header {
     height: auto;
@@ -147,7 +246,8 @@
   }
 
   .icon-button,
-  .status-pill {
+  .status-pill,
+  .button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -168,4 +268,3 @@
     gap: 0;
   }
 }
-
