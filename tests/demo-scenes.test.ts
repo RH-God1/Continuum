@@ -35,6 +35,15 @@ test('scene 2 dispatches the dry run in scene-2 mode (no pending placeholder rem
   assert.doesNotMatch(source, /scene_pending/u);
 });
 
+test('scene 3 documentation includes the required base and Workspace arguments', () => {
+  const video = readFileSync(join(repoRoot, 'docs/VIDEO_SCRIPT.md'), 'utf8');
+  assert.doesNotMatch(video, /demo:scene3 -- --latest/u);
+  assert.match(
+    video,
+    /demo-scenes\.ts 3 --base http:\/\/127\.0\.0\.1:8899 --workspace <scratch-workspace-id> --latest/u,
+  );
+});
+
 test('an unknown scene number fails closed', () => {
   const result = spawnSync(process.execPath, ['scripts/demo-scenes.ts', '9'], {
     cwd: repoRoot,

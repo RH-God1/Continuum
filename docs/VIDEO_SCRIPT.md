@@ -21,7 +21,7 @@ Total target: **1:30–2:00** (R3 §1: demo video 1.5–2 minutes). Per-scene se
 |---|---|---|---|
 | 1 · continuity story | ~60 s | Beat 1 shots 1–4, Beat 2 shot 5 (the derived flip), 6–7, Beat 3 shots 8–10 | `corepack pnpm demo:scene1` |
 | 2 · autonomy with confirm + refusal | ~30 s, **removable** | Beat 2 rows 5a–5d | `corepack pnpm demo:scene2` (dry run in scene-2 mode: standing authorization → derived due time → autonomous prepare from current authority → human confirm → refused newsletter → restart) |
-| 3 · verification | ~20 s | Beat 3 shots 11–12 with the ancestry command on screen | `corepack pnpm demo:scene3 -- --latest` |
+| 3 · verification | ~20 s | Beat 3 shots 11–12 with the ancestry command on screen | `node scripts/demo-scenes.ts 3 --base http://127.0.0.1:8899 --workspace <scratch-workspace-id> --latest` (read-only; seeded dev lane required) |
 
 ---
 
