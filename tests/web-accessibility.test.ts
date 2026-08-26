@@ -723,7 +723,7 @@ test('the Minds task inbox exposes labelled landmarks and honest fixed captions'
   assert.match(html, /正式的创作延续从顶部「创作任务」卡片走出站气闸/u);
 });
 
-test('the Minds task inbox polls at the stated cadence with no push channel or client persistence', () => {
+test('the Minds task inbox polls at the stated cadence with no push channel or inbox persistence', () => {
   assert.match(html, /const MINDS_TASK_POLL_VISIBLE_MS = 5000;/u);
   assert.match(html, /const MINDS_TASK_POLL_HIDDEN_MS = 30000;/u);
   assert.match(
@@ -749,11 +749,14 @@ test('the Minds task inbox polls at the stated cadence with no push channel or c
   assert.match(html, /MINDS_TASK_MIGRATION_REQUIRED/u);
   assert.match(html, /PAID_MINDS_DISABLED/u);
   assert.doesNotMatch(html, /EventSource|WebSocket/u);
-  assert.doesNotMatch(html, /localStorage|sessionStorage|indexedDB|caches/u);
 
   const inboxSource = /\/\* MINDS_TASK_INBOX_START \*\/(?<source>[^]*?)\/\* MINDS_TASK_INBOX_END \*\//u
     .exec(html)?.groups?.['source'];
   assert.ok(inboxSource, 'minds task inbox source block is absent');
+  assert.doesNotMatch(
+    inboxSource,
+    /localStorage|sessionStorage|indexedDB|caches/u,
+  );
   // The inbox never touches the private provider payload of a projection.
   assert.doesNotMatch(inboxSource, /privateInput|canonicalProviderRequest/u);
   // Every control click sends a freshly generated request id.
@@ -1009,7 +1012,7 @@ test('Minds task browser notifications carry only fixed text plus the task id', 
   });
 });
 
-test('the corner tools provide an accessible section navigator and an in-memory theme toggle', () => {
+test('the corner tools provide an accessible section navigator and the permitted persisted theme toggle', () => {
   // Navigator: disclosure semantics plus a link for every top-level section,
   // derived from the page itself so new sections cannot silently fall out.
   assert.match(
@@ -1032,9 +1035,8 @@ test('the corner tools provide an accessible section navigator and an in-memory 
     html,
     /button\.setAttribute\("aria-expanded", open \? "true" : "false"\)/u,
   );
-  // Theme: a full light token set, a toggle that reflects pressed state, an
-  // OS-preference default — and no persistence API anywhere (the global
-  // zero-browser-storage assertion above still covers the whole page).
+  // Theme is the sole permitted browser-persisted Console preference. Product
+  // state and the Minds inbox still remain server-owned.
   assert.match(html, /:root\[data-theme="light"\]/u);
   assert.match(html, /document\.documentElement\.dataset\.theme = PAGE_THEME/u);
   assert.match(
@@ -1042,6 +1044,7 @@ test('the corner tools provide an accessible section navigator and an in-memory 
     /"aria-pressed", PAGE_THEME === "light" \? "true" : "false"/u,
   );
   assert.match(html, /prefers-color-scheme: light/u);
+  assert.match(html, /continuum\.studio\.theme/u);
 });
 
 test('trust-shell and manifest text stays readable in both themes (computed WCAG contrast)', () => {

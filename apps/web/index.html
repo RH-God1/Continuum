@@ -21,9 +21,8 @@
              at 1.06:1 — the conflict screen, where the owner most needs to
              read both sides carefully, was the worst-contrast surface. */
           --panel-nested:#141a20; }
-  /* The toggle is in-memory only: the page keeps its zero-browser-storage
-     invariant, so the default follows the operating system and a manual
-     choice lives for this page load. */
+  /* Theme is the one permitted persisted Console preference; authority and
+     product data remain outside browser storage. */
   :root[data-theme="light"] {
           --bg:#f4f6f8; --panel:#ffffff; --line:#d3dae1; --text:#182028;
           --dim:#57646f; --accent:#0a6fae; --ok:#177347; --warn:#8a5f00; --bad:#b23c39;
@@ -562,6 +561,7 @@
 <div id="stale"></div>
 <div id="corner-tools">
   <nav id="page-nav-panel" aria-label="页面章节导航" hidden>
+    <a href="/studio/#today">打开 Continuum Studio</a>
     <a href="#sec-creator" onclick="closePageNav()">创作任务（卡片）</a>
     <a href="#sec-credits" onclick="closePageNav()">Colophon · 字幕页</a>
     <a href="#sec-colophon" onclick="closePageNav()">创作交接（Colophon）</a>
@@ -5042,10 +5042,16 @@ el("colophon-confirm").addEventListener("cancel", (event) => {
   closeColophonConfirmation();
 });
 /* THEME_AND_NAV_START */
-// In-memory theme only: the page's zero-browser-storage invariant stays
-// intact. The default follows the operating system; a manual choice lives
-// for this page load.
+const PAGE_THEME_STORAGE_KEY = "continuum.studio.theme";
 let PAGE_THEME = null;
+function storedPageTheme() {
+  try {
+    const stored = localStorage.getItem(PAGE_THEME_STORAGE_KEY);
+    return stored === "light" || stored === "dark" ? stored : null;
+  } catch {
+    return null;
+  }
+}
 function applyTheme(theme) {
   PAGE_THEME = theme === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = PAGE_THEME;
@@ -5057,6 +5063,11 @@ function applyTheme(theme) {
 }
 function toggleTheme() {
   applyTheme(PAGE_THEME === "light" ? "dark" : "light");
+  try {
+    localStorage.setItem(PAGE_THEME_STORAGE_KEY, PAGE_THEME);
+  } catch {
+    // Theme persistence is optional when browser storage is unavailable.
+  }
 }
 function togglePageNav() {
   const panel = el("page-nav-panel");
@@ -5074,7 +5085,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closePageNav();
 });
 applyTheme(
-  window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark",
+  storedPageTheme() ??
+    (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark"),
 );
 /* THEME_AND_NAV_END */
 
