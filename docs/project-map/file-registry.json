@@ -108,7 +108,7 @@
       "type": "md",
       "purpose": "Formal project file owned by repository root",
       "owner": "repository-root",
-      "inventorySource": "non-ignored-worktree",
+      "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",

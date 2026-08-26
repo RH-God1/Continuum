@@ -167,6 +167,7 @@ CI=true corepack pnpm check
 3. registry 在 README 进 Git 后 stale → 再生成并小提交；
 4. 严格 tools typecheck 发现 contrast 测试类型不完整 → 显式 RGB/token 类型修复；
 5. Colophon Seal review packet 拒绝 4 个 Studio 集成文件的 hash drift → 核对 Seal 核心/验证器逐字节未变后，只做 `0.2.20` 集成重冻结；78 个 manifest 条目 0 drift；仍为 `independent_review: not_performed`, `production_security_approval: false`。
+6. 第一次 final-HEAD check 在构建前拒绝 machine registry：`NOON_REVIEW.md` 由 untracked 进入 landing commit 后，registry 中的 Git 状态字段不再一致 → 在已跟踪状态下重新生成 532 条 registry，再做 STATUS landing；该次命令 exit 1 被保留。
 
 ## 6. K1–K7 验收矩阵
 

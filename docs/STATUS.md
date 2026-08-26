@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-26T21:23:28.142Z
-> git: d9a750d (dirty working tree) — docs: refreeze Studio integration review boundary
+> generated_at: 2026-08-26T21:27:29.040Z
+> git: 28084bb (dirty working tree) — docs: bind Studio noon review receipt
 - root gate: **PASS**
 - formal structure paths present: 532
 - passing tests: root 225 + packages 977 = **1202**
