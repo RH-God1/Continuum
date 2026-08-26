@@ -30,17 +30,34 @@ describe('Studio API boundary', () => {
         });
       }
       if (href.endsWith('/creator-cards')) {
-        return json({ cards: [{
-          memoryId: 'mem_private',
-          platform: 'linkedin_post',
-          title: 'Continue the essay',
-          scopePath: '/private/scope',
-          state: 'ready',
-          dependsOnPlatform: null,
-          settlement: null,
-          advancedBy: null,
-          latestTask: null,
-        }] });
+        return json({ cards: [
+          {
+            memoryId: 'mem_private',
+            platform: 'linkedin_post',
+            title: 'Continue the essay',
+            scopePath: '/private/scope',
+            state: 'ready',
+            dependsOnPlatform: null,
+            settlement: null,
+            advancedBy: null,
+            latestTask: null,
+          },
+          {
+            memoryId: 'mem_refused',
+            platform: 'newsletter_post',
+            title: 'Protected lane',
+            scopePath: '/private/protected',
+            state: 'ready',
+            dependsOnPlatform: null,
+            followUp: {
+              status: 'refused',
+              refusal: { proposalId: 'prp_private', reasons: ['internal'] },
+            },
+            settlement: null,
+            advancedBy: null,
+            latestTask: null,
+          },
+        ] });
       }
       if (href.includes('/egress-candidates?')) {
         return json({
@@ -69,8 +86,12 @@ describe('Studio API boundary', () => {
     };
     const api = createApi({ fetcher: fetcher as typeof fetch });
     await api.status();
-    const [card] = await api.cards();
+    const [card, refused] = await api.cards();
     assert.ok(card);
+    assert.ok(refused);
+    assert.equal(refused.state, 'refused');
+    assert.ok(refused.refusal);
+    assert.equal(refused.refusal.reasonKey, 'refusal.declaredBoundary');
     assert.equal('scopePath' in card, false);
     assert.match(card.ref, /^card-/u);
     const preparation = await api.prepareCard(card.ref);
@@ -79,5 +100,70 @@ describe('Studio API boundary', () => {
     assert.equal(sent['scopePath'], '/private/scope');
     assert.equal((sent['selectedExactBindings'] as unknown[]).length, 1);
     assert.equal((sent['selectedParentBindings'] as unknown[]).length, 1);
+  });
+
+  it('maps memory evidence and reads settled result through an opaque task ref', async () => {
+    const fetcher = async (url: string | URL | Request) => {
+      const href = String(url);
+      if (href.endsWith('/api/status')) {
+        return json({ defaultWorkspaceId: 'wsp_private', studioMode: 'demo', studioPreflight: {} });
+      }
+      if (href.endsWith('/memories')) {
+        return json({ memories: [{
+          memoryId: 'mem_private',
+          canonicalClaim: 'A retained fact.',
+          subject: 'project.fact',
+          type: 'project_state',
+          status: 'active',
+          scopePath: '/creator/sample',
+          createdAt: '2026-08-27T01:00:00.000Z',
+          epistemicMode: 'human_approved',
+          evidenceSourceIds: ['src_private'],
+          reviewContextSha256: { RETRACT: `sha256:${'c'.repeat(64)}` },
+        }] });
+      }
+      if (href.endsWith('/minds-tasks')) {
+        return json({ tasks: [{
+          actionState: 'settled_succeeded',
+          resultRef: { kind: 'simulation', id: 'sim_private' },
+          preparation: {
+            actionId: 'acn_private',
+            taskVariant: 'creation.continue_work',
+            confirmedAt: '2026-08-27T01:01:00.000Z',
+            renderedManifestSha256: `sha256:${'d'.repeat(64)}`,
+            authorityHead: { lastEventHash: `sha256:${'e'.repeat(64)}` },
+            canonicalProviderRequest: { privateInput: { brief: 'Exact request.' } },
+          },
+          latestAudit: {
+            occurredAt: '2026-08-27T01:01:04.000Z',
+            replySha256: `sha256:${'f'.repeat(64)}`,
+          },
+        }] });
+      }
+      if (href.endsWith('/minds-tasks/acn_private/result')) {
+        return json({ result: {
+          createdAt: '2026-08-27T01:01:04.000Z',
+          result: { concepts: [{
+            title: 'Draft A',
+            description: 'A grounded draft.',
+            respectsMemoryIds: ['mem_private'],
+          }] },
+        } });
+      }
+      throw new Error(`unexpected request ${href}`);
+    };
+    const api = createApi({ fetcher: fetcher as typeof fetch });
+    await api.status();
+    const [memory] = await api.memories();
+    assert.ok(memory);
+    assert.equal(memory.sources[0]?.visible.includes('src_'), false);
+    assert.equal(memory.proof.receipt.copy, `sha256:${'c'.repeat(64)}`);
+    const [task] = await api.tasks();
+    assert.ok(task);
+    assert.equal(task.outbound.brief, 'Exact request.');
+    assert.equal('copy' in task, false);
+    const result = await api.result(task.ref);
+    assert.equal(result.draft.title, 'Draft A');
+    assert.equal(result.memories[0]?.copy, 'mem_private');
   });
 });

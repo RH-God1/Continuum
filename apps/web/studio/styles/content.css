@@ -1,0 +1,148 @@
+.memory-filters { display: flex; gap: var(--space-2); margin-bottom: var(--space-6); }
+.memory-filters select {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-8) var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.memory-list { display: grid; gap: var(--space-4); }
+.memory-card {
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.memory-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.memory-card h2 { font-size: var(--body-size); line-height: var(--body-line); }
+.provenance { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.memory-card details { margin-top: var(--space-4); }
+.memory-card summary { color: var(--thread); cursor: pointer; }
+.memory-card details p { margin: var(--space-2) 0 0; }
+
+.sheet-backdrop[data-kind="drawer"] { place-items: stretch end; padding: 0; }
+.sheet[data-kind="drawer"] {
+  width: min(480px, 100%);
+  max-height: 100vh;
+  border-radius: 0;
+  animation-name: drawer-in;
+}
+
+.proof-promise { margin: var(--space-6) 0; font-weight: 600; }
+.proof-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1); }
+.proof-tabs button {
+  min-height: 40px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.proof-tabs button[aria-selected="true"] { border-color: var(--thread); color: var(--ink); }
+.proof-panel { padding: var(--space-6) 0; }
+.proof-value,
+.proof-raw {
+  display: block;
+  max-height: 50vh;
+  overflow: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.proof-panel .button { margin-top: var(--space-3); }
+.proof-raw { font: inherit; }
+
+.result-draft,
+.result-request { padding: var(--space-6) 0; border-bottom: 1px solid var(--line); }
+.result-draft h3,
+.result-request h3 { font-size: var(--body-size); line-height: var(--body-line); }
+.result-draft p { margin: var(--space-2) 0 0; white-space: pre-wrap; }
+.result-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+}
+
+.result-lineage { padding: var(--space-4) 0 0; margin: 0; list-style: none; }
+.result-lineage li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--space-3);
+  min-height: 48px;
+}
+
+.result-lineage li + li::before {
+  position: absolute;
+  top: -36px;
+  bottom: calc(100% - 8px);
+  left: 7px;
+  width: 2px;
+  background: var(--thread);
+  content: "";
+}
+
+.result-lineage__node {
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin: 5px 0 0 3px;
+  border-radius: 50%;
+  background: var(--thread);
+}
+
+.working-actions { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
+
+.help-list { margin: 0; }
+.help-list div { padding: var(--space-6) 0; border-bottom: 1px solid var(--line); }
+.help-list dt { font-weight: 600; }
+.help-list dd { margin: var(--space-2) 0 0; color: var(--ink2); }
+
+.toast-region {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 80;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.toast {
+  max-width: 360px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: var(--shadow-sheet);
+  animation: toast-in var(--motion-state) ease-out;
+}
+
+@keyframes drawer-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 900px) {
+  .memory-filters { flex-direction: column; }
+  .memory-filters select { min-height: 44px; }
+  .working-actions { flex-direction: column; }
+}

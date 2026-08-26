@@ -32,4 +32,21 @@ describe('Studio consequential interaction contract', () => {
     assert.match(today, /predecessor:/u);
     assert.match(card, /kind: 'primary'/u);
   });
+
+  it('keeps proof one layer down and Help to exactly five answers', async () => {
+    const [proof, help] = await Promise.all([
+      source('views/proof.js'),
+      source('views/help.js'),
+    ]);
+    assert.match(proof, /\['receipt', 'journal', 'anchor', 'raw'\]/u);
+    assert.match(proof, /kind: 'drawer'/u);
+    assert.match(help, /\['demo', 'confirm', 'waiting', 'memory', 'proof'\]/u);
+  });
+
+  it('renders Credits as a true five-node lineage instead of a second dashboard', async () => {
+    const result = await source('views/result.js');
+    assert.match(result, /\['source', 'memories', 'draft', 'confirm', 'receiptNode'\]/u);
+    assert.match(result, /data-lineage/u);
+    assert.match(result, /result\.asSent/u);
+  });
 });
