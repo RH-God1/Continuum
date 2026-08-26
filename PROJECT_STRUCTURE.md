@@ -141,6 +141,8 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
   未捕获的浏览器单元显式标记为未验证，不生成假截图。
 - `docs/video-kit-20260827/` 保存 105 秒英中双语单故事脚本、SRT 与不覆盖输出的
   ffmpeg 脚手架；没有源录屏时不冒充已渲染视频。
+- 根级 `NOON_REVIEW.md` 是 Studio v1 的午间审查回执：分开已实现、已验证、
+  未验证、主动删减、安全事件、Part L 自审与 Moon 决定点；它不是运行时权威。
 - 根级 `DECISIONS.md`（决策／偏离记录，只追加）与 `BACKLOG.md`（一行式延期项）自 2026-08-26 起为正式
   文件；`docs/JAM-RULES.md` 为比赛规则仓库内权威（表头由 Moon 签署）；当前唯一约束权威为
   `docs/EXECUTION_PLAN_R3.md`（Moon 合并计划），`docs/EXECUTION_PLAN_R2.1.md`（逐字节正文 + 附录）与

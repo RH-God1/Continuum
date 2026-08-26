@@ -104,6 +104,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "NOON_REVIEW.md",
+      "type": "md",
+      "purpose": "Formal project file owned by repository root",
+      "owner": "repository-root",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "PROJECT_STRUCTURE.md",
       "type": "md",
       "purpose": "Formal project file owned by repository root",
