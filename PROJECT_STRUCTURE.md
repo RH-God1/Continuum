@@ -1,6 +1,6 @@
 # Continuum Project Structure
 
-> updated: 2026-08-26
+> updated: 2026-08-27
 > project_root: `/Users/r/Documents/ChatGPT/香港黑马`
 
 ## 顶层目录
@@ -32,7 +32,8 @@
 `apps`, `apps/api`, `apps/colophon-verifier`, `apps/desktop`,
 `apps/secret-broker`, `apps/web`, `apps/worker`, `data`, `docs`, `docs/adr`,
 `docs/colophon-seal`, `docs/project-map`, `docs/superpowers`,
-`docs/superpowers/specs`, `docs/superpowers/plans`, `packages`, `packages/agency`,
+`docs/review-20260827`, `docs/video-kit-20260827`, `docs/superpowers/specs`,
+`docs/superpowers/plans`, `packages`, `packages/agency`,
 `packages/bazaar-trust-lens`, `packages/colophon`, `packages/colophon-seal`,
 `packages/continuum-memory-domain`, `packages/contracts`, `packages/controller`,
 `packages/demo-data`, `packages/memory-kernel`, `packages/minds-adapter`,
@@ -79,6 +80,7 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 |---|---|---|
 | `apps/api/src/main.ts` | 打开主库和预建锚点，启动 127.0.0.1 API 并服务 Web；SIGTERM/SIGINT 优雅停机；组合本地 Colophon；为 Personal Trust Lens 组合只经原生 Broker 的 explanation provider，并立即清除继承的旧 Key 环境变量 | Colophon 仅本地 SQLite 写入、零 Minds；公开报告零消耗；只有服务端消费精确一次性确认后才允许 Broker 发起一次 Minds 调用 |
 | `apps/web/index.html` | Creator Colophon Page + Continuity Desk；Colophon 使用准备→精确展示→人工确认→执行，并把人工交接与 Provider unknown 边界持续显示 | 仅调用同源本地 API；复制 Capsule 由用户显式点击，Continuum 不自动发送 |
+| `apps/web/studio/index.html` → `js/main.js` | Studio 原生 ESM 工作室：Today、Working、Memory、气闸、预检、证明与双语主题壳；Console 仍是默认入口 | 同源本地 API；DEMO 为确定性零消耗，任何真实发送仍必须人工确认 |
 | `apps/colophon-verifier/src/cli.ts` | 离线实验 Seal 验证进程；分离读取 Bundle、Trust Store 和可选 Non-equivocation input，输出 A/N/D/T、外部门与稳定退出码 | 无网络、无 SQLite 写入、无私钥；共享核心/T0，不是独立实现或生产批准 |
 | `apps/desktop/launcher-template.zsh` | 桌面启动器唯一事实源；构建时替换项目根占位符 | 生成 `Continuum.app`；运行期启动/停止本地 API 并打开浏览器 |
 | `apps/worker/src/bin.ts` → `main.ts` → `scanner.ts` | 常驻扫描进程（`corepack pnpm worker:start`）：环境配置失败关闭（含必填 Journal Anchor）、拒绝在非 READ_WRITE 上运行、首轮立即执行、确定性 pass、latch 停止、最小间隔、SIGTERM/SIGINT 优雅停机 | 仅经门写入（注意力发射）；无网络、不读 API Key |
@@ -135,6 +137,10 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 - 项目级规范在 `AGENTS.md`，全局规范在 `/Users/r/.codex/AGENTS.md`；
 - 当前完整结构清单由 `scripts/verify-project-structure.ts` 使用 Git inventory 与
   显式关键启动路径验证。
+- `docs/review-20260827/` 保存 Studio 封面、64 格视觉矩阵账本与 QA 证据边界；
+  未捕获的浏览器单元显式标记为未验证，不生成假截图。
+- `docs/video-kit-20260827/` 保存 105 秒英中双语单故事脚本、SRT 与不覆盖输出的
+  ffmpeg 脚手架；没有源录屏时不冒充已渲染视频。
 - 根级 `DECISIONS.md`（决策／偏离记录，只追加）与 `BACKLOG.md`（一行式延期项）自 2026-08-26 起为正式
   文件；`docs/JAM-RULES.md` 为比赛规则仓库内权威（表头由 Moon 签署）；当前唯一约束权威为
   `docs/EXECUTION_PLAN_R3.md`（Moon 合并计划），`docs/EXECUTION_PLAN_R2.1.md`（逐字节正文 + 附录）与
