@@ -1,0 +1,171 @@
+.mode-strip {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--line-tint);
+  color: var(--ink2);
+  font-size: var(--secondary-size);
+  line-height: var(--secondary-line);
+  text-align: center;
+}
+
+.mode-strip[data-mode="live"] {
+  background: var(--waiting-tint);
+  color: var(--waiting);
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 56px;
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto minmax(140px, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: var(--body-size);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wordmark svg {
+  width: 20px;
+  height: 20px;
+  color: var(--thread);
+}
+
+.segmented {
+  display: flex;
+  align-items: center;
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--line-tint);
+}
+
+.segmented button,
+.icon-button,
+.status-pill {
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--motion-control), color var(--motion-control),
+    transform var(--motion-control);
+}
+
+.segmented button {
+  padding: var(--space-2) var(--space-4);
+  color: var(--ink2);
+  font-size: var(--secondary-size);
+}
+
+.segmented button[aria-current="page"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.icon-button {
+  width: 36px;
+  padding: var(--space-2);
+  color: var(--ink2);
+}
+
+.icon-button:hover,
+.status-pill:hover,
+.segmented button:hover {
+  background: var(--line-tint);
+  color: var(--ink);
+}
+
+.icon-button:active,
+.status-pill:active,
+.segmented button:active {
+  transform: translateY(1px);
+}
+
+.status-pill {
+  min-width: 44px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-chip);
+  color: var(--ink2);
+  font-size: var(--chip-size);
+  font-weight: 500;
+  line-height: var(--chip-line);
+}
+
+.studio-main {
+  width: min(calc(100% - 2 * var(--space-6)), var(--content-max));
+  margin: 0 auto;
+  padding: var(--space-12) 0 var(--space-16);
+}
+
+.boot-message {
+  max-width: var(--reading-max);
+  color: var(--ink2);
+}
+
+@media (max-width: 900px) {
+  .app-header {
+    height: auto;
+    min-height: 56px;
+    grid-template-columns: 1fr auto;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .segmented {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: stretch;
+  }
+
+  .segmented button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .icon-button,
+  .status-pill {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .studio-main {
+    width: min(calc(100% - 2 * var(--space-4)), var(--content-max));
+    padding-top: var(--space-8);
+  }
+}
+
+@media (max-width: 520px) {
+  .status-pill,
+  .wordmark span {
+    display: none;
+  }
+
+  .header-actions {
+    gap: 0;
+  }
+}
+

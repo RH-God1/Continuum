@@ -1,0 +1,71 @@
+:root {
+  color-scheme: light;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: #fafaf8;
+  --surface: #ffffff;
+  --ink: #20201e;
+  --ink2: #6e6e68;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-tint: rgba(0, 0, 0, 0.04);
+  --thread: #5b5bd6;
+  --waiting: #9a6700;
+  --waiting-tint: rgba(154, 103, 0, 0.12);
+  --recovering: #0b69c7;
+  --recovering-tint: rgba(11, 105, 199, 0.12);
+  --settled: #1a7f37;
+  --settled-tint: rgba(26, 127, 55, 0.12);
+  --refused: #b42318;
+  --refused-tint: rgba(180, 35, 24, 0.12);
+  --display-size: 28px;
+  --display-line: 34px;
+  --title-size: 20px;
+  --title-line: 26px;
+  --body-size: 15px;
+  --body-line: 22px;
+  --secondary-size: 13px;
+  --secondary-line: 18px;
+  --chip-size: 12px;
+  --chip-line: 16px;
+  --mono-size: 13px;
+  --mono-line: 18px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --content-max: 840px;
+  --reading-max: 720px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-chip: 999px;
+  --shadow-sheet: 0 12px 32px rgba(0, 0, 0, 0.18);
+  --motion-control: 150ms;
+  --motion-state: 200ms;
+  --motion-sheet: 240ms;
+  --motion-waiting: 2.4s;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161615;
+  --surface: #1e1e1c;
+  --ink: #ececea;
+  --ink2: #a3a39c;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-tint: rgba(255, 255, 255, 0.06);
+  --thread: #8a8af0;
+  --waiting: #e8ae3c;
+  --waiting-tint: rgba(232, 174, 60, 0.12);
+  --recovering: #6cb2f5;
+  --recovering-tint: rgba(108, 178, 245, 0.12);
+  --settled: #57be7a;
+  --settled-tint: rgba(87, 190, 122, 0.12);
+  --refused: #f08078;
+  --refused-tint: rgba(240, 128, 120, 0.12);
+}
+

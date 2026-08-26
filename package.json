@@ -9,7 +9,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "corepack pnpm -r --workspace-concurrency=1 build && node scripts/build-secret-broker.ts && node scripts/build-desktop-app.ts",
+    "build": "node scripts/check-studio-i18n.ts && corepack pnpm -r --workspace-concurrency=1 build && node scripts/build-secret-broker.ts && node scripts/build-desktop-app.ts",
     "check": "node scripts/check.ts",
     "check:dev": "node scripts/dev-gate.ts",
     "verify": "node scripts/verify.ts",
@@ -20,6 +20,7 @@
     "docs:capabilities:check": "node scripts/generate-capability-docs.ts --check",
     "docs:file-registry": "node scripts/generate-file-registry.ts",
     "docs:file-registry:check": "node scripts/generate-file-registry.ts --check",
+    "studio:i18n:check": "node scripts/check-studio-i18n.ts",
     "worker:start": "corepack pnpm --filter @continuum/worker... --workspace-concurrency=1 build && node apps/worker/dist/src/bin.js",
     "smoke": "node scripts/operational-smoke.ts",
     "journal-anchor:bootstrap": "node scripts/journal-anchor.ts bootstrap --confirm-verified-recovery-baseline",
