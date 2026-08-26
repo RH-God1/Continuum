@@ -14,17 +14,19 @@ const channel = (value: number): number => {
 
 const luminance = (hex: string): number => {
   const value = hex.replace('#', '');
-  const [red, green, blue] = [0, 2, 4].map((offset) =>
-    channel(Number.parseInt(value.slice(offset, offset + 2), 16)),
-  );
+  const red = channel(Number.parseInt(value.slice(0, 2), 16));
+  const green = channel(Number.parseInt(value.slice(2, 4), 16));
+  const blue = channel(Number.parseInt(value.slice(4, 6), 16));
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 };
 
 const contrast = (foreground: string, background: string): number => {
-  const values = [luminance(foreground), luminance(background)].sort(
-    (left, right) => right - left,
+  const foregroundLuminance = luminance(foreground);
+  const backgroundLuminance = luminance(background);
+  return (
+    (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
+    (Math.min(foregroundLuminance, backgroundLuminance) + 0.05)
   );
-  return (values[0] + 0.05) / (values[1] + 0.05);
 };
 
 const blend = (foreground: string, background: string, alpha: number): string => {
@@ -50,8 +52,9 @@ const token = (css: string, scope: 'light' | 'dark', name: string): string => {
       ? css.slice(0, css.indexOf(':root[data-theme="dark"]'))
       : css.slice(css.indexOf(':root[data-theme="dark"]'));
   const match = source.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'u'));
-  assert.ok(match, `missing ${scope} --${name}`);
-  return match[1];
+  const value = match?.[1];
+  assert.ok(value, `missing ${scope} --${name}`);
+  return value;
 };
 
 describe('Studio measurable color contrast', () => {
