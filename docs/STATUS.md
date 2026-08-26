@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-26T17:43:50.672Z
-> git: dc5efc7 (dirty working tree) — Session close: D-013 structural no-spend proof; Moon closing rulings D-014..D-018; handoff §8
+> generated_at: 2026-08-26T19:22:13.946Z
+> git: 736f350 (dirty working tree) — Landing night 2026-08-26/27: recorded live canary (FLOOR core path), evidence packet, staged submission assets; Phase 0 FREEZE
 - root gate: **PASS**
 - formal structure paths present: 457
 - passing tests: root 184 + packages 962 = **1146**
