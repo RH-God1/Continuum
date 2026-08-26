@@ -113,8 +113,8 @@ export const deriveCreatorCards = (
 
   const settlementFor = (
     scopePath: string,
-  ): CreatorCardSimulationInput | null =>
-    [...input.simulations]
+  ): CreatorCardSimulationInput | null => {
+    const candidates = [...input.simulations]
       .filter((simulation) => simulation.scopePath === scopePath)
       .sort((left, right) =>
         left.createdAt < right.createdAt
@@ -124,7 +124,28 @@ export const deriveCreatorCards = (
             : left.simulationId < right.simulationId
               ? -1
               : 1,
-      )[0] ?? null;
+      );
+    const linkedIds = new Set(
+      input.tasks
+        .filter(
+          (task) =>
+            task.taskVariant === 'creation.continue_work' &&
+            task.scopePath === scopePath &&
+            task.actionState === 'settled_succeeded' &&
+            task.resultRef?.kind === 'simulation',
+        )
+        .map((task) => task.resultRef?.id)
+        .filter((id): id is string => id !== undefined),
+    );
+    // Successful task resultRefs are the durable supersession linkage. When
+    // present, ignore unrelated simulations at the same scope; otherwise use
+    // the latest successful simulation record. Ascending sort + at(-1) gives
+    // a deterministic simulationId tie-break.
+    const linked = candidates.filter(({ simulationId }) =>
+      linkedIds.has(simulationId),
+    );
+    return (linked.length > 0 ? linked : candidates).at(-1) ?? null;
+  };
 
   const tasksForScope = (scopePath: string): readonly CreatorCardTaskInput[] =>
     input.tasks

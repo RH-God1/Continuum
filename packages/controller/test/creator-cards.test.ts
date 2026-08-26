@@ -51,12 +51,13 @@ const task = (
   n: number,
   scopePath: string,
   actionState: string,
+  resultRef: CreatorCardTaskInput['resultRef'] = null,
 ): CreatorCardTaskInput => ({
   actionId: id('acn', n),
   taskVariant: 'creation.continue_work',
   actionState,
   scopePath,
-  resultRef: null,
+  resultRef,
 });
 
 const simulation = (
@@ -136,6 +137,89 @@ describe('creator card derivation (AFU as a derived view)', () => {
     expect(cards[0]?.settlement?.provider).toBe('stub');
     expect(cards[1]?.state).toBe('ready');
     expect(cards[1]?.advancedBy?.provider).toBe('stub');
+  });
+
+  it('keeps single-settlement historical behavior byte-identical', () => {
+    const settled = simulation(31, LINKEDIN.scopePath, 'stub');
+    const withoutTaskLink = deriveCreatorCards({
+      openTaskMemories: [LINKEDIN],
+      tasks: [],
+      simulations: [settled],
+    });
+    const withTaskLink = deriveCreatorCards({
+      openTaskMemories: [LINKEDIN],
+      tasks: [
+        task(12, LINKEDIN.scopePath, 'settled_succeeded', {
+          kind: 'simulation',
+          id: settled.simulationId,
+        }),
+      ],
+      simulations: [settled],
+    });
+    expect(withTaskLink[0]?.settlement).toEqual(withoutTaskLink[0]?.settlement);
+  });
+
+  it('uses the newest successful task-linked settlement instead of an unlinked orphan', () => {
+    const first = simulation(
+      40,
+      LINKEDIN.scopePath,
+      'mind',
+      '2026-08-20T01:00:00.000Z',
+    );
+    const linked = simulation(
+      41,
+      LINKEDIN.scopePath,
+      'mind',
+      '2026-08-20T02:00:00.000Z',
+    );
+    const orphan = simulation(
+      42,
+      LINKEDIN.scopePath,
+      'stub',
+      '2026-08-20T03:00:00.000Z',
+    );
+    const cards = deriveCreatorCards({
+      openTaskMemories: [LINKEDIN],
+      tasks: [
+        task(20, LINKEDIN.scopePath, 'settled_succeeded', {
+          kind: 'simulation',
+          id: first.simulationId,
+        }),
+        task(21, LINKEDIN.scopePath, 'settled_succeeded', {
+          kind: 'simulation',
+          id: linked.simulationId,
+        }),
+      ],
+      simulations: [orphan, first, linked],
+    });
+    expect(cards[0]?.settlement?.simulationId).toBe(linked.simulationId);
+  });
+
+  it('falls back to the latest successful scope settlement with deterministic ties', () => {
+    const older = simulation(
+      50,
+      LINKEDIN.scopePath,
+      'mind',
+      '2026-08-20T01:00:00.000Z',
+    );
+    const tieA = simulation(
+      51,
+      LINKEDIN.scopePath,
+      'mind',
+      '2026-08-20T02:00:00.000Z',
+    );
+    const tieB = simulation(
+      52,
+      LINKEDIN.scopePath,
+      'stub',
+      '2026-08-20T02:00:00.000Z',
+    );
+    const cards = deriveCreatorCards({
+      openTaskMemories: [LINKEDIN],
+      tasks: [],
+      simulations: [tieA, older, tieB],
+    });
+    expect(cards[0]?.settlement?.simulationId).toBe(tieB.simulationId);
   });
 
   it('is idempotent across recomputation: the same authority derives byte-identical cards', () => {
