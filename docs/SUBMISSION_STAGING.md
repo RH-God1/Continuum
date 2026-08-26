@@ -76,10 +76,10 @@ the agent remembering your style, your hard rules, your rejections, and *what co
   rendered, everything through the same policy gate — and stops at the human confirmation; a follow-up that a
   declared rule forbids is refused by the gate, visibly, with the rule named (`corepack pnpm demo:scene2`).
 
-**Governance thesis — autonomy of initiative, never autonomy of spend.** The agent decides *that* the next task is
-ready and prepares it (initiative is derived and free); only an exact human confirmation can release money or
-egress: one confirmed manifest = at most one send, STARTED-before-POST, GET-only crash recovery, a structural cap
-on attempted sends per 24 h. That split is why the autonomous beat is safe to leave running.
+**Governance thesis — autonomy of initiative, never autonomy of spend.**
+Continuum derives when the next task becomes eligible and prepares it autonomously; the Mind drafts; you confirm anything that leaves.
+One confirmed manifest permits at most one send, STARTED is durable before the effect, recovery is GET-only, and a
+structural cap bounds attempted sends per 24 hours.
 
 **Live evidence.** On 2026-08-26 a real Mind executed the core path on the live instance (build `dc5efc7`, PID 520): two owner-confirmed sends — the LinkedIn task (⟦actionId:sha256-d469ed185c96⟧: confirmed 16:17:36Z, one STARTED 16:17:48Z, settled via GET-only history recovery 16:20:16Z) and the X thread (⟦actionId:sha256-2cce3cb0f1cf⟧: STARTED 16:39:12Z, settled 16:43:41Z) — each with exactly one send, zero resends, and the X-thread card observed flipping to *ready* by derivation at 16:20:16Z with no human input. Identifiers, terminal states and timestamps are published as content-hash tags in `docs/EVIDENCE_PACKET_PUBLIC_20260826.md`; metered usage for the two sends reconciles to the causal ledger (+8.2470 in the day bucket = −Δ minted). Earlier live deliveries on other task variants (2026-08-11, 2026-08-15) are receipted in-repo.
 
@@ -91,7 +91,8 @@ corepack pnpm verify          # structure, independence boundary, types, every s
 corepack pnpm demo:scene1     # continuity story incl. full stop → restart (deterministic engine, disclosed)
 corepack pnpm demo:scene2     # autonomous prepare → human confirm → refused follow-up → restart (disclosed)
 ```
-The recorded video shows the same arc on the live instance; scene commands never spend.
+The retained canary packet proves the real-Mind draft path and the two owner-confirmed sends. The
+standing-authorization preparation and refusal are deterministic scene evidence; scene commands never spend.
 
 **Honest limitations.** Local build, ad-hoc signed, not notarized; no production deployment. The Colophon Seal
 cryptography is experimental and explicitly not production-approved. Implementation and review were the same

@@ -35,9 +35,10 @@ corepack pnpm demo:scene3 -- --base http://127.0.0.1:8787 --workspace <wsp_…> 
 ```
 
 Scenes 1–2 start a throw-away dev instance on port 8791 with an in-process **deterministic engine** (disclosed in
-their receipts: `zeroSpend: true`, simulated seat binding); the recorded demo video shows the same arc on the live
-instance with a real Mind (`docs/CANARY_SHOT_LIST.md`). Node ≥ 24 (the scripts run as TypeScript under Node's
-type stripping).
+their receipts: `zeroSpend: true`, simulated seat binding). The retained live canary evidence covers the real-Mind
+draft path and two owner-confirmed sends; the standing-authorization preparation and refusal remain demonstrated by
+scene 2, not by the live canary (`docs/EVIDENCE_PACKET_PUBLIC_20260826.md`). Node ≥ 24 (the scripts run as TypeScript
+under Node's type stripping).
 
 ## The three requirements, demonstrated
 
@@ -50,11 +51,10 @@ The jam requires all three (verbatim text and the conjunctive ruling:
 | **Narrative continuity** — continues where it left off | The card flow continues the same long-form piece across sessions and a full restart; a correction recorded after session A is automatically part of session B's confirm-time manifest | creator cards · `scripts/creator-demo-dry-run.ts` (scripted proof incl. restart) |
 | **Autonomous follow-up actions** — acts without constant reminders | When a task settles, the dependent card flips to ready **by derivation over authority** (zero human input, zero extra calls, provenance recorded, restart-proof); and under a one-time standing authorization the agent **prepares the follow-up itself at the derived due time** — context assembled from current memory, exact manifest rendered, everything gated — then stops at the human confirmation; a follow-up a declared rule forbids is refused by the gate | the X-thread card's autonomous flip · `packages/controller/src/creator-cards.ts` · the follow-up preparer · `packages/controller/src/followup-prepare.ts` · `corepack pnpm demo:scene2` |
 
-**Governance thesis — autonomy of initiative, never autonomy of spend.** The
-agent decides *that* the next task is ready (initiative is derived and free);
-only a human confirmation can release *money or egress* (one confirmed
-manifest = at most one send, STARTED-before-POST, GET-only recovery). This
-split is why the autonomous beat is safe to leave running.
+**Governance thesis — autonomy of initiative, never autonomy of spend.**
+Continuum derives when the next task becomes eligible and prepares it autonomously; the Mind drafts; you confirm anything that leaves.
+One confirmed manifest permits at most one send; STARTED is durable before the
+effect, and recovery after uncertainty is GET-only.
 
 ## Architecture in 90 seconds
 
@@ -78,7 +78,7 @@ the machine-verifiable contribution lineage — including what was never shared.
 | 2 · autonomy with confirm + refusal | `corepack pnpm demo:scene2` | the human authorizes the follow-up **once, in advance** (an ordinary confirmed `action.request`) → LinkedIn settles → the follow-up preparer (a delegated service principal) fires at the **derived** due time and prepares the X thread through the same gate **from current authority** (a correction recorded after the authorization is in its manifest; STARTED-before-effect, independent read-back) → the human confirms the agent's manifest (the only step that could spend) → the newsletter follow-up is **refused** by a declared constraint → full stop → restart: every follow-up state is derived, nothing was scheduled in memory; `creator_dry_run_passed`, scene 2 | deterministic in-process engine, **disclosed**; scene 2 stays removable at the cut checkpoint |
 | 3 · ancestry | `corepack pnpm demo:scene3 -- --base http://127.0.0.1:8787 --workspace <wsp_…> --latest` (or `--action <acn_…>`, `--json`) | given any output ID: the open-task intent, exactly which memories left (versions + record hashes), payload/manifest hashes, the gate verdict and the human confirmation receipt, the single send and settlement, the stored result, **what never left**, and the seat binding (simulated or live) — seven read-only GETs, zero writes | whatever instance answers; the report says which |
 
-The live creation variant (a real Mind settling the creator loop) is pending the owner-initiated canary (`docs/CANARY_RUNBOOK.md`, LIMITATIONS #169); scene commands never spend.
+On 2026-08-26 the live creation canary completed with a real Mind: two owner-confirmed sends both settled through GET-only history recovery, and the dependent X-thread card became ready by derivation with zero additional call (`docs/EVIDENCE_PACKET_PUBLIC_20260826.md`). The standing-authorization preparer and refusal remain deterministic scene evidence; scene commands never spend.
 
 ---
 
