@@ -15,7 +15,7 @@
 
 .mode-strip[data-mode="live"] {
   background: var(--waiting-tint);
-  color: var(--waiting);
+  color: var(--ink);
 }
 
 .app-header {
@@ -140,7 +140,7 @@
 
 .button--primary {
   background: var(--thread);
-  color: white;
+  color: var(--thread-ink);
 }
 
 .button--secondary {

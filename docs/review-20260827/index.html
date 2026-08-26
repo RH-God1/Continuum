@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Continuum Studio review matrix — 2026-08-27</title>
+    <style>
+      :root { color-scheme: light dark; font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; }
+      body { max-width: 1480px; margin: 0 auto; padding: 32px; background: #fafaf8; color: #20201e; }
+      h1 { font-size: 28px; } h2 { margin-top: 40px; font-size: 20px; }
+      .notice { max-width: 840px; padding: 16px; border-left: 4px solid #b42318; background: rgba(180,35,24,.08); }
+      .covers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .covers img { width: 100%; border: 1px solid rgba(0,0,0,.08); border-radius: 12px; }
+      .matrix { overflow: auto; } table { width: 100%; border-collapse: collapse; }
+      th, td { min-width: 112px; padding: 10px; border: 1px solid rgba(0,0,0,.08); text-align: left; vertical-align: top; }
+      th { background: rgba(0,0,0,.04); } .not-captured { color: #b42318; }
+      @media (prefers-color-scheme: dark) { body { background: #161615; color: #ececea; } th { background: rgba(255,255,255,.06); } th, td, .covers img { border-color: rgba(255,255,255,.1); } }
+      @media (max-width: 700px) { body { padding: 16px; } .covers { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Continuum Studio review matrix</h1>
+      <p class="notice"><strong>Visual acceptance is not claimed.</strong> The authorized Chrome path returned <code>ERR_BLOCKED_BY_CLIENT</code> for the 127.0.0.1 dev lane, and the in-app browser was unavailable. No screenshot or axe result has been invented. Every required matrix cell is accounted for below as not captured.</p>
+      <h2>Verified identity covers</h2>
+      <div class="covers">
+        <figure><img src="cover-light.png" width="1920" height="1080" alt="Light Continuum cover"><figcaption>Light · 1920×1080 · visually inspected</figcaption></figure>
+        <figure><img src="cover-dark.png" width="1920" height="1080" alt="Dark Continuum cover"><figcaption>Dark · 1920×1080 · visually inspected</figcaption></figure>
+      </div>
+      <h2>Requested 64-cell product matrix</h2>
+      <div class="matrix">
+        <table>
+          <thead><tr><th>Screen</th><th data-variant="light-en-1280">Light EN 1280</th><th data-variant="light-en-390">Light EN 390</th><th data-variant="light-zh-1280">Light ZH 1280</th><th data-variant="light-zh-390">Light ZH 390</th><th data-variant="dark-en-1280">Dark EN 1280</th><th data-variant="dark-en-390">Dark EN 390</th><th data-variant="dark-zh-1280">Dark ZH 1280</th><th data-variant="dark-zh-390">Dark ZH 390</th></tr></thead>
+          <tbody>
+            <tr data-screen="today"><th>Today</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+            <tr data-screen="working"><th>Working</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+            <tr data-screen="airlock"><th>Airlock</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+            <tr data-screen="preflight"><th>Preflight</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+            <tr data-screen="memory"><th>Memory</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+            <tr data-screen="result"><th>Result</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+            <tr data-screen="proof"><th>Proof</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+            <tr data-screen="help"><th>Help</th><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td><td class="not-captured">Not captured</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>See <a href="QA_RECEIPT.md">QA_RECEIPT.md</a> for verified non-visual evidence and the exact unverified scope.</p>
+    </main>
+  </body>
+</html>

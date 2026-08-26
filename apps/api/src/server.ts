@@ -214,10 +214,10 @@ const loadStudioAssets = (
         continue;
       }
       if (!entry.isFile()) continue;
-      // Type declarations exist only so root-level tool typechecking can
-      // verify native browser modules. They are not runtime assets and must
-      // never be published or treated as an unknown media type.
-      if (entry.name.endsWith('.d.ts')) continue;
+      // Type declarations and directory maps exist only for maintainers.
+      // They are not runtime assets and must never be published or treated
+      // as unknown media types. Every other extension remains fail-closed.
+      if (entry.name.endsWith('.d.ts') || entry.name === 'README.md') continue;
       const contentType = STUDIO_MEDIA_TYPES[extname(entry.name).toLowerCase()];
       if (contentType === undefined) {
         throw new Error(`Studio asset type is not allowlisted: ${relativePath}`);

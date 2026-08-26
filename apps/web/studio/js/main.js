@@ -246,7 +246,7 @@ const boot = async () => {
     if (!document.hidden && studioStore.getState().route === 'working') {
       renderView(studioStore.getState());
     }
-  }, 1_000);
+  }, 500);
   void poll();
 };
 

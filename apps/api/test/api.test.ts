@@ -304,6 +304,7 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
         ['/studio/styles/tokens.css', 'text/css'],
         ['/studio/js/main.js', 'text/javascript'],
         ['/studio/i18n/zh-Hans.json', 'application/json'],
+        ['/studio/assets/continuum-mark.svg', 'image/svg+xml'],
       ] as const) {
         const asset = await fetch(`${studioBase}${path}`);
         expect(asset.status).toBe(200);
@@ -313,6 +314,10 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
 
       const declaration = await fetch(`${studioBase}/studio/js/i18n.d.ts`);
       expect(declaration.status).toBe(404);
+      const directoryReadme = await fetch(
+        `${studioBase}/studio/assets/README.md`,
+      );
+      expect(directoryReadme.status).toBe(404);
 
       for (const path of [
         '/studio/not-present.js',
