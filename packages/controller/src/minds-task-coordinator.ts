@@ -49,6 +49,10 @@ import { z } from 'zod';
 import { deterministicId } from './ids.js';
 import type { MindsTaskPreparationPreview } from './minds-task-preparation.js';
 import { evaluateMindsTaskSafety } from './minds-task-safety.js';
+import {
+  assertPlatformValidatorsPassing,
+  validateCreationPlatformContract,
+} from './platform-validators.js';
 import type { CompiledProposal } from './proposal-gate.js';
 import { CONTINUUM_API_CONTROLLER_SERVICE_ID } from './service-identities.js';
 
@@ -170,6 +174,15 @@ const validatePreview = (
   const selected = current.selectedMemoryBindings.map((binding) =>
     SelectedMemoryBindingSchema.parse(binding),
   );
+  const expectedValidators =
+    current.taskVariant === 'creation.continue_work'
+      ? validateCreationPlatformContract(
+          providerRequest.privateInput['platformContract'],
+        )
+      : [];
+  if (!Array.isArray(current.presentation.validators)) {
+    fail('Minds task preview is missing server-computed validators');
+  }
   const selectedIds = selected.map(({ memoryId }) => memoryId);
   if (
     current.taskVariant !== providerRequest.taskVariant ||
@@ -179,12 +192,16 @@ const validatePreview = (
     current.presentation.alias !== current.alias ||
     current.presentation.transportTask !== current.transportTask ||
     current.presentation.taskVariant !== current.taskVariant ||
+    sha256CanonicalJson(
+      current.presentation.validators as unknown as JsonValue,
+    ) !== sha256CanonicalJson(expectedValidators as unknown as JsonValue) ||
     selectedIds.length !== providerRequest.allowedMemoryIds.length ||
     selectedIds.some((memoryId, index) =>
       memoryId !== providerRequest.allowedMemoryIds[index])
   ) {
     fail('Minds task preview does not bind one exact preparation');
   }
+  assertPlatformValidatorsPassing(current.presentation.validators);
   const requestSha256 = sha256CanonicalJson(providerRequest);
   const payloadSha256 = sha256CanonicalJson(providerRequest.privateInput);
   const responseNonceSha256 = `sha256:${sha256Utf8(providerRequest.responseNonce)}`;

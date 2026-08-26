@@ -144,6 +144,7 @@ const preview = (options: {
     alias: 'ctm-11111111111111111111-probe',
     transportTask: 'probe',
     taskVariant: 'probe.native_recall' as const,
+    validators: [],
     disclosure: { question: 'Private question' },
     selectedMemories: selectedEvidence
       ? ([memory] as unknown as readonly Record<string, JsonValue>[])

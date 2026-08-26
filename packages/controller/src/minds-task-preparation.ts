@@ -44,6 +44,10 @@ import { z } from 'zod';
 
 import { buildCreationContext } from './creation-context-template.js';
 import {
+  validateCreationPlatformContract,
+  type PlatformValidatorRow,
+} from './platform-validators.js';
+import {
   selectConflictExplanationEgress,
   selectMindsEgressContext,
   type MindsEgressSelection,
@@ -186,6 +190,7 @@ export interface MindsTaskPreparationPresentation {
   readonly alias: string;
   readonly transportTask: string;
   readonly taskVariant: MindsTaskVariant;
+  readonly validators: readonly PlatformValidatorRow[];
   readonly disclosure: CanonicalJsonObject;
   readonly selectedMemories: readonly CanonicalJsonObject[];
   readonly unselectedExactCandidates: CanonicalJsonObject;
@@ -649,6 +654,10 @@ export const prepareMindsTask = (
     );
   }
   const requestSha256 = builtEnvelope.requestSha256;
+  const validators =
+    taskVariant === 'creation.continue_work'
+      ? validateCreationPlatformContract(privateInput['platformContract'])
+      : Object.freeze([] as readonly PlatformValidatorRow[]);
   const presentation: MindsTaskPreparationPresentation = {
     protocol: 'continuum.minds-task-confirmation-presentation.v1',
     rendererVersion: 1,
@@ -657,6 +666,7 @@ export const prepareMindsTask = (
     alias,
     transportTask,
     taskVariant,
+    validators,
     disclosure,
     selectedMemories: selectedRecords as unknown as readonly CanonicalJsonObject[],
     unselectedExactCandidates: readableCandidateSet(

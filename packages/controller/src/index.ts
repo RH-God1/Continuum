@@ -39,5 +39,6 @@ export * from './stub-principal.js';
 export * from './types.js';
 export * from './creation-context-template.js';
 export * from './creator-cards.js';
+export * from './platform-validators.js';
 export * from './followup-prepare.js';
 export * from './action-adapter-set.js';

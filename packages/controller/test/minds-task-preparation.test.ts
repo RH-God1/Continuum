@@ -113,7 +113,7 @@ const variants = [
     taskVariant: 'creation.continue_work',
     requestId: REQUEST,
     brief: 'Continue the product handoff.',
-    scopePath: '/project',
+    scopePath: '/project/tasks/linkedin_post',
     selectedExactBindings: null,
     selectedParentBindings: [],
   },
@@ -207,6 +207,12 @@ describe('deterministic Minds task preparation', () => {
     expect(first.canonicalProviderRequest.taskVariant).toBe(request.taskVariant);
     expect(first.presentation.runtimeAuthorization.singleMessagePost).toBe(1);
     expect(first.presentation.runtimeAuthorization.afterStarted).toBe('GET_ONLY');
+    if (request.taskVariant === 'creation.continue_work') {
+      expect(first.presentation.validators).toHaveLength(5);
+      expect(first.presentation.validators.every(({ ok }) => ok)).toBe(true);
+    } else {
+      expect(first.presentation.validators).toEqual([]);
+    }
 
     const outputSchema = first.canonicalProviderRequest.outputSchema as {
       readonly properties?: Readonly<Record<string, unknown>>;
