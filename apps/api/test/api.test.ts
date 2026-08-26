@@ -277,6 +277,18 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
       expect(await response.text()).toContain('<title>Continuum Colophon');
 
       const studioBase = `http://127.0.0.1:${String(webPort)}`;
+      const status = await fetch(`${studioBase}/api/status`).then((value) =>
+        value.json(),
+      ) as any;
+      expect(status.studioPreflight).toEqual({
+        mindsConnection: true,
+        mindBinding: true,
+        brokerHealth: true,
+        paidAttemptCap: true,
+        paidAttemptCapValue: 0,
+        mode: true,
+      });
+
       const studio = await fetch(`${studioBase}/studio/`);
       expect(studio.status).toBe(200);
       expect(studio.headers.get('content-type')).toContain('text/html');
@@ -298,6 +310,9 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
         expect(asset.headers.get('content-type')).toContain(mediaType);
         expect((await asset.text()).length).toBeGreaterThan(20);
       }
+
+      const declaration = await fetch(`${studioBase}/studio/js/i18n.d.ts`);
+      expect(declaration.status).toBe(404);
 
       for (const path of [
         '/studio/not-present.js',

@@ -214,6 +214,10 @@ const loadStudioAssets = (
         continue;
       }
       if (!entry.isFile()) continue;
+      // Type declarations exist only so root-level tool typechecking can
+      // verify native browser modules. They are not runtime assets and must
+      // never be published or treated as an unknown media type.
+      if (entry.name.endsWith('.d.ts')) continue;
       const contentType = STUDIO_MEDIA_TYPES[extname(entry.name).toLowerCase()];
       if (contentType === undefined) {
         throw new Error(`Studio asset type is not allowlisted: ${relativePath}`);
@@ -1789,6 +1793,14 @@ export const createContinuumApiServer = (
         issues,
         ...storeStatus
       } = store.status();
+      const studioMode = options.studioMode ?? 'demo';
+      const liveMindBinding =
+        options.defaultWorkspaceId !== null && options.mindId !== null
+          ? store.getActiveMindsPrincipalBinding(
+              options.defaultWorkspaceId,
+              options.mindId,
+            )
+          : null;
       return {
         status: 200,
         payload: {
@@ -1802,7 +1814,21 @@ export const createContinuumApiServer = (
           },
           store: { ...storeStatus, issueCount: issues.length },
           identity: options.identity ?? null,
-          studioMode: options.studioMode ?? 'demo',
+          studioMode,
+          studioPreflight: {
+            mindsConnection:
+              studioMode === 'demo' || mindsTaskRunner !== null,
+            mindBinding: studioMode === 'demo' || liveMindBinding !== null,
+            // No health probe is performed here: live mode stays fail-closed
+            // until a separately verified Broker health signal is available.
+            brokerHealth: studioMode === 'demo',
+            paidAttemptCap: Number.isSafeInteger(
+              mindsTaskSafetyPolicy.maxAttemptedSendsPerWindow,
+            ),
+            paidAttemptCapValue:
+              mindsTaskSafetyPolicy.maxAttemptedSendsPerWindow,
+            mode: true,
+          },
           defaultWorkspaceId: options.defaultWorkspaceId,
           // The desk needs the declaring identity to build a record; it is
           // a non-secret local operator id, and every write still travels
