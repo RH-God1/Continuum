@@ -1,0 +1,86 @@
+import { renderAirlock } from './views/airlock.js';
+import { renderPreflight } from './views/preflight.js';
+import { renderResult } from './views/result.js';
+import { renderRefusal } from './views/refusal.js';
+
+/** @param {{api:object,store:object,t:(key:string,params?:object)=>string,locale:()=>string,surfaceHost:object,refresh:()=>Promise<void>,navigate:(route:string)=>void,openProof:(data:object,source:Element)=>void}} options */
+export const createStudioFlows = (options) => {
+  const showAirlock = (preparation, invoker, busy = false) => {
+    const surface = renderAirlock({
+      preparation,
+      t: options.t,
+      locale: options.locale(),
+      busy,
+      onClose: options.surfaceHost.close,
+      onConfirm: () => void confirm(preparation, invoker),
+      onProof: () => options.openProof(
+        { proof: preparation.proof, raw: preparation.raw },
+        document.activeElement,
+      ),
+    });
+    if (busy) options.surfaceHost.replaceTop(surface, invoker);
+    else options.surfaceHost.mount(surface, invoker);
+  };
+  const confirm = async (preparation, invoker) => {
+    showAirlock(preparation, invoker, true);
+    try {
+      await options.api.confirm(preparation.ref);
+      options.surfaceHost.close();
+      await options.refresh();
+      options.navigate('working');
+    } catch (error) {
+      options.surfaceHost.close();
+      options.store.setState({ error });
+    }
+  };
+  const openCard = async (ref, source) => {
+    source.disabled = true;
+    source.setAttribute('aria-busy', 'true');
+    try {
+      showAirlock(await options.api.prepareCard(ref), source);
+    } catch (error) {
+      options.store.setState({ error });
+    } finally {
+      source.disabled = false;
+      source.removeAttribute('aria-busy');
+    }
+  };
+  const openPreflight = (invoker) => options.surfaceHost.mount(
+    renderPreflight({
+      status: options.store.getState().status,
+      t: options.t,
+      onClose: options.surfaceHost.close,
+    }),
+    invoker,
+  );
+  const openResult = async (task, source) => {
+    source.disabled = true;
+    try {
+      const result = await options.api.result(task.ref);
+      options.surfaceHost.mount(renderResult({
+        result,
+        t: options.t,
+        locale: options.locale(),
+        onClose: options.surfaceHost.close,
+        onProof: (invoker) => options.openProof(
+          { proof: result.proof, raw: result.raw },
+          invoker,
+        ),
+      }), source);
+    } catch (error) {
+      options.store.setState({ error });
+    } finally {
+      source.disabled = false;
+    }
+  };
+  const openRefusal = (card, source) => options.surfaceHost.mount(
+    renderRefusal({
+      refusal: card.refusal,
+      t: options.t,
+      onClose: options.surfaceHost.close,
+      onProof: (invoker) => options.openProof(card.refusal, invoker),
+    }),
+    source,
+  );
+  return Object.freeze({ openCard, openPreflight, openRefusal, openResult });
+};

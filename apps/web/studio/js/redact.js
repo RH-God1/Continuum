@@ -1,5 +1,5 @@
 const PRIVATE_ID =
-  /\b(?:wsp|usr|scr|acn|req|sim|mem|src|mtp)_[A-Za-z0-9_-]+\b/gu;
+  /\b(?:wsp|usr|scr|acn|req|sim|mem|src|mtp|cns|dlg|prp|min|wob)_[A-Za-z0-9_-]+\b/gu;
 const ALIAS = /\bctm-[A-Za-z0-9_-]+\b/gu;
 const UUID =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/giu;

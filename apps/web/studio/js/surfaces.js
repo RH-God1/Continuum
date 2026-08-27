@@ -2,16 +2,30 @@ import { replace } from './dom.js';
 
 /** @param {Element} root */
 export const createSurfaceHost = (root) => {
-  let invoker = null;
+  const stack = [];
+  const show = (entry) => {
+    replace(root, [entry.surface.node]);
+    queueMicrotask(entry.surface.activate);
+  };
   const close = () => {
-    replace(root, []);
-    invoker?.focus();
-    invoker = null;
+    const removed = stack.pop();
+    const prior = stack.at(-1);
+    if (prior === undefined) replace(root, []);
+    else show(prior);
+    removed?.invoker?.focus();
   };
   const mount = (surface, source) => {
-    invoker = source;
-    replace(root, [surface.node]);
-    queueMicrotask(surface.activate);
+    stack.splice(0, stack.length, { surface, invoker: source });
+    show(stack[0]);
   };
-  return Object.freeze({ close, mount });
+  const replaceTop = (surface, source) => {
+    if (stack.length === 0) return mount(surface, source);
+    stack[stack.length - 1] = { surface, invoker: source };
+    show(stack.at(-1));
+  };
+  const push = (surface, source) => {
+    stack.push({ surface, invoker: source });
+    show(stack.at(-1));
+  };
+  return Object.freeze({ close, mount, push, replaceTop });
 };
