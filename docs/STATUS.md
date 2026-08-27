@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-27T08:51:16.270Z
-> git: 253e62b (dirty working tree) — docs(phase-f): record Moon's rulings R1–R5, judge entry, state probe, R3 Phase E/F appendix
+> generated_at: 2026-08-27T08:53:16.675Z
+> git: 2e35095 (dirty working tree) — docs(phase-f): DEFECT-01 fix — clone under the home directory; rc5.1 pointer; LIMITATIONS #178; S3 rehearsal record
 - root gate: **PASS**
 - formal structure paths present: 642
 - passing tests: root 238 + packages 998 = **1236**

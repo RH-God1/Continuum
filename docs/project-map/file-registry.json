@@ -3023,7 +3023,7 @@
       "type": "documentation",
       "purpose": "Project evidence or design record: FORM_PAYLOAD.md",
       "owner": "docs/elevation-20260827/submission",
-      "inventorySource": "non-ignored-worktree",
+      "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
       "status": "active",
