@@ -64,6 +64,7 @@ if (
         'CONTINUUM_MINDS_PAID_ATTEMPT_CAP',
         'CONTINUUM_FOLLOWUP_SCAN_SCOPE',
         'CONTINUUM_CHALLENGE_JOURNAL_PATH',
+        'CONTINUUM_CONTINUITY_STORE_PATH',
       ],
     }),
   );
@@ -202,6 +203,17 @@ const confirmationChallengeJournalPath: string | null =
     : challengeJournalRaw !== undefined && challengeJournalRaw.length > 0
       ? challengeJournalRaw
       : join(dirname(databasePath), 'continuum-challenges.sqlite');
+
+// Phase G2: the continuity store (Constraint metadata, Proposal,
+// Authorization, Outcome, Abstention) — its own append-only SQLite file next
+// to the authority database; `off` disables the continuity layer.
+const continuityRaw = process.env['CONTINUUM_CONTINUITY_STORE_PATH'];
+const continuityStorePath: string | null =
+  continuityRaw === 'off'
+    ? null
+    : continuityRaw !== undefined && continuityRaw.length > 0
+      ? continuityRaw
+      : join(dirname(databasePath), 'continuum-continuity.sqlite');
 
 const liveEnvironment =
   mindId === null ? null : resolveLiveEnvironment(process.env);
@@ -380,6 +392,7 @@ const api = createContinuumApiServer({
   ...(paidAttemptCap > 0 ? { mindsTaskPaidAttemptCap: paidAttemptCap } : {}),
   followUpScanScope,
   confirmationChallengeJournalPath,
+  continuityStorePath,
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

@@ -27,6 +27,7 @@ const projectRoot = realpathSync(
 import { createContinuumApiServer } from '../apps/api/dist/src/server.js';
 import { conversationAlias } from '../packages/minds-adapter/dist/src/index.js';
 import { ContinuumSQLiteStore } from '../packages/storage-sqlite/dist/src/index.js';
+import { extractForbiddenPhrases } from '../apps/api/dist/src/continuity/resolver.js';
 
 const FORBIDDEN_PATH_FRAGMENTS = [
   '/Documents/ChatGPT/香港黑马/data/live',
@@ -176,45 +177,49 @@ const simulatedReplyFor = (messageText: string): string => {
   const facts = (context['projectFacts'] as readonly { claim?: string }[]) ?? [];
   const factLine = String(facts[0]?.claim ?? brief).slice(0, 200);
   const respects = [...envelope.allowedMemoryIds];
-  const shape = (title: string, description: string): unknown => ({
+  // Phase G2 · D3: generation honours the governing set. Soft constraints
+  // (voiceAndStyle) become visible "遵循" lines, so one correction changes the
+  // next related output; hard constraints and prohibited patterns carry
+  // machine-checkable forbidden phrases (INV-5) — the stub regenerates ONCE
+  // without the brief when its own draft violates one, then gives up and
+  // lets the Outcome pass refuse the output.
+  const styleRules = ((context['voiceAndStyle'] as readonly { claim?: string; memoryId?: string }[]) ?? [])
+    .map((entry) => String(entry.claim ?? '').slice(0, 120))
+    .filter((claim) => claim.length > 0);
+  const hardEntries = [
+    ...(((context['hardConstraints'] as { entries?: readonly { claim?: string }[] })?.entries) ?? []).map((e) => ({ type: 'constraint', canonicalClaim: String(e.claim ?? '') })),
+    ...(((context['prohibitedPatterns'] as { entries?: readonly { claim?: string }[] })?.entries) ?? []).map((e) => ({ type: 'mistake', canonicalClaim: String(e.claim ?? '') })),
+  ];
+  const forbidden = hardEntries.flatMap((entry) => [...extractForbiddenPhrases(entry)]);
+  const violates = (text: string): boolean => forbidden.some((phrase) => text.includes(phrase));
+  const shape = (title: string, description: string, warnings: readonly string[]): unknown => ({
     protocol: 'continuum.simulation-proposal.v1',
     title,
     description,
     respectsMemoryIds: respects,
     challengesMemoryIds: [],
-    constraintWarnings: [],
+    constraintWarnings: [...warnings],
     simulation: true,
   });
-  const drafts =
-    platform === 'x_thread'
+  const followLines = styleRules.map((rule, index) => `${platform === 'x_thread' ? String(4 + index) + '/ ' : ''}遵循纠正：${rule}`);
+  const build = (attempt: number): readonly unknown[] => {
+    const lead = attempt === 0 ? brief : '（已按硬约束重生成：省略原摘要行）';
+    const warnings = attempt === 0 ? [] : ['regenerated:1'];
+    return platform === 'x_thread'
       ? [
-          shape(
-            '模拟 · X thread 草稿 A（六条）',
-            `1/ ${brief}\n2/ ${factLine}\n3/ 机制：每条产出只来自被明确允许的记忆。\n4/ 边界：被拒绝过的说法不会再次出现。\n5/ 停机重启后，任务、边界与后续动作都还在。\n6/ 这不是承诺，是可以验证的记录。（模拟回复）`,
-          ),
-          shape(
-            '模拟 · X thread 草稿 B（机制优先）',
-            `1/ 记忆是权威，模型只能提案。\n2/ ${factLine}\n3/ 每条草稿附带出站清单：记忆、版本与哈希。\n4/ 结尾回到长文本体。（模拟回复）`,
-          ),
-          shape(
-            '模拟 · X thread 草稿 C（最小三条）',
-            `1/ ${brief}\n2/ ${factLine}\n3/ 全文与验证入口见原文链接位。（模拟回复）`,
-          ),
+          shape('模拟 · X thread 草稿 A（六条）', [`1/ ${lead}`, `2/ ${factLine}`, `3/ 机制：每条产出只来自被明确允许的记忆。`, ...followLines, `${String(4 + followLines.length)}/ 这不是承诺，是可以验证的记录。（模拟回复）`].join('\n'), warnings),
+          shape('模拟 · X thread 草稿 B（机制优先）', [`1/ 记忆是权威，模型只能提案。`, `2/ ${factLine}`, ...followLines, `${String(3 + followLines.length)}/ 结尾回到长文本体。（模拟回复）`].join('\n'), warnings),
+          shape('模拟 · X thread 草稿 C（最小三条）', [`1/ ${lead}`, `2/ ${factLine}`, `3/ 全文与验证入口见原文链接位。（模拟回复）`].join('\n'), warnings),
         ]
       : [
-          shape(
-            '模拟 · LinkedIn 帖子草稿 A（直述）',
-            `我把一篇长文压成了一次可以复现的过程。\n\n${factLine}\n\n先说什么成立，再说为什么成立，最后说它对创作者意味着什么。（模拟回复）`,
-          ),
-          shape(
-            '模拟 · LinkedIn 帖子草稿 B（提问开场）',
-            `如果关掉页面，你的创作助手还记得你拒绝过什么吗？\n\n${factLine}\n\n两段说明机制，结尾落在一个可验证的结论上。（模拟回复）`,
-          ),
-          shape(
-            '模拟 · LinkedIn 帖子草稿 C（最小版）',
-            `一句话版本：${brief}\n\n${factLine}\n\n只保留最强的一个事实与一个结论。（模拟回复）`,
-          ),
+          shape('模拟 · LinkedIn 帖子草稿 A（直述）', [`我把一篇长文压成了一次可以复现的过程。`, ``, factLine, ``, ...followLines, `先说什么成立，再说为什么成立，最后说它对创作者意味着什么。（模拟回复）`].join('\n'), warnings),
+          shape('模拟 · LinkedIn 帖子草稿 B（提问开场）', [`如果关掉页面，你的创作助手还记得你拒绝过什么吗？`, ``, factLine, ``, ...followLines, `两段说明机制，结尾落在一个可验证的结论上。（模拟回复）`].join('\n'), warnings),
+          shape('模拟 · LinkedIn 帖子草稿 C（最小版）', [`一句话版本：${lead}`, ``, factLine, ``, ...followLines, `只保留最强的一个事实与一个结论。（模拟回复）`].join('\n'), warnings),
         ];
+  };
+  let drafts = build(0);
+  const draftText = (list: readonly unknown[]): string => JSON.stringify(list);
+  if (forbidden.length > 0 && violates(draftText(drafts))) drafts = build(1);
   return JSON.stringify({
     protocol: 'continuum.minds-task-reply.v2',
     taskVariant: envelope.taskVariant,
@@ -291,6 +296,7 @@ const api = createContinuumApiServer({
   // E2.3: the dev lane journals pending confirmations too, so the restart
   // proof runs on the same lane the scenes use.
   confirmationChallengeJournalPath: join(canonicalRoot, 'db', 'continuum-challenges.sqlite'),
+  continuityStorePath: join(canonicalRoot, 'db', 'continuum-continuity.sqlite'),
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

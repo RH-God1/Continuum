@@ -10,11 +10,17 @@ export const renderHelp = ({ t, onClose }) => {
       el('dd', { text: t(`help.${name}Answer`) }),
     ]),
   ));
+  // MD-1 option (b): the Console stays reachable from "Advanced".
+  const advanced = el('section', { className: 'help-advanced' }, [
+    el('h3', { text: t('help.advancedTitle') }),
+    el('p', { className: 'secondary', text: t('help.advancedIntro') }),
+    el('a', { className: 'button button--quiet', href: '/index.html', text: t('help.advancedConsole') }),
+  ]);
   return createSheet({
     title: t('help.title'),
     closeLabel: t('help.close'),
     kind: 'help',
     onClose,
-    children: [answers],
+    children: [answers, advanced],
   });
 };

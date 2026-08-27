@@ -103,6 +103,17 @@ import type { MindsInvocationScopedClientPort } from '@continuum/minds-adapter';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
 import { ConfirmationChallengeJournal } from './challenge-journal.js';
+import { ContinuityRoutes, HttpRefusal as ContinuityRefusal } from './continuity/routes.js';
+import {
+  attentionItems as continuityAttentionItems,
+  ensureOutcomes as continuityEnsureOutcomes,
+  expireStaleProposals,
+  proposePending as continuityProposePending,
+  settleExecutedProposals,
+  type ContinuityPorts,
+} from './continuity/pass.js';
+import { resolveConstraints, type ResolvableRecord } from './continuity/resolver.js';
+import { ContinuityStore } from './continuity/store.js';
 import {
   TASK_PROJECTION_PAGE_LIMIT,
   collectAllTaskProjections,
@@ -778,6 +789,15 @@ export interface ContinuumApiOptions {
    * only, exactly as before.
    */
   readonly confirmationChallengeJournalPath?: string | null;
+  /**
+   * Phase G2: the continuity store (Constraint metadata, Proposal,
+   * Authorization, Outcome, Abstention) — its own append-only SQLite file.
+   * Omitted or null disables the continuity layer (no proposals, no
+   * outcome pass, no /continuity routes).
+   */
+  readonly continuityStorePath?: string | null;
+  /** Human-facing label for the default workspace (e.g. "Sample"). */
+  readonly workspaceLabel?: string | null;
 }
 
 export interface ContinuumApiServer {
@@ -1049,6 +1069,10 @@ export const createContinuumApiServer = (
       : ConfirmationChallengeJournal.open(options.confirmationChallengeJournalPath, {
           nowIso: () => nowIso(),
         });
+  const continuity =
+    options.continuityStorePath === undefined || options.continuityStorePath === null
+      ? null
+      : ContinuityStore.open(options.continuityStorePath, { nowIso: () => nowIso() });
   const mindsTaskApi = new MindsTaskApiService({
     safetyPolicy: mindsTaskSafetyPolicy,
     challengeJournal,
@@ -1083,6 +1107,26 @@ export const createContinuumApiServer = (
         throw new MindsTaskApiError(503, 'MINDS_TASK_MIND_UNAVAILABLE');
       }
       const snapshot = store.readGroundedSnapshot(workspaceId);
+      // Phase G2 · D2: the governing constraint set is resolved at prepare
+      // AND at confirm-time re-prepare, and persisted with the request so the
+      // Outcome can explain which constraints shaped the output.
+      const prepareScope =
+        typeof request === 'object' && request !== null
+          ? (request as { readonly scopePath?: unknown; readonly requestId?: unknown })
+          : {};
+      if (continuity !== null && typeof prepareScope.scopePath === 'string' && typeof prepareScope.requestId === 'string') {
+        continuity.recordResolution(
+          workspaceId,
+          prepareScope.requestId,
+          resolveConstraints({
+            workspaceId,
+            scopePath: prepareScope.scopePath,
+            now: evaluatedAt,
+            records: snapshot.memories as unknown as readonly ResolvableRecord[],
+            meta: continuity.listConstraintMeta(workspaceId),
+          }),
+        );
+      }
       const taskVariant =
         typeof request === 'object' && request !== null
           ? (request as { readonly taskVariant?: unknown }).taskVariant
@@ -1255,12 +1299,25 @@ export const createContinuumApiServer = (
               };
             })
         : [];
+    // Phase G2 · INV-5: a task whose Outcome is blocked by a hard constraint
+    // never opens its dependent lane.
+    const blockedResultIds = new Set(
+      continuity === null
+        ? []
+        : tasks
+            .filter((task) => continuity.getOutcomeByAction(workspaceId, task.actionId)?.status === 'blocked')
+            .map((task) => task.resultRef?.id ?? ''),
+    );
+    const usableTasks =
+      continuity === null
+        ? tasks
+        : tasks.filter((task) => continuity.getOutcomeByAction(workspaceId, task.actionId)?.status !== 'blocked');
     return deriveCreatorCards({
       openTaskMemories: store
         .listMemories(workspaceId)
         .filter((memory) => memory.status === 'active'),
-      tasks,
-      simulations: store.listSimulationRecords(workspaceId).map((record) => ({
+      tasks: usableTasks,
+      simulations: store.listSimulationRecords(workspaceId).filter((record) => !blockedResultIds.has(record.simulationId)).map((record) => ({
         simulationId: record.simulationId,
         scopePath: record.scopePath,
         provider: record.provider,
@@ -1371,10 +1428,23 @@ export const createContinuumApiServer = (
           type: byId.get(binding.memoryId)?.type ?? '',
           canonicalClaim: byId.get(binding.memoryId)?.canonicalClaim ?? '',
         }));
+      const governing = resolveConstraints({
+        workspaceId,
+        scopePath,
+        now: nowIso(),
+        records: snapshot.memories as unknown as readonly ResolvableRecord[],
+        meta: continuity === null ? [] : continuity.listConstraintMeta(workspaceId),
+      });
       return {
         protocol: 'continuum.minds-egress-candidates.v1',
         scopePath,
         authorityHead: selection.authorityHead,
+        // Phase G2 · D2: which constraint-class candidates govern this lane
+        // (Studio binds exactly these; suppressed ones are shown in Proof).
+        governing: {
+          applied: governing.applied.map((entry) => entry.memoryId),
+          suppressed: governing.suppressed,
+        },
         exact: decorate(selection.unselectedExactCandidates.items),
         exactTotalCount: selection.unselectedExactCandidates.totalCandidateCount,
         parents: decorate(selection.optionalParentCandidates.items),
@@ -1414,6 +1484,118 @@ export const createContinuumApiServer = (
           });
         })()
       : null;
+  // ------------------------------------------------------------------
+  // Phase G2 — continuity layer ports (Outcome → Proposal/Abstention →
+  // Authorization-gated approval), all over authority projections.
+  // ------------------------------------------------------------------
+  let boundPort: number | null = null;
+  const continuityLoopback = async (
+    method: 'GET' | 'POST',
+    workspaceId: string,
+    rest: string,
+    body?: unknown,
+  ): Promise<{ readonly status: number; readonly payload: any }> => {
+    if (boundPort === null) throw new Error('continuity loopback before listen');
+    const base = `http://127.0.0.1:${String(boundPort)}`;
+    const response = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspaceId)}${rest}`, {
+      method,
+      headers: body === undefined ? {} : { 'content-type': 'application/json', origin: base },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, payload: await response.json().catch(() => ({})) };
+  };
+  const continuityMemories = (workspaceId: string): readonly ResolvableRecord[] =>
+    store.listMemories(workspaceId) as unknown as readonly ResolvableRecord[];
+  const continuityLanes = (workspaceId: string) =>
+    creatorCards(workspaceId).map((card) => ({
+      platform: card.platform,
+      scopePath: card.scopePath,
+      dependsOnPlatform: card.dependsOnPlatform,
+      state: card.state,
+      reliesOn: [card.memoryId],
+    }));
+  const continuitySettledTasks = (workspaceId: string) => {
+    if (store.status().schemaCapabilities.mindsTaskAuthority !== 'available_schema_14') return [];
+    const scopes = new Map(creatorCards(workspaceId).map((card) => [card.scopePath, card.platform] as const));
+    return collectAllTaskProjections((before) =>
+      store.listMindsTaskProjections(workspaceId, { view: 'all', limit: TASK_PROJECTION_PAGE_LIMIT, before }),
+    ).tasks
+      .filter((task) => task.actionState === 'settled_succeeded')
+      .map((task) => {
+        const privateInput = task.preparation.canonicalProviderRequest.privateInput as Record<string, unknown>;
+        const scopePath = typeof privateInput['scopePath'] === 'string' ? privateInput['scopePath'] : '';
+        const stored = store.getMindsTaskSimulationResultByActionId(workspaceId, task.preparation.actionId);
+        const concepts = ((stored?.record as { result?: { concepts?: readonly Record<string, unknown>[] } } | undefined)?.result?.concepts ?? []);
+        const conceptTexts = concepts.flatMap((concept, index) => [
+          { where: `concept[${String(index)}].title`, text: String(concept['title'] ?? '') },
+          { where: `concept[${String(index)}].description`, text: String(concept['description'] ?? '') },
+        ]);
+        const regenerated = concepts.some((concept) =>
+          Array.isArray(concept['constraintWarnings']) && (concept['constraintWarnings'] as unknown[]).includes('regenerated:1'),
+        ) ? 1 : 0;
+        const occurredAt = (task.latestAudit as { occurredAt?: unknown } | null)?.occurredAt;
+        return {
+          actionId: task.preparation.actionId,
+          requestId: task.preparation.requestId,
+          scopePath,
+          platform: scopes.get(scopePath) ?? scopePath.split('/').at(-1) ?? '',
+          settledAt: typeof occurredAt === 'string' ? occurredAt : nowIso(),
+          conceptTexts,
+          regenerated,
+        };
+      });
+  };
+  const continuityPorts: ContinuityPorts | null = continuity === null ? null : {
+    continuity,
+    nowIso: () => nowIso(),
+    graceMs: options.followUpGraceMs ?? DEFAULT_FOLLOWUP_GRACE_MS,
+    settledTasks: continuitySettledTasks,
+    memories: continuityMemories,
+    lanes: continuityLanes,
+    pendingConfirmations: () => mindsTaskApi.activeChallengeCount(),
+  };
+  const continuityAttention = (workspaceId: string) =>
+    continuityPorts === null
+      ? { count: 0, pendingConfirmations: 0, pendingProposals: 0, budget: 3 }
+      : continuityAttentionItems(continuityPorts, workspaceId);
+  const continuityRoutes = continuity === null ? null : new ContinuityRoutes({
+    continuity,
+    operatorUserId: options.operatorUserId,
+    nowIso: () => nowIso(),
+    loopback: continuityLoopback,
+    memories: continuityMemories,
+    resolveAt: (workspaceId, scopePath) => resolveConstraints({
+      workspaceId, scopePath, now: nowIso(), records: continuityMemories(workspaceId), meta: continuity.listConstraintMeta(workspaceId),
+    }),
+    lanes: continuityLanes,
+    projectScope: (workspaceId) => {
+      const first = creatorCards(workspaceId)[0];
+      return first === undefined ? null : first.scopePath.replace(/\/tasks\/[^/]+$/u, '');
+    },
+    attention: continuityAttention,
+    refresh: () => wakeMindsTaskRunner(),
+  });
+  /** One continuity pass: outcomes (INV-5) → proposals/abstentions (INV-2) → executed/expired. */
+  const runContinuityPass = (workspaceId: string): void => {
+    if (continuityPorts === null) return;
+    try {
+      continuityEnsureOutcomes(continuityPorts, workspaceId);
+      continuityProposePending(continuityPorts, workspaceId);
+      const prepared = new Set(
+        followUpsFor(workspaceId, creatorCards(workspaceId), nowIso())
+          .filter((view) => view.status === 'prepared')
+          .map((view) => view.scopePath),
+      );
+      settleExecutedProposals(continuityPorts, workspaceId, prepared);
+      expireStaleProposals(continuityPorts, workspaceId, 24 * 3_600_000);
+    } catch (error) {
+      options.onRuntimeError?.(error instanceof Error ? error : new Error(String(error)));
+    }
+  };
+  const continuityAuthorizes = (workspaceId: string, scopePath: string): boolean =>
+    continuity === null ||
+    continuity.listActiveAuthorizations(workspaceId, nowIso(), scopePath, 'prepare').length > 0;
+
   const wakeMindsTaskRunner = (): void => {
     // A settlement is what makes a follow-up due: whenever the Runner is
     // woken, the follow-up pass re-derives shortly after.
@@ -1489,6 +1671,9 @@ export const createContinuumApiServer = (
         let next: string | null = null;
         for (const workspaceId of workspaceIds) {
           if (!store.workspaceHasAuthority(workspaceId)) continue;
+          // Phase G2: outcomes/proposals first, then the preparer fires only
+          // for lanes an active Authorization object covers (AU2 revoke halts).
+          runContinuityPass(workspaceId);
           const result = await runFollowUpPass({
             workspaceId,
             store,
@@ -1496,7 +1681,7 @@ export const createContinuumApiServer = (
             principal: followUpPrincipal(workspaceId),
             clock: nowIso,
             graceMs: followUpGraceMs,
-            cards: () => creatorCards(workspaceId),
+            cards: () => creatorCards(workspaceId).filter((card) => continuityAuthorizes(workspaceId, card.scopePath)),
           });
           const workspaceNext = nextFollowUpDueAt(result.views);
           if (workspaceNext !== null && (next === null || workspaceNext < next)) {
@@ -1544,6 +1729,7 @@ export const createContinuumApiServer = (
 
   const nowIso: () => string =
     options.now ?? ((): string => new Date().toISOString());
+  const processStartedAt = new Date().toISOString();
   const freshRequestId = (): string => `req_${randomUUID()}`;
   const preparedColophon = new Map<
     string,
@@ -1885,6 +2071,15 @@ export const createContinuumApiServer = (
           engine,
           pendingConfirms: mindsTaskApi.activeChallengeCount(),
           lastSettlementAt,
+          // Phase G2 · E1
+          state: ready ? 'ok' : 'degraded',
+          queues: {
+            pendingConfirms: mindsTaskApi.activeChallengeCount(),
+            pendingProposals: workspaceId === null || continuity === null
+              ? 0
+              : continuity.listProposals(workspaceId).filter((p) => p.status === 'pending' || p.status === 'approved').length,
+          },
+          lastRestartAt: processStartedAt,
         },
       };
     }
@@ -1921,6 +2116,8 @@ export const createContinuumApiServer = (
           identity: options.identity ?? null,
           studioMode,
           followUpScanScope,
+          workspaceLabel: options.workspaceLabel ?? null,
+          continuity: continuity !== null,
           studioPreflight: {
             mindsConnection:
               studioMode === 'demo' || mindsTaskRunner !== null,
@@ -1966,6 +2163,20 @@ export const createContinuumApiServer = (
     );
     const rest = workspaceMatch[2] ?? '';
 
+    if (continuityRoutes !== null && rest.startsWith('/continuity')) {
+      if (method === 'GET') {
+        runContinuityPass(workspaceId);
+        wakeMindsTaskRunner();
+      }
+      try {
+        const continuityResult = await continuityRoutes.handle(method, workspaceId, rest, body);
+        if (continuityResult !== null) return continuityResult;
+      } catch (error) {
+        if (error instanceof ContinuityRefusal) throw new HttpError(error.status, error.code);
+        throw error;
+      }
+    }
+
     const mindsTaskResult = await mindsTaskRoutes.handle(
       method,
       workspaceId,
@@ -1974,6 +2185,15 @@ export const createContinuumApiServer = (
       body,
     );
     if (mindsTaskResult !== null) {
+      // Phase G2 · INV-5: a blocked Outcome replaces the draft with a designed
+      // refusal — the reason names the constraint; the draft never renders.
+      const resultMatch = /^\/minds-tasks\/([^/]+)\/result$/u.exec(rest);
+      if (continuity !== null && method === 'GET' && resultMatch !== null && mindsTaskResult.status === 200) {
+        const outcome = continuity.getOutcomeByAction(workspaceId, decodePathSegment(resultMatch[1] ?? ''));
+        if (outcome !== null && outcome.status === 'blocked') {
+          return { status: 200, payload: { blocked: true, reason: outcome.reason, outcome, result: null } };
+        }
+      }
       return mindsTaskResult;
     }
 
@@ -2044,6 +2264,10 @@ export const createContinuumApiServer = (
       }
       switch (rest) {
         case '/creator-cards': {
+          // Phase G2: reads drive the (idempotent, append-only) continuity pass
+          // too, so Today never shows a settlement without its Outcome and
+          // Proposal/Abstention.
+          runContinuityPass(workspaceId);
           const cards = creatorCards(workspaceId);
           const now = nowIso();
           const followUps = followUpsFor(workspaceId, cards, now);
@@ -3757,6 +3981,23 @@ export const createContinuumApiServer = (
           return;
         }
       }
+      // MD-1 option (b), ruled 2026-08-27: `/` serves Studio; the Console stays
+      // reachable at `/index.html` ("Advanced → Console" in Studio's Help).
+      // Studio is a same-origin native-module app rooted at `/studio/`, so `/`
+      // is a redirect to it rather than a second copy of its markup.
+      if (
+        studioAssets.size > 0 &&
+        request.method === 'GET' &&
+        url.pathname === '/'
+      ) {
+        response.writeHead(302, {
+          ...BASE_RESPONSE_HEADERS,
+          location: '/studio/#today',
+          'content-type': 'text/plain; charset=utf-8',
+        });
+        response.end('Studio: /studio/#today · Console (Advanced): /index.html');
+        return;
+      }
       if (
         webIndex !== null &&
         request.method === 'GET' &&
@@ -3857,6 +4098,7 @@ export const createContinuumApiServer = (
         // binding is this surface's entire trust boundary.
         server.listen(port, '127.0.0.1', () => {
           server.off('error', startupError);
+          boundPort = (server.address() as AddressInfo).port;
           // Startup scan: recover durable started/unknown tasks and pick up
           // authorized-but-undispatched work from a previous process life.
           mindsTaskRunner?.start();
@@ -3891,6 +4133,7 @@ export const createContinuumApiServer = (
         // start at once, and the Store waits for both.
         mindsTaskApi.clear();
         challengeJournal?.close();
+        continuity?.close();
         let closeError: Error | undefined;
         const httpDrained = new Promise<void>((drained) => {
           server.close((error) => {

@@ -44,19 +44,23 @@ const get = async (base: string, path: string): Promise<{ status: number; payloa
 };
 
 describe('GET /api/health (E1.3.3)', () => {
-  it('returns exactly the four operator fields, ready with no engine on a bare server', async () => {
+  it('returns the operator fields (four from E1.3 plus G2 runtime honesty), ready with no engine on a bare server', async () => {
     const base = await start();
     const health = await get(base, '/api/health');
     expect(health.status).toBe(200);
+    // E1.3.3's four operator fields plus Phase G2 E1's runtime-honesty fields.
     expect(Object.keys(health.payload).sort()).toEqual(
-      ['engine', 'lastSettlementAt', 'pendingConfirms', 'ready'],
+      ['engine', 'lastRestartAt', 'lastSettlementAt', 'pendingConfirms', 'queues', 'ready', 'state'],
     );
-    expect(health.payload).toEqual({
+    expect(health.payload).toMatchObject({
       ready: true,
       engine: 'none',
       pendingConfirms: 0,
       lastSettlementAt: null,
+      state: 'ok',
+      queues: { pendingConfirms: 0, pendingProposals: 0 },
     });
+    expect(typeof health.payload.lastRestartAt).toBe('string');
     const text = JSON.stringify(health.payload);
     expect(text).not.toMatch(/\/Users\//u);
     expect(text).not.toMatch(/wsp_|usr_|acn_/u);

@@ -72,6 +72,25 @@ const scratchSnapshot = (): ReadonlyMap<string, string> => {
   return snapshot;
 };
 
+/**
+ * P0 (Phase G2, DEFECT-02): a fresh clone has no `.agent-tmp/`. The gate's own
+ * package suites create their task-parent directories under it and remove
+ * only their own temp subtrees, so the residue snapshot saw four "added"
+ * directories and failed closed on the very first run. Normalise the
+ * environment BEFORE the snapshot — create the scratch root and exactly the
+ * task-parent directories the suites use — and leave detection untouched:
+ * any file or directory a run leaves behind inside them is still residue.
+ */
+const SCRATCH_TASK_PARENTS: readonly string[] = [
+  'CONTINUUM-AGENCY-20260808',
+  'CONTINUUM-STEP7',
+  'CONTINUUM-STEP9',
+  'CONTINUUM-TRUE-LANDING-20260813',
+];
+for (const parent of SCRATCH_TASK_PARENTS) {
+  mkdirSync(resolve(scratchRoot, parent), { recursive: true });
+}
+
 const scratchBefore = scratchSnapshot();
 
 const sourceFiles = (root: string): readonly string[] => {

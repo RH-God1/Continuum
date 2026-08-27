@@ -263,7 +263,12 @@ describe('the whole product loop over HTTP, zero fixtures, zero spend', () => {
     });
     const webPort = await webServer.start(0);
     try {
-      const response = await fetch(`http://127.0.0.1:${String(webPort)}/`);
+      // MD-1 option (b), ruled 2026-08-27: `/` serves Studio (a same-origin
+      // redirect to /studio/#today); the Console stays at /index.html.
+      const root = await fetch(`http://127.0.0.1:${String(webPort)}/`, { redirect: 'manual' });
+      expect(root.status).toBe(302);
+      expect(root.headers.get('location')).toBe('/studio/#today');
+      const response = await fetch(`http://127.0.0.1:${String(webPort)}/index.html`);
       expect(response.status).toBe(200);
       expect(response.headers.get('x-frame-options')).toBe('DENY');
       expect(response.headers.get('content-security-policy')).toContain(

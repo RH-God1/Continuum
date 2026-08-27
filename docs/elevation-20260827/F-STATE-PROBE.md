@@ -136,3 +136,39 @@ The decision ledger never uses the words OPEN/RETIRED. Derivation: D-018 defined
 - P2: tag `rc5-elevation` does not exist → S1–S2 tag steps apply.
 - P3: no uncommitted tracked changes other than the standing staged `BACKUP_MANIFEST.md` (index blob `974930dc…`, never committed).
 - P4: not triggered.
+
+## §PhaseG2 — S0 probe (read-only), recorded 2026-08-27T11:06:16Z
+
+```
+## PhaseG2 probe_time: 2026-08-27T11:05:53Z (19:05 CST)
+### git log --oneline -6
+d65a50c docs(phase-f): track the S5 form payload so the registry projection matches a fresh clone
+2e35095 docs(phase-f): DEFECT-01 fix — clone under the home directory; rc5.1 pointer; LIMITATIONS #178; S3 rehearsal record
+253e62b docs(phase-f): record Moon's rulings R1–R5, judge entry, state probe, R3 Phase E/F appendix
+2945032 docs: record Phase E final gate receipt
+f67881a docs: Phase E elevation report, Studio row and evidence map
+037c464 feat(api): E2.3 durable confirmation challenges — append-only journal, restart-proven on the stub lane
+### git status --short
+M  BACKUP_MANIFEST.md
+?? docs/elevation-20260827/submission/video/
+### git tag --list
+pre-elevation pre-studio rc1 rc2 rc3 rc4 rc5-elevation rc5.1-elevation 
+### git remote -v
+(lines: 0)
+### DEFECT-02 fixed? (check.ts residue pre-seed present?)
+(no pre-seed found → UNFIXED)
+### Phase G artifacts?
+(none)
+(no rc5.2 / rc6 / phase-g tags)
+### remember-this→authorization control shipped?
+apps/web/studio/i18n/en.json:99:  "memory.title": "What does Continuum remember, and why?",
+apps/web/studio/i18n/en.json:158:  "help.memoryQuestion": "What does Continuum remember?",
+### auto-approve path?
+### synthetic seed rows in real workspaces? data/live untouched:
+8月 15 03:12 ..
+8月 27 00:43 continuum.sqlite
+8月 11 18:58 live-identity.json
+listeners: 8899=0 8787=0
+```
+
+Branch rules: DEFECT-02 **unfixed** → P0 applies. No Phase G work exists (no rc5.2/rc6 tags, no G artifacts) → the Phase G2 directive is the only G directive executed. No "remember-this → authorization" control exists → nothing to revoke/migrate (migration count 0). No auto-approve path exists. The only workspace with rows is the stub lane's fixture workspace; `data/live` untouched (zero synthetic rows added by the agent). `BACKUP_MANIFEST.md` stays staged-untouched.
