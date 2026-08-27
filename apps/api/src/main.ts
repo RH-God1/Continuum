@@ -171,6 +171,25 @@ if (paidAttemptCapRaw !== undefined) {
   paidAttemptCap = Number(paidAttemptCapRaw);
 }
 
+// E1.3.2 feature flag: the follow-up pass scans only the default workspace
+// unless the owner explicitly widens it to every operator-bound workspace.
+const followUpScanScopeRaw = process.env['CONTINUUM_FOLLOWUP_SCAN_SCOPE'];
+if (
+  followUpScanScopeRaw !== undefined &&
+  followUpScanScopeRaw !== 'default_workspace' &&
+  followUpScanScopeRaw !== 'all_bound_workspaces'
+) {
+  refuseConfigured(
+    'CONTINUUM_FOLLOWUP_SCAN_SCOPE is not a supported scope',
+    'default_workspace (default) or all_bound_workspaces',
+    followUpScanScopeRaw,
+  );
+}
+const followUpScanScope: 'default_workspace' | 'all_bound_workspaces' =
+  followUpScanScopeRaw === 'all_bound_workspaces'
+    ? 'all_bound_workspaces'
+    : 'default_workspace';
+
 const liveEnvironment =
   mindId === null ? null : resolveLiveEnvironment(process.env);
 if (liveEnvironment !== null && !liveEnvironment.ok) {
@@ -346,6 +365,7 @@ const api = createContinuumApiServer({
     ? {}
     : { mindsTaskRunnerTransport }),
   ...(paidAttemptCap > 0 ? { mindsTaskPaidAttemptCap: paidAttemptCap } : {}),
+  followUpScanScope,
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

@@ -10553,6 +10553,26 @@ export class ContinuumSQLiteStore {
     ) as readonly WorkspaceOperatorBinding[];
   }
 
+  /**
+   * Every workspace that holds at least one operator binding, in first-bound
+   * order (E1.3.2). Read-only; used by the follow-up pass when its scan scope
+   * is widened beyond the default workspace by feature flag.
+   */
+  listBoundWorkspaceIds(): readonly string[] {
+    this.#assertOpen();
+    const rows = this.#database
+      .prepare(
+        `SELECT workspace_id, MIN(binding_sequence) AS first_sequence
+         FROM workspace_operator_bindings
+         GROUP BY workspace_id
+         ORDER BY first_sequence`,
+      )
+      .all() as SQLiteRow[];
+    return Object.freeze(
+      rows.map((row) => WorkspaceIdSchema.parse(rowString(row, 'workspace_id'))),
+    );
+  }
+
   listSimulationRecords(rawWorkspaceId: string): readonly SimulationRecord[] {
     this.#assertOpen();
     const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);

@@ -101,6 +101,11 @@ import {
 import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import type { MindsInvocationScopedClientPort } from '@continuum/minds-adapter';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
+
+import {
+  TASK_PROJECTION_PAGE_LIMIT,
+  collectAllTaskProjections,
+} from './task-projection-paging.js';
 import { z } from 'zod';
 
 import {
@@ -758,6 +763,13 @@ export interface ContinuumApiOptions {
   readonly followUpGraceMs?: number;
   /** Poll interval while a creator task runs or a follow-up is due (ms). */
   readonly followUpPollMs?: number;
+  /**
+   * E1.3.2 feature flag. `default_workspace` (default) keeps today's
+   * behaviour: the follow-up pass derives only the default workspace.
+   * `all_bound_workspaces` additionally derives every workspace that holds
+   * an operator binding, one pass per workspace, same gate, same grants.
+   */
+  readonly followUpScanScope?: 'default_workspace' | 'all_bound_workspaces';
 }
 
 export interface ContinuumApiServer {
@@ -1198,13 +1210,15 @@ export const createContinuumApiServer = (
     const schemaCapabilities = store.status().schemaCapabilities;
     const tasks =
       schemaCapabilities.mindsTaskAuthority === 'available_schema_14'
-        ? store
-            .listMindsTaskProjections(workspaceId, {
+        ? // E1.3.1: walk every page — a workspace beyond 100 durable tasks
+          // must not lose its oldest settlements from the derivation.
+          collectAllTaskProjections((before) =>
+            store.listMindsTaskProjections(workspaceId, {
               view: 'all',
-              limit: 100,
-              before: null,
-            })
-            .tasks.map((task) => {
+              limit: TASK_PROJECTION_PAGE_LIMIT,
+              before,
+            }),
+          ).tasks.map((task) => {
               const privateInput = task.preparation.canonicalProviderRequest
                 .privateInput as Record<string, unknown>;
               return {
@@ -1414,6 +1428,18 @@ export const createContinuumApiServer = (
     ruleId: null,
     ruleVersion: null,
   });
+  const followUpScanScope = options.followUpScanScope ?? 'default_workspace';
+  /** Workspaces the follow-up pass derives, in a stable order, default first. */
+  const followUpWorkspaceIds = (): readonly string[] => {
+    const ids: string[] = [];
+    if (options.defaultWorkspaceId !== null) ids.push(options.defaultWorkspaceId);
+    if (followUpScanScope === 'all_bound_workspaces') {
+      for (const workspaceId of store.listBoundWorkspaceIds()) {
+        if (!ids.includes(workspaceId)) ids.push(workspaceId);
+      }
+    }
+    return ids;
+  };
   let followUpTimer: NodeJS.Timeout | null = null;
   let followUpInFlight: Promise<void> | null = null;
   let followUpStopped = false;
@@ -1434,21 +1460,30 @@ export const createContinuumApiServer = (
     if (followUpInFlight !== null) return followUpInFlight;
     followUpInFlight = (async () => {
       try {
-        const workspaceId = options.defaultWorkspaceId;
-        if (workspaceId === null || !store.workspaceHasAuthority(workspaceId)) return;
-        const result = await runFollowUpPass({
-          workspaceId,
-          store,
-          gate,
-          principal: followUpPrincipal(workspaceId),
-          clock: nowIso,
-          graceMs: followUpGraceMs,
-          cards: () => creatorCards(workspaceId),
-        });
-        const next = nextFollowUpDueAt(result.views);
-        const active =
-          result.views.some((view) => view.status === 'due' || view.status === 'preparing') ||
-          creatorCards(workspaceId).some((card) => card.state === 'running');
+        // E1.3.2: the scan scope is a feature flag; the default derives the
+        // default workspace only, exactly as before.
+        const workspaceIds = followUpWorkspaceIds();
+        let active = false;
+        let next: string | null = null;
+        for (const workspaceId of workspaceIds) {
+          if (!store.workspaceHasAuthority(workspaceId)) continue;
+          const result = await runFollowUpPass({
+            workspaceId,
+            store,
+            gate,
+            principal: followUpPrincipal(workspaceId),
+            clock: nowIso,
+            graceMs: followUpGraceMs,
+            cards: () => creatorCards(workspaceId),
+          });
+          const workspaceNext = nextFollowUpDueAt(result.views);
+          if (workspaceNext !== null && (next === null || workspaceNext < next)) {
+            next = workspaceNext;
+          }
+          active ||=
+            result.views.some((view) => view.status === 'due' || view.status === 'preparing') ||
+            creatorCards(workspaceId).some((card) => card.state === 'running');
+        }
         if (active) scheduleFollowUps(followUpPollMs);
         else if (next !== null) {
           scheduleFollowUps(Date.parse(next) - Date.parse(nowIso()));
@@ -1783,6 +1818,54 @@ export const createContinuumApiServer = (
         },
       };
     }
+    if (method === 'GET' && pathname === '/api/health') {
+      // E1.3.3 (Phase E): a four-field liveness/readiness view for operators
+      // and supervisors. No paths, no identifiers, no balances; reading it
+      // never wakes the Runner or the follow-up pass.
+      const storeStatus = store.status();
+      const ready =
+        storeStatus.mode !== 'CLOSED' &&
+        storeStatus.authorityIntegrity === 'verified' &&
+        storeStatus.issues.length === 0;
+      const engine =
+        mindsTaskRunner === null
+          ? 'none'
+          : (options.studioMode ?? 'demo') === 'live'
+            ? 'live_minds'
+            : 'deterministic_stub';
+      const workspaceId = options.defaultWorkspaceId;
+      const TERMINAL = new Set(['settled_succeeded', 'settled_failed', 'compensated']);
+      let lastSettlementAt: string | null = null;
+      if (
+        workspaceId !== null &&
+        storeStatus.schemaCapabilities.mindsTaskAuthority === 'available_schema_14' &&
+        store.workspaceHasAuthority(workspaceId)
+      ) {
+        for (const task of collectAllTaskProjections((before) =>
+          store.listMindsTaskProjections(workspaceId, {
+            view: 'all',
+            limit: TASK_PROJECTION_PAGE_LIMIT,
+            before,
+          }),
+        ).tasks) {
+          if (!TERMINAL.has(task.actionState)) continue;
+          const occurredAt = task.latestAudit?.['occurredAt'];
+          const at = typeof occurredAt === 'string' ? occurredAt : null;
+          if (at !== null && (lastSettlementAt === null || at > lastSettlementAt)) {
+            lastSettlementAt = at;
+          }
+        }
+      }
+      return {
+        status: 200,
+        payload: {
+          ready,
+          engine,
+          pendingConfirms: mindsTaskApi.activeChallengeCount(),
+          lastSettlementAt,
+        },
+      };
+    }
     if (method === 'GET' && pathname === '/api/status') {
       // databasePath, journalAnchorPath and raw integrity strings are
       // host-filesystem detail; the page needs the health verdict, not the
@@ -1815,6 +1898,7 @@ export const createContinuumApiServer = (
           store: { ...storeStatus, issueCount: issues.length },
           identity: options.identity ?? null,
           studioMode,
+          followUpScanScope,
           studioPreflight: {
             mindsConnection:
               studioMode === 'demo' || mindsTaskRunner !== null,

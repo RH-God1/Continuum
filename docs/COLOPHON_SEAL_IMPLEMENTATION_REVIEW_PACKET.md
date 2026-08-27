@@ -1,16 +1,17 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.20-experimental`
+> packet_version: `0.2.21-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-27T05:07:46+08:00`
-> refrozen_by_task: `CONTINUUM-STUDIO-DESIGN-BUILD-V1`（Studio 加性集成；不触及 Seal 本体）
+> refrozen_at: `2026-08-27T07:23:19+00:00`
+> refrozen_by_task: `ELEVATION-E1-20260827`（Phase E E1.3 加性后端人体工学；不触及 Seal 本体）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> 0.2.21 重冻结（2026-08-27，Phase E E1.3）：在 0.2.20 之上恰好三个钉定集成文件变更。`apps/api/src/server.ts` 只增加 `GET /api/health`（四字段、只读、不唤醒 Runner）、任务投影游标分页（`task-projection-paging.ts`，派生不再止于最新 100 条）与 `followUpScanScope` 特性开关（默认 `default_workspace`，行为不变）；`apps/api/src/main.ts` 只读取 `CONTINUUM_FOLLOWUP_SCAN_SCOPE`（非法值拒绝启动）；`packages/storage-sqlite/src/store.ts` 只新增只读 `listBoundWorkspaceIds()`，无 schema 变更。Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-elevation` 逐字节未变；Seal 步骤、工件合同、Gate/Anchor 语义均未改变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
 > 0.2.20 重冻结（2026-08-27，Continuum Studio）：在 0.2.19 之上恰好四个钉定集成文件变更。`apps/api/src/main.ts` 只验证并注入同一 checkout 中非符号链接的 Studio 资产根；`apps/api/src/server.ts` 只增加失败关闭的 Studio 静态资产服务、明确 demo/live 预检视图，不执行 Broker 健康探测或付费效果；`apps/web/index.html` 只增加一个 Studio 入口及获准的主题持久化；`tests/web-accessibility.test.ts` 同步钉定该入口与“仅主题可持久化”边界。Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-studio` 逐字节未变；Seal 步骤、工件合同、Gate/Anchor 语义均未改变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
 
 > 0.2.19 重冻结（2026-08-26，RC1-R3-W4）：钉定文件 `apps/api/src/server.ts`、`apps/web/index.html`、`packages/controller/src/capabilities.ts`、`packages/controller/src/proposal-gate.ts` 因 W4 自主准备切片变更（新增 `preparation` 效果域与其服务主体自主车道、`creation.followup.prepare` 能力登记、`action.request` 无显式 scope 时采用适配器声明的效果范围、API 到期 pass／`GET /minds-tasks/prepared`）。Seal 本体（`packages/colophon-seal`、`apps/colophon-verifier`）逐字节未变；`independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
@@ -369,8 +370,8 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 <!-- SOURCE_MANIFEST_BEGIN -->
 ```text
 05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
-746aac6a68ab466bc0f8c8ae4d155398052d9d5bbd40d82636246536b60db7c7  apps/api/src/main.ts
-89020cf8561a0a5ef740fa985bd8a09f1bdfaf13dc907f6596ce676fd81cf53d  apps/api/src/server.ts
+b9ed1c8199613d8cea1ddeffdaea4e991ae20bba6e61780a236104f53c8f3abb  apps/api/src/main.ts
+b4655e99e9e395f651965c6c76e525de6ac650f2dc21eaba9827adbf871d13b8  apps/api/src/server.ts
 87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md
@@ -434,7 +435,7 @@ be3200547bbf390dd9a35eccd5952c78bf7ae59e27d08b05572c54ec89d3606d  packages/contr
 acbc0ced4c703dbb1b00cf9edc8ba52da157fcaf546e416543668f69e37c3746  packages/controller/test/proposal-gate.test.ts
 3c62d6fd811792a5676608832a52b4a41c82c15333537ccf085dea350b3584bf  packages/storage-sqlite/package.json
 7a3d942c63c218a3e609472c44bfd0e5e8eddc0f19f5cea6252b2c599e4fc161  packages/storage-sqlite/src/schema.ts
-b1fe127e4154312e28aa07ed09add46e4164e485e280f6d9cebfa6f2d6f81b30  packages/storage-sqlite/src/store.ts
+bb4201bfb84020b6d050b3e6d113d8b9299273785d0a04ae0254f144d4ed7e79  packages/storage-sqlite/src/store.ts
 c9ae9314e6a75fd712352fad28078b3ec8972f589b71114cf3f475be89525d40  packages/storage-sqlite/test/agency-store.test.ts
 ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/storage-sqlite/test/colophon-store.test.ts
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts

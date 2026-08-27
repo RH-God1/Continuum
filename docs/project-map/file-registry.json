@@ -225,6 +225,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "apps/api/src/task-projection-paging.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by apps/api/src",
+      "owner": "apps/api/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "apps/api/test/agency-api.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
@@ -259,6 +270,17 @@
     },
     {
       "path": "apps/api/test/followup-api.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/api/test/health-api.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
       "owner": "apps/api/test",
@@ -314,6 +336,17 @@
     },
     {
       "path": "apps/api/test/runtime-security.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/api/test/task-projection-paging.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
       "owner": "apps/api/test",
@@ -1545,6 +1578,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/ELEVATION_ROADMAP.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: ELEVATION_ROADMAP.md",
+      "owner": "docs",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/EVIDENCE_MANIFEST.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: EVIDENCE_MANIFEST.md",
@@ -1952,10 +1996,54 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/elevation-20260827/E1.3-BACKEND-ERGONOMICS.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: E1.3-BACKEND-ERGONOMICS.md",
+      "owner": "docs/elevation-20260827",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/MOON_DECISIONS.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: MOON_DECISIONS.md",
+      "owner": "docs/elevation-20260827",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/PROPOSAL_AUTONOMY_DESIGN.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: PROPOSAL_AUTONOMY_DESIGN.md",
+      "owner": "docs/elevation-20260827",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/elevation-20260827/README.md",
       "type": "index",
       "purpose": "Human-readable boundary and entry map for docs/elevation-20260827",
       "owner": "docs/elevation-20260827",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/E1.3-health.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: E1.3-health.png",
+      "owner": "docs/elevation-20260827/screens",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
@@ -5803,6 +5891,17 @@
     },
     {
       "path": "packages/storage-sqlite/test/agency-store.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for packages/storage-sqlite/test",
+      "owner": "packages/storage-sqlite/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "packages/storage-sqlite/test/bound-workspaces.test.ts",
       "type": "test",
       "purpose": "Executable verification for packages/storage-sqlite/test",
       "owner": "packages/storage-sqlite/test",
