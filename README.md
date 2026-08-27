@@ -22,7 +22,10 @@ corepack pnpm verify
 runtime identity consistency, and runs the full root gate (structure, boundary,
 types, every suite, smoke), printing one PASS/FAIL summary. A fresh clone runs
 everything except producing desktop build evidence for a live identity it does
-not have — and says so machine-readably instead of pretending.
+not have — and says so machine-readably instead of pretending. Clone under your home directory
+(not `/tmp`, `/private` or `$TMPDIR`): on macOS those prefixes resolve through symlinks and the Keychain
+Broker's build self-test refuses a non-canonical path, so `verify` would stop at `pnpm run build`
+(`docs/LIMITATIONS.md` #178).
 
 ## Quickstart — run the three scenes (zero Minds-side cost)
 

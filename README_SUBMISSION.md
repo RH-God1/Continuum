@@ -1,14 +1,14 @@
 # Continuum — judge entry (Creative Minds Jam #1, Track 2 · Content repurposing across platforms)
 
-> submitted pointer: annotated tag **`rc5-elevation`** on branch `continuum/creative-continuity-rc1` (the newest gated tag; `ELEVATION_REPORT.md` and the Phase F report say which if a later `rc5.1-elevation` exists)
+> submitted pointer: annotated tag **`rc5.1-elevation`** on branch `continuum/creative-continuity-rc1` — the newest gated tag (`rc5-elevation` = the same tree minus this clone-location note; it stays in place, never moved)
 > status framing: **`PARTIALLY_COMPLETED`, disclosed** — every claim below maps to a file in this clone; nothing is asserted without its evidence
 > canary status: the two-session live canary (a real Mind, two owner-confirmed sends) **executed on 2026-08-26 and is retired** — `DECISIONS.md` D-026, public evidence `docs/EVIDENCE_PACKET_PUBLIC_20260826.md`; the live instance has been frozen since (D-027)
 
 ## The 10-minute judge path
 
-1. **Clone at the tag** (Node ≥ 24, `corepack` available; nothing else installed; no network calls beyond the package registry during install):
+1. **Clone at the tag** (Node ≥ 24, `corepack` available; nothing else installed; no network calls beyond the package registry during install). **Clone under your home directory** (e.g. `~/continuum`), not under `/tmp`, `/private` or `$TMPDIR`: on macOS those resolve through symlinked prefixes and the Keychain Broker's build self-test refuses a non-canonical path, so `verify` would stop at `pnpm run build` (`docs/LIMITATIONS.md` #178; found in the Phase F clean-clone rehearsal, `docs/elevation-20260827/F-REHEARSAL.md`).
    ```bash
-   git clone --branch rc5-elevation <repository-url> continuum && cd continuum
+   cd ~ && git clone --branch rc5.1-elevation <repository-url> continuum && cd continuum
    ```
 2. **Open the rendered evidence** — real headless-Chrome captures of every Studio surface, 64 cells × axe, plus journeys J1–J11 (relative paths; works from the clone, no server needed):
    [`docs/elevation-20260827/screens/index.html`](docs/elevation-20260827/screens/index.html) · machine ledger [`docs/elevation-20260827/screens/qa-ledger.json`](docs/elevation-20260827/screens/qa-ledger.json)

@@ -931,3 +931,12 @@
      （`acn_f8f49732…` 16:20:16Z、`acn_e71e09e2…` 16:43:41Z，均经 STARTED → COMPLETION_UNKNOWN → `history_recovery`
      COMPLETED，各一次发送、零重发），X 卡片的派生翻转被实时观察到。仍未发生的：scene 2 的 live 变体（真实 Mind 结算代理
      准备的清单，#174）与录制间的中途重启（可选剪辑项）。证据：`docs/EVIDENCE_PACKET_PUBLIC_20260826.md`。
+
+178. **`verify` 在 `/tmp`、`/private` 或 `$TMPDIR` 下的克隆里止步于 `pnpm run build`（Keychain Broker ACL 自检拒绝非规范路径）。**
+     Phase F S3 干净克隆彩排（2026-08-27，tag `rc5-elevation`，克隆到会话 scratchpad `/private/tmp/…`）：`corepack pnpm verify`
+     在 `scripts/build-secret-broker.ts` 的 `continuum-keychain-acl --self-test` 步骤失败（退出 1，无输出）。同一二进制复制到
+     `/Users/r/Documents/…` 下自检通过（`{"outcome":"self_test_passed"}`），复制到 `/private/tmp/…` 与 `/var/folders/…` 下均失败：
+     `validateTrustedApplicationPath` 要求 `resolvingSymlinksInPath().path == 规范路径`，而 macOS Foundation 对 `/private`/`/var`
+     前缀的解析结果与原路径不相等。这是自检对自身路径的保守判定（信任应用路径必须无符号链接），不是产品缺陷；评委路径的修正是
+     文档级的：`README.md` 与 `README_SUBMISSION.md` 要求克隆到主目录之下。代码层面的放宽（对 `/private` 前缀做等价比较）会触碰
+     Keychain ACL 的信任边界，留待赛后（不在 Phase F 的 docs-only 修正范围内）。
