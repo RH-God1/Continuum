@@ -93,6 +93,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "ELEVATION_REPORT.md",
+      "type": "md",
+      "purpose": "Formal project file owned by repository root",
+      "owner": "repository-root",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "FILE_REGISTRY.md",
       "type": "md",
       "purpose": "Formal project file owned by repository root",

@@ -81,7 +81,7 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 |---|---|---|
 | `apps/api/src/main.ts` | 打开主库和预建锚点，启动 127.0.0.1 API 并服务 Web；SIGTERM/SIGINT 优雅停机；组合本地 Colophon；为 Personal Trust Lens 组合只经原生 Broker 的 explanation provider，并立即清除继承的旧 Key 环境变量 | Colophon 仅本地 SQLite 写入、零 Minds；公开报告零消耗；只有服务端消费精确一次性确认后才允许 Broker 发起一次 Minds 调用 |
 | `apps/web/index.html` | Creator Colophon Page + Continuity Desk；Colophon 使用准备→精确展示→人工确认→执行，并把人工交接与 Provider unknown 边界持续显示 | 仅调用同源本地 API；复制 Capsule 由用户显式点击，Continuum 不自动发送 |
-| `apps/web/studio/index.html` → `js/main.js` | Studio 原生 ESM MUST-only 工作室：Today、Working、气闸、预检与双语主题壳；Memory 标签保留基础说明，J4 Memory/Result/Proof/Help/Toast 已按 10:30 Part M 截止回退；Console 仍是默认入口 | 同源本地 API；DEMO 为确定性零消耗，任何真实发送仍必须人工确认；真实浏览器渲染门禁未通过 |
+| `apps/web/studio/index.html` → `js/main.js` | Studio 原生 ESM 工作室（Phase E）：Today、Working、Memory（出处芯片、why-retained、项目/工作线筛选）、气闸、预检、Result/Credits（逐字 as-sent、五节点谱系）、Proof 抽屉、五问 Help、Toast、通知铃（默认关闭、权限门控、仅隐藏标签页且 settled/refused）与双语主题壳；Console 仍是默认入口（MD-1 待 Moon） | 同源本地 API；DEMO 为确定性零消耗，任何真实发送仍必须人工确认；取消气闸释放服务端挑战；真实浏览器渲染门禁于 Phase E 通过（J1–J11、64 格、axe 0，见 `docs/elevation-20260827/`） |
 | `apps/colophon-verifier/src/cli.ts` | 离线实验 Seal 验证进程；分离读取 Bundle、Trust Store 和可选 Non-equivocation input，输出 A/N/D/T、外部门与稳定退出码 | 无网络、无 SQLite 写入、无私钥；共享核心/T0，不是独立实现或生产批准 |
 | `apps/desktop/launcher-template.zsh` | 桌面启动器唯一事实源；构建时替换项目根占位符 | 生成 `Continuum.app`；运行期启动/停止本地 API 并打开浏览器 |
 | `apps/worker/src/bin.ts` → `main.ts` → `scanner.ts` | 常驻扫描进程（`corepack pnpm worker:start`）：环境配置失败关闭（含必填 Journal Anchor）、拒绝在非 READ_WRITE 上运行、首轮立即执行、确定性 pass、latch 停止、最小间隔、SIGTERM/SIGINT 优雅停机 | 仅经门写入（注意力发射）；无网络、不读 API Key |
