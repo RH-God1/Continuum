@@ -69,10 +69,10 @@ describe('Elevation browser QA evidence (docs/elevation-20260827/screens)', () =
     }
   });
 
-  it('passes every journey J1–J11 with the screenshots it names on disk', async () => {
+  it('passes every journey J1–J16 with the screenshots it names on disk', async () => {
     assert.deepEqual(
       ledger.journeys.map(({ id }) => id),
-      ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11'],
+      ['J1', 'J12', 'J13', 'J16', 'J2', 'J3', 'J4', 'J5', 'J6', 'J15', 'J14', 'J7', 'J8', 'J9', 'J10', 'J11'],
     );
     for (const journey of ledger.journeys) {
       assert.equal(journey.status, 'PASS', journey.id);

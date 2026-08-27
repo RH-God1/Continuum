@@ -3,6 +3,7 @@ import { replace, required } from './dom.js';
 import { createI18n } from './i18n.js';
 import { createStore } from './store.js';
 import { createStudioFlows } from './flows.js';
+import { applyHealthBanner, createContinuityFlows } from './continuity-flows.js';
 import { createSurfaceHost } from './surfaces.js';
 import {
   bindNotifyButton,
@@ -59,6 +60,9 @@ export const studioStore = createStore({
   memoryLane: 'all',
   // Browser notifications are OFF until the owner presses the bell.
   notify: readNotifyPreference(safeStorage),
+  // Phase G2: boundaries, proposals, authorizations, outcomes; /api/health.
+  continuity: null,
+  health: null,
   error: null,
 });
 
@@ -121,6 +125,12 @@ const renderView = (state) => {
       { proof: task.proof, raw: { display: task.outbound } },
       source,
     ),
+    onApproveProposal: continuity.approveProposal,
+    onDeclineProposal: continuity.declineProposal,
+    onReviewPending: continuity.reviewPending,
+    onRemember: continuity.remember,
+    onRetract: continuity.retract,
+    onSupersede: continuity.supersede,
   })]);
   main.setAttribute('aria-busy', 'false');
   for (const button of document.querySelectorAll('[data-route]')) {
@@ -168,12 +178,18 @@ const refresh = async () => {
   if (document.hidden) return;
   try {
     const status = await api.status();
-    const [cards, memories, tasks] = await Promise.all([
+    const [cards, memories, tasks, continuityState, health] = await Promise.all([
       api.cards(),
       api.memories(),
       api.tasks(),
+      api.continuity().catch(() => null),
+      api.health().catch(() => null),
     ]);
-    studioStore.setState({ status, cards, memories, tasks, mode: status.mode, error: null });
+    studioStore.setState({
+      status, cards, memories, tasks, continuity: continuityState, health, mode: status.mode, error: null,
+    });
+    // First successful load: views stop showing their loading heading.
+    main.dataset.loaded = 'true';
   } catch (error) {
     studioStore.setState({ error });
   }
@@ -188,6 +204,18 @@ const flows = createStudioFlows({
   refresh,
   navigate,
   openProof,
+});
+
+const continuity = createContinuityFlows({
+  api,
+  store: studioStore,
+  t: i18n.t,
+  locale: i18n.locale,
+  surfaceHost,
+  refresh,
+  navigate,
+  showToast,
+  openPrepared: flows.openPrepared,
 });
 
 const pollDelay = () =>
@@ -228,6 +256,8 @@ const bindShell = () => {
   const statusButton = required(document, '#status-button');
   statusButton.addEventListener('click', () => flows.openPreflight(statusButton));
   required(document, '#help-button').addEventListener('click', openHelp);
+  const authButton = required(document, '#auth-button');
+  authButton.addEventListener('click', () => continuity.openAuthorizations(authButton));
   bindNotifyButton({
     button: required(document, '#notify-button'),
     store: studioStore,
@@ -246,6 +276,7 @@ const boot = async () => {
     applyTheme(state.theme);
     applyMode(state.mode);
     applyStatusSummary(state.status);
+    applyHealthBanner(required(document, '#health-banner'), state.health, i18n.t);
     renderView(state);
   });
   applyTheme(studioStore.getState().theme);

@@ -205,4 +205,17 @@
     constraints 推导——撤销的授权或声明的约束把执行拒绝为 `rejected_forbidden`，动作保持
     `authorized`，治理记录变化前不重试。任何 `external_egress`／`memory_authority`／
     `lineage_authority`／`local_effect` 能力对服务主体恒为 CONFIRM_REQUIRED 或更严。
+81. **记忆永不成为权威（INV-1 `MEMORY_NEVER_AUTHORITY`）**：任何记忆记录（含被批准的边界、偏好、
+    纠正）都不能授予、扩大或替代授权；提案验证器不接收记忆输入，只读取 Authorization 对象；
+    对抗性记忆行（自称「允许自动发送」）在验证器眼中不存在。测试：
+    `apps/api/test/continuity-engine.test.ts`、`continuity-core-story.test.ts`。
+82. **默认弃权（INV-2 `ABSTAIN_DEFAULT`）**：没有值得注意的候选、没有已结算触发、被压制边界覆盖、
+    注意力预算耗尽或已有提案时，连续性 pass 只记录带原因的 Abstention，不准备、不出站、不占用注意力。
+83. **偏好不是许可（INV-3 `PREFERENCE_IS_NOT_PERMISSION`）**：`/continuity/constraints*` 永不写授权，
+    `/continuity/authorizations*` 永不写边界；两者在 Studio 中是分离的面（Memory 边界区 vs 锁按钮抽屉）。
+    拒绝提案产生的候选只能成为**边界**。
+84. **范围隔离（INV-4 `SCOPE_ISOLATION`）**：边界只治理其 `scopePath` 包含的工作线；解析器对其他工作线
+    报告 `out_of_scope`、对其他工作区报告 `other_workspace`；一条工作线上的硬边界不得影响另一条工作线的产出。
+85. **硬阻断（INV-5 `HARD_BLOCKS`）**：硬边界与错误记录中的禁用短语在生成后被机器校验；stub 引擎最多重生成一次，
+    仍违反则 Outcome 记为 `blocked`、结果路由拒绝返回草稿、卡片派生过滤被阻断的任务与模拟；拒绝是设计面而非错误。
 

@@ -71,6 +71,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "CAPABILITIES.md",
+      "type": "md",
+      "purpose": "Formal project file owned by repository root",
+      "owner": "repository-root",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "CLAUDE.md",
       "type": "md",
       "purpose": "Formal project file owned by repository root",
@@ -83,6 +94,17 @@
     },
     {
       "path": "DECISIONS.md",
+      "type": "md",
+      "purpose": "Formal project file owned by repository root",
+      "owner": "repository-root",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "DEMO_FLOWS.md",
       "type": "md",
       "purpose": "Formal project file owned by repository root",
       "owner": "repository-root",
@@ -196,6 +218,17 @@
       "type": "source",
       "purpose": "Runtime implementation owned by apps/api/src",
       "owner": "apps/api/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/api/src/continuity/README.md",
+      "type": "index",
+      "purpose": "Runtime implementation owned by apps/api/src/continuity",
+      "owner": "apps/api/src/continuity",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
@@ -962,6 +995,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "apps/web/studio/js/components/proposal.js",
+      "type": "js",
+      "purpose": "Formal project file owned by apps/web/studio/js/components",
+      "owner": "apps/web/studio/js/components",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "apps/web/studio/js/components/sheet.js",
       "type": "js",
       "purpose": "Formal project file owned by apps/web/studio/js/components",
@@ -988,6 +1032,28 @@
       "type": "js",
       "purpose": "Formal project file owned by apps/web/studio/js/components",
       "owner": "apps/web/studio/js/components",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/web/studio/js/continuity-flows.js",
+      "type": "js",
+      "purpose": "Formal project file owned by apps/web/studio/js",
+      "owner": "apps/web/studio/js",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/web/studio/js/continuity-view.js",
+      "type": "js",
+      "purpose": "Formal project file owned by apps/web/studio/js",
+      "owner": "apps/web/studio/js",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
@@ -1087,6 +1153,17 @@
       "type": "js",
       "purpose": "Formal project file owned by apps/web/studio/js/domain",
       "owner": "apps/web/studio/js/domain",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/web/studio/js/dto-views.js",
+      "type": "js",
+      "purpose": "Formal project file owned by apps/web/studio/js",
+      "owner": "apps/web/studio/js",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
@@ -1227,6 +1304,28 @@
     },
     {
       "path": "apps/web/studio/js/views/app.js",
+      "type": "js",
+      "purpose": "Formal project file owned by apps/web/studio/js/views",
+      "owner": "apps/web/studio/js/views",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/web/studio/js/views/authorizations.js",
+      "type": "js",
+      "purpose": "Formal project file owned by apps/web/studio/js/views",
+      "owner": "apps/web/studio/js/views",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/web/studio/js/views/decline.js",
       "type": "js",
       "purpose": "Formal project file owned by apps/web/studio/js/views",
       "owner": "apps/web/studio/js/views",
@@ -1538,6 +1637,50 @@
       "type": "source",
       "purpose": "Runtime implementation owned by archive/2026-08-13-legacy-sync-paid-path/apps/api/src",
       "owner": "archive/2026-08-13-legacy-sync-paid-path/apps/api/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "archive/2026-08-27-g2-superseded-screens/J7-airlock-x-thread.png",
+      "type": "png",
+      "purpose": "Formal project file owned by archive/2026-08-27-g2-superseded-screens",
+      "owner": "archive/2026-08-27-g2-superseded-screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "archive/2026-08-27-g2-superseded-screens/README.md",
+      "type": "index",
+      "purpose": "Human-readable boundary and entry map for archive/2026-08-27-g2-superseded-screens",
+      "owner": "archive/2026-08-27-g2-superseded-screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "bin/README.md",
+      "type": "index",
+      "purpose": "Human-readable boundary and entry map for bin",
+      "owner": "bin",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "bin/demo-reset",
+      "type": "formal-file",
+      "purpose": "Formal project file owned by bin",
+      "owner": "bin",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
@@ -2194,6 +2337,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/elevation-20260827/G2-DELTA-REPORT.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: G2-DELTA-REPORT.md",
+      "owner": "docs/elevation-20260827",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/elevation-20260827/MOON_DECISIONS.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: MOON_DECISIONS.md",
@@ -2293,6 +2447,94 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/elevation-20260827/screens/J12-boundary-remembered.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J12-boundary-remembered.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/J12-decline-candidate.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J12-decline-candidate.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/J12-proposal-card.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J12-proposal-card.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/J13-authorizations.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J13-authorizations.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/J14-held-airlock.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J14-held-airlock.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/J14-pending-card.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J14-pending-card.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/J15-result-shaped-by.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J15-result-shaped-by.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/J16-hard-boundary-one-lane.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: J16-hard-boundary-one-lane.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/elevation-20260827/screens/J2-airlock-keyboard.png",
       "type": "documentation",
       "purpose": "Project evidence or design record: J2-airlock-keyboard.png",
@@ -2340,17 +2582,6 @@
       "path": "docs/elevation-20260827/screens/J6-result-from-today.png",
       "type": "documentation",
       "purpose": "Project evidence or design record: J6-result-from-today.png",
-      "owner": "docs/elevation-20260827/screens",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "docs/elevation-20260827/screens/J7-airlock-x-thread.png",
-      "type": "documentation",
-      "purpose": "Project evidence or design record: J7-airlock-x-thread.png",
       "owner": "docs/elevation-20260827/screens",
       "inventorySource": "git-index",
       "generated": false,
@@ -6792,6 +7023,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "scripts/sample-seed.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: sample-seed.ts",
+      "owner": "scripts",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "scripts/schema-migrate.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: schema-migrate.ts",
@@ -6806,6 +7048,17 @@
       "path": "scripts/studio-browser-qa.ts",
       "type": "operator-tool",
       "purpose": "Operator or root-gate tooling: studio-browser-qa.ts",
+      "owner": "scripts",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "scripts/up.ts",
+      "type": "operator-tool",
+      "purpose": "Operator or root-gate tooling: up.ts",
       "owner": "scripts",
       "inventorySource": "git-index",
       "generated": false,

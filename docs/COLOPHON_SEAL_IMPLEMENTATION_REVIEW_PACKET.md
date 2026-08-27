@@ -1,16 +1,17 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.23-experimental`
+> packet_version: `0.2.24-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-27T11:29:57+00:00`
-> refrozen_by_task: `PHASE-G2-20260827`（G2 行为连续性核心接线 + MD-1(b) + P0；不触及 Seal 本体）
+> refrozen_at: `2026-08-27T12:18:20+00:00`
+> refrozen_by_task: `PHASE-G2-20260827`（G2 门禁缺陷修复：`scripts/check.ts` 补回 `mkdirSync` 导入；不触及 Seal 本体）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> 0.2.24 重冻结（2026-08-27，Phase G2 修复）：在 0.2.23 之上恰好一个钉定集成文件变更。`scripts/check.ts`：0.2.23 引入的 P0 预建 `.agent-tmp` 任务父目录代码引用了未导入的 `mkdirSync`，使根门禁在启动时以 `ReferenceError` 失败关闭（提交 `3a80e79`/`68ab614` 之后的门禁从未真正运行——本次 `corepack pnpm check` 首次暴露）；本次只补回 `node:fs` 导入（`a61f715d…` → `88a09624…`），不改任何检查语义。其余十个钉定文件字节不变。`independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
 > 0.2.23 重冻结（2026-08-27，Phase G2）：在 0.2.22 之上恰好三个钉定集成文件变更。`apps/api/src/server.ts`：MD-1(b)（`/` 302 至 `/studio/#today`，Console 保持 `/index.html`）；G2 连续性层接线（附属只追加 `continuum-continuity.sqlite`、prepare 时解析并记录约束治理集、egress 候选返回 `governing`、结算后 Outcome/Proposal/Abstention pass、`/continuity` 路由经 loopback 使用既有门禁路由、被阻断 Outcome 的 result 拒绝与派生过滤、follow-up pass 仅对持有有效 Authorization 的 lane 触发、`/api/health` 增 `state/queues/lastRestartAt`）；`apps/api/src/main.ts` 只读取 `CONTINUUM_CONTINUITY_STORE_PATH`；`scripts/check.ts` 只在残留快照前预建 `.agent-tmp` 任务父目录（P0，检测不变）。权威 schema v14、Anchor、alias、单次发送语义逐字节未变；Seal 本体与验证器相对 `pre-elevation` 逐字节未变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`。
 > 0.2.22 重冻结（2026-08-27，Phase E E2.3）：在 0.2.21 之上恰好两个钉定集成文件变更。`apps/api/src/server.ts` 只增加可选的确认挑战日志（`confirmationChallengeJournalPath`：独立 SQLite 文件、单表只追加、0600；未配置时行为与 0.2.21 完全相同）并让确认服务与注入时钟共用同一时间源（生产默认仍为墙钟）；`apps/api/src/main.ts` 只读取 `CONTINUUM_CHALLENGE_JOURNAL_PATH`（默认为权威数据库同目录 `continuum-challenges.sqlite`，`off` 关闭）。权威数据库 schema（v14）与 Anchor 语义逐字节未变；Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-elevation` 逐字节未变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
 > 0.2.21 重冻结（2026-08-27，Phase E E1.3）：在 0.2.20 之上恰好三个钉定集成文件变更。`apps/api/src/server.ts` 只增加 `GET /api/health`（四字段、只读、不唤醒 Runner）、任务投影游标分页（`task-projection-paging.ts`，派生不再止于最新 100 条）与 `followUpScanScope` 特性开关（默认 `default_workspace`，行为不变）；`apps/api/src/main.ts` 只读取 `CONTINUUM_FOLLOWUP_SCAN_SCOPE`（非法值拒绝启动）；`packages/storage-sqlite/src/store.ts` 只新增只读 `listBoundWorkspaceIds()`，无 schema 变更。Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-elevation` 逐字节未变；Seal 步骤、工件合同、Gate/Anchor 语义均未改变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
@@ -443,7 +444,7 @@ ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/stora
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
 51167e8179133166e370523535b716baf868f8423a1468badeb46e3cd027799d  pnpm-lock.yaml
 d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace.yaml
-a61f715dd4645795832a2668dc954909e4af99d9519fa352b8e338d68b993c85  scripts/check.ts
+88a09624b4ac762822893ab7c8a41b2d49941be02b42b2f8829719a06843745a  scripts/check.ts
 43f8a94d57c0414a80725d333e749a7752e011dcd6abe13e15eaa00c6727524b  scripts/verify-project-structure.ts
 eed9715a7d9e91773b900215c4d30404aac10c51584756bc5499424b50207548  tests/colophon-seal-implementation-review.test.ts
 92047a62391e03958979ebb40f89d882f87bef63caa1dae4fc2bb57f6204c31f  tests/colophon-seal-spec.test.ts

@@ -940,3 +940,18 @@
      前缀的解析结果与原路径不相等。这是自检对自身路径的保守判定（信任应用路径必须无符号链接），不是产品缺陷；评委路径的修正是
      文档级的：`README.md` 与 `README_SUBMISSION.md` 要求克隆到主目录之下。代码层面的放宽（对 `/private` 前缀做等价比较）会触碰
      Keychain ACL 的信任边界，留待赛后（不在 Phase F 的 docs-only 修正范围内）。
+
+179. **Phase G2 明确未做（2026-08-27，按所有者指令 DEFERRED，不得尝试）。** 搜索；配置文件加载器；多进程运行时；
+     接真实 Mind 的提案器（当前提案器是对已结算 Outcome 的确定性 stub：`apps/api/src/continuity/engine.ts`）；MD-6 扫描默认值；
+     通知中心；命令面板；任何 MP4／录制／旁白（所有者工作）。这些项在评委文本中只作为「建议，未裁决」出现。
+180. **Sample 工作区是 stub 通道上的标注样例，不是真实使用证据。** `corepack pnpm up` 播种的每一行都带
+     `seeder:continuum.sample.v1` 出处、UI 与 `/api/status.workspaceLabel` 标注 SAMPLE、可撤回；其结算走进程内确定性引擎
+     （零消耗），因此「纠正改变下一次产出」的可见后果（`遵循纠正：…` 行、`shaped by #1` 芯片）证明的是治理与出处链路，
+     不是真实模型对边界的服从。真实工作区保持真正零态（无样例行）。
+181. **`preparation` 域适配器抛错时，standing 动作结算为 `completion_unknown`，卡片停留在「preparing」。** G2 浏览器彩排
+     （2026-08-27）中，newsletter 通道在获得 prepare 类授权后被自动提案、批准并到期执行，但适配器在准备阶段抛出
+     `PREPARATION_VALIDATORS_FAILED: platform.supported`（当时 newsletter 尚无确定性平台合同），门把它记为
+     `completion_unknown`（外部效果域的保守语义），后续投影把该通道显示为 `preparing` 而不是 `failed`，也不重试。
+     直接原因已修（`packages/controller` 新增 `newsletter_post` 合同与 4 条验证行，见 `platform-validators.test.ts`）；
+     门语义未改：进程内零消耗的 preparation 域本可安全地记为 `settled_failed` 并可见重试，留待赛后（不在 G2 范围）。
+

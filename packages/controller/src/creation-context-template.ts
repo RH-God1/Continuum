@@ -78,6 +78,21 @@ const PLATFORM_CONTRACTS: ReadonlyMap<string, CreationPlatformContract> =
         tone: 'crisp and direct; no clickbait, no artificial cliffhangers',
       }),
     ],
+    [
+      // Phase G2: the third repurposing lane the Sample chain lands on.
+      'newsletter_post',
+      Object.freeze({
+        platform: 'newsletter_post',
+        form: 'one newsletter paragraph',
+        lengthGuidance: 'about 300 characters; one paragraph, no headings',
+        structure: Object.freeze([
+          'open with the single strongest concrete fact',
+          'one paragraph, one through-line',
+          'end with one verifiable fact the reader can check',
+        ]),
+        tone: 'calm and specific; no hype, no exclamation stacks',
+      }),
+    ],
   ]);
 
 /** `…/tasks/<platform>` → `<platform>`; anything else → null. */

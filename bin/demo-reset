@@ -1,0 +1,54 @@
+#!/bin/zsh
+# bin/demo-reset — return the SAMPLE lane to its pre-flow state (Phase G2 · H3).
+#
+# Idempotent and non-destructive:
+#   1. stops the lane that answers on 127.0.0.1:${CONTINUUM_UP_PORT:-8899}
+#      only if it is our dev instance (`scripts/dev-instance-main.ts`);
+#   2. renames `data/dev/up` aside (`data/dev/up.previous-<stamp>`) — never deletes;
+#   3. re-runs `corepack pnpm up --no-open`, which rebuilds nothing when
+#      `apps/api/dist` exists, boots a fresh lane and re-seeds Sample.
+# The installed instance on 8787 is never touched. Zero spend by construction.
+set -u
+ROOT="${0:A:h:h}"
+PORT="${CONTINUUM_UP_PORT:-8899}"
+cd "$ROOT" || exit 1
+
+pids=$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null || true)
+if [[ -n "$pids" ]]; then
+  for pid in ${(f)pids}; do
+    if ps -o command= -p "$pid" | grep -q 'scripts/dev-instance-main.ts'; then
+      kill -TERM "$pid" && echo "{\"outcome\":\"demo_reset_lane_stopped\",\"pid\":$pid}"
+    else
+      echo "{\"outcome\":\"demo_reset_refused\",\"reason\":\"port $PORT is held by a process that is not the dev instance\",\"pid\":$pid}"
+      exit 2
+    fi
+  done
+  for _ in {1..40}; do
+    lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t >/dev/null 2>&1 || break
+    sleep 0.25
+  done
+fi
+
+if [[ -d data/dev/up ]]; then
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  mv data/dev/up "data/dev/up.previous-$stamp"
+  echo "{\"outcome\":\"demo_reset_previous_lane_set_aside\",\"aside\":\"data/dev/up.previous-$stamp\"}"
+fi
+
+if [[ "${1:-}" == "--stop-only" ]]; then
+  echo '{"outcome":"demo_reset_stopped_only"}'
+  exit 0
+fi
+
+# Restart detached so the reset returns; the lane logs to data/dev/up.log.
+mkdir -p data/dev
+nohup node scripts/up.ts --no-open > data/dev/up.log 2>&1 &
+for _ in {1..240}; do
+  if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && grep -q 'up_ready' data/dev/up.log 2>/dev/null; then
+    echo "{\"outcome\":\"demo_reset_ready\",\"studio\":\"http://127.0.0.1:$PORT/\",\"log\":\"data/dev/up.log\"}"
+    exit 0
+  fi
+  sleep 0.5
+done
+echo '{"outcome":"demo_reset_timeout","log":"data/dev/up.log"}'
+exit 1

@@ -14,6 +14,9 @@ export const renderAppView = (options) => {
       onContinue: options.onContinue,
       onRefresh: options.onRefresh,
       onHelp: options.onHelp,
+      onApproveProposal: options.onApproveProposal,
+      onDeclineProposal: options.onDeclineProposal,
+      onReviewPending: options.onReviewPending,
     });
   }
   if (state.route === 'working') {
@@ -36,6 +39,9 @@ export const renderAppView = (options) => {
       onProof: options.onProof,
       onRefresh: options.onRefresh,
       onHelp: options.onHelp,
+      onRemember: options.onRemember,
+      onRetract: options.onRetract,
+      onSupersede: options.onSupersede,
     });
   }
   return el('section', { 'aria-labelledby': 'view-title' }, [

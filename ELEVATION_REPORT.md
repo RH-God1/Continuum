@@ -8,6 +8,10 @@
 > completion status (protocol §31): **`PARTIALLY_COMPLETED`** — E1 and E2.3 landed with tests + real screenshots; E2.1 is blocked on Moon's design ruling by Moon's own order; E2.2 was not started (cut for time, disclosed); Scene 4 therefore does not exist.
 > rails (D-019..D-022 as restated): **held** — no paid call; cap untouched; installed API never started or stopped (0 listeners on 8787 throughout); dev lane `127.0.0.1:8899` stub-only (`studioMode: demo`, `zeroSpend: true`); alias construction, one-send/GET-only recovery, ledger schemas (v14 byte-identical) and the cap default untouched; `BACKUP_MANIFEST.md` index blob `974930dc5b598ed64c12670d9a6f77db16ced453` unchanged and never part of any commit.
 
+## 0. Phase G2 addendum (2026-08-27, evening) — pointer
+
+The behavioural-continuity core (Constraint → Proposal → Authorization → Outcome; INV-1…INV-5; `pnpm up`; MD-1(b); Today attention budget; bilingual parity; `/api/health` state) landed after this report's 17:00 cut. Its delta is reported in the fixed schema at [`docs/elevation-20260827/G2-DELTA-REPORT.md`](docs/elevation-20260827/G2-DELTA-REPORT.md); the judge-facing summaries are [`CAPABILITIES.md`](CAPABILITIES.md) and [`DEMO_FLOWS.md`](DEMO_FLOWS.md). Everything below is unchanged Phase E/F history.
+
 ## 1. Before / after
 
 | | before (`pre-elevation`, noon receipt) | after (`037c464`) |

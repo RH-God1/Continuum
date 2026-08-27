@@ -237,6 +237,17 @@ Policy 现在读取存储事实：`PolicyDecision.policyContext` 绑定当轮约
 
 `preparation` 是唯一允许服务主体自主执行的非模拟效果域（不变量 80）；`action.request` 仍是人类专属。
 
+### 3.7 行为连续性核心（Phase G2，2026-08-27）
+
+「结果 → 记忆变化 → 行为改变 → 可解释的后果」由四个对象承载，全部落在 `apps/api/src/continuity/`，不改权威 schema、不改 Runner：
+
+- **Constraint（边界）**＝一条经人工批准的记忆记录（硬：`constraint`／`mistake`；软：`preference`；范围＝`scopePath`；有效期＝`validUntil`；替换＝`supersedes`／`supersededBy`）加 sidecar 出处元数据（来源、纠正序号）。纯解析器 `resolver.ts` 在每次 prepare 时给出治理集（applied／suppressed 及原因），并经 egress 候选的 `governing` 字段交给 Studio，只绑定被应用的边界。
+- **Outcome（结果）**：任务结算后由连续性 pass 生成；硬边界的禁用短语在生成后被机器校验（INV-5）：stub 引擎最多重生成一次，仍违反则 `blocked`——结果路由拒绝返回草稿，卡片派生过滤被阻断的任务与模拟。正常结果携带「由哪条边界塑形」的出处（D5 芯片）。
+- **Proposal（提案）**：从已结算 Outcome 出发，对下游工作线提出「为什么是它／为什么是现在／依赖什么／值得注意的原因／成本（0 消耗、1 注意力项）」；默认弃权（INV-2）并记录 Abstention 原因。验证器**没有记忆参数**（INV-1）：只有 Authorization 对象能让提案自动批准。拒绝提案可附理由 → 候选**边界**（永不成为许可，INV-3）→ 一次确认写入 → 后续 pass 对该工作线弃权（`suppressing_constraint`）。
+- **Authorization（授权）**：范围、类（prepare／send）、有效期、每日上限、即时撤销；`prepare` 类授权在 W4 通道上落地为该工作线的 standing `action.request` 与服务主体的 DelegationGrant，后续准备 pass 只对存在有效 G2 授权的工作线运行——撤销即停。`send` 类只登记，永不自动批准。
+
+存储：追加式 sidecar SQLite（`continuum-continuity.sqlite`，0600，`CONTINUUM_CONTINUITY_STORE_PATH`），表 `constraint_meta / outcomes / resolutions / proposal_events / abstentions / authorization_events`。API：`GET /continuity`（快照含每条工作线的解析结果）、`/continuity/constraints*`、`/continuity/proposals/:id/{approve,decline}`、`/continuity/authorizations*`；`/api/health` 增加 `state / queues / lastRestartAt`。Studio：Today 注意力预算 3、待确认折成一张卡、提案卡；Memory 边界区；结果出处芯片与阻断拒绝面；授权抽屉（锁按钮）。不变量 INV-1…INV-5 见 `docs/INVARIANTS.md` 81–85；可执行彩排 `apps/api/test/continuity-core-story.test.ts`（含 SIGTERM 重启）。
+
 ## 4. Principal Gate
 
 Gate 的三个阶段具有独立且相互绑定的摘要：

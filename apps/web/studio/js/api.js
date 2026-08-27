@@ -1,103 +1,8 @@
+import { continuityView } from './continuity-view.js';
+import { cardView, memoryView, taskView } from './dto-views.js';
 import { proofValue, redactText, redactValue } from './redact.js';
 
 const jsonHeaders = Object.freeze({ 'content-type': 'application/json' });
-
-/** @param {unknown} scopePath */
-const scopeSegments = (scopePath) =>
-  String(scopePath ?? '').split('/').filter(Boolean);
-
-/**
- * A lane is the task segment under `tasks/`; a memory declared at project
- * scope has no lane and is shown as project-wide rather than as a fake lane.
- * @param {unknown} scopePath
- */
-const scopeLane = (scopePath) => {
-  const segments = scopeSegments(scopePath);
-  const index = segments.indexOf('tasks');
-  return index === -1 ? '' : segments[index + 1] ?? '';
-};
-
-const cardView = (card, ref) => {
-  const refusal = card.followUp?.status === 'refused' ? card.followUp.refusal : null;
-  return Object.freeze({
-    ref,
-    key: proofValue(card.memoryId),
-    title: redactText(card.title),
-    platform: redactText(card.platform),
-    state: refusal === null ? String(card.state) : 'refused',
-    predecessor: card.dependsOnPlatform
-      ? redactText(card.dependsOnPlatform)
-      : null,
-    settledAt: card.settlement?.settledAt ?? null,
-    advancedAt: card.advancedBy?.settledAt ?? null,
-    refusal: refusal === null ? null : Object.freeze({
-      reasonKey: 'refusal.declaredBoundary',
-      proof: Object.freeze({
-        receipt: proofValue(refusal.proposalId ?? ''),
-        journal: proofValue(''),
-        anchor: proofValue(''),
-        raw: proofValue(refusal.proposalId ?? ''),
-      }),
-      raw: Object.freeze({ display: redactValue(refusal) }),
-    }),
-    task: card.latestTask
-      ? Object.freeze({
-          key: proofValue(card.latestTask.actionId),
-          state: String(card.latestTask.actionState),
-        })
-      : null,
-  });
-};
-
-const memoryView = (memory, ref) => Object.freeze({
-  ref,
-  key: proofValue(memory.memoryId),
-  statement: redactText(memory.canonicalClaim),
-  subject: redactText(memory.subject),
-  type: redactText(memory.type),
-  status: String(memory.status),
-  scope: redactText(memory.scopePath),
-  when: memory.updatedAt ?? memory.createdAt,
-  sources: Array.isArray(memory.evidenceSourceIds)
-    ? memory.evidenceSourceIds.map(proofValue)
-    : [],
-  whyKey: memory.epistemicMode === 'human_approved'
-    ? 'memory.whyHumanApproved'
-    : 'memory.whyApproved',
-  kind: redactText(memory.type),
-  version: Number(memory.version ?? 1),
-  since: memory.validFrom ?? memory.createdAt,
-  project: redactText(scopeSegments(memory.scopePath)[1] ?? ''),
-  lane: redactText(scopeLane(memory.scopePath)),
-  proof: Object.freeze({
-    receipt: proofValue(Object.values(memory.reviewContextSha256 ?? {})[0] ?? ''),
-    journal: proofValue(memory.evidenceSourceIds?.[0] ?? ''),
-    anchor: proofValue(''),
-    raw: proofValue(memory.memoryId),
-  }),
-});
-
-const taskView = (task, ref) => Object.freeze({
-  ref,
-  key: proofValue(task.actionId ?? task.preparation?.actionId ?? ''),
-  state: String(task.actionState ?? task.state ?? 'unknown'),
-  variant: redactText(task.taskVariant ?? task.preparation?.taskVariant ?? ''),
-  confirmedAt: task.preparation?.confirmedAt ?? task.confirmedAt ?? null,
-  latestAt: task.latestAudit?.occurredAt ?? task.confirmedAt ?? null,
-  recovered: task.latestAudit?.reconciled === true,
-  resultAvailable: task.resultRef !== null && task.resultRef !== undefined,
-  outbound: redactValue(
-    task.preparation?.canonicalProviderRequest?.privateInput ?? {},
-  ),
-  proof: Object.freeze({
-    receipt: proofValue(task.preparation?.renderedManifestSha256 ?? ''),
-    journal: proofValue(
-      task.latestAudit?.replySha256 ?? task.latestAudit?.requestSha256 ?? '',
-    ),
-    anchor: proofValue(task.preparation?.authorityHead?.lastEventHash ?? ''),
-    raw: proofValue(task.actionId ?? task.preparation?.actionId ?? ''),
-  }),
-});
 
 /** @param {{baseUrl?: string, fetcher?: typeof fetch}} options */
 export const createApi = (options = {}) => {
@@ -146,6 +51,9 @@ export const createApi = (options = {}) => {
         capOk: preflight.paidAttemptCap === true,
         cap: preflight.paidAttemptCapValue ?? 0,
         modeOk: preflight.mode === true,
+        workspaceLabel: redactText(dto.workspaceLabel ?? ''),
+        continuity: dto.continuity === true,
+        health: null,
       });
     },
     cards: async () => {
@@ -198,9 +106,25 @@ export const createApi = (options = {}) => {
       const dto = await request(workspacePath(
         `/minds-tasks/${encodeURIComponent(actionId)}/result`,
       ));
+      if (dto.blocked === true) {
+        return Object.freeze({
+          blocked: true,
+          reason: redactText(dto.reason ?? ''),
+          violations: Object.freeze((dto.outcome?.violations ?? []).map((v) => Object.freeze({ key: proofValue(v.memoryId), phrase: redactText(v.phrase), where: redactText(v.where) }))),
+          regenerated: Number(dto.outcome?.regenerated ?? 0),
+          draft: Object.freeze({ title: '', description: '' }),
+          memories: Object.freeze([]),
+          when: dto.outcome?.settledAt ?? null,
+          outbound: redactValue(task.preparation?.canonicalProviderRequest?.privateInput ?? {}),
+          proof: taskView(task, ref).proof,
+          raw: redactValue(dto.outcome ?? {}),
+          shapedBy: Object.freeze([]),
+        });
+      }
       const record = dto.result ?? {};
       const draft = record.result?.concepts?.[0] ?? {};
       return Object.freeze({
+        blocked: false,
         draft: Object.freeze({
           title: redactText(draft.title ?? ''),
           description: redactText(draft.description ?? ''),
@@ -223,13 +147,20 @@ export const createApi = (options = {}) => {
       const binding = ({ memoryId, version, scopePath, recordSha256, utf8Bytes }) =>
         ({ memoryId, version, scopePath, recordSha256, utf8Bytes });
       const byMemoryId = (left, right) => left.memoryId.localeCompare(right.memoryId);
+      // D2: the server names the governing constraint set; suppressed
+      // constraint-class candidates are left out of the manifest (shown in Proof).
+      const applied = new Set(candidates.governing?.applied ?? []);
+      const governs = (entry) =>
+        !['constraint', 'preference', 'mistake'].includes(String(entry.type)) ||
+        candidates.governing === undefined ||
+        applied.has(entry.memoryId);
       const body = {
         taskVariant: 'creation.continue_work',
         requestId: `req_${crypto.randomUUID()}`,
         brief: card.title,
         scopePath: card.scopePath,
-        selectedExactBindings: (candidates.exact ?? []).map(binding).sort(byMemoryId),
-        selectedParentBindings: (candidates.parents ?? []).map(binding).sort(byMemoryId),
+        selectedExactBindings: (candidates.exact ?? []).filter(governs).map(binding).sort(byMemoryId),
+        selectedParentBindings: (candidates.parents ?? []).filter(governs).map(binding).sort(byMemoryId),
       };
       const dto = await request(workspacePath('/minds-tasks/prepare'), {
         method: 'POST',
@@ -250,6 +181,11 @@ export const createApi = (options = {}) => {
           })),
         ),
         platform: redactText(preview?.disclosure?.platform ?? body.platform ?? ''),
+        suppressed: Object.freeze((candidates.governing?.suppressed ?? []).map((entry) => Object.freeze({
+          key: proofValue(entry.memoryId),
+          reason: String(entry.reason),
+          detail: redactText(entry.detail),
+        }))),
         proof: Object.freeze({
           receipt: proofValue(dto.renderedManifestSha256 ?? ''),
           journal: proofValue(dto.payloadSha256 ?? ''),
@@ -258,6 +194,19 @@ export const createApi = (options = {}) => {
         }),
         raw: Object.freeze({ display: redactValue(preview?.disclosure ?? {}) }),
       });
+    },
+    /** Phase G2: the four objects for Today / Memory / Proof (display-redacted). */
+    continuity: async () => continuityView(await request(workspacePath('/continuity'))),
+    remember: (body) => request(workspacePath('/continuity/constraints'), { method: 'POST', body: JSON.stringify(body) }),
+    retractConstraint: (id) => request(workspacePath(`/continuity/constraints/${encodeURIComponent(id)}/retract`), { method: 'POST', body: '{}' }),
+    supersedeConstraint: (id, body) => request(workspacePath(`/continuity/constraints/${encodeURIComponent(id)}/supersede`), { method: 'POST', body: JSON.stringify(body) }),
+    declineProposal: (id, reason) => request(workspacePath(`/continuity/proposals/${encodeURIComponent(id)}/decline`), { method: 'POST', body: JSON.stringify(reason ? { reason } : {}) }),
+    approveProposal: (id) => request(workspacePath(`/continuity/proposals/${encodeURIComponent(id)}/approve`), { method: 'POST', body: '{}' }),
+    grantAuthorization: (body) => request(workspacePath('/continuity/authorizations'), { method: 'POST', body: JSON.stringify(body) }),
+    revokeAuthorization: (id) => request(workspacePath(`/continuity/authorizations/${encodeURIComponent(id)}/revoke`), { method: 'POST', body: '{}' }),
+    health: async () => {
+      const dto = await request('/api/health');
+      return Object.freeze({ state: String(dto.state ?? 'ok'), ready: dto.ready === true, pendingConfirms: Number(dto.pendingConfirms ?? 0), pendingProposals: Number(dto.queues?.pendingProposals ?? 0), lastRestartAt: dto.lastRestartAt ?? null });
     },
     /**
      * Cancelling the airlock releases the server's live challenge so repeated
@@ -272,6 +221,26 @@ export const createApi = (options = {}) => {
         body: JSON.stringify({ requestId: dto.requestId }),
       });
       return Object.freeze({ disposition: String(result.disposition ?? 'not_live') });
+    },
+    /** An autonomously prepared follow-up: fetch its live challenge and present it in the same airlock. */
+    preparedChallenge: async (ref) => {
+      const card = cardsByRef.get(ref);
+      if (card === undefined || !card.followUp?.prepared?.prepareRequestId) throw new Error('Studio prepared challenge is unavailable.');
+      const dto = await request(workspacePath(`/minds-tasks/prepared?requestId=${encodeURIComponent(card.followUp.prepared.prepareRequestId)}`));
+      const preparationRef = `preparation-${String(nextPreparation)}`;
+      nextPreparation += 1;
+      preparations.set(preparationRef, dto);
+      const preview = dto.presentation?.preparationPreview ?? dto.presentation;
+      return Object.freeze({
+        ref: preparationRef,
+        outbound: redactValue(preview?.disclosure ?? {}),
+        validators: Object.freeze((preview?.validators ?? []).map((entry) => Object.freeze({ id: String(entry.id), ok: entry.ok === true, detail: redactText(entry.detail) }))),
+        platform: redactText(preview?.disclosure?.platform ?? ''),
+        suppressed: Object.freeze([]),
+        autonomous: true,
+        proof: Object.freeze({ receipt: proofValue(dto.renderedManifestSha256 ?? ''), journal: proofValue(dto.payloadSha256 ?? ''), anchor: proofValue(dto.authorityHead?.lastEventHash ?? ''), raw: proofValue(dto.requestId ?? '') }),
+        raw: Object.freeze({ display: redactValue(preview?.disclosure ?? {}) }),
+      });
     },
     confirm: async (ref) => {
       const dto = preparations.get(ref);

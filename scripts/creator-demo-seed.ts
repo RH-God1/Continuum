@@ -29,6 +29,10 @@ const port = Number(
   process.argv[process.argv.indexOf('--port') + 1] ?? '8788',
 );
 const WITH_FOLLOWUPS = process.argv.includes('--with-followups');
+// Phase G2: seeder provenance for every reviewed row (`pnpm up` passes `seeder:continuum.sample.v1`).
+const RATIONALE = process.argv.includes('--rationale')
+  ? (process.argv[process.argv.indexOf('--rationale') + 1] ?? 'creator-demo seed')
+  : 'creator-demo seed';
 const OPERATOR_ID = 'usr_00000000-0000-4000-8000-00000000d002';
 const FOLLOWUP_PREPARER_ID = 'svc_00000000-0000-4000-8000-000000000102';
 const FOLLOWUP_CAPABILITY = 'creation.followup.prepare';
@@ -239,7 +243,16 @@ const main = async (): Promise<void> => {
       .map((memory) => memory.subject),
   );
   const seeded: string[] = [];
-  const plan = WITH_FOLLOWUPS ? [...SEEDS, ...FOLLOWUP_SEEDS] : SEEDS;
+  // Phase G2 · A1: the Sample lane needs the third lane (newsletter, after X) so
+  // an approved proposal has somewhere to go — but NOT the standing follow-up
+  // authorizations or the newsletter refusal; those are the owner's choices in
+  // the product (AU2 grants, Memory boundaries).
+  const WITH_NEWSLETTER_LANE = process.argv.includes('--with-newsletter-lane');
+  const plan = WITH_FOLLOWUPS
+    ? [...SEEDS, ...FOLLOWUP_SEEDS]
+    : WITH_NEWSLETTER_LANE
+      ? [...SEEDS, ...FOLLOWUP_SEEDS.filter((seed) => seed.subject.startsWith('open-task:newsletter_post'))]
+      : SEEDS;
   for (const seed of plan) {
     if (activeSubjects.has(seed.subject)) continue;
     const noteBody = {
@@ -279,7 +292,7 @@ const main = async (): Promise<void> => {
       memoryId: candidate.memoryId,
       expectedVersion: candidate.version,
       action: 'APPROVE' as const,
-      rationale: 'creator demo seed: owner-approved boundary/style/task record',
+      rationale: RATIONALE,
     };
     const reviewPresented = await http('POST', '/review/presentation', reviewBody);
     if (reviewPresented.status !== 200) {

@@ -1,24 +1,29 @@
 {
   "meta": {
     "protocol": "continuum.studio-browser-qa.v1",
-    "startedAt": "2026-08-27T07:08:57.271Z",
-    "finishedAt": "2026-08-27T07:09:39.818Z",
+    "startedAt": "2026-08-27T12:14:40.677Z",
+    "finishedAt": "2026-08-27T12:15:38.335Z",
     "base": "http://127.0.0.1:8899",
     "studioMode": "demo",
     "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "axe": "/private/tmp/claude-501/-Users-r-Documents-ChatGPT-----/985ebd0f-a052-4746-8e19-1c18625c1553/scratchpad/axe/package/axe.min.js",
-    "profile": "/var/folders/7f/cpg1264x6s173wbjyfyn9_s00000gn/T/continuum-studio-qa-LxUzoL",
+    "profile": "/var/folders/7f/cpg1264x6s173wbjyfyn9_s00000gn/T/continuum-studio-qa-SlZM6W",
     "confirmPerformed": true,
     "failure": null
   },
   "summary": {
     "journeys": [
       "J1:PASS",
+      "J12:PASS",
+      "J13:PASS",
+      "J16:PASS",
       "J2:PASS",
       "J3:PASS",
       "J4:PASS",
       "J5:PASS",
       "J6:PASS",
+      "J15:PASS",
+      "J14:PASS",
       "J7:PASS",
       "J8:PASS",
       "J9:PASS",
@@ -37,16 +42,45 @@
       "id": "J1",
       "title": "First open: Today",
       "status": "PASS",
-      "detail": "3 cards, 3 primary actions, 1 ready",
+      "detail": "3 cards, 3 primary actions, 2 ready; attention items 2/3 (T3); pending proposals 1; SAMPLE label true",
       "screenshots": [
         "J1-today-first-open.png"
+      ]
+    },
+    {
+      "id": "J12",
+      "title": "Proposal declined → candidate boundary → remembered (FB1–FB2, INV-3)",
+      "status": "PASS",
+      "detail": "pending proposal shown: true; candidate boundary offered: true; proposal gone after confirm: true; boundary #2 visible in Memory: true",
+      "screenshots": [
+        "J12-proposal-card.png",
+        "J12-decline-candidate.png",
+        "J12-boundary-remembered.png"
+      ]
+    },
+    {
+      "id": "J13",
+      "title": "Authorization granted on one lane (AU1–AU2, INV-3)",
+      "status": "PASS",
+      "detail": "sheet opened: true; prepare-class grant active: true (1 active)",
+      "screenshots": [
+        "J13-authorizations.png"
+      ]
+    },
+    {
+      "id": "J16",
+      "title": "Hard boundary on one lane (INV-4)",
+      "status": "PASS",
+      "detail": "remember form present: true; hard boundary listed for the newsletter lane: true",
+      "screenshots": [
+        "J16-hard-boundary-one-lane.png"
       ]
     },
     {
       "id": "J2",
       "title": "Keyboard-only confirmation",
       "status": "PASS",
-      "detail": "5 server checks (0 failed); plain Enter kept the sheet open: true; Command-Enter confirmed; 4 key actions (1 Tabs to reach the card)",
+      "detail": "4 server checks (0 failed); plain Enter kept the sheet open: true; Command-Enter confirmed; 4 key actions (1 Tabs to reach the card)",
       "screenshots": [
         "J2-airlock-keyboard.png"
       ]
@@ -73,7 +107,7 @@
       "id": "J5",
       "title": "Memory provenance and filters",
       "status": "PASS",
-      "detail": "8 memories, 32 provenance chips, 8 why-retained blocks, lane filter 5 options → 5 shown",
+      "detail": "10 memories, 40 provenance chips, 10 why-retained blocks, lane filter 5 options → 6 shown",
       "screenshots": [
         "J5-memory-filtered.png"
       ]
@@ -88,12 +122,30 @@
       ]
     },
     {
-      "id": "J7",
-      "title": "Refusal by declared boundary",
+      "id": "J15",
+      "title": "Result explains which boundary shaped it (D5)",
       "status": "PASS",
-      "detail": "refused card opened its decision record; second stub confirm performed: true",
+      "detail": "X result opened: true; provenance chips 5; correction #1 named: true; chip → Memory: true",
       "screenshots": [
-        "J7-airlock-x-thread.png",
+        "J15-result-shaped-by.png"
+      ]
+    },
+    {
+      "id": "J14",
+      "title": "Pending confirmations fold into ONE card (T1) and re-open the held airlock",
+      "status": "PASS",
+      "detail": "pending card appeared: true; held airlock re-opened: true; confirmed: true",
+      "screenshots": [
+        "J14-pending-card.png",
+        "J14-held-airlock.png"
+      ]
+    },
+    {
+      "id": "J7",
+      "title": "Refusal by a hard boundary (INV-5: regenerate once, then refuse)",
+      "status": "PASS",
+      "detail": "result button opened: true; refusal sheet: true; violations listed 3; regenerated-once note: true",
+      "screenshots": [
         "J7-refusal.png"
       ]
     },

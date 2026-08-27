@@ -14,7 +14,8 @@
 | `MOON_DECISIONS.md` | Every decision queued for Moon during Phase E (E1.5 and later), none assumed; Phase F rulings R1–R5 appended verbatim | hand-written |
 | `F-STATE-PROBE.md` | Phase F S0 read-only state probe: git/tag/remote outputs verbatim, canary ledger derivation, jam-page requirement extraction | hand-written from probe outputs |
 | `submission/` | Jam-page evidence (headless-Chrome screenshot + rendered text; curl's 405 wall) and, later, `FORM_PAYLOAD.md` for the DoraHacks BUIDL form | captured / hand-written |
-| `screens/index.html` | Contact sheet: journeys J1–J11 and the 64-cell screen × theme × locale × width matrix | `node scripts/studio-browser-qa.ts …` |
+| `G2-DELTA-REPORT.md` | Phase G2 delta vs the 17:00 Phase F report (fixed schema: per item SHIPPED/PARTIAL/DEFERRED with evidence and test names; one row per INV-1…5; core-story and FB-chain rehearsal pointers; attention metric; HEAD/gate/tag/bundle/clean-clone/i18n rows) | hand-written |
+| `screens/index.html` | Contact sheet: journeys J1–J16 (J12–J16 = Phase G2 flows) and the 64-cell screen × theme × locale × width matrix, re-run on the `pnpm up` Sample lane | `bin/demo-reset && node scripts/studio-browser-qa.ts --base http://127.0.0.1:8899 --out docs/elevation-20260827/screens --axe <local axe.min.js>` |
 | `screens/qa-ledger.json` | Machine ledger for the same run (per-cell axe, leak scan, overflow, journey observations, run metadata) | same |
 | `screens/*.png` | Real headless-Chrome captures named `<screen>--<theme>-<locale>-<width>.png` and `J<n>-….png` | same |
 

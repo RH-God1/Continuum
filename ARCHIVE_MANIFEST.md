@@ -99,3 +99,19 @@ Gate C 关闭旧同步付费入口后，API 的旧 Personal Trust Lens 付费 Pr
 | 恢复方式 | 复制回仓库根部 `request.json` 并以上述 SHA-256 校验；`.gitignore` 会继续阻止提交（预期行为） |
 | duplicate_status | NEW（此前无任何已登记副本） |
 | retention_status | RETAIN（清理需所有者按 `BACKUP_POLICY.md` 明示批准） |
+
+## Phase G2 被替代的浏览器 QA 截图（2026-08-27 仓库内归档）
+
+| 字段 | 值 |
+|---|---|
+| archive_id | `G2-SUPERSEDED-SCREENS-20260827` |
+| task_id | `CONTINUUM-G2-20260827` |
+| classification | `SUPERSEDED_EVIDENCE_RETAINED_IN_REPO` |
+| purpose | Phase F 的 J7 第二次气闸截图；G2 的 J7 改为硬边界拒绝（INV-5），账本不再引用该文件 |
+| 归档束绝对路径 | `/Users/r/Documents/ChatGPT/香港黑马/archive/2026-08-27-g2-superseded-screens` |
+| 内容 | 2 个文件（`README.md` 与 `J7-airlock-x-thread.png` 原字节：200,148 字节，sha256 `7d8e89f4cadc9e63…`；`git mv`，历史保留于 `524a1a6` 与 tag `rc5.1-elevation`） |
+| 原仓库路径 | `docs/elevation-20260827/screens/J7-airlock-x-thread.png` |
+| 恢复方式 | `git mv` 回原路径，或从 tag `rc5.1-elevation` 检出 |
+| duplicate_status | NEW（唯一副本随 Git 历史保留） |
+| retention_status | RETAIN |
+

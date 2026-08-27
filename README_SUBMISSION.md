@@ -1,6 +1,6 @@
 # Continuum — judge entry (Creative Minds Jam #1, Track 2 · Content repurposing across platforms)
 
-> submitted pointer: annotated tag **`rc5.1-elevation`** on branch `continuum/creative-continuity-rc1` — the newest gated tag (`rc5-elevation` = the same tree minus this clone-location note; it stays in place, never moved)
+> submitted pointer: annotated tag **`rc6-elevation`** (Phase G2: behavioural continuity core; supersedes `rc5.1-elevation`, which on branch `continuum/creative-continuity-rc1` — the newest gated tag (`rc5-elevation` = the same tree minus this clone-location note; it stays in place, never moved)
 > status framing: **`PARTIALLY_COMPLETED`, disclosed** — every claim below maps to a file in this clone; nothing is asserted without its evidence
 > canary status: the two-session live canary (a real Mind, two owner-confirmed sends) **executed on 2026-08-26 and is retired** — `DECISIONS.md` D-026, public evidence `docs/EVIDENCE_PACKET_PUBLIC_20260826.md`; the live instance has been frozen since (D-027)
 
@@ -8,9 +8,9 @@
 
 1. **Clone at the tag** (Node ≥ 24, `corepack` available; nothing else installed; no network calls beyond the package registry during install). **Clone under your home directory** (e.g. `~/continuum`), not under `/tmp`, `/private` or `$TMPDIR`: on macOS those resolve through symlinked prefixes and the Keychain Broker's build self-test refuses a non-canonical path, so `verify` would stop at `pnpm run build` (`docs/LIMITATIONS.md` #178; found in the Phase F clean-clone rehearsal, `docs/elevation-20260827/F-REHEARSAL.md`).
    ```bash
-   cd ~ && git clone --branch rc5.1-elevation <repository-url> continuum && cd continuum
+   cd ~ && git clone --branch rc6-elevation <repository-url> continuum && cd continuum
    ```
-2. **Open the rendered evidence** — real headless-Chrome captures of every Studio surface, 64 cells × axe, plus journeys J1–J11 (relative paths; works from the clone, no server needed):
+2. **Open the rendered evidence** — real headless-Chrome captures of every Studio surface, 64 cells × axe, plus journeys J1–J16 (J12–J16 are the Phase G2 flows: proposal declined → boundary, authorization, hard boundary on one lane, held confirmation, result provenance; relative paths; works from the clone, no server needed):
    [`docs/elevation-20260827/screens/index.html`](docs/elevation-20260827/screens/index.html) · machine ledger [`docs/elevation-20260827/screens/qa-ledger.json`](docs/elevation-20260827/screens/qa-ledger.json)
 3. **Run the gate yourself** (structure, independence boundary, types, every suite, smoke; one PASS/FAIL line at the end; ~2–3 min):
    ```bash
@@ -25,7 +25,13 @@
    corepack pnpm demo:scene2     # autonomy: standing authorization → clock-fired prepare through the gate → human confirm → a refused follow-up → restart
    ```
    (Scene 3, one-command ancestry, needs a running instance: see [`README.md`](README.md) quickstart.)
-5. **Read the claims with their evidence**: [`ELEVATION_REPORT.md`](ELEVATION_REPORT.md) §2 (per-item commit → tests → screenshots), [`README.md`](README.md) "The three requirements, demonstrated", [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+5. **One command to an interactive Today** (Phase G2 · A1; builds once on first run, then ≈1 s; zero spend; the SAMPLE workspace is labelled and every seeded row is retractable):
+   ```bash
+   corepack pnpm up          # http://127.0.0.1:8899/ — Today with a settled task, a correction with a consequence, one pending proposal
+   bin/demo-reset            # back to the pre-flow state between the four flows in DEMO_FLOWS.md
+   ```
+   What to look at, by judging dimension: [`CAPABILITIES.md`](CAPABILITIES.md). The four scripted flows: [`DEMO_FLOWS.md`](DEMO_FLOWS.md). Delta since the 17:00 report: [`docs/elevation-20260827/G2-DELTA-REPORT.md`](docs/elevation-20260827/G2-DELTA-REPORT.md).
+6. **Read the claims with their evidence**: [`ELEVATION_REPORT.md`](ELEVATION_REPORT.md) §2 (per-item commit → tests → screenshots), [`README.md`](README.md) "The three requirements, demonstrated", [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ## What Continuum is (one paragraph)
 
@@ -62,3 +68,5 @@ Production deployment, notarized signing, independent review (`independent_revie
 | decision ledger | [`DECISIONS.md`](DECISIONS.md) · Phase E/F rulings [`docs/elevation-20260827/MOON_DECISIONS.md`](docs/elevation-20260827/MOON_DECISIONS.md) |
 | jam requirements as captured from the live page | [`docs/elevation-20260827/F-STATE-PROBE.md`](docs/elevation-20260827/F-STATE-PROBE.md) · [`docs/elevation-20260827/submission/`](docs/elevation-20260827/submission/) |
 | roadmap | [`docs/ELEVATION_ROADMAP.md`](docs/ELEVATION_ROADMAP.md) |
+| Phase G2 — capabilities by judging dimension · demo flows · delta report | [`CAPABILITIES.md`](CAPABILITIES.md) · [`DEMO_FLOWS.md`](DEMO_FLOWS.md) · [`docs/elevation-20260827/G2-DELTA-REPORT.md`](docs/elevation-20260827/G2-DELTA-REPORT.md) |
+| Phase G2 — invariants INV-1…INV-5 and their executable rehearsals | [`docs/INVARIANTS.md`](docs/INVARIANTS.md) §81–85 · `apps/api/test/continuity-core-story.test.ts` |

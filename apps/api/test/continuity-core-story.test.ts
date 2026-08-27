@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { conversationAlias } from '@continuum/minds-adapter';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
-import { ContinuityStore } from '../src/continuity/store.js';
 import { createContinuumApiServer, type ContinuumApiServer } from '../src/index.js';
 
 /**

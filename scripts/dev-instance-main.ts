@@ -205,6 +205,14 @@ const simulatedReplyFor = (messageText: string): string => {
   const build = (attempt: number): readonly unknown[] => {
     const lead = attempt === 0 ? brief : '（已按硬约束重生成：省略原摘要行）';
     const warnings = attempt === 0 ? [] : ['regenerated:1'];
+    if (platform === 'newsletter_post') {
+      const closing = `可验证的事实：${factLine}`;
+      return [
+        shape('模拟 · newsletter 段落 A（事实收尾）', [lead, ...followLines, closing, '（模拟回复）'].join(' '), warnings),
+        shape('模拟 · newsletter 段落 B（机制优先）', ['记忆是权威，模型只能提案。', ...followLines, closing, '（模拟回复）'].join(' '), warnings),
+        shape('模拟 · newsletter 段落 C（最短）', [lead, closing, '（模拟回复）'].join(' '), warnings),
+      ];
+    }
     return platform === 'x_thread'
       ? [
           shape('模拟 · X thread 草稿 A（六条）', [`1/ ${lead}`, `2/ ${factLine}`, `3/ 机制：每条产出只来自被明确允许的记忆。`, ...followLines, `${String(4 + followLines.length)}/ 这不是承诺，是可以验证的记录。（模拟回复）`].join('\n'), warnings),
@@ -297,6 +305,8 @@ const api = createContinuumApiServer({
   // proof runs on the same lane the scenes use.
   confirmationChallengeJournalPath: join(canonicalRoot, 'db', 'continuum-challenges.sqlite'),
   continuityStorePath: join(canonicalRoot, 'db', 'continuum-continuity.sqlite'),
+  // Phase G2 · A1: the dev lane's fixture workspace is labelled SAMPLE in UI and data.
+  workspaceLabel: 'Sample',
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

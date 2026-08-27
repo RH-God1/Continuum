@@ -11,6 +11,7 @@
 | `packages/` | Kernel、合同、Colophon、领域、存储、Adapter、Controller、Agency、Reconciliation 与只读 Bazaar Trust Lens | `storage-sqlite` 中的记忆事件与 Colophon 谱系日志是各自权威；投影和 Trust Lens 报告非权威 | 按包 README 与测试修改 |
 | `scripts/` | 根级验证、生成文档、Journal Anchor 操作与唯一 live Minds CLI | 操作入口；本身不是权威数据 | 任何外部效果必须保留显式门禁 |
 | `tests/` | 根级结构／边界／测试清单负向测试 | 无 | 必须由显式 inventory 收录 |
+| `bin/` | 所有者演示助手（Phase G2 · H3）：`demo-reset` 把 SAMPLE 开发通道恢复到演示前状态（停开发实例、把 `data/dev/up` 改名搁置、重启并重新播种） | 无；仅回环与 `data/dev/` | 只可修改脚本；不得放数据 |
 | `docs/` | 架构、合同、ADR、Colophon Seal 安全审查规范、声明、限制和测试证据 | 文档；生成文档除外 | `STATUS.md`／`CAPABILITIES.md` 禁止手改 |
 | `data/` | 本机运行数据；当前 `data/live/` 保存窄范围真实合同证据 | `continuum.sqlite` 是本地权威数据库 | 禁止手工编辑、覆盖或删除 |
 | `archive/` | 不再参与运行的只读保留物；当前保存切换前的 v12 数据库，匹配 Anchor 位于项目外归档路径 | 无；归档内容不是当前产品输入 | 只读保留、成对恢复；禁止删除或接回运行时 |
@@ -27,6 +28,7 @@
 恢复条件见其 `README.md` 与根 `ARCHIVE_MANIFEST.md`；它不参与构建、验证或运行时，
 静态单发送者门禁（`tests/minds-single-sender.test.ts`）阻止其回到产品面。ADR-004 的更早历史证据束
 仍按其 `ARCHIVE_MANIFEST.md` 登记保留于外部位置，也不参与当前产品。
+`archive/2026-08-27-g2-superseded-screens/` 保存 Phase G2 浏览器 QA 不再生成的 Phase F 截图（`J7-airlock-x-thread.png`，`git mv` 归档而非删除；见其 `README.md` 与 `ARCHIVE_MANIFEST.md` `G2-SUPERSEDED-SCREENS-20260827`），不参与任何构建、测试、门禁或运行时。
 
 根门禁要求下列由当前正式文件推导的一、二级目录全部在本图中明示：
 `apps`, `apps/api`, `apps/colophon-verifier`, `apps/desktop`,
@@ -39,8 +41,8 @@
 `packages/continuum-memory-domain`, `packages/contracts`, `packages/controller`,
 `packages/demo-data`, `packages/memory-kernel`, `packages/minds-adapter`,
 `packages/reconciliation`, `packages/storage-sqlite`, `scripts`, `scripts/lib`,
-`tests`, `archive`, `archive/2026-08-11-live-v12-retirement`,
-`archive/2026-08-13-legacy-sync-paid-path`。逐文件精确投影位于
+`tests`, `bin`, `archive`, `archive/2026-08-11-live-v12-retirement`,
+`archive/2026-08-13-legacy-sync-paid-path`, `archive/2026-08-27-g2-superseded-screens`。逐文件精确投影位于
 `docs/project-map/file-registry.json`。
 
 ## Package Map
@@ -82,6 +84,7 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 | `apps/api/src/main.ts` | 打开主库和预建锚点，启动 127.0.0.1 API 并服务 Web；SIGTERM/SIGINT 优雅停机；组合本地 Colophon；为 Personal Trust Lens 组合只经原生 Broker 的 explanation provider，并立即清除继承的旧 Key 环境变量 | Colophon 仅本地 SQLite 写入、零 Minds；公开报告零消耗；只有服务端消费精确一次性确认后才允许 Broker 发起一次 Minds 调用 |
 | `apps/web/index.html` | Creator Colophon Page + Continuity Desk；Colophon 使用准备→精确展示→人工确认→执行，并把人工交接与 Provider unknown 边界持续显示 | 仅调用同源本地 API；复制 Capsule 由用户显式点击，Continuum 不自动发送 |
 | `apps/web/studio/index.html` → `js/main.js` | Studio 原生 ESM 工作室（Phase E）：Today、Working、Memory（出处芯片、why-retained、项目/工作线筛选）、气闸、预检、Result/Credits（逐字 as-sent、五节点谱系）、Proof 抽屉、五问 Help、Toast、通知铃（默认关闭、权限门控、仅隐藏标签页且 settled/refused）与双语主题壳；Console 仍是默认入口（MD-1 待 Moon） | 同源本地 API；DEMO 为确定性零消耗，任何真实发送仍必须人工确认；取消气闸释放服务端挑战；真实浏览器渲染门禁于 Phase E 通过（J1–J11、64 格、axe 0，见 `docs/elevation-20260827/`） |
+| `apps/web/studio/js/continuity-flows.js`, `views/today.js`, `views/memory.js`, `views/result.js`, `views/authorizations.js`, `views/decline.js`, `components/proposal.js`, `continuity-view.js`, `dto-views.js` | Studio Phase G2 面：Today 注意力预算 3、待确认折成一张卡、提案卡（批准／不是现在→候选边界）、Memory 边界区（序号、来源、通道、撤回／替换、记录表单）、结果出处芯片与阻断拒绝面、授权抽屉（锁按钮，与边界分离 — INV-3）、健康横幅 | 仅调用本地 `/continuity*`、`/api/health` |
 | `apps/colophon-verifier/src/cli.ts` | 离线实验 Seal 验证进程；分离读取 Bundle、Trust Store 和可选 Non-equivocation input，输出 A/N/D/T、外部门与稳定退出码 | 无网络、无 SQLite 写入、无私钥；共享核心/T0，不是独立实现或生产批准 |
 | `apps/desktop/launcher-template.zsh` | 桌面启动器唯一事实源；构建时替换项目根占位符 | 生成 `Continuum.app`；运行期启动/停止本地 API 并打开浏览器 |
 | `apps/worker/src/bin.ts` → `main.ts` → `scanner.ts` | 常驻扫描进程（`corepack pnpm worker:start`）：环境配置失败关闭（含必填 Journal Anchor）、拒绝在非 READ_WRITE 上运行、首轮立即执行、确定性 pass、latch 停止、最小间隔、SIGTERM/SIGINT 优雅停机 | 仅经门写入（注意力发射）；无网络、不读 API Key |
@@ -89,6 +92,10 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 | `apps/secret-broker/src/channel.ts` → `cli.ts` / `mcp-server.ts` | 无 Key 协议、受限 `minds` 兼容 CLI 与 stdio MCP；把无副作用 call 与需准入 execute 分离 | 只访问本机 `0600` Unix Socket；不读 Keychain，不接收任意 URL/Header/HTTP 方法，也不向任意进程注入凭据 |
 | `packages/bazaar-trust-lens/dist/src/cli.js` | `search`／`inspect` 只读访问公开 Bazaar；`diff` 比较两份本地 JSON；HTML 只写 stdout | `search`／`inspect` 仅固定官方公开 GET；无 Key、无 Equip、无 Minds 消息；`diff` 零网络 |
 | `scripts/check.ts` | 根级结构、边界、测试、类型和构建门禁；步骤无法运行或失败时显式报告 | 无网络；生成包 `dist/` |
+| `scripts/up.ts` | `corepack pnpm up`（Phase G2 · A1）：一条命令启动 stub 开发通道（`data/dev/up/`，端口 `CONTINUUM_UP_PORT`，默认 8899）、首次自动构建、运行幂等 Sample 播种并打开 Studio；`--reset` 只改名搁置旧数据、从不删除 | 仅回环；零消耗；不触碰已安装实例 |
+| `scripts/sample-seed.ts` | 幂等 Sample 播种：经 `creator-demo-seed.ts --rationale seeder:continuum.sample.v1 --with-newsletter-lane` 播种记忆，走 prepare→confirm 结算一条 LinkedIn 任务，在结算之后记录一条带后果的纠正（软边界 #1），并由连续性 pass 产生一条待定提案 | 仅回环；每行带播种者出处、可撤回 |
+| `bin/demo-reset` | 见 `bin/README.md`：停 8899 开发实例（拒绝杀非开发进程）、搁置 `data/dev/up`、后台重启 `up --no-open` 并等待就绪 | 仅回环与 `data/dev/` |
+| `apps/api/src/continuity/` | 行为连续性核心（Phase G2）：resolver（纯：边界解析与硬约束检查）、engine（纯：提案/弃权/验证，验证不读记忆 — INV-1）、store（追加式 sidecar SQLite）、pass、routes（`/continuity*`）；见目录 `README.md` | 仅本地 sidecar 文件；授权经回环写 W4 通道的 `action.request` 与 DelegationGrant |
 | `scripts/studio-browser-qa.ts` | Studio 浏览器 QA：用系统 Chrome headless + DevTools 协议（Node 内建 `WebSocket`/`fetch`，零 npm 依赖）在 stub-only dev lane 上执行 J1–J11、64 格截图矩阵、可选 axe 注入、DOM 泄漏扫描与溢出检查，写入 `docs/elevation-20260827/screens/` | 只连接 `--base` 指定的 127.0.0.1 dev lane（拒绝非 demo 模式）；两次模拟确认发生在 stub 进程内；不触碰安装 API、`data/live` 或 Broker |
 | `scripts/dev-gate.ts` | 无 `data/live` 检出的门禁入口（`pnpm check:dev`）：门禁时生成自声明 dev 身份夹具并仅对单次门禁子进程传入身份覆盖；规范检出下原样运行门禁 | 无网络；写 `data/dev/live-identity.json`（gitignored 夹具） |
 | `scripts/build-desktop-app.ts` | 组装 `Continuum.app`（Info.plist、启动器、zsh/plutil 校验），可安装到指定目录 | 写 `apps/desktop/dist` 与安装目标；仅替换自有标识的旧 Bundle |

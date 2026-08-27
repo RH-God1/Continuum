@@ -1,9 +1,9 @@
 # DoraHacks BUIDL form payload — Creative Minds Jam #1 (Phase F S5, 2026-08-27)
 
-> submission pointer: tag **`rc5-elevation`** = commit `253e62b537b8431cc05354d437d9c1fd60f2185c` (tag object `4f071d4d49e838f0b31410eeb82e2ca16dd3a9bf`)
+> submission pointer: tag **`rc6-elevation`** (Phase G2, annotated at the gated HEAD; resolve with `git rev-parse rc6-elevation^{commit}`) — supersedes `rc5.1-elevation` / `rc5-elevation`, which stay in history untouched
 > form state: **READY_FOR_OWNER** — the DoraHacks BUIDL form sits behind a login wall (`https://dorahacks.io/login?redirect=/hackathon/creativeminds/buidl`: "Continue to DoraHacks with email, Google, or GitHub login"); no credential was entered, no field was filled, submit was never pressed. Evidence: `dorahacks-login-wall-2026-08-27.png`, `dorahacks-buidl-page-2026-08-27.txt` ("Submissions are set private by the hackathon organizer.").
 > field set: `[ASSUMPTION]` the standard DoraHacks BUIDL form (name / tagline / description / track / tags / repository link / demo video link / website / team) — the live form was not opened; Moon maps each value onto the real fields and records any field missing here.
-> untracked on purpose: written after the `rc5-elevation` post-tag freeze; it is not part of the tagged tree.
+> tracked inside the tagged tree since `rc5.1-elevation`; the Phase G2 pointer update is part of the `rc6-elevation` tree (the earlier "untracked on purpose" note described the rc5 freeze only).
 
 | field | final content |
 |---|---|
@@ -11,7 +11,7 @@
 | Tagline | Persistent creator-continuity agent on Minds: the memory the Mind cannot own, the follow-up it opens by itself, and the one confirmation that can spend. |
 | Track | **Content repurposing across platforms** (page track name verbatim) |
 | Tags | persistent agent · memory · provenance · local-first · human-in-the-loop · content repurposing |
-| Repository link (REQUIRED: GitHub/Gitlab/Bitbucket) | `⟦OWNER: public URL after S4 push⟧` — must resolve to tag `rc5-elevation` (commit `253e62b`). No remote exists in the repository today (`git remote -v` empty, `F-STATE-PROBE.md`). |
+| Repository link (REQUIRED: GitHub/Gitlab/Bitbucket) | `⟦OWNER: public URL after S4 push⟧` — must resolve to tag `rc6-elevation`. No remote exists in the repository today (`git remote -v` empty, `F-STATE-PROBE.md`). |
 | Demo video link (REQUIRED, 1.5–2 min) | `⟦OWNER: upload URL⟧` — local capture of the E2.3 restart survival is produced by S6 (`submission/video/`), bell OFF, `zeroSpend` visible; upload and the final 1.5–2 min cut are owner actions. |
 | Website / live URL | none — local-first product (127.0.0.1 API + single-file web surface); not a captured requirement |
 | Technical documentation | `README_SUBMISSION.md` (judge path) → `README.md`, `docs/ARCHITECTURE.md`, `docs/INVARIANTS.md`, `docs/MINDS_PROTOCOL.md`, `docs/LIMITATIONS.md`, `ELEVATION_REPORT.md`, `docs/elevation-20260827/` |
@@ -36,7 +36,7 @@
 
 **Studio (this tag).** A native-ESM creator surface — Today / Working / Memory, airlock with server-computed checks, Credits & lineage, a proof drawer that cannot be rewritten — rendered and audited for real: 64 screen×theme×locale×width captures, axe 0 serious/critical, keyboard-only confirmation, browser notifications opt-in and off by default (`docs/elevation-20260827/screens/index.html`).
 
-**Verify it yourself (≈3 min).** `git clone --branch rc5-elevation <repo> && cd <repo> && corepack pnpm install && corepack pnpm verify` — structure, independence boundary, types, every suite, smoke → one PASS/FAIL line. Then `corepack pnpm demo:scene1` / `demo:scene2`.
+**Verify it yourself (≈3 min).** `git clone --branch rc6-elevation <repo> && cd <repo> && corepack pnpm install && corepack pnpm verify` — structure, independence boundary, types, every suite, smoke → one PASS/FAIL line. Then `corepack pnpm demo:scene1` / `demo:scene2`.
 
 **Honest limitations.** Local build, ad-hoc signed, not notarized; no production deployment; `independent_review: not_performed`; the Colophon Seal cryptography is experimental and not production-approved; the proposal-autonomy design is approved but unimplemented; four owner decisions are carried as *recommendation, unruled* (evidence location, scan scope, notifications on camera, challenge-journal location). The autonomous beat is deliberately narrow — derivation and preparation, never autonomous spend — that narrowness is the design claim, not a gap.
 

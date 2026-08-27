@@ -42,7 +42,9 @@
     "smoke:minds-task": "corepack pnpm --filter @continuum/api... --workspace-concurrency=1 build && node scripts/minds-task-smoke.ts",
     "demo:scene1": "node scripts/demo-scenes.ts 1",
     "demo:scene2": "node scripts/demo-scenes.ts 2",
-    "demo:scene3": "node scripts/demo-scenes.ts 3"
+    "demo:scene3": "node scripts/demo-scenes.ts 3",
+    "up": "node scripts/up.ts",
+    "demo:reset": "bin/demo-reset"
   },
   "devDependencies": {
     "@types/node": "24.13.3",

@@ -51,6 +51,17 @@ export const createStudioFlows = (options) => {
       source.removeAttribute('aria-busy');
     }
   };
+  // T1: a held confirmation (prepared by Continuum) re-enters the airlock.
+  const openPrepared = async (ref, source) => {
+    source.disabled = true;
+    try {
+      showAirlock(await options.api.preparedChallenge(ref), source);
+    } catch (error) {
+      options.store.setState({ error });
+    } finally {
+      source.disabled = false;
+    }
+  };
   const openPreflight = (invoker) => options.surfaceHost.mount(
     renderPreflight({
       status: options.store.getState().status,
@@ -62,9 +73,14 @@ export const createStudioFlows = (options) => {
   const openResult = async (task, source) => {
     source.disabled = true;
     try {
-      const result = await options.api.result(task.ref);
+      const fetched = await options.api.result(task.ref);
+      // D5: which boundary shaped this output — read from the settled Outcome.
+      const outcome = (options.store.getState().continuity?.outcomes ?? [])
+        .find((entry) => entry.actionKey.copy === task.key.copy);
+      const result = fetched.blocked || outcome === undefined ? fetched : { ...fetched, shapedBy: outcome.shapedBy };
       options.surfaceHost.mount(renderResult({
         result,
+        onBoundary: () => { options.surfaceHost.close(); options.navigate('memory'); },
         t: options.t,
         locale: options.locale(),
         onClose: options.surfaceHost.close,
@@ -88,5 +104,5 @@ export const createStudioFlows = (options) => {
     }),
     source,
   );
-  return Object.freeze({ openCard, openPreflight, openRefusal, openResult });
+  return Object.freeze({ openCard, openPrepared, openPreflight, openRefusal, openResult });
 };

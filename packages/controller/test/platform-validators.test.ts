@@ -26,6 +26,7 @@ describe('server-side creation platform validators', () => {
   it.each([
     ['linkedin_post', 5],
     ['x_thread', 4],
+    ['newsletter_post', 4],
   ] as const)('accepts the complete %s contract in stable row order', (platform, count) => {
     const first = validateCreationPlatformContract(
       creationPlatformContract(platform),
@@ -83,6 +84,28 @@ describe('server-side creation platform validators', () => {
     }],
   ] as const)('fails only the mutated X property %s', (expectedId, mutate) => {
     const contract = mutable(creationPlatformContract('x_thread'));
+    mutate(contract);
+    const failed = validateCreationPlatformContract(contract).filter(
+      ({ ok }) => !ok,
+    );
+    expect(failed.map(({ id }) => id)).toEqual([expectedId]);
+  });
+
+  it.each([
+    ['newsletter.single_paragraph', (value: ReturnType<typeof mutable>) => {
+      value.form = 'one newsletter issue';
+    }],
+    ['newsletter.length_guidance', (value: ReturnType<typeof mutable>) => {
+      value.lengthGuidance = 'one paragraph, no headings';
+    }],
+    ['newsletter.verifiable_ending', (value: ReturnType<typeof mutable>) => {
+      value.structure = value.structure.filter((line) => !line.includes('one verifiable fact'));
+    }],
+    ['newsletter.no_hype', (value: ReturnType<typeof mutable>) => {
+      value.tone = 'calm and specific';
+    }],
+  ] as const)('fails only the mutated newsletter property %s', (expectedId, mutate) => {
+    const contract = mutable(creationPlatformContract('newsletter_post'));
     mutate(contract);
     const failed = validateCreationPlatformContract(contract).filter(
       ({ ok }) => !ok,

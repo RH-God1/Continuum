@@ -27,7 +27,10 @@ describe('Studio consequential interaction contract', () => {
       source('views/today.js'),
       source('components/card.js'),
     ]);
-    assert.match(today, /cards\.slice\(0, 5\)/u);
+    // Phase G2 · T1: attention budget of three; pending confirmations fold into one card.
+    assert.match(today, /const BUDGET = 3/u);
+    assert.match(today, /items\.slice\(0, BUDGET\)/u);
+    assert.match(today, /pending-card/u);
     assert.match(today, /stateDisplay/u);
     assert.match(today, /predecessor:/u);
     assert.match(card, /kind: 'primary'/u);

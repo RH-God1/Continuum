@@ -93,6 +93,31 @@ const xRows = (
   ),
 ];
 
+const newsletterRows = (
+  contract: CreationPlatformContract,
+): readonly PlatformValidatorRow[] => [
+  row(
+    'newsletter.single_paragraph',
+    includes(contract.form, 'one newsletter paragraph'),
+    'Newsletter contract is exactly one paragraph.',
+  ),
+  row(
+    'newsletter.length_guidance',
+    includes(contract.lengthGuidance, 'about 300 characters'),
+    'Newsletter contract keeps the paragraph near 300 characters.',
+  ),
+  row(
+    'newsletter.verifiable_ending',
+    contract.structure.some((entry) => includes(entry, 'one verifiable fact')),
+    'Newsletter contract ends with one verifiable fact.',
+  ),
+  row(
+    'newsletter.no_hype',
+    includes(contract.tone, 'no hype'),
+    'Newsletter contract prohibits hype.',
+  ),
+];
+
 export const validateCreationPlatformContract = (
   value: unknown,
 ): readonly PlatformValidatorRow[] => {
@@ -110,7 +135,9 @@ export const validateCreationPlatformContract = (
       ? linkedinRows(value)
       : value.platform === 'x_thread'
         ? xRows(value)
-        : [
+        : value.platform === 'newsletter_post'
+          ? newsletterRows(value)
+          : [
             row(
               'platform.supported',
               false,
