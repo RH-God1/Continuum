@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -62,6 +62,8 @@ if (
         'CONTINUUM_MIN_COGNITION_FLOOR',
         'CONTINUUM_MAX_LIVE_CALLS_PER_DAY',
         'CONTINUUM_MINDS_PAID_ATTEMPT_CAP',
+        'CONTINUUM_FOLLOWUP_SCAN_SCOPE',
+        'CONTINUUM_CHALLENGE_JOURNAL_PATH',
       ],
     }),
   );
@@ -189,6 +191,17 @@ const followUpScanScope: 'default_workspace' | 'all_bound_workspaces' =
   followUpScanScopeRaw === 'all_bound_workspaces'
     ? 'all_bound_workspaces'
     : 'default_workspace';
+
+// E2.3: pending confirmations are journaled in their own file next to the
+// authority database so a restart never silently drops them. `off` keeps the
+// pre-E2.3 in-process behaviour; any other value is an explicit path.
+const challengeJournalRaw = process.env['CONTINUUM_CHALLENGE_JOURNAL_PATH'];
+const confirmationChallengeJournalPath: string | null =
+  challengeJournalRaw === 'off'
+    ? null
+    : challengeJournalRaw !== undefined && challengeJournalRaw.length > 0
+      ? challengeJournalRaw
+      : join(dirname(databasePath), 'continuum-challenges.sqlite');
 
 const liveEnvironment =
   mindId === null ? null : resolveLiveEnvironment(process.env);
@@ -366,6 +379,7 @@ const api = createContinuumApiServer({
     : { mindsTaskRunnerTransport }),
   ...(paidAttemptCap > 0 ? { mindsTaskPaidAttemptCap: paidAttemptCap } : {}),
   followUpScanScope,
+  confirmationChallengeJournalPath,
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

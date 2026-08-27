@@ -27,6 +27,8 @@ import {
 } from '@continuum/memory-kernel';
 import { z } from 'zod';
 
+import { type ConfirmationChallengeJournal } from './challenge-journal.js';
+
 const DEFAULT_CHALLENGE_TTL_MS = 600_000;
 const DEFAULT_MAX_CHALLENGES = 16;
 const DEFAULT_MAX_CHALLENGES_PER_WORKSPACE = 4;
@@ -619,6 +621,8 @@ export interface MindsTaskApiServiceOptions {
   readonly maxChallenges?: number;
   readonly maxChallengesPerWorkspace?: number;
   readonly maxChallengeBytes?: number;
+  /** E2.3: durable, append-only journal; null keeps challenges in-process only. */
+  readonly challengeJournal?: ConfirmationChallengeJournal | null;
 }
 
 const sameHead = (
@@ -676,9 +680,12 @@ export class MindsTaskApiService {
   readonly #maxChallengeBytes: number;
   readonly #byToken = new Map<string, ConfirmationChallenge>();
   readonly #byRequest = new Map<string, ConfirmationChallenge>();
+  readonly #journal: ConfirmationChallengeJournal | null;
+  #restored = false;
 
   constructor(options: MindsTaskApiServiceOptions) {
     this.#options = options;
+    this.#journal = options.challengeJournal ?? null;
     this.#policy = MindsTaskSafetyPolicySchema.parse(options.safetyPolicy);
     this.#nowMs = options.nowMs ?? Date.now;
     this.#randomConfirmationToken =
@@ -734,8 +741,9 @@ export class MindsTaskApiService {
   discard(rawWorkspaceId: string, rawRequestId: string): void {
     const workspaceId = WorkspaceIdSchema.parse(rawWorkspaceId);
     const requestId = RequestIdSchema.parse(rawRequestId);
+    this.#ensureRestored();
     const existing = this.#byRequest.get(this.#requestKey(workspaceId, requestId));
-    if (existing !== undefined) this.#delete(existing);
+    if (existing !== undefined) this.#retire(existing, 'discarded');
   }
 
   async prepare(
@@ -840,6 +848,7 @@ export class MindsTaskApiService {
     };
     this.#byToken.set(confirmationToken, challenge);
     this.#byRequest.set(requestKey, challenge);
+    this.#journal?.appendIssued(this.#journaled(challenge));
     return response;
   }
 
@@ -870,6 +879,7 @@ export class MindsTaskApiService {
       } as unknown as JsonValue) as unknown as MindsTaskSummary;
     }
 
+    this.#ensureRestored();
     const challenge = this.#byToken.get(request.confirmationToken);
     if (challenge === undefined || challenge.workspaceId !== workspaceId) {
       return apiFail(410, 'CONFIRMATION_CHALLENGE_GONE');
@@ -880,7 +890,7 @@ export class MindsTaskApiService {
       return apiFail(410, 'CONFIRMATION_CHALLENGE_EXPIRED');
     }
     // A bearer is single-use even if later hash/head revalidation fails.
-    this.#delete(challenge);
+    this.#retire(challenge, 'consumed');
     this.#assertChallengeEcho(challenge, request);
     const currentHead = WorkspaceAuthorityHeadSchema.parse(
       this.#options.getAuthorityHead(workspaceId),
@@ -925,8 +935,69 @@ export class MindsTaskApiService {
   }
 
   #pruneExpired(nowMs: number): void {
+    this.#ensureRestored();
     for (const challenge of this.#byToken.values()) {
-      if (challenge.expiresAtMs < nowMs) this.#delete(challenge);
+      if (challenge.expiresAtMs < nowMs) this.#retire(challenge, 'expired');
+    }
+  }
+
+  /** Drop from the live maps and record why (E2.3: every outcome is a row). */
+  #retire(
+    challenge: ConfirmationChallenge,
+    kind: 'consumed' | 'discarded' | 'expired',
+  ): void {
+    this.#delete(challenge);
+    this.#journal?.appendTerminal(this.#journaled(challenge), kind);
+  }
+
+  #journaled(challenge: ConfirmationChallenge): {
+    readonly workspaceId: string;
+    readonly requestId: string;
+    readonly confirmationToken: string;
+    readonly expiresAtMs: number;
+    readonly record: Record<string, unknown>;
+  } {
+    // `response` and `byteWeight` are derived on restore; everything the
+    // confirm path re-validates against is kept verbatim.
+    const { response: _response, byteWeight: _weight, ...record } = challenge;
+    return {
+      workspaceId: challenge.workspaceId,
+      requestId: challenge.request.requestId,
+      confirmationToken: challenge.confirmationToken,
+      expiresAtMs: challenge.expiresAtMs,
+      record: record as unknown as Record<string, unknown>,
+    };
+  }
+
+  /**
+   * Rebuild the live maps from the journal once per process life. Runs
+   * lazily on the first challenge operation so construction stays pure;
+   * a challenge issued before a restart is confirmable after it exactly
+   * like one issued in this process (same echo, head and re-prepare checks).
+   */
+  #ensureRestored(): void {
+    if (this.#restored) return;
+    this.#restored = true;
+    if (this.#journal === null) return;
+    for (const entry of this.#journal.loadLive(this.#nowMs())) {
+      const stored = entry.record as unknown as Omit<ConfirmationChallenge, 'response' | 'byteWeight'>;
+      if (
+        this.#byToken.has(stored.confirmationToken) ||
+        this.#byRequest.has(this.#requestKey(stored.workspaceId, stored.request.requestId))
+      ) {
+        continue;
+      }
+      const response = responseFor(stored);
+      const challenge: ConfirmationChallenge = {
+        ...stored,
+        response,
+        byteWeight: utf8Bytes(response as unknown as JsonValue),
+      };
+      this.#byToken.set(challenge.confirmationToken, challenge);
+      this.#byRequest.set(
+        this.#requestKey(challenge.workspaceId, challenge.request.requestId),
+        challenge,
+      );
     }
   }
 

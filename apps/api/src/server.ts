@@ -102,6 +102,7 @@ import { sha256CanonicalJson } from '@continuum/memory-kernel';
 import type { MindsInvocationScopedClientPort } from '@continuum/minds-adapter';
 import { ContinuumSQLiteStore } from '@continuum/storage-sqlite';
 
+import { ConfirmationChallengeJournal } from './challenge-journal.js';
 import {
   TASK_PROJECTION_PAGE_LIMIT,
   collectAllTaskProjections,
@@ -770,6 +771,13 @@ export interface ContinuumApiOptions {
    * an operator binding, one pass per workspace, same gate, same grants.
    */
   readonly followUpScanScope?: 'default_workspace' | 'all_bound_workspaces';
+  /**
+   * E2.3: absolute path of the durable, append-only confirmation-challenge
+   * journal (its own SQLite file, created 0600, next to the authority
+   * database by convention). Omitted or null keeps challenges in-process
+   * only, exactly as before.
+   */
+  readonly confirmationChallengeJournalPath?: string | null;
 }
 
 export interface ContinuumApiServer {
@@ -1031,8 +1039,22 @@ export const createContinuumApiServer = (
     };
   };
 
+  // E2.3: pending confirmations survive a restart when a journal path is
+  // configured; the journal is opened before the service that writes it and
+  // closed after the service is cleared on stop.
+  const challengeJournal =
+    options.confirmationChallengeJournalPath === undefined ||
+    options.confirmationChallengeJournalPath === null
+      ? null
+      : ConfirmationChallengeJournal.open(options.confirmationChallengeJournalPath, {
+          nowIso: () => nowIso(),
+        });
   const mindsTaskApi = new MindsTaskApiService({
     safetyPolicy: mindsTaskSafetyPolicy,
+    challengeJournal,
+    // One clock: challenge TTLs follow the same injectable time source as
+    // the store and the follow-up pass (production default: wall clock).
+    nowMs: () => Date.parse(nowIso()),
     assertAvailable: () => {
       const status = store.status();
       if (
@@ -3868,6 +3890,7 @@ export const createContinuumApiServer = (
         // for as long as an in-flight Broker read takes. Both must therefore
         // start at once, and the Store waits for both.
         mindsTaskApi.clear();
+        challengeJournal?.close();
         let closeError: Error | undefined;
         const httpDrained = new Promise<void>((drained) => {
           server.close((error) => {

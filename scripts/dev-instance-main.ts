@@ -288,6 +288,9 @@ const api = createContinuumApiServer({
   mindsTaskPaidAttemptCap: 8,
   followUpGraceMs,
   followUpPollMs,
+  // E2.3: the dev lane journals pending confirmations too, so the restart
+  // proof runs on the same lane the scenes use.
+  confirmationChallengeJournalPath: join(canonicalRoot, 'db', 'continuum-challenges.sqlite'),
   onRuntimeError: () => {
     console.error(JSON.stringify({ outcome: 'runtime_error' }));
   },

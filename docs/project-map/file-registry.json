@@ -170,6 +170,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "apps/api/src/challenge-journal.ts",
+      "type": "source",
+      "purpose": "Runtime implementation owned by apps/api/src",
+      "owner": "apps/api/src",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "apps/api/src/index.ts",
       "type": "source",
       "purpose": "Runtime implementation owned by apps/api/src",
@@ -258,7 +269,29 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "apps/api/test/challenge-journal.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "apps/api/test/colophon-api.test.ts",
+      "type": "test",
+      "purpose": "Executable verification for apps/api/test",
+      "owner": "apps/api/test",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "apps/api/test/durable-challenges-restart.test.ts",
       "type": "test",
       "purpose": "Executable verification for apps/api/test",
       "owner": "apps/api/test",
@@ -2007,6 +2040,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/elevation-20260827/E2.3-DURABLE-CHALLENGES.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: E2.3-DURABLE-CHALLENGES.md",
+      "owner": "docs/elevation-20260827",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/elevation-20260827/MOON_DECISIONS.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: MOON_DECISIONS.md",
@@ -2043,6 +2087,17 @@
       "path": "docs/elevation-20260827/screens/E1.3-health.png",
       "type": "documentation",
       "purpose": "Project evidence or design record: E1.3-health.png",
+      "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/screens/E2.3-working-after-restart.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: E2.3-working-after-restart.png",
       "owner": "docs/elevation-20260827/screens",
       "inventorySource": "git-index",
       "generated": false,

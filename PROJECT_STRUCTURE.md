@@ -121,6 +121,10 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 - `archive/2026-08-11-live-v12-retirement/data/live/continuum.sqlite` 与项目外匹配
   Anchor：切换前 v12 对，精确哈希、大小与恢复方法见同目录 `ARCHIVE_MANIFEST.md`；只读、
   不参与当前运行，必须成对恢复。
+- `data/live/continuum-challenges.sqlite`（E2.3，所有者下次重启后出现）：确认挑战日志——权威数据库
+  旁的独立 SQLite 文件，单张只追加表（issued→consumed/discarded/expired，0600，10 分钟 TTL），
+  让未确认的准备跨重启保留；它**不是**权威、不参与 Anchor，含短时 bearer secret，因此不进入外部备份
+  与公开导出；`CONTINUUM_CHALLENGE_JOURNAL_PATH=off` 恢复纯进程内行为。
 - `/Users/r/Backups/Continuum/...`：经 `BACKUP_MANIFEST.md` 登记的外部恢复点。
 - `/Users/r/Backups/Continuum/evidence/`：外部安全证据存储。当前保存 2026-08-15
   首次付费投递探针的历史合成载荷（原仓库根部 `request.json`，`EV-REQUEST-JSON-20260815`，
