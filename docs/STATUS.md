@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-27T12:28:49.455Z
-> git: 651d543 (dirty working tree) — feat(g2): behavioural continuity core — Studio surfaces, one-command Sample, demo flows, evidence
+> generated_at: 2026-08-27T12:33:08.630Z
+> git: d0fcca8 (dirty working tree) — chore(g2): ignore owner video material, regenerate the file registry, fill known report rows
 - root gate: **PASS**
 - formal structure paths present: 674
 - passing tests: root 238 + packages 1026 = **1264**
