@@ -797,17 +797,6 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
-      "path": "apps/web/studio/js/components/toast.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js/components",
-      "owner": "apps/web/studio/js/components",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
       "path": "apps/web/studio/js/dom.js",
       "type": "js",
       "purpose": "Formal project file owned by apps/web/studio/js",
@@ -878,17 +867,6 @@
       "type": "js",
       "purpose": "Formal project file owned by apps/web/studio/js/domain",
       "owner": "apps/web/studio/js/domain",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "apps/web/studio/js/flows.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js",
-      "owner": "apps/web/studio/js",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
@@ -1006,73 +984,7 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
-      "path": "apps/web/studio/js/views/app.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js/views",
-      "owner": "apps/web/studio/js/views",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "apps/web/studio/js/views/help.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js/views",
-      "owner": "apps/web/studio/js/views",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "apps/web/studio/js/views/memory.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js/views",
-      "owner": "apps/web/studio/js/views",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
       "path": "apps/web/studio/js/views/preflight.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js/views",
-      "owner": "apps/web/studio/js/views",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "apps/web/studio/js/views/proof.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js/views",
-      "owner": "apps/web/studio/js/views",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "apps/web/studio/js/views/refusal.js",
-      "type": "js",
-      "purpose": "Formal project file owned by apps/web/studio/js/views",
-      "owner": "apps/web/studio/js/views",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "apps/web/studio/js/views/result.js",
       "type": "js",
       "purpose": "Formal project file owned by apps/web/studio/js/views",
       "owner": "apps/web/studio/js/views",
@@ -1117,17 +1029,6 @@
     },
     {
       "path": "apps/web/studio/styles/components.css",
-      "type": "css",
-      "purpose": "Formal project file owned by apps/web/studio/styles",
-      "owner": "apps/web/studio/styles",
-      "inventorySource": "git-index",
-      "generated": false,
-      "editable": "yes-with-tests",
-      "status": "active",
-      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
-    },
-    {
-      "path": "apps/web/studio/styles/content.css",
       "type": "css",
       "purpose": "Formal project file owned by apps/web/studio/styles",
       "owner": "apps/web/studio/styles",
