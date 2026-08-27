@@ -1,0 +1,493 @@
+{
+  "protocol": "continuum.phase-h.h0-two-session.v1",
+  "attempt": "exact-rc7-elevation",
+  "startedAt": "2026-08-27T16:34:48.876Z",
+  "base": "http://127.0.0.1:8911",
+  "dataRoot": "/Users/r/continuum-exact-rc7-elevation-20260827T163436Z/data/dev/h0-exact",
+  "zeroSpend": true,
+  "sessions": {
+    "A": {
+      "label": "A",
+      "pid": 71314,
+      "spawnedAt": "2026-08-27T16:34:49.099Z",
+      "listening": true,
+      "processStartedAt": "2026-08-27T16:34:49.070Z",
+      "healthState": "ok",
+      "log": "/Users/r/Documents/ChatGPT/香港黑马/docs/phase-h/exact-tag/rc7-elevation/h0-smoke/session-A.log",
+      "exit": {
+        "requestedAt": "2026-08-27T16:35:04.472Z",
+        "code": 0,
+        "signal": null,
+        "at": "2026-08-27T16:35:04.476Z",
+        "logTail": [
+          "{\"outcome\":\"listening\",\"mode\":\"dev_instance_simulated_transport\",\"port\":8911,\"workspaceId\":\"wsp_00000000-0000-4000-8000-00000000d001\",\"databasePath\":\"/Users/r/continuum-exact-rc7-elevation-20260827T163436Z/data/dev/h0-exact/db/continuum.sqlite\",\"zeroSpend\":true}"
+        ]
+      },
+      "stateChange": {
+        "linkedinAction": "acn_eb8e2fe0-1ace-4220-8411-8f255265f282",
+        "linkedinState": "settled_succeeded",
+        "proposalIssuedInA": {
+          "id": "prp2_eb8e2fe0-1ace-4220-8411-8f255265f282_x_thread",
+          "platform": "x_thread",
+          "createdAt": "2026-08-27T16:35:04.360Z",
+          "reliesOn": [
+            "out_eb8e2fe0-1ace-4220-8411-8f255265f282",
+            "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+            "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+            "mem_a8217311-429d-4660-8e73-7d26060f011c",
+            "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+          ]
+        },
+        "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+        "constraintOrdinal": 1,
+        "authorizationWritten": false,
+        "proposalsAfterRemember": [
+          {
+            "id": "prp2_eb8e2fe0-1ace-4220-8411-8f255265f282_x_thread_r1",
+            "status": "pending",
+            "reliesOn": [
+              "out_eb8e2fe0-1ace-4220-8411-8f255265f282",
+              "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+              "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+              "mem_a8217311-429d-4660-8e73-7d26060f011c",
+              "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+              "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+            ],
+            "createdAt": "2026-08-27T16:35:04.423Z",
+            "updatedAt": "2026-08-27T16:35:04.423Z"
+          },
+          {
+            "id": "prp2_eb8e2fe0-1ace-4220-8411-8f255265f282_x_thread",
+            "status": "expired",
+            "reliesOn": [
+              "out_eb8e2fe0-1ace-4220-8411-8f255265f282",
+              "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+              "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+              "mem_a8217311-429d-4660-8e73-7d26060f011c",
+              "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+            ],
+            "createdAt": "2026-08-27T16:35:04.360Z",
+            "updatedAt": "2026-08-27T16:35:04.420Z"
+          }
+        ]
+      },
+      "listenerGoneAfterExit": true
+    },
+    "B": {
+      "label": "B",
+      "pid": 71341,
+      "spawnedAt": "2026-08-27T16:35:04.804Z",
+      "listening": true,
+      "processStartedAt": "2026-08-27T16:35:04.672Z",
+      "healthState": "ok",
+      "log": "/Users/r/Documents/ChatGPT/香港黑马/docs/phase-h/exact-tag/rc7-elevation/h0-smoke/session-B.log",
+      "exit": {
+        "at": "2026-08-27T16:35:06.733Z"
+      }
+    }
+  },
+  "inputs": {
+    "A": [
+      {
+        "at": "2026-08-27T16:35:04.288Z",
+        "method": "SEED",
+        "path": "scripts/creator-demo-seed.ts --with-newsletter-lane",
+        "status": 0
+      },
+      {
+        "at": "2026-08-27T16:35:04.288Z",
+        "method": "GET",
+        "path": "/minds-tasks/egress-candidates?scopePath=%2Fcreator%2Fhong-kong-notes%2Ftasks%2Flinkedin_post",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.298Z",
+        "method": "POST",
+        "path": "/minds-tasks/prepare",
+        "body": {
+          "taskVariant": "creation.continue_work",
+          "requestId": "req_c6ef06d7-7354-425b-8856-e6984f2e778e",
+          "brief": "把《海风与霓虹》改写为一条 LinkedIn 帖子：中文、第一人称、专业但不夸饰、折叠线以上完整可读。",
+          "scopePath": "/creator/hong-kong-notes/tasks/linkedin_post",
+          "selectedExactBindings": [
+            {
+              "memoryId": "mem_39a3acc5-01b3-4e07-85b6-82b5108bed62",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes/tasks/linkedin_post",
+              "recordSha256": "sha256:02ce6d8777b60a10adf2474c73096bd71bfcd8222451d28836fd560d58f49225",
+              "utf8Bytes": 654
+            }
+          ],
+          "selectedParentBindings": [
+            {
+              "memoryId": "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:78141f3a45b5f561fc7fbabb4316f355632790aa263076e11c626d5104ef9c2c",
+              "utf8Bytes": 606
+            },
+            {
+              "memoryId": "mem_747328a3-849d-4f66-8f18-37145c462082",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:1d363b225439767dca0691f8debb8d0d688bc3bd442347fbbe4b0e769e6e7f4c",
+              "utf8Bytes": 755
+            },
+            {
+              "memoryId": "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:31879b85097551b9edc6078db625149e2bd932d42b293307ddd864eaee47dd55",
+              "utf8Bytes": 624
+            },
+            {
+              "memoryId": "mem_a8217311-429d-4660-8e73-7d26060f011c",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:c4b694b2a0759dba2d7bf0e732b44f132b668a4ced242151f844be56dbeece94",
+              "utf8Bytes": 623
+            }
+          ]
+        },
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.309Z",
+        "method": "POST",
+        "path": "/minds-tasks/confirm",
+        "body": {
+          "requestId": "req_c6ef06d7-7354-425b-8856-e6984f2e778e",
+          "confirmationToken": "40faebe1-708d-40dc-a971-cce3ab0b1b0f",
+          "prepareRequestSha256": "sha256:1025891cfa817ac92397b019c187c2f9f1f663d4a53bb3d867b2c511d4d030d5",
+          "requestSha256": "sha256:85a323d30c372602f089e1db2eb21f8ae1dfd20c36f5c0593f6bd9e661676082",
+          "payloadSha256": "sha256:aa79748336d4e576d07d2c6fa3d534974cdbbf25af5fc7404e54f295db31567d",
+          "renderedManifestSha256": "sha256:529fe6fc0f0b3d44facd5dabd9833401bf876f83a9f0ea0b0eb4a1fe9f75f415",
+          "authorityHead": {
+            "digest": "sha256:e8aace945e10c581d1f7f5d7dc80e1c02e42ae348d074bec8e9ed25e79488714",
+            "sequence": 35
+          }
+        },
+        "status": 202
+      },
+      {
+        "at": "2026-08-27T16:35:04.325Z",
+        "method": "GET",
+        "path": "/minds-tasks/acn_eb8e2fe0-1ace-4220-8411-8f255265f282",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.354Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.368Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.393Z",
+        "method": "POST",
+        "path": "/continuity/constraints",
+        "body": {
+          "statement": "Stop using exaggerated hooks. Keep the tone professional.",
+          "class": "soft",
+          "scopePath": "/creator/hong-kong-notes",
+          "source": "explicit_correction",
+          "subject": "brand.tone.no-exaggerated-hooks",
+          "note": "phase-h h0 session A creator instruction"
+        },
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.433Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.446Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      }
+    ],
+    "B": [
+      {
+        "at": "2026-08-27T16:35:04.804Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.822Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.851Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.863Z",
+        "method": "GET",
+        "path": "/memories?limit=200",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.865Z",
+        "method": "POST",
+        "path": "/continuity/proposals/prp2_eb8e2fe0-1ace-4220-8411-8f255265f282_x_thread_r1/approve",
+        "body": {},
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:04.905Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:05.221Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:05.556Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:05.902Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:06.242Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:06.576Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:06.612Z",
+        "method": "GET",
+        "path": "/minds-tasks/prepared?requestId=req_15073279-7e5b-40bd-8359-acc94477bbc3",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:06.613Z",
+        "method": "POST",
+        "path": "/minds-tasks/confirm",
+        "body": {
+          "requestId": "req_15073279-7e5b-40bd-8359-acc94477bbc3",
+          "confirmationToken": "744d0ceb-8834-4e66-a0c2-178f484c9fb5",
+          "prepareRequestSha256": "sha256:e883ba22ee2f122853cc4e4094a0536c4082cc973de79210ded9ad879601beb1",
+          "requestSha256": "sha256:c7ab7493811907101b43563ae69e7669bdb23606a046ceb18a1f35fbaaa41ba9",
+          "payloadSha256": "sha256:77b3afc10ae427337cddb54c9e65ebb10641f67f79966a38a50a46eda8f980f5",
+          "renderedManifestSha256": "sha256:265bff0b43a045e94bd3aad969ea84579a81b97dabaa40214080dfdafd758dfd",
+          "authorityHead": {
+            "digest": "sha256:12bd675941d97ad0f155d13bb80b5d7e3a9e4e851725b12b2e8badfed48a45b9",
+            "sequence": 40
+          }
+        },
+        "status": 202
+      },
+      {
+        "at": "2026-08-27T16:35:06.633Z",
+        "method": "GET",
+        "path": "/minds-tasks/acn_6416c8eb-31bd-4df5-8dd9-3521c267ddd0",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:06.671Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:35:06.691Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      }
+    ]
+  },
+  "checks": {
+    "h0_1_idle_survival": {
+      "observedIdleMs": 15000,
+      "aliveAfterIdle": true,
+      "health": {
+        "ready": true,
+        "engine": "deterministic_stub",
+        "pendingConfirms": 0,
+        "lastSettlementAt": null,
+        "state": "ok",
+        "queues": {
+          "pendingConfirms": 0,
+          "pendingProposals": 0
+        },
+        "lastRestartAt": "2026-08-27T16:34:49.070Z"
+      }
+    },
+    "A_session_identity": {
+      "binding": "process lifetime: pid + /api/health.lastRestartAt (= processStartedAt); no journal-level session field exists in storage (gap recorded)",
+      "a": {
+        "pid": 71314,
+        "processStartedAt": "2026-08-27T16:34:49.070Z"
+      },
+      "b": {
+        "pid": 71341,
+        "processStartedAt": "2026-08-27T16:35:04.672Z"
+      },
+      "pass": true
+    },
+    "B_memory_causality": {
+      "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+      "dayTwoProposal": {
+        "id": "prp2_eb8e2fe0-1ace-4220-8411-8f255265f282_x_thread_r1",
+        "platform": "x_thread",
+        "createdAt": "2026-08-27T16:35:04.423Z",
+        "createdAfterConstraint": true,
+        "issuedInSessionB": false,
+        "reliesOn": [
+          "out_eb8e2fe0-1ace-4220-8411-8f255265f282",
+          "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+          "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+          "mem_a8217311-429d-4660-8e73-7d26060f011c",
+          "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+          "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+        ],
+        "supersededProposal": "prp2_eb8e2fe0-1ace-4220-8411-8f255265f282_x_thread"
+      },
+      "reliesOnContainsConstraint": true,
+      "laneResolutionAppliedContainsConstraint": true,
+      "createdInSessionB": {
+        "platformBOutcomeAppliedContainsConstraint": true,
+        "nextProposalReliesOnContainsConstraint": true,
+        "nextProposalId": "prp2_6416c8eb-31bd-4df5-8dd9-3521c267ddd0_newsletter_post"
+      },
+      "pass": true
+    },
+    "C_negative_claim": {
+      "sessionBInputsRecorded": 4,
+      "nonReadInputsInB": 0,
+      "constraintsCreatedAfterBStart": 0,
+      "memoriesCreatedAfterBStart": 0,
+      "governingConstraintCreatedAt": "2026-08-27T16:35:04.403Z",
+      "governingConstraintCreatedBeforeATerminated": true,
+      "pass": true
+    },
+    "D_boundary_projection": {
+      "protocol": "continuum.phase-h.session-boundary-projection.v1 (derived, read-only)",
+      "sessionA": {
+        "pid": 71314,
+        "startedAt": "2026-08-27T16:34:49.070Z",
+        "terminatedAt": "2026-08-27T16:35:04.476Z",
+        "exitCode": 0,
+        "exitSignal": null,
+        "listenerGoneAfterExit": true
+      },
+      "sessionB": {
+        "pid": 71341,
+        "startedAt": "2026-08-27T16:35:04.672Z",
+        "listening": true
+      },
+      "inheritedMemory": {
+        "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+        "createdAt": "2026-08-27T16:35:04.403Z",
+        "status": "active",
+        "source": "explicit_correction"
+      },
+      "reInputOfGoverningConstraint": "none",
+      "dayTwoProposalCitesConstraint": true,
+      "pass": true
+    },
+    "S0_1_platform_scopes": {
+      "count": 3,
+      "lanes": [
+        "linkedin_post",
+        "x_thread",
+        "newsletter_post"
+      ],
+      "pass": true
+    },
+    "S0_2_brand_constraint_governs_all": {
+      "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+      "scopePath": "/creator/hong-kong-notes",
+      "governs": [
+        "linkedin_post",
+        "x_thread",
+        "newsletter_post"
+      ],
+      "pass": true
+    },
+    "S0_3_platform_b_proposal_carries_constraint": {
+      "approve": 200,
+      "heldRequestId": "req_15073279-7e5b-40bd-8359-acc94477bbc3",
+      "platformA": {
+        "platform": "x_thread",
+        "settled": "settled_succeeded",
+        "outcomeStatus": "ok",
+        "outcomeAppliedContainsConstraint": true
+      },
+      "platformB": {
+        "platform": "newsletter_post",
+        "id": "prp2_6416c8eb-31bd-4df5-8dd9-3521c267ddd0_newsletter_post",
+        "reliesOn": [
+          "out_6416c8eb-31bd-4df5-8dd9-3521c267ddd0",
+          "mem_4bb269cb-0878-4acc-8d48-85338d3be390",
+          "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+          "mem_a8217311-429d-4660-8e73-7d26060f011c",
+          "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+          "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+        ],
+        "reliesOnContainsConstraint": true,
+        "laneResolutionAppliedContainsConstraint": true
+      },
+      "pass": true
+    },
+    "S0_4_no_new_machinery": {
+      "pass": true,
+      "note": "probe used only existing routes: /continuity/constraints, /continuity/proposals/:id/approve, /minds-tasks/prepared, /minds-tasks/confirm, /creator-cards, /continuity"
+    }
+  },
+  "verdicts": {
+    "H0": "PASS",
+    "S0": "PASS"
+  },
+  "finishedAt": "2026-08-27T16:35:06.733Z"
+}

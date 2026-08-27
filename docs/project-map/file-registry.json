@@ -3437,6 +3437,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/phase-h/EXECUTION_REPORT.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: EXECUTION_REPORT.md",
+      "owner": "docs/phase-h",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/phase-h/INTERIM_CHECKPOINT.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: INTERIM_CHECKPOINT.md",
@@ -3452,6 +3463,28 @@
       "type": "documentation",
       "purpose": "Project evidence or design record: WS8_STORY_AND_VIDEO.md",
       "owner": "docs/phase-h",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/exact-tag/rc7-elevation/h0-smoke/h0-evidence.json",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: h0-evidence.json",
+      "owner": "docs/phase-h/exact-tag/rc7-elevation/h0-smoke",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/exact-tag/rc7-elevation/h0-smoke/session-B-inputs.json",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: session-B-inputs.json",
+      "owner": "docs/phase-h/exact-tag/rc7-elevation/h0-smoke",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",

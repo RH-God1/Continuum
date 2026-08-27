@@ -1,9 +1,9 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-27T16:32:37.103Z
-> git: 852c4df (dirty working tree) — fix(h0): proposals cite their governing constraints; approval drives the preparer; Phase H evidence
+> generated_at: 2026-08-27T16:40:19.444Z
+> git: 140dc85 (dirty working tree) — feat(phase-h): Track-02 story surfaces, positioning copy, safety-boundary section, WS-8 script, evidence re-run
 - root gate: **PASS**
-- formal structure paths present: 695
+- formal structure paths present: 698
 - passing tests: root 238 + packages 1028 = **1266**
 - test exceptions: failed 0, skipped 0, todo 0
 - package suite passed counts (15 suites): 30 + 31 + 67 + 26 + 8 + 76 + 14 + 16 + 6 + 30 + 107 + 169 + 316 + 114 + 18
