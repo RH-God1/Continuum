@@ -4,7 +4,11 @@ import { createI18n } from './i18n.js';
 import { createStore } from './store.js';
 import { createStudioFlows } from './flows.js';
 import { createSurfaceHost } from './surfaces.js';
-import { stateDisplay } from './domain/state-display.js';
+import {
+  bindNotifyButton,
+  bindTransitionNotices,
+  readNotifyPreference,
+} from './notifications.js';
 import { renderAppView } from './views/app.js';
 import { renderHelp } from './views/help.js';
 import { renderProof } from './views/proof.js';
@@ -53,6 +57,8 @@ export const studioStore = createStore({
   tasks: [],
   memoryProject: 'all',
   memoryLane: 'all',
+  // Browser notifications are OFF until the owner presses the bell.
+  notify: readNotifyPreference(safeStorage),
   error: null,
 });
 
@@ -97,8 +103,15 @@ const renderView = (state) => {
     onHelp: openHelp,
     onRefresh: () => void refresh(),
     onContinue: (card, source) => {
-      if (card.state === 'settled') navigate('working');
-      else if (card.state === 'refused') flows.openRefusal(card, source);
+      if (card.state === 'settled') {
+        // A settled card opens its own result; Working is the fallback only
+        // when the projection does not list the task (no journey dead-end).
+        const task = state.tasks.find(
+          (entry) => card.task !== null && entry.key.copy === card.task.key.copy,
+        );
+        if (task !== undefined && task.resultAvailable) void flows.openResult(task, source);
+        else navigate('working');
+      } else if (card.state === 'refused') flows.openRefusal(card, source);
       else void flows.openCard(card.ref, source);
     },
     onFilter: (patch) => studioStore.setState(patch),
@@ -215,6 +228,13 @@ const bindShell = () => {
   const statusButton = required(document, '#status-button');
   statusButton.addEventListener('click', () => flows.openPreflight(statusButton));
   required(document, '#help-button').addEventListener('click', openHelp);
+  bindNotifyButton({
+    button: required(document, '#notify-button'),
+    store: studioStore,
+    t: i18n.t,
+    showToast,
+    safeStorage,
+  });
 };
 
 const boot = async () => {
@@ -232,16 +252,8 @@ const boot = async () => {
   applyMode(studioStore.getState().mode);
   navigate(studioStore.getState().route);
   renderView(studioStore.getState());
-  let previousTaskState = null;
-  studioStore.subscribe((state) => {
-    const next = state.tasks[0]?.state ?? null;
-    if (next !== null && next !== previousTaskState) {
-      required(document, '#announcer').textContent = i18n.t(
-        stateDisplay(next).narrativeKey,
-      );
-    }
-    previousTaskState = next;
-  });
+  // E1.2 — aria-live + toast on every transition; gated browser notification.
+  bindTransitionNotices({ store: studioStore, t: i18n.t, showToast });
   window.setInterval(() => {
     if (!document.hidden && studioStore.getState().route === 'working') {
       renderView(studioStore.getState());

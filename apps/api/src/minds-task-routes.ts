@@ -277,6 +277,27 @@ export class MindsTaskRouteHandler {
         wakeRunnerAfterResponse: summary.disposition === 'committed',
       };
     }
+    if (method === 'POST' && rest === '/minds-tasks/discard') {
+      // Phase E (2026-08-27): a cancelled airlock releases its live challenge
+      // instead of holding a capacity slot until the TTL. Zero authority
+      // writes; a challenge that was already confirmed, expired or unknown
+      // reports `not_live` and nothing else happens. Never a re-prepare.
+      const body = z
+        .object({ requestId: RequestIdSchema })
+        .strict()
+        .parse(await readBody());
+      const live = this.#service.findLive(workspaceId, body.requestId);
+      if (live !== null) this.#service.discard(workspaceId, body.requestId);
+      return {
+        status: 200,
+        payload: {
+          requestId: body.requestId,
+          disposition: live === null ? 'not_live' : 'discarded',
+          storageWrites: 0,
+        },
+        wakeRunnerAfterResponse: false,
+      };
+    }
     if (method === 'GET' && rest === '/minds-tasks/prepared') {
       // The confirm beat of an autonomous prepare: the same-origin UI fetches
       // the challenge the follow-up preparer created and confirms it through

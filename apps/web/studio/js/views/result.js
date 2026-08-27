@@ -36,7 +36,12 @@ export const renderResult = ({ result, t, locale, onClose, onProof }) => {
         el('h3', { text: t('result.confirmedRequest') }),
         el('div', { className: 'as-sent' }, [
           el('span', { className: 'secondary', text: t('result.asSent') }),
-          el('pre', { text: JSON.stringify(result.outbound, null, 2) }),
+          el('pre', {
+            text: JSON.stringify(result.outbound, null, 2),
+            tabIndex: 0,
+            role: 'region',
+            'aria-label': t('result.asSent'),
+          }),
         ]),
       ]),
       el('div', { className: 'result-meta' }, [

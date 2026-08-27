@@ -259,9 +259,14 @@
 }
 
 @media (max-width: 520px) {
-  .status-pill,
+  /* The preflight pill stays reachable on phones (five lines of truth);
+     only the wordmark text yields. */
   .wordmark span {
     display: none;
+  }
+
+  .status-pill {
+    padding-inline: var(--space-2);
   }
 
   .header-actions {

@@ -5,13 +5,19 @@ import { renderRefusal } from './views/refusal.js';
 
 /** @param {{api:object,store:object,t:(key:string,params?:object)=>string,locale:()=>string,surfaceHost:object,refresh:()=>Promise<void>,navigate:(route:string)=>void,openProof:(data:object,source:Element)=>void}} options */
 export const createStudioFlows = (options) => {
+  // Cancel releases the live challenge (never a send, never a write) so a
+  // creator can open and close the airlock freely without hitting capacity.
+  const cancelAirlock = (preparation) => {
+    options.surfaceHost.close();
+    void options.api.discard(preparation.ref).catch(() => undefined);
+  };
   const showAirlock = (preparation, invoker, busy = false) => {
     const surface = renderAirlock({
       preparation,
       t: options.t,
       locale: options.locale(),
       busy,
-      onClose: options.surfaceHost.close,
+      onClose: () => (busy ? options.surfaceHost.close() : cancelAirlock(preparation)),
       onConfirm: () => void confirm(preparation, invoker),
       onProof: () => options.openProof(
         { proof: preparation.proof, raw: preparation.raw },

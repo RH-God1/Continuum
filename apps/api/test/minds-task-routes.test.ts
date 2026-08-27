@@ -350,3 +350,73 @@ describe('Minds task control routes', () => {
     expect(groundedCalls).toBe(0);
   });
 });
+
+describe('Minds task discard route (Phase E, 2026-08-27)', () => {
+  const REQUEST = id('req', 405);
+  const discardHandler = (
+    live: boolean,
+    calls: string[],
+  ): MindsTaskRouteHandler =>
+    new MindsTaskRouteHandler({
+      service: {
+        findLive: (_workspaceId: string, requestId: string) => {
+          calls.push(`findLive:${requestId}`);
+          return live ? ({ requestId } as never) : null;
+        },
+        discard: (_workspaceId: string, requestId: string) => {
+          calls.push(`discard:${requestId}`);
+        },
+      } as never,
+      store: routeStore({}),
+      operatorUserId: OWNER,
+      listEgressCandidates: () => [],
+      nowIso: () => '2026-08-27T07:00:00.000Z',
+    });
+
+  it('releases a live challenge with zero authority writes and never wakes the Runner', async () => {
+    const calls: string[] = [];
+    const result = await discardHandler(true, calls).handle(
+      'POST',
+      WORKSPACE,
+      '/minds-tasks/discard',
+      new URLSearchParams(),
+      () => Promise.resolve({ requestId: REQUEST }),
+    );
+    expect(result).toMatchObject({
+      status: 200,
+      payload: { requestId: REQUEST, disposition: 'discarded', storageWrites: 0 },
+      wakeRunnerAfterResponse: false,
+    });
+    expect(calls).toEqual([`findLive:${REQUEST}`, `discard:${REQUEST}`]);
+  });
+
+  it('reports not_live for an unknown, expired or already-confirmed request and touches nothing', async () => {
+    const calls: string[] = [];
+    const result = await discardHandler(false, calls).handle(
+      'POST',
+      WORKSPACE,
+      '/minds-tasks/discard',
+      new URLSearchParams(),
+      () => Promise.resolve({ requestId: REQUEST }),
+    );
+    expect(result).toMatchObject({
+      status: 200,
+      payload: { requestId: REQUEST, disposition: 'not_live' },
+    });
+    expect(calls).toEqual([`findLive:${REQUEST}`]);
+  });
+
+  it('rejects a body that is not exactly { requestId }', async () => {
+    const calls: string[] = [];
+    await expect(
+      discardHandler(true, calls).handle(
+        'POST',
+        WORKSPACE,
+        '/minds-tasks/discard',
+        new URLSearchParams(),
+        () => Promise.resolve({ requestId: REQUEST, confirmationToken: 'x' }),
+      ),
+    ).rejects.toThrow();
+    expect(calls).toEqual([]);
+  });
+});

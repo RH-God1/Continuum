@@ -2,6 +2,21 @@ import { proofValue, redactText, redactValue } from './redact.js';
 
 const jsonHeaders = Object.freeze({ 'content-type': 'application/json' });
 
+/** @param {unknown} scopePath */
+const scopeSegments = (scopePath) =>
+  String(scopePath ?? '').split('/').filter(Boolean);
+
+/**
+ * A lane is the task segment under `tasks/`; a memory declared at project
+ * scope has no lane and is shown as project-wide rather than as a fake lane.
+ * @param {unknown} scopePath
+ */
+const scopeLane = (scopePath) => {
+  const segments = scopeSegments(scopePath);
+  const index = segments.indexOf('tasks');
+  return index === -1 ? '' : segments[index + 1] ?? '';
+};
+
 const cardView = (card, ref) => {
   const refusal = card.followUp?.status === 'refused' ? card.followUp.refusal : null;
   return Object.freeze({
@@ -49,8 +64,11 @@ const memoryView = (memory, ref) => Object.freeze({
   whyKey: memory.epistemicMode === 'human_approved'
     ? 'memory.whyHumanApproved'
     : 'memory.whyApproved',
-  project: redactText(memory.scopePath?.split('/').filter(Boolean)[1] ?? ''),
-  lane: redactText(memory.scopePath?.split('/').filter(Boolean).at(-1) ?? ''),
+  kind: redactText(memory.type),
+  version: Number(memory.version ?? 1),
+  since: memory.validFrom ?? memory.createdAt,
+  project: redactText(scopeSegments(memory.scopePath)[1] ?? ''),
+  lane: redactText(scopeLane(memory.scopePath)),
   proof: Object.freeze({
     receipt: proofValue(Object.values(memory.reviewContextSha256 ?? {})[0] ?? ''),
     journal: proofValue(memory.evidenceSourceIds?.[0] ?? ''),
@@ -162,7 +180,9 @@ export const createApi = (options = {}) => {
       });
     },
     tasks: async () => {
-      const dto = await request(workspacePath('/minds-tasks'));
+      // Newest first, terminal tasks included: Working narrates the latest
+      // task and Today's settled cards open their result from this list.
+      const dto = await request(workspacePath('/minds-tasks?view=all&limit=20'));
       tasksByRef.clear();
       return Object.freeze((dto.tasks ?? []).map((task) => {
         const ref = `task-${String(nextTask)}`;
@@ -238,6 +258,20 @@ export const createApi = (options = {}) => {
         }),
         raw: Object.freeze({ display: redactValue(preview?.disclosure ?? {}) }),
       });
+    },
+    /**
+     * Cancelling the airlock releases the server's live challenge so repeated
+     * open/cancel never exhausts confirmation capacity. Zero authority writes.
+     */
+    discard: async (ref) => {
+      const dto = preparations.get(ref);
+      if (dto === undefined) return Object.freeze({ disposition: 'not_live' });
+      preparations.delete(ref);
+      const result = await request(workspacePath('/minds-tasks/discard'), {
+        method: 'POST',
+        body: JSON.stringify({ requestId: dto.requestId }),
+      });
+      return Object.freeze({ disposition: String(result.disposition ?? 'not_live') });
     },
     confirm: async (ref) => {
       const dto = preparations.get(ref);

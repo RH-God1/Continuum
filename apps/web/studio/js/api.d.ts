@@ -47,5 +47,6 @@ export declare const createApi: (options?: {
   readonly tasks: () => Promise<readonly StudioTaskView[]>;
   readonly result: (ref: string) => Promise<StudioResultView>;
   readonly prepareCard: (ref: string) => Promise<StudioPreparationView>;
+  readonly discard: (ref: string) => Promise<{ readonly disposition: string }>;
   readonly confirm: (ref: string) => Promise<Record<string, unknown>>;
 };

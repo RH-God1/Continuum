@@ -35,6 +35,10 @@ export const renderProof = ({ proof, raw, t, onClose, onCopied }) => {
       el(name === 'raw' ? 'pre' : 'code', {
         className: name === 'raw' ? 'proof-raw' : 'mono proof-value',
         text: value.visible || t('proof.empty'),
+        // Proof values can scroll; keyboard users must be able to reach them.
+        tabIndex: 0,
+        role: 'region',
+        'aria-label': t(`proof.${name}`),
       }),
       copy,
     ]);

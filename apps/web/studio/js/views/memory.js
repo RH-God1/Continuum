@@ -6,6 +6,8 @@ import { emptyState } from '../components/empty.js';
 
 const option = (value, label) => el('option', { value, text: label });
 
+const laneLabel = (lane, t) => (lane === '' ? t('memory.projectWide') : lane);
+
 /** @param {{state:object, t:(key:string,params?:object)=>string, locale:string, onFilter:(patch:object)=>void, onProof:(ref:string,source:HTMLElement)=>void, onRefresh:()=>void, onHelp:()=>void}} options */
 export const renderMemory = ({ state, t, locale, onFilter, onProof, onRefresh, onHelp }) => {
   const content = [el('header', { className: 'view-heading' }, [
@@ -23,7 +25,7 @@ export const renderMemory = ({ state, t, locale, onFilter, onProof, onRefresh, o
     return el('section', { 'aria-labelledby': 'view-title' }, content);
   }
   const projects = [...new Set(state.memories.map(({ project }) => project))];
-  const lanes = [...new Set(state.memories.map(({ lane }) => lane))];
+  const lanes = [...new Set(state.memories.map(({ lane }) => lane))].sort();
   const project = el('select', {
     'aria-label': t('memory.projectFilter'),
     onChange: (event) => onFilter({ memoryProject: event.target.value }),
@@ -32,13 +34,21 @@ export const renderMemory = ({ state, t, locale, onFilter, onProof, onRefresh, o
   const lane = el('select', {
     'aria-label': t('memory.laneFilter'),
     onChange: (event) => onFilter({ memoryLane: event.target.value }),
-  }, [option('all', t('memory.allLanes')), ...lanes.map((value) => option(value, value))]);
+  }, [
+    option('all', t('memory.allLanes')),
+    ...lanes.map((value) => option(value === '' ? 'project' : value, laneLabel(value, t))),
+  ]);
   lane.value = state.memoryLane;
   content.push(el('div', { className: 'memory-filters' }, [project, lane]));
   const filtered = state.memories.filter((memory) =>
     (state.memoryProject === 'all' || memory.project === state.memoryProject) &&
-    (state.memoryLane === 'all' || memory.lane === state.memoryLane),
+    (state.memoryLane === 'all' ||
+      (state.memoryLane === 'project' ? memory.lane === '' : memory.lane === state.memoryLane)),
   );
+  content.push(el('p', { className: 'secondary memory-count', text: t('memory.count', {
+    shown: filtered.length,
+    total: state.memories.length,
+  }) }));
   content.push(el('div', { className: 'memory-list' }, filtered.map((memory) => {
     let proofButton;
     proofButton = button({
@@ -55,16 +65,19 @@ export const renderMemory = ({ state, t, locale, onFilter, onProof, onRefresh, o
         chip({ label: t('memory.provenanceSource', {
           source: memory.sources[0]?.visible ?? t('common.unknown'),
         }) }),
-        chip({ label: t('memory.provenanceSession', {
-          session: t('memory.sessionUnavailable'),
-        }) }),
         chip({ label: t('memory.provenanceWhen', {
           time: formatClock(memory.when, locale),
         }) }),
+        chip({ label: t('memory.provenanceKind', { kind: memory.kind }) }),
+        chip({ label: t('memory.provenanceLane', { lane: laneLabel(memory.lane, t) }) }),
       ]),
       el('details', {}, [
         el('summary', { text: t('memory.why') }),
         el('p', { text: t(memory.whyKey) }),
+        el('p', { className: 'secondary', text: t('memory.whySince', {
+          version: memory.version,
+          time: formatClock(memory.since, locale),
+        }) }),
       ]),
       proofButton,
     ]);

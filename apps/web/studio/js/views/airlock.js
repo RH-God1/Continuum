@@ -58,7 +58,13 @@ export const renderAirlock = ({
       ]),
       el('div', { className: 'as-sent' }, [
         el('span', { className: 'secondary', text: t('airlock.asSent') }),
-        el('pre', { text: outboundText }),
+        // A scrollable verbatim block must be reachable by keyboard.
+        el('pre', {
+          text: outboundText,
+          tabIndex: 0,
+          role: 'region',
+          'aria-label': t('airlock.asSent'),
+        }),
       ]),
     ]),
     el('section', { className: 'airlock__section' }, [

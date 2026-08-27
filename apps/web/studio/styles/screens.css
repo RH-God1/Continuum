@@ -31,8 +31,20 @@
   min-height: 88px;
 }
 
-.timeline__step[data-phase="upcoming"] {
-  opacity: 0.48;
+/* Upcoming steps are de-emphasised through colour, never opacity: text
+   must keep its contrast ratio in both themes (axe color-contrast). */
+.timeline__step[data-phase="upcoming"] .timeline__content p,
+.timeline__step[data-phase="upcoming"] .timeline__content time {
+  color: var(--ink2);
+}
+
+.timeline__step[data-phase="upcoming"] .chip {
+  color: var(--ink2);
+  background: var(--line-tint);
+}
+
+.timeline__step[data-phase="upcoming"] .timeline__node {
+  border-color: var(--ink2);
 }
 
 .timeline__step[data-connected="true"]::before {
@@ -233,6 +245,9 @@
 }
 
 .refusal p { color: var(--ink); }
+/* Thread ink on the refused tint measures 4.4:1; give the quiet action a
+   surface ground so it keeps AA contrast (axe finding, 2026-08-27). */
+.refusal .button--quiet { background: var(--surface); }
 
 .airlock__actions {
   display: grid;

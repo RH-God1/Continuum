@@ -82,6 +82,9 @@ describe('Studio API boundary', () => {
           },
         });
       }
+      if (href.endsWith('/minds-tasks/discard')) {
+        return json({ requestId: 'req_test', disposition: 'discarded', storageWrites: 0 });
+      }
       throw new Error(`unexpected request ${href}`);
     };
     const api = createApi({ fetcher: fetcher as typeof fetch });
@@ -100,6 +103,15 @@ describe('Studio API boundary', () => {
     assert.equal(sent['scopePath'], '/private/scope');
     assert.equal((sent['selectedExactBindings'] as unknown[]).length, 1);
     assert.equal((sent['selectedParentBindings'] as unknown[]).length, 1);
+    // Cancel releases the live challenge by requestId; a second cancel is inert.
+    const discarded = await api.discard(preparation.ref);
+    assert.equal(discarded.disposition, 'discarded');
+    const discardCall = calls.at(-1);
+    assert.ok(discardCall?.url.endsWith('/minds-tasks/discard'));
+    assert.deepEqual(JSON.parse(String(discardCall?.init?.body)), { requestId: 'req_test' });
+    const again = await api.discard(preparation.ref);
+    assert.equal(again.disposition, 'not_live');
+    assert.equal(calls.at(-1), discardCall, 'no second request for a released preparation');
   });
 
   it('maps memory evidence and reads settled result through an opaque task ref', async () => {
@@ -122,7 +134,7 @@ describe('Studio API boundary', () => {
           reviewContextSha256: { RETRACT: `sha256:${'c'.repeat(64)}` },
         }] });
       }
-      if (href.endsWith('/minds-tasks')) {
+      if (href.endsWith('/minds-tasks?view=all&limit=20')) {
         return json({ tasks: [{
           actionState: 'settled_succeeded',
           resultRef: { kind: 'simulation', id: 'sim_private' },
@@ -158,6 +170,12 @@ describe('Studio API boundary', () => {
     assert.ok(memory);
     assert.equal(memory.sources[0]?.visible.includes('src_'), false);
     assert.equal(memory.proof.receipt.copy, `sha256:${'c'.repeat(64)}`);
+    // Provenance: a project-scoped memory has no lane (never a fake one).
+    assert.equal(memory['project'], 'sample');
+    assert.equal(memory['lane'], '');
+    assert.equal(memory['kind'], 'project_state');
+    assert.equal(memory['version'], 1);
+    assert.equal(memory['whyKey'], 'memory.whyHumanApproved');
     const [task] = await api.tasks();
     assert.ok(task);
     assert.equal(task.outbound.brief, 'Exact request.');

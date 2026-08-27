@@ -146,3 +146,8 @@
   .memory-filters select { min-height: 44px; }
   .working-actions { flex-direction: column; }
 }
+
+@media (max-width: 500px) {
+  /* A long protected-chip label must not squeeze the statement on phones. */
+  .memory-card__heading { flex-direction: column; align-items: flex-start; }
+}
