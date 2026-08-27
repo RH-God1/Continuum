@@ -1,16 +1,17 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.22-experimental`
+> packet_version: `0.2.23-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-27T07:38:33+00:00`
-> refrozen_by_task: `ELEVATION-E2-20260827`（Phase E E2.3 耐久确认挑战；不触及 Seal 本体）
+> refrozen_at: `2026-08-27T11:29:57+00:00`
+> refrozen_by_task: `PHASE-G2-20260827`（G2 行为连续性核心接线 + MD-1(b) + P0；不触及 Seal 本体）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> 0.2.23 重冻结（2026-08-27，Phase G2）：在 0.2.22 之上恰好三个钉定集成文件变更。`apps/api/src/server.ts`：MD-1(b)（`/` 302 至 `/studio/#today`，Console 保持 `/index.html`）；G2 连续性层接线（附属只追加 `continuum-continuity.sqlite`、prepare 时解析并记录约束治理集、egress 候选返回 `governing`、结算后 Outcome/Proposal/Abstention pass、`/continuity` 路由经 loopback 使用既有门禁路由、被阻断 Outcome 的 result 拒绝与派生过滤、follow-up pass 仅对持有有效 Authorization 的 lane 触发、`/api/health` 增 `state/queues/lastRestartAt`）；`apps/api/src/main.ts` 只读取 `CONTINUUM_CONTINUITY_STORE_PATH`；`scripts/check.ts` 只在残留快照前预建 `.agent-tmp` 任务父目录（P0，检测不变）。权威 schema v14、Anchor、alias、单次发送语义逐字节未变；Seal 本体与验证器相对 `pre-elevation` 逐字节未变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`。
 > 0.2.22 重冻结（2026-08-27，Phase E E2.3）：在 0.2.21 之上恰好两个钉定集成文件变更。`apps/api/src/server.ts` 只增加可选的确认挑战日志（`confirmationChallengeJournalPath`：独立 SQLite 文件、单表只追加、0600；未配置时行为与 0.2.21 完全相同）并让确认服务与注入时钟共用同一时间源（生产默认仍为墙钟）；`apps/api/src/main.ts` 只读取 `CONTINUUM_CHALLENGE_JOURNAL_PATH`（默认为权威数据库同目录 `continuum-challenges.sqlite`，`off` 关闭）。权威数据库 schema（v14）与 Anchor 语义逐字节未变；Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-elevation` 逐字节未变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
 > 0.2.21 重冻结（2026-08-27，Phase E E1.3）：在 0.2.20 之上恰好三个钉定集成文件变更。`apps/api/src/server.ts` 只增加 `GET /api/health`（四字段、只读、不唤醒 Runner）、任务投影游标分页（`task-projection-paging.ts`，派生不再止于最新 100 条）与 `followUpScanScope` 特性开关（默认 `default_workspace`，行为不变）；`apps/api/src/main.ts` 只读取 `CONTINUUM_FOLLOWUP_SCAN_SCOPE`（非法值拒绝启动）；`packages/storage-sqlite/src/store.ts` 只新增只读 `listBoundWorkspaceIds()`，无 schema 变更。Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-elevation` 逐字节未变；Seal 步骤、工件合同、Gate/Anchor 语义均未改变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
 > 0.2.20 重冻结（2026-08-27，Continuum Studio）：在 0.2.19 之上恰好四个钉定集成文件变更。`apps/api/src/main.ts` 只验证并注入同一 checkout 中非符号链接的 Studio 资产根；`apps/api/src/server.ts` 只增加失败关闭的 Studio 静态资产服务、明确 demo/live 预检视图，不执行 Broker 健康探测或付费效果；`apps/web/index.html` 只增加一个 Studio 入口及获准的主题持久化；`tests/web-accessibility.test.ts` 同步钉定该入口与“仅主题可持久化”边界。Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-studio` 逐字节未变；Seal 步骤、工件合同、Gate/Anchor 语义均未改变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
@@ -371,8 +372,8 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 <!-- SOURCE_MANIFEST_BEGIN -->
 ```text
 05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
-c855caed7f103b3f5b17d2ef5c2a8399023fb5a8b1125eea2e1d9696f2b19a30  apps/api/src/main.ts
-9e106afe813e2535518c99326b6cda37664f4cebefeb957be575bf8010d7b352  apps/api/src/server.ts
+e32753c21e722c0bba5994711b7705a9067adca5cf1cc2f03f45559b7e40188e  apps/api/src/main.ts
+2774d08db737a3068d9674550794b9416d5c879ce27d36954c7da1ee19431b95  apps/api/src/server.ts
 87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md
@@ -442,7 +443,7 @@ ea0523eeb1e1223c640e52cd570cb421647f49fbe7f759bd8682eaeb189e4bc7  packages/stora
 84feab93024e63f5b889867b5c6b43d5b5320366f7f3cbcbe3b8e6a19cd0a28b  packages/storage-sqlite/vitest.config.ts
 51167e8179133166e370523535b716baf868f8423a1468badeb46e3cd027799d  pnpm-lock.yaml
 d0faeed752194ba590aaec28e4a22301e2dea97cc2df999e220ae9afb58d67d7  pnpm-workspace.yaml
-7b6d15bcfb1c0342c141b4cb35b475359b910fd9de405db574136e617d6319a6  scripts/check.ts
+a61f715dd4645795832a2668dc954909e4af99d9519fa352b8e338d68b993c85  scripts/check.ts
 43f8a94d57c0414a80725d333e749a7752e011dcd6abe13e15eaa00c6727524b  scripts/verify-project-structure.ts
 eed9715a7d9e91773b900215c4d30404aac10c51584756bc5499424b50207548  tests/colophon-seal-implementation-review.test.ts
 92047a62391e03958979ebb40f89d882f87bef63caa1dae4fc2bb57f6204c31f  tests/colophon-seal-spec.test.ts
