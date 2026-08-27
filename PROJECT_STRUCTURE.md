@@ -34,7 +34,7 @@
 `apps`, `apps/api`, `apps/colophon-verifier`, `apps/desktop`,
 `apps/secret-broker`, `apps/web`, `apps/worker`, `data`, `docs`, `docs/adr`,
 `docs/colophon-seal`, `docs/project-map`, `docs/superpowers`,
-`docs/review-20260827`, `docs/video-kit-20260827`, `docs/elevation-20260827`,
+`docs/review-20260827`, `docs/video-kit-20260827`, `docs/elevation-20260827`, `docs/phase-h`,
 `docs/elevation-20260827/screens`, `docs/superpowers/specs`,
 `docs/superpowers/plans`, `packages`, `packages/agency`,
 `packages/bazaar-trust-lens`, `packages/colophon`, `packages/colophon-seal`,
@@ -96,6 +96,7 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 | `scripts/sample-seed.ts` | 幂等 Sample 播种：经 `creator-demo-seed.ts --rationale seeder:continuum.sample.v1 --with-newsletter-lane` 播种记忆，走 prepare→confirm 结算一条 LinkedIn 任务，在结算之后记录一条带后果的纠正（软边界 #1），并由连续性 pass 产生一条待定提案 | 仅回环；每行带播种者出处、可撤回 |
 | `bin/demo-reset` | 见 `bin/README.md`：停 8899 开发实例（拒绝杀非开发进程）、搁置 `data/dev/up`、后台重启 `up --no-open` 并等待就绪 | 仅回环与 `data/dev/` |
 | `apps/api/src/continuity/` | 行为连续性核心（Phase G2）：resolver（纯：边界解析与硬约束检查）、engine（纯：提案/弃权/验证，验证不读记忆 — INV-1）、store（追加式 sidecar SQLite）、pass、routes（`/continuity*`）；见目录 `README.md` | 仅本地 sidecar 文件；授权经回环写 W4 通道的 `action.request` 与 DelegationGrant |
+| `docs/phase-h/` (`PHASE_H_CANONICAL.md` 在 `docs/` 根) | Phase H 证据目录：`INTERIM_CHECKPOINT.md`（§0.3 中期检查点与 §14 绑定）、`ws0/`（登出状态的 DoraHacks 公开页观察：截图＋文本＋`observations.json`）、`h0/attempt-N/`（两会话持久性证明脚本 `scratchpad/h0-two-session.mjs` 的每次尝试：`h0-evidence.json`、会话日志、`session-B-inputs.json`）、`ws7/RAW_HITS.md`（密钥扫描原始命中，待所有者裁决） | 只读证据；不参与运行、构建或门禁（`tests/` 不引用） |
 | `scripts/studio-browser-qa.ts` | Studio 浏览器 QA：用系统 Chrome headless + DevTools 协议（Node 内建 `WebSocket`/`fetch`，零 npm 依赖）在 stub-only dev lane 上执行 J1–J11、64 格截图矩阵、可选 axe 注入、DOM 泄漏扫描与溢出检查，写入 `docs/elevation-20260827/screens/` | 只连接 `--base` 指定的 127.0.0.1 dev lane（拒绝非 demo 模式）；两次模拟确认发生在 stub 进程内；不触碰安装 API、`data/live` 或 Broker |
 | `scripts/dev-gate.ts` | 无 `data/live` 检出的门禁入口（`pnpm check:dev`）：门禁时生成自声明 dev 身份夹具并仅对单次门禁子进程传入身份覆盖；规范检出下原样运行门禁 | 无网络；写 `data/dev/live-identity.json`（gitignored 夹具） |
 | `scripts/build-desktop-app.ts` | 组装 `Continuum.app`（Info.plist、启动器、zsh/plutil 校验），可安装到指定目录 | 写 `apps/desktop/dist` 与安装目标；仅替换自有标识的旧 Bundle |

@@ -72,6 +72,10 @@ export const proposeFromOutcome = (input: {
   readonly attentionItemsNow: number;
   readonly now: string;
   readonly graceMs: number;
+  /** Phase H invariant B: the constraint ids governing the candidate lane right now (resolver output); every one is cited in `reliesOn`. */
+  readonly governing?: readonly string[];
+  /** Phase H: a proposal re-issued after the governing set changed carries a revision so the Day-2 object is distinct from the superseded one. */
+  readonly revision?: number;
 }): ProposeDecision => {
   const trigger = { settledOutcomeRef: input.outcome.outcomeId, scopePath: input.outcome.scopePath };
   const abstain = (reason: AbstentionRecord['reason'], detail: string, ref: string | null = null): ProposeDecision => ({
@@ -99,7 +103,7 @@ export const proposeFromOutcome = (input: {
   }
   const whyThis = `${candidate.platform} continues the same piece and became ready because ${input.settledPlatform} settled`;
   const whyNow = `due ${String(Math.round(input.graceMs / 1000))}s after the ${input.settledPlatform} settlement at ${input.outcome.settledAt}`;
-  const reliesOn = [input.outcome.outcomeId, ...candidate.reliesOn];
+  const reliesOn = [...new Set([input.outcome.outcomeId, ...candidate.reliesOn, ...(input.governing ?? [])])];
   const worthAttentionBecause = 'preparing it costs nothing and holds at your confirmation; leaving it idle stalls the piece';
   if (whyThis.length === 0 || whyNow.length === 0 || reliesOn.length === 0 || worthAttentionBecause.length === 0) {
     return abstain('not_worthy', 'worthiness predicate incomplete');
@@ -107,7 +111,7 @@ export const proposeFromOutcome = (input: {
   return {
     kind: 'proposal',
     proposal: {
-      proposalId: `prp2_${input.outcome.actionId.replace(/^acn_/u, '')}_${candidate.platform}`,
+      proposalId: `prp2_${input.outcome.actionId.replace(/^acn_/u, '')}_${candidate.platform}${(input.revision ?? 0) > 0 ? `_r${String(input.revision)}` : ''}`,
       workspaceId: input.workspaceId,
       trigger,
       proposedAction: { capabilityId: 'creation.followup.prepare', scopePath: candidate.scopePath, platform: candidate.platform, class: 'prepare' },

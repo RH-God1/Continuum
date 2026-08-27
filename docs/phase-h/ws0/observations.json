@@ -1,0 +1,27 @@
+{
+  "observedAt": "2026-08-27T16:05:39.728Z",
+  "loggedIn": false,
+  "observations": [
+    {
+      "name": "jam-page",
+      "requested": "https://dorahacks.io/hackathon/creativeminds/detail",
+      "landed": "https://dorahacks.io/hackathon/creativeminds/detail",
+      "title": "Human Verification",
+      "chars": 0
+    },
+    {
+      "name": "jam-buidl",
+      "requested": "https://dorahacks.io/hackathon/creativeminds/buidl",
+      "landed": "https://dorahacks.io/hackathon/creativeminds/buidl",
+      "title": "Human Verification",
+      "chars": 0
+    },
+    {
+      "name": "jam-submit",
+      "requested": "https://dorahacks.io/hackathon/creativeminds/submit",
+      "landed": "https://dorahacks.io/hackathon/creativeminds/submit",
+      "title": "Human Verification",
+      "chars": 0
+    }
+  ]
+}

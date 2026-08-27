@@ -954,4 +954,10 @@
      `completion_unknown`（外部效果域的保守语义），后续投影把该通道显示为 `preparing` 而不是 `failed`，也不重试。
      直接原因已修（`packages/controller` 新增 `newsletter_post` 合同与 4 条验证行，见 `platform-validators.test.ts`）；
      门语义未改：进程内零消耗的 preparation 域本可安全地记为 `settled_failed` 并可见重试，留待赛后（不在 G2 范围）。
+182. **权威日志中不存在「会话身份」字段；Phase H 的会话边界证明使用进程生命周期身份。** `continuum_instance` 是不可变单例（实例身份而非会话），
+     `/api/health.lastRestartAt` 是进程内存中的 `processStartedAt`，未写入日志。H0 两会话证明（`docs/phase-h/h0/attempt-4/`）与门禁测试
+     `apps/api/test/continuity-session-boundary.test.ts` 以「pid ＋ `lastRestartAt`」作为会话身份（服务端建立、进程对齐、可由会话日志与
+     health 快照复核），但它不是「权威日志会话身份」；按 Phase H 冻结规则，增加日志级启动标记属于新写路径，需所有者裁决
+     （`docs/phase-h/INTERIM_CHECKPOINT.md` §7）。同理，§6.4 的「每会话上限 = 4」无法以日志会话为键；现有上限是实例级 24 小时滚动尝试发送上限
+     （`packages/controller/src/minds-task-safety.ts`，已安装实例为 3），在同一预发送咽喉点拒绝并追加拒绝回执。
 

@@ -1,0 +1,493 @@
+{
+  "protocol": "continuum.phase-h.h0-two-session.v1",
+  "attempt": "3",
+  "startedAt": "2026-08-27T16:12:55.701Z",
+  "base": "http://127.0.0.1:8908",
+  "dataRoot": "/Users/r/Documents/ChatGPT/香港黑马/data/dev/h0-attempt-3",
+  "zeroSpend": true,
+  "sessions": {
+    "A": {
+      "label": "A",
+      "pid": 48042,
+      "spawnedAt": "2026-08-27T16:12:56.033Z",
+      "listening": true,
+      "processStartedAt": "2026-08-27T16:12:55.905Z",
+      "healthState": "ok",
+      "log": "/Users/r/Documents/ChatGPT/香港黑马/docs/phase-h/h0/attempt-3/session-A.log",
+      "exit": {
+        "requestedAt": "2026-08-27T16:13:11.412Z",
+        "code": 0,
+        "signal": null,
+        "at": "2026-08-27T16:13:11.417Z",
+        "logTail": [
+          "{\"outcome\":\"listening\",\"mode\":\"dev_instance_simulated_transport\",\"port\":8908,\"workspaceId\":\"wsp_00000000-0000-4000-8000-00000000d001\",\"databasePath\":\"/Users/r/Documents/ChatGPT/香港黑马/data/dev/h0-attempt-3/db/continuum.sqlite\",\"zeroSpend\":true}"
+        ]
+      },
+      "stateChange": {
+        "linkedinAction": "acn_dd79ba38-8214-4ff9-8f80-7402b710b17d",
+        "linkedinState": "settled_succeeded",
+        "proposalIssuedInA": {
+          "id": "prp2_dd79ba38-8214-4ff9-8f80-7402b710b17d_x_thread",
+          "platform": "x_thread",
+          "createdAt": "2026-08-27T16:13:11.305Z",
+          "reliesOn": [
+            "out_dd79ba38-8214-4ff9-8f80-7402b710b17d",
+            "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+            "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+            "mem_a8217311-429d-4660-8e73-7d26060f011c",
+            "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+          ]
+        },
+        "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+        "constraintOrdinal": 1,
+        "authorizationWritten": false,
+        "proposalsAfterRemember": [
+          {
+            "id": "prp2_dd79ba38-8214-4ff9-8f80-7402b710b17d_x_thread_r1",
+            "status": "pending",
+            "reliesOn": [
+              "out_dd79ba38-8214-4ff9-8f80-7402b710b17d",
+              "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+              "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+              "mem_a8217311-429d-4660-8e73-7d26060f011c",
+              "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+              "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+            ],
+            "createdAt": "2026-08-27T16:13:11.365Z",
+            "updatedAt": "2026-08-27T16:13:11.365Z"
+          },
+          {
+            "id": "prp2_dd79ba38-8214-4ff9-8f80-7402b710b17d_x_thread",
+            "status": "expired",
+            "reliesOn": [
+              "out_dd79ba38-8214-4ff9-8f80-7402b710b17d",
+              "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+              "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+              "mem_a8217311-429d-4660-8e73-7d26060f011c",
+              "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+            ],
+            "createdAt": "2026-08-27T16:13:11.305Z",
+            "updatedAt": "2026-08-27T16:13:11.363Z"
+          }
+        ]
+      },
+      "listenerGoneAfterExit": true
+    },
+    "B": {
+      "label": "B",
+      "pid": 48056,
+      "spawnedAt": "2026-08-27T16:13:11.742Z",
+      "listening": true,
+      "processStartedAt": "2026-08-27T16:13:11.612Z",
+      "healthState": "ok",
+      "log": "/Users/r/Documents/ChatGPT/香港黑马/docs/phase-h/h0/attempt-3/session-B.log",
+      "exit": {
+        "at": "2026-08-27T16:13:13.639Z"
+      }
+    }
+  },
+  "inputs": {
+    "A": [
+      {
+        "at": "2026-08-27T16:13:11.237Z",
+        "method": "SEED",
+        "path": "scripts/creator-demo-seed.ts --with-newsletter-lane",
+        "status": 0
+      },
+      {
+        "at": "2026-08-27T16:13:11.237Z",
+        "method": "GET",
+        "path": "/minds-tasks/egress-candidates?scopePath=%2Fcreator%2Fhong-kong-notes%2Ftasks%2Flinkedin_post",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.248Z",
+        "method": "POST",
+        "path": "/minds-tasks/prepare",
+        "body": {
+          "taskVariant": "creation.continue_work",
+          "requestId": "req_cfdfd3ed-057d-499f-bba5-39546ab325e9",
+          "brief": "把《海风与霓虹》改写为一条 LinkedIn 帖子：中文、第一人称、专业但不夸饰、折叠线以上完整可读。",
+          "scopePath": "/creator/hong-kong-notes/tasks/linkedin_post",
+          "selectedExactBindings": [
+            {
+              "memoryId": "mem_39a3acc5-01b3-4e07-85b6-82b5108bed62",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes/tasks/linkedin_post",
+              "recordSha256": "sha256:499120c74e34e40e16483002f4986d1391eedeadc529e39bfba7be36f9a71495",
+              "utf8Bytes": 654
+            }
+          ],
+          "selectedParentBindings": [
+            {
+              "memoryId": "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:01c7e6c7eb32b6c56715bfabc64adab255300a7f5db7745e6073e498b0870457",
+              "utf8Bytes": 606
+            },
+            {
+              "memoryId": "mem_747328a3-849d-4f66-8f18-37145c462082",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:392f37d98446eda152b07dd5dbd238f3307a75b66e17ed106edf69df1094baf2",
+              "utf8Bytes": 755
+            },
+            {
+              "memoryId": "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:264a1447d2f6e556b2dd203977f3bef6c8ff2d6b3d29d222cb4f2dba446498b8",
+              "utf8Bytes": 624
+            },
+            {
+              "memoryId": "mem_a8217311-429d-4660-8e73-7d26060f011c",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:7392d3608a29020e3a6eb4083ff9ed40149a749c27f6df5b8bae22acbad9b5ab",
+              "utf8Bytes": 623
+            }
+          ]
+        },
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.258Z",
+        "method": "POST",
+        "path": "/minds-tasks/confirm",
+        "body": {
+          "requestId": "req_cfdfd3ed-057d-499f-bba5-39546ab325e9",
+          "confirmationToken": "08daebec-0581-4a4b-a8b2-61ca73d612f6",
+          "prepareRequestSha256": "sha256:90df824d7a94b05566836aeeab1a6ac0cebf1d3adfd4aa7cbe1e356029e73ee1",
+          "requestSha256": "sha256:bef4048f7743a72e08a4e0f72249c2950c7048f3d27bbd03dd03f6f4624fa579",
+          "payloadSha256": "sha256:aa79748336d4e576d07d2c6fa3d534974cdbbf25af5fc7404e54f295db31567d",
+          "renderedManifestSha256": "sha256:82da145ba35a870e07d1824af8f4a9b15e08bb57d356e888aaff3bc0a5883fc6",
+          "authorityHead": {
+            "digest": "sha256:6e05517df6c6ba74f62022bf5ebd8a2972b246549d0cc944152b1caa5f855913",
+            "sequence": 35
+          }
+        },
+        "status": 202
+      },
+      {
+        "at": "2026-08-27T16:13:11.272Z",
+        "method": "GET",
+        "path": "/minds-tasks/acn_dd79ba38-8214-4ff9-8f80-7402b710b17d",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.299Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.313Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.337Z",
+        "method": "POST",
+        "path": "/continuity/constraints",
+        "body": {
+          "statement": "Stop using exaggerated hooks. Keep the tone professional.",
+          "class": "soft",
+          "scopePath": "/creator/hong-kong-notes",
+          "source": "explicit_correction",
+          "subject": "brand.tone.no-exaggerated-hooks",
+          "note": "phase-h h0 session A creator instruction"
+        },
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.375Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.387Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      }
+    ],
+    "B": [
+      {
+        "at": "2026-08-27T16:13:11.742Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.762Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.791Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.806Z",
+        "method": "GET",
+        "path": "/memories?limit=200",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.807Z",
+        "method": "POST",
+        "path": "/continuity/proposals/prp2_dd79ba38-8214-4ff9-8f80-7402b710b17d_x_thread_r1/approve",
+        "body": {},
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:11.847Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:12.162Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:12.491Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:12.830Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:13.152Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:13.491Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:13.521Z",
+        "method": "GET",
+        "path": "/minds-tasks/prepared?requestId=req_e570b830-2057-43bc-8532-b1fe137c3faf",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:13.521Z",
+        "method": "POST",
+        "path": "/minds-tasks/confirm",
+        "body": {
+          "requestId": "req_e570b830-2057-43bc-8532-b1fe137c3faf",
+          "confirmationToken": "db062d3b-5d8a-4f1e-9c48-2c7a2726c8c7",
+          "prepareRequestSha256": "sha256:b05fb4b0101d41cef2492f7ecd59f6e8c054305bd6fafafea14798c628e8440e",
+          "requestSha256": "sha256:d2af42ca032511b8852a6baa16ee6eaaa503018bf4b76c2de88e5688161e79a2",
+          "payloadSha256": "sha256:77b3afc10ae427337cddb54c9e65ebb10641f67f79966a38a50a46eda8f980f5",
+          "renderedManifestSha256": "sha256:6e0607d6d4af5e68bbdcd6d0a619e34020c63e48b12912d52cc729c971dfb86b",
+          "authorityHead": {
+            "digest": "sha256:790440060f6c28d7f9ea7be72a920640b2ce5d4cdaae0c8005670b1de0112377",
+            "sequence": 40
+          }
+        },
+        "status": 202
+      },
+      {
+        "at": "2026-08-27T16:13:13.540Z",
+        "method": "GET",
+        "path": "/minds-tasks/acn_26270afc-af6f-4f61-8626-7d8a4fb63455",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:13.578Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:13:13.598Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      }
+    ]
+  },
+  "checks": {
+    "h0_1_idle_survival": {
+      "observedIdleMs": 15000,
+      "aliveAfterIdle": true,
+      "health": {
+        "ready": true,
+        "engine": "deterministic_stub",
+        "pendingConfirms": 0,
+        "lastSettlementAt": null,
+        "state": "ok",
+        "queues": {
+          "pendingConfirms": 0,
+          "pendingProposals": 0
+        },
+        "lastRestartAt": "2026-08-27T16:12:55.905Z"
+      }
+    },
+    "A_session_identity": {
+      "binding": "process lifetime: pid + /api/health.lastRestartAt (= processStartedAt); no journal-level session field exists in storage (gap recorded)",
+      "a": {
+        "pid": 48042,
+        "processStartedAt": "2026-08-27T16:12:55.905Z"
+      },
+      "b": {
+        "pid": 48056,
+        "processStartedAt": "2026-08-27T16:13:11.612Z"
+      },
+      "pass": true
+    },
+    "B_memory_causality": {
+      "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+      "dayTwoProposal": {
+        "id": "prp2_dd79ba38-8214-4ff9-8f80-7402b710b17d_x_thread_r1",
+        "platform": "x_thread",
+        "createdAt": "2026-08-27T16:13:11.365Z",
+        "createdAfterConstraint": true,
+        "issuedInSessionB": false,
+        "reliesOn": [
+          "out_dd79ba38-8214-4ff9-8f80-7402b710b17d",
+          "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f",
+          "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+          "mem_a8217311-429d-4660-8e73-7d26060f011c",
+          "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+          "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+        ],
+        "supersededProposal": "prp2_dd79ba38-8214-4ff9-8f80-7402b710b17d_x_thread"
+      },
+      "reliesOnContainsConstraint": true,
+      "laneResolutionAppliedContainsConstraint": true,
+      "createdInSessionB": {
+        "platformBOutcomeAppliedContainsConstraint": true,
+        "nextProposalReliesOnContainsConstraint": true,
+        "nextProposalId": "prp2_26270afc-af6f-4f61-8626-7d8a4fb63455_newsletter_post"
+      },
+      "pass": false
+    },
+    "C_negative_claim": {
+      "sessionBInputsRecorded": 4,
+      "nonReadInputsInB": 0,
+      "constraintsCreatedAfterBStart": 0,
+      "memoriesCreatedAfterBStart": 0,
+      "governingConstraintCreatedAt": "2026-08-27T16:13:11.347Z",
+      "governingConstraintCreatedBeforeATerminated": true,
+      "pass": true
+    },
+    "D_boundary_projection": {
+      "protocol": "continuum.phase-h.session-boundary-projection.v1 (derived, read-only)",
+      "sessionA": {
+        "pid": 48042,
+        "startedAt": "2026-08-27T16:12:55.905Z",
+        "terminatedAt": "2026-08-27T16:13:11.417Z",
+        "exitCode": 0,
+        "exitSignal": null,
+        "listenerGoneAfterExit": true
+      },
+      "sessionB": {
+        "pid": 48056,
+        "startedAt": "2026-08-27T16:13:11.612Z",
+        "listening": true
+      },
+      "inheritedMemory": {
+        "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+        "createdAt": "2026-08-27T16:13:11.347Z",
+        "status": "active",
+        "source": "explicit_correction"
+      },
+      "reInputOfGoverningConstraint": "none",
+      "dayTwoProposalCitesConstraint": false,
+      "pass": false
+    },
+    "S0_1_platform_scopes": {
+      "count": 3,
+      "lanes": [
+        "linkedin_post",
+        "x_thread",
+        "newsletter_post"
+      ],
+      "pass": true
+    },
+    "S0_2_brand_constraint_governs_all": {
+      "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+      "scopePath": "/creator/hong-kong-notes",
+      "governs": [
+        "linkedin_post",
+        "x_thread",
+        "newsletter_post"
+      ],
+      "pass": true
+    },
+    "S0_3_platform_b_proposal_carries_constraint": {
+      "approve": 200,
+      "heldRequestId": "req_e570b830-2057-43bc-8532-b1fe137c3faf",
+      "platformA": {
+        "platform": "x_thread",
+        "settled": "settled_succeeded",
+        "outcomeStatus": "ok",
+        "outcomeAppliedContainsConstraint": true
+      },
+      "platformB": {
+        "platform": "newsletter_post",
+        "id": "prp2_26270afc-af6f-4f61-8626-7d8a4fb63455_newsletter_post",
+        "reliesOn": [
+          "out_26270afc-af6f-4f61-8626-7d8a4fb63455",
+          "mem_4bb269cb-0878-4acc-8d48-85338d3be390",
+          "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+          "mem_a8217311-429d-4660-8e73-7d26060f011c",
+          "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+          "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4"
+        ],
+        "reliesOnContainsConstraint": true,
+        "laneResolutionAppliedContainsConstraint": true
+      },
+      "pass": true
+    },
+    "S0_4_no_new_machinery": {
+      "pass": true,
+      "note": "probe used only existing routes: /continuity/constraints, /continuity/proposals/:id/approve, /minds-tasks/prepared, /minds-tasks/confirm, /creator-cards, /continuity"
+    }
+  },
+  "verdicts": {
+    "H0": "FAIL",
+    "S0": "PASS"
+  },
+  "finishedAt": "2026-08-27T16:13:13.639Z"
+}

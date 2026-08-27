@@ -122,3 +122,29 @@ describe('INV-5 outcome post-validation and the D5 chip', () => {
     expect(chips).toEqual([{ memoryId: 'mem_a', ordinal: 2, class: 'soft', statement: 'end with a fact' }]);
   });
 });
+
+// Phase H · invariant B — a proposal cites the constraints governing its lane,
+// and a proposal re-issued after the governing set changed is a distinct object.
+describe('Phase H · proposals cite the governing set', () => {
+  const base = {
+    workspaceId: 'wsp_00000000-0000-4000-8000-000000000001',
+    outcome: { outcomeId: 'out_h', actionId: 'acn_h', scopePath: '/p/tasks/linkedin_post', status: 'ok' as const, settledAt: '2026-08-28T00:00:00.000Z' },
+    settledPlatform: 'linkedin_post',
+    lanes: [{ platform: 'x_thread', scopePath: '/p/tasks/x_thread', dependsOnPlatform: 'linkedin_post', state: 'ready', hasOpenProposal: false, reliesOn: ['mem_lane'] }],
+    constraints: [],
+    attentionItemsNow: 0,
+    now: '2026-08-28T00:00:01.000Z',
+    graceMs: 1000,
+  };
+  it('puts every governing constraint id into reliesOn[] and suffixes a revision when re-issued', () => {
+    const first = proposeFromOutcome({ ...base, governing: ['mem_brand', 'mem_style'] });
+    expect(first.kind).toBe('proposal');
+    if (first.kind !== 'proposal') return;
+    expect(first.proposal.reliesOn).toEqual(['out_h', 'mem_lane', 'mem_brand', 'mem_style']);
+    expect(first.proposal.proposalId).toBe('prp2_h_x_thread');
+    const again = proposeFromOutcome({ ...base, governing: ['mem_brand', 'mem_style', 'mem_new'], revision: 1 });
+    if (again.kind !== 'proposal') throw new Error('expected a proposal');
+    expect(again.proposal.proposalId).toBe('prp2_h_x_thread_r1');
+    expect(again.proposal.reliesOn).toContain('mem_new');
+  });
+});

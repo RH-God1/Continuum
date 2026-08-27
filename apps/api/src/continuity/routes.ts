@@ -181,9 +181,36 @@ export class ContinuityRoutes {
     if (proposal === null) throw new HttpRefusal(404, 'PROPOSAL_NOT_FOUND');
     if (proposal.status !== 'pending') throw new HttpRefusal(409, 'PROPOSAL_NOT_PENDING');
     const requestId = await this.#standingRequest(workspaceId, proposal.proposedAction.scopePath);
-    const record = this.#o.continuity.transitionProposal(workspaceId, proposalId, 'approved', { by: this.#o.operatorUserId, reason: `approved by you at ${now}; standing prepare request ${requestId}` });
+    // Phase H · H0.3: without a delegation the preparer (a service principal) is
+    // refused at execute time (Invariant 80) and "Yes, prepare it" never lands.
+    // The approval therefore also declares a one-use, lane-scoped, 24 h grant.
+    const expiresAt = new Date(Date.parse(now) + 24 * 3_600_000).toISOString();
+    const grantId = await this.#declarePreparerDelegation(workspaceId, proposal.proposedAction.scopePath, expiresAt, 1, now);
+    const record = this.#o.continuity.transitionProposal(workspaceId, proposalId, 'approved', { by: this.#o.operatorUserId, reason: `approved by you at ${now}; standing prepare request ${requestId}; preparer delegation ${grantId ?? 'not declared'} (one use, this lane, until ${expiresAt})` });
     this.#o.refresh(workspaceId);
     return { proposal: record, standingRequestId: requestId };
+  }
+
+  /** The follow-up preparer's DelegationGrant for one scope — the human's declaration through the existing agency gate (`/agency/presentation` → `/agency/declare`). */
+  async #declarePreparerDelegation(workspaceId: string, scopePath: string, expiresAt: string, maxUses: number | null, now: string): Promise<string | null> {
+    const grant = {
+      protocol: 'continuum.delegation-grant.v1',
+      grantId: `dlg_${randomUUID()}`,
+      workspaceId,
+      grantedBy: this.#o.operatorUserId,
+      granteePrincipalId: 'svc_00000000-0000-4000-8000-000000000102',
+      granteeKind: 'service',
+      capabilityIds: ['creation.followup.prepare'],
+      scopePath,
+      expiresAt,
+      maxUses,
+      status: 'active',
+      createdAt: now,
+    };
+    const presented = await this.#o.loopback('POST', workspaceId, '/agency/presentation', { record: grant, kind: 'declared', changeSummary: null });
+    if (presented.status !== 200) return null;
+    const declared = await this.#o.loopback('POST', workspaceId, '/agency/declare', { record: grant, kind: 'declared', changeSummary: null, renderedContextSha256: presented.payload.renderedContextSha256 });
+    return declared.status === 200 ? grant.grantId : null;
   }
 
   async #standingRequest(workspaceId: string, scopePath: string): Promise<string> {
@@ -192,7 +219,7 @@ export class ContinuityRoutes {
     if (presented.status !== 200) throw new HttpRefusal(presented.status, String(presented.payload?.error ?? 'STANDING_REQUEST_PRESENTATION_FAILED'));
     const requested = await this.#o.loopback('POST', workspaceId, '/actions/request', { ...body, renderedContextSha256: presented.payload.renderedContextSha256 });
     if (requested.status !== 200 && requested.status !== 202) throw new HttpRefusal(requested.status, String(requested.payload?.error ?? 'STANDING_REQUEST_FAILED'));
-    return String(requested.payload?.action?.actionId ?? requested.payload?.actionId ?? 'unknown');
+    return String(requested.payload?.action?.actionId ?? requested.payload?.actionId ?? requested.payload?.request?.actionId ?? requested.payload?.state?.actionId ?? 'unknown');
   }
 
   /** AU1/AU2: an explicit grant — scope, prepare|send class, expiry, limits. `send` is recorded but never auto-approvable. */
@@ -209,25 +236,7 @@ export class ContinuityRoutes {
         if (!(lane.scopePath === body.scopePath || lane.scopePath.startsWith(`${body.scopePath.replace(/\/+$/u, '')}/`))) continue;
         try { actionRequestIds.push(await this.#standingRequest(workspaceId, lane.scopePath)); } catch { /* an existing open request for the lane keeps its own id */ }
       }
-      const grant = {
-        protocol: 'continuum.delegation-grant.v1',
-        grantId: `dlg_${randomUUID()}`,
-        workspaceId,
-        grantedBy: this.#o.operatorUserId,
-        granteePrincipalId: 'svc_00000000-0000-4000-8000-000000000102',
-        granteeKind: 'service',
-        capabilityIds: ['creation.followup.prepare'],
-        scopePath: body.scopePath,
-        expiresAt: body.expiresAt,
-        maxUses: body.maxPerDay === null ? null : body.maxPerDay,
-        status: 'active',
-        createdAt: now,
-      };
-      const presented = await this.#o.loopback('POST', workspaceId, '/agency/presentation', { record: grant, kind: 'declared', changeSummary: null });
-      if (presented.status === 200) {
-        const declared = await this.#o.loopback('POST', workspaceId, '/agency/declare', { record: grant, kind: 'declared', changeSummary: null, renderedContextSha256: presented.payload.renderedContextSha256 });
-        if (declared.status === 200) grantId = grant.grantId;
-      }
+      grantId = await this.#declarePreparerDelegation(workspaceId, body.scopePath, body.expiresAt, body.maxPerDay, now);
     }
     const record = this.#o.continuity.grantAuthorization({
       authorizationId: `aut_${randomUUID()}`, workspaceId, scopePath: body.scopePath, class: body.class, grantedBy: this.#o.operatorUserId,

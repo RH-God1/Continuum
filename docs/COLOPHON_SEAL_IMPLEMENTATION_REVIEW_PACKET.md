@@ -1,16 +1,17 @@
 # Colophon Seal 实现级审查包
 
-> packet_version: `0.2.24-experimental`
+> packet_version: `0.2.25-experimental`
 > task_id: `CONTINUUM-COLOPHON-SEAL-IMPLEMENTATION-20260810`
 > prepared_at: `2026-08-10T17:17:05+08:00`
-> refrozen_at: `2026-08-27T12:18:20+00:00`
-> refrozen_by_task: `PHASE-G2-20260827`（G2 门禁缺陷修复：`scripts/check.ts` 补回 `mkdirSync` 导入；不触及 Seal 本体）
+> refrozen_at: `2026-08-27T16:09:16+00:00`
+> refrozen_by_task: `PHASE-H-20260828`（H0.3：提案引用治理边界、人工批准的提案驱动准备器；不触及 Seal 本体）
 > implementation_status: `experimental_local_operable_assurance_v0_2`
 > independent_review: `not_performed`
 > independent_crypto_review: `none`
 > production_security_approval: `false`
 > deployment_status: `not_deployed`
 
+> 0.2.25 重冻结（2026-08-28，Phase H · H0.3）：在 0.2.24 之上恰好一个钉定集成文件变更。`apps/api/src/server.ts`：连续性 pass 新增 `governingFor` 端口（解析器 applied 集，供提案 `reliesOn` 引用——H0 不变量 B）；`continuityAuthorizes` 同时承认创作者已批准的提案（其 standing `action.request` 本就由人工创建），否则「Yes, prepare it」永不触发准备器（H0 attempt-1 S0.3 暴露）。无新写路径、无 schema 变更（`2774d08d…` → `d5a8e3a4…`）。`independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
 > 0.2.24 重冻结（2026-08-27，Phase G2 修复）：在 0.2.23 之上恰好一个钉定集成文件变更。`scripts/check.ts`：0.2.23 引入的 P0 预建 `.agent-tmp` 任务父目录代码引用了未导入的 `mkdirSync`，使根门禁在启动时以 `ReferenceError` 失败关闭（提交 `3a80e79`/`68ab614` 之后的门禁从未真正运行——本次 `corepack pnpm check` 首次暴露）；本次只补回 `node:fs` 导入（`a61f715d…` → `88a09624…`），不改任何检查语义。其余十个钉定文件字节不变。`independent_crypto_review` 仍为 `none`；本次重冻结不代表任何审查通过。
 > 0.2.23 重冻结（2026-08-27，Phase G2）：在 0.2.22 之上恰好三个钉定集成文件变更。`apps/api/src/server.ts`：MD-1(b)（`/` 302 至 `/studio/#today`，Console 保持 `/index.html`）；G2 连续性层接线（附属只追加 `continuum-continuity.sqlite`、prepare 时解析并记录约束治理集、egress 候选返回 `governing`、结算后 Outcome/Proposal/Abstention pass、`/continuity` 路由经 loopback 使用既有门禁路由、被阻断 Outcome 的 result 拒绝与派生过滤、follow-up pass 仅对持有有效 Authorization 的 lane 触发、`/api/health` 增 `state/queues/lastRestartAt`）；`apps/api/src/main.ts` 只读取 `CONTINUUM_CONTINUITY_STORE_PATH`；`scripts/check.ts` 只在残留快照前预建 `.agent-tmp` 任务父目录（P0，检测不变）。权威 schema v14、Anchor、alias、单次发送语义逐字节未变；Seal 本体与验证器相对 `pre-elevation` 逐字节未变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`。
 > 0.2.22 重冻结（2026-08-27，Phase E E2.3）：在 0.2.21 之上恰好两个钉定集成文件变更。`apps/api/src/server.ts` 只增加可选的确认挑战日志（`confirmationChallengeJournalPath`：独立 SQLite 文件、单表只追加、0600；未配置时行为与 0.2.21 完全相同）并让确认服务与注入时钟共用同一时间源（生产默认仍为墙钟）；`apps/api/src/main.ts` 只读取 `CONTINUUM_CHALLENGE_JOURNAL_PATH`（默认为权威数据库同目录 `continuum-challenges.sqlite`，`off` 关闭）。权威数据库 schema（v14）与 Anchor 语义逐字节未变；Seal 本体（`packages/colophon-seal`）与验证器（`apps/colophon-verifier`）相对 `pre-elevation` 逐字节未变。`independent_review` 仍为 `not_performed`，`independent_crypto_review` 仍为 `none`，`production_security_approval` 仍为 `false`；本次重冻结不代表任何审查通过。
@@ -374,7 +375,7 @@ v0.1 规范继续保持上述精确摘要，v0.2 是显式 supplement，不追�
 ```text
 05fda5ccec29cd19f3e0dbf4538378e9a986927300c98da460f8231016364362  apps/api/package.json
 e32753c21e722c0bba5994711b7705a9067adca5cf1cc2f03f45559b7e40188e  apps/api/src/main.ts
-2774d08db737a3068d9674550794b9416d5c879ce27d36954c7da1ee19431b95  apps/api/src/server.ts
+d5a8e3a4b21ac6f2b22d2b6033f065f3fde99a5e8d08a8c9b094221872155120  apps/api/src/server.ts
 87f360bde79c91d010c179b95e912874d915a9850c417cd107cfdd7e7765c192  apps/api/test/colophon-api.test.ts
 7e59016b4d3bbd24938c01b9970f168cd51ca9b6364fb04ef31fcdf1828714b5  apps/api/vitest.config.ts
 d1c34bd140d01032b822c8fb512f81c4671dc29678ea5b8a012ea27100896c3c  apps/colophon-verifier/README.md

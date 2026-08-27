@@ -1,0 +1,1057 @@
+{
+  "protocol": "continuum.phase-h.h0-two-session.v1",
+  "attempt": "1",
+  "startedAt": "2026-08-27T16:06:00.007Z",
+  "base": "http://127.0.0.1:8905",
+  "dataRoot": "/Users/r/Documents/ChatGPT/香港黑马/data/dev/h0-attempt-1",
+  "zeroSpend": true,
+  "sessions": {
+    "A": {
+      "label": "A",
+      "pid": 47647,
+      "spawnedAt": "2026-08-27T16:06:00.446Z",
+      "listening": true,
+      "processStartedAt": "2026-08-27T16:06:00.297Z",
+      "healthState": "ok",
+      "log": "/Users/r/Documents/ChatGPT/香港黑马/docs/phase-h/h0/attempt-1/session-A.log",
+      "exit": {
+        "requestedAt": "2026-08-27T16:06:15.846Z",
+        "code": 0,
+        "signal": null,
+        "at": "2026-08-27T16:06:15.852Z",
+        "logTail": [
+          "{\"outcome\":\"listening\",\"mode\":\"dev_instance_simulated_transport\",\"port\":8905,\"workspaceId\":\"wsp_00000000-0000-4000-8000-00000000d001\",\"databasePath\":\"/Users/r/Documents/ChatGPT/香港黑马/data/dev/h0-attempt-1/db/continuum.sqlite\",\"zeroSpend\":true}"
+        ]
+      },
+      "stateChange": {
+        "linkedinAction": "acn_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6",
+        "linkedinState": "settled_succeeded",
+        "proposalIssuedInA": {
+          "id": "prp2_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6_x_thread",
+          "platform": "x_thread",
+          "createdAt": "2026-08-27T16:06:15.741Z",
+          "reliesOn": [
+            "out_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6",
+            "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f"
+          ]
+        },
+        "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+        "constraintOrdinal": 1,
+        "authorizationWritten": false,
+        "proposalsAfterRemember": [
+          {
+            "id": "prp2_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6_x_thread",
+            "status": "pending",
+            "reliesOn": [
+              "out_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6",
+              "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f"
+            ],
+            "createdAt": "2026-08-27T16:06:15.741Z",
+            "updatedAt": "2026-08-27T16:06:15.741Z"
+          }
+        ]
+      },
+      "listenerGoneAfterExit": true
+    },
+    "B": {
+      "label": "B",
+      "pid": 47675,
+      "spawnedAt": "2026-08-27T16:06:16.184Z",
+      "listening": true,
+      "processStartedAt": "2026-08-27T16:06:16.083Z",
+      "healthState": "ok",
+      "log": "/Users/r/Documents/ChatGPT/香港黑马/docs/phase-h/h0/attempt-1/session-B.log",
+      "exit": {
+        "at": "2026-08-27T16:06:49.647Z"
+      }
+    }
+  },
+  "inputs": {
+    "A": [
+      {
+        "at": "2026-08-27T16:06:15.659Z",
+        "method": "SEED",
+        "path": "scripts/creator-demo-seed.ts --with-newsletter-lane",
+        "status": 0
+      },
+      {
+        "at": "2026-08-27T16:06:15.659Z",
+        "method": "GET",
+        "path": "/minds-tasks/egress-candidates?scopePath=%2Fcreator%2Fhong-kong-notes%2Ftasks%2Flinkedin_post",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:15.679Z",
+        "method": "POST",
+        "path": "/minds-tasks/prepare",
+        "body": {
+          "taskVariant": "creation.continue_work",
+          "requestId": "req_1a40a75b-3c8c-4405-9a3c-3f35e4f7212f",
+          "brief": "把《海风与霓虹》改写为一条 LinkedIn 帖子：中文、第一人称、专业但不夸饰、折叠线以上完整可读。",
+          "scopePath": "/creator/hong-kong-notes/tasks/linkedin_post",
+          "selectedExactBindings": [
+            {
+              "memoryId": "mem_39a3acc5-01b3-4e07-85b6-82b5108bed62",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes/tasks/linkedin_post",
+              "recordSha256": "sha256:252b73b94b8d2900d6f11631c6a795fc25e009efecd699a8e075b71e37d372ff",
+              "utf8Bytes": 654
+            }
+          ],
+          "selectedParentBindings": [
+            {
+              "memoryId": "mem_72378bf1-7d9e-4b5e-8576-df68ffdf52e4",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:66a40537f5a1656a310aa09c7a83efc1369986fd0e92cd8cc6bd3a95e9a84b9b",
+              "utf8Bytes": 606
+            },
+            {
+              "memoryId": "mem_747328a3-849d-4f66-8f18-37145c462082",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:a1f780ddeaf9db1f2fa98b57bfd073f3f6e724beb562a06967dad5d46c3e6123",
+              "utf8Bytes": 755
+            },
+            {
+              "memoryId": "mem_752cfc7c-1b03-4f07-8512-7807c87c80ac",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:d381cf0f53905df4a68f7bd33094477e5f754de2f1f928ee2c852c6ae351af5f",
+              "utf8Bytes": 624
+            },
+            {
+              "memoryId": "mem_a8217311-429d-4660-8e73-7d26060f011c",
+              "version": 4,
+              "scopePath": "/creator/hong-kong-notes",
+              "recordSha256": "sha256:02e1baab7584e6894c7edf4ff58c2f8549d08b2a7f5b41e67cfcfe891c9153d7",
+              "utf8Bytes": 623
+            }
+          ]
+        },
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:15.689Z",
+        "method": "POST",
+        "path": "/minds-tasks/confirm",
+        "body": {
+          "requestId": "req_1a40a75b-3c8c-4405-9a3c-3f35e4f7212f",
+          "confirmationToken": "35302787-886d-4081-b8e0-33d44e1b2542",
+          "prepareRequestSha256": "sha256:bb43b014d466a9fd778c7ce4fe93459f3781dfedcfab06a9f48b81e474c081ec",
+          "requestSha256": "sha256:56ea60df8606952b6c79ecd7326ecc38c0b33d5d285424b37cfd16ab3988327e",
+          "payloadSha256": "sha256:aa79748336d4e576d07d2c6fa3d534974cdbbf25af5fc7404e54f295db31567d",
+          "renderedManifestSha256": "sha256:9542b3ea46a581e3ed2d54f6054f27b44fc1138a160c03a914cc4c0f9f0a2ffc",
+          "authorityHead": {
+            "digest": "sha256:3bd85b76e1ede99a3170f4884d287c9a03a9d888ff4f277d1aedbac7e36cb8b0",
+            "sequence": 35
+          }
+        },
+        "status": 202
+      },
+      {
+        "at": "2026-08-27T16:06:15.706Z",
+        "method": "GET",
+        "path": "/minds-tasks/acn_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:15.735Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:15.748Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:15.773Z",
+        "method": "POST",
+        "path": "/continuity/constraints",
+        "body": {
+          "statement": "Stop using exaggerated hooks. Keep the tone professional.",
+          "class": "soft",
+          "scopePath": "/creator/hong-kong-notes",
+          "source": "explicit_correction",
+          "subject": "brand.tone.no-exaggerated-hooks",
+          "note": "phase-h h0 session A creator instruction"
+        },
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:15.809Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:15.821Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      }
+    ],
+    "B": [
+      {
+        "at": "2026-08-27T16:06:16.184Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:16.200Z",
+        "method": "GET",
+        "path": "/continuity",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:16.227Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:16.240Z",
+        "method": "GET",
+        "path": "/memories?limit=200",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:16.241Z",
+        "method": "POST",
+        "path": "/continuity/proposals/prp2_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6_x_thread/approve",
+        "body": {},
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:16.274Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:16.590Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:16.923Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:17.253Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:17.586Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:17.925Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:18.248Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:18.587Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:18.916Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:19.245Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:19.582Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:19.913Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:20.243Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:20.580Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:20.910Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:21.248Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:21.587Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:21.918Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:22.249Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:22.580Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:22.914Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:23.247Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:23.572Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:23.902Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:24.237Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:24.573Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:24.910Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:25.245Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:25.571Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:25.904Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:26.234Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:26.569Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:26.905Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:27.243Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:27.582Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:27.915Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:28.255Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:28.585Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:28.918Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:29.249Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:29.576Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:29.914Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:30.241Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:30.579Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:30.916Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:31.245Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:31.584Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:31.921Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:32.251Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:32.588Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:32.918Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:33.249Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:33.586Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:33.922Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:34.260Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:34.597Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:34.931Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:35.258Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:35.594Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:35.932Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:36.271Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:36.611Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:36.947Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:37.273Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:37.610Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:37.938Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:38.275Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:38.623Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:38.959Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:39.284Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:39.623Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:39.962Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:40.286Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:40.627Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:40.969Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:41.292Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:41.633Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:41.972Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:42.292Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:42.634Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:42.972Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:43.295Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:43.632Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:43.972Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:44.295Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:44.632Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:44.968Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:45.286Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:45.619Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:45.956Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:46.279Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:46.617Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:46.954Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:47.287Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:47.621Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:47.955Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:48.287Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:48.626Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:48.955Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      },
+      {
+        "at": "2026-08-27T16:06:49.290Z",
+        "method": "GET",
+        "path": "/creator-cards",
+        "body": null,
+        "status": 200
+      }
+    ]
+  },
+  "checks": {
+    "h0_1_idle_survival": {
+      "observedIdleMs": 15000,
+      "aliveAfterIdle": true,
+      "health": {
+        "ready": true,
+        "engine": "deterministic_stub",
+        "pendingConfirms": 0,
+        "lastSettlementAt": null,
+        "state": "ok",
+        "queues": {
+          "pendingConfirms": 0,
+          "pendingProposals": 0
+        },
+        "lastRestartAt": "2026-08-27T16:06:00.297Z"
+      }
+    },
+    "A_session_identity": {
+      "binding": "process lifetime: pid + /api/health.lastRestartAt (= processStartedAt); no journal-level session field exists in storage (gap recorded)",
+      "a": {
+        "pid": 47647,
+        "processStartedAt": "2026-08-27T16:06:00.297Z"
+      },
+      "b": {
+        "pid": 47675,
+        "processStartedAt": "2026-08-27T16:06:16.083Z"
+      },
+      "pass": true
+    },
+    "B_memory_causality": {
+      "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+      "dayTwoProposal": {
+        "id": "prp2_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6_x_thread",
+        "platform": "x_thread",
+        "createdAt": "2026-08-27T16:06:15.741Z",
+        "issuedInSessionB": false,
+        "reliesOn": [
+          "out_e1671fc1-41e0-4c99-84b3-5e7ca0ec1cd6",
+          "mem_dc91035d-4d52-48e0-817c-d2fa4dca913f"
+        ],
+        "applied": null
+      },
+      "reliesOnContainsConstraint": false,
+      "proposalAppliedContainsConstraint": false,
+      "laneResolutionAppliedContainsConstraint": true,
+      "pass": false
+    },
+    "C_negative_claim": {
+      "sessionBInputsRecorded": 4,
+      "nonReadInputsInB": 0,
+      "constraintsCreatedAfterBStart": 0,
+      "memoriesCreatedAfterBStart": 0,
+      "governingConstraintCreatedAt": "2026-08-27T16:06:15.782Z",
+      "governingConstraintCreatedBeforeATerminated": true,
+      "pass": true
+    },
+    "D_boundary_projection": {
+      "protocol": "continuum.phase-h.session-boundary-projection.v1 (derived, read-only)",
+      "sessionA": {
+        "pid": 47647,
+        "startedAt": "2026-08-27T16:06:00.297Z",
+        "terminatedAt": "2026-08-27T16:06:15.852Z",
+        "exitCode": 0,
+        "exitSignal": null,
+        "listenerGoneAfterExit": true
+      },
+      "sessionB": {
+        "pid": 47675,
+        "startedAt": "2026-08-27T16:06:16.083Z",
+        "listening": true
+      },
+      "inheritedMemory": {
+        "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+        "createdAt": "2026-08-27T16:06:15.782Z",
+        "status": "active",
+        "source": "explicit_correction"
+      },
+      "reInputOfGoverningConstraint": "none",
+      "dayTwoProposalCitesConstraint": false,
+      "pass": false
+    },
+    "S0_1_platform_scopes": {
+      "count": 3,
+      "lanes": [
+        "linkedin_post",
+        "x_thread",
+        "newsletter_post"
+      ],
+      "pass": true
+    },
+    "S0_2_brand_constraint_governs_all": {
+      "constraintId": "mem_c65f3ccd-d450-4113-86dd-e049a38b3023",
+      "scopePath": "/creator/hong-kong-notes",
+      "governs": [
+        "linkedin_post",
+        "x_thread",
+        "newsletter_post"
+      ],
+      "pass": true
+    },
+    "S0_3_platform_b_proposal_carries_constraint": {
+      "approve": 200,
+      "heldRequestId": null,
+      "pass": false,
+      "note": "Platform-A proposal was approved but never reached prepared"
+    },
+    "S0_4_no_new_machinery": {
+      "pass": true,
+      "note": "probe used only existing routes: /continuity/constraints, /continuity/proposals/:id/approve, /minds-tasks/prepared, /minds-tasks/confirm, /creator-cards, /continuity"
+    }
+  },
+  "verdicts": {
+    "H0": "FAIL",
+    "S0": "FAIL"
+  },
+  "finishedAt": "2026-08-27T16:06:49.647Z"
+}

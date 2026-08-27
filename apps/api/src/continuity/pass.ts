@@ -38,7 +38,32 @@ export interface ContinuityPorts {
   readonly memories: (workspaceId: string) => readonly ResolvableRecord[];
   readonly lanes: (workspaceId: string) => readonly LaneView[];
   readonly pendingConfirmations: (workspaceId: string) => number;
+  /** Phase H invariant B: constraint ids currently governing a lane (resolver output). Optional for callers that predate it. */
+  readonly governingFor?: (workspaceId: string, scopePath: string) => readonly string[];
 }
+
+export const GOVERNING_CHANGE_REASON_PREFIX = 'governing_set_changed:';
+
+/**
+ * Phase H · H0.3: a proposal issued before a boundary was recorded cannot cite
+ * it. When the governing set of a still-open proposal's lane gains a
+ * constraint the proposal does not rely on, the proposal is expired with the
+ * reason `governing_set_changed:<ids>` and the same trigger is proposed again
+ * under the current boundaries (same store, same write path, new revision).
+ */
+export const supersedeProposalsOnGoverningChange = (ports: ContinuityPorts, workspaceId: string): readonly string[] => {
+  if (ports.governingFor === undefined) return Object.freeze([]);
+  const expired: string[] = [];
+  for (const proposal of ports.continuity.listProposals(workspaceId)) {
+    if (proposal.status !== 'pending' && proposal.status !== 'approved') continue;
+    if (proposal.status === 'approved' && proposal.authorizationRef !== null) continue; // auto-approved under an Authorization: the preparer already owns it
+    const missing = ports.governingFor(workspaceId, proposal.proposedAction.scopePath).filter((id) => !proposal.reliesOn.includes(id));
+    if (missing.length === 0) continue;
+    ports.continuity.transitionProposal(workspaceId, proposal.proposalId, 'expired', { by: 'continuity.pass', reason: `${GOVERNING_CHANGE_REASON_PREFIX}${missing.join(',')}` });
+    expired.push(proposal.proposalId);
+  }
+  return Object.freeze(expired);
+};
 
 export const ensureOutcomes = (ports: ContinuityPorts, workspaceId: string): readonly OutcomeRecord[] => {
   const created: OutcomeRecord[] = [];
@@ -68,15 +93,20 @@ export const attentionItems = (ports: ContinuityPorts, workspaceId: string): { r
 export const proposePending = (ports: ContinuityPorts, workspaceId: string): readonly ({ readonly kind: 'proposal'; readonly proposal: ProposalRecord } | { readonly kind: 'abstention'; readonly abstentionId: string })[] => {
   const now = ports.nowIso();
   const results: ({ readonly kind: 'proposal'; readonly proposal: ProposalRecord } | { readonly kind: 'abstention'; readonly abstentionId: string })[] = [];
+  supersedeProposalsOnGoverningChange(ports, workspaceId);
   const proposals = ports.continuity.listProposals(workspaceId);
   const abstentions = ports.continuity.listAbstentions(workspaceId);
-  const handledTriggers = new Set([...proposals.map((p) => p.trigger.settledOutcomeRef), ...abstentions.map((a) => a.trigger.settledOutcomeRef)]);
+  // A proposal superseded because its lane's governing set changed does not
+  // settle its trigger: the outcome is proposed again under the new boundaries.
+  const supersededByGoverning = (p: ProposalRecord): boolean => p.status === 'expired' && String(p.decision?.reason ?? '').startsWith(GOVERNING_CHANGE_REASON_PREFIX);
+  const handledTriggers = new Set([...proposals.filter((p) => !supersededByGoverning(p)).map((p) => p.trigger.settledOutcomeRef), ...abstentions.map((a) => a.trigger.settledOutcomeRef)]);
   const memories = ports.memories(workspaceId);
   const lanesRaw = ports.lanes(workspaceId);
   const platformOf = new Map(lanesRaw.map((l) => [l.scopePath, l.platform] as const));
   for (const outcome of [...ports.continuity.listOutcomes(workspaceId)].reverse()) {
     if (handledTriggers.has(outcome.outcomeId)) continue;
     const openProposalScopes = new Set(ports.continuity.listProposals(workspaceId).filter((p) => p.status === 'pending' || p.status === 'approved').map((p) => p.proposedAction.scopePath));
+    const candidateLane = lanesRaw.find((lane) => lane.dependsOnPlatform === (platformOf.get(outcome.scopePath) ?? outcome.scopePath.split('/').at(-1) ?? '') && lane.state === 'ready');
     const decision = proposeFromOutcome({
       workspaceId,
       outcome,
@@ -86,6 +116,8 @@ export const proposePending = (ports: ContinuityPorts, workspaceId: string): rea
       attentionItemsNow: attentionItems(ports, workspaceId).count,
       now,
       graceMs: ports.graceMs,
+      governing: candidateLane === undefined || ports.governingFor === undefined ? [] : ports.governingFor(workspaceId, candidateLane.scopePath),
+      revision: proposals.filter((p) => p.trigger.settledOutcomeRef === outcome.outcomeId && supersededByGoverning(p)).length,
     });
     if (decision.kind === 'abstention') {
       results.push({ kind: 'abstention', abstentionId: ports.continuity.recordAbstention(decision.abstention).abstentionId });

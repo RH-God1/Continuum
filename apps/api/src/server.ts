@@ -1553,6 +1553,10 @@ export const createContinuumApiServer = (
     memories: continuityMemories,
     lanes: continuityLanes,
     pendingConfirmations: () => mindsTaskApi.activeChallengeCount(),
+    // Phase H invariant B: the resolver's applied set for a lane, cited by every proposal issued for it.
+    governingFor: (workspaceId, scopePath) => resolveConstraints({
+      workspaceId, scopePath, now: nowIso(), records: continuityMemories(workspaceId), meta: continuity.listConstraintMeta(workspaceId),
+    }).applied.map((entry) => entry.memoryId),
   };
   const continuityAttention = (workspaceId: string) =>
     continuityPorts === null
@@ -1592,9 +1596,14 @@ export const createContinuumApiServer = (
       options.onRuntimeError?.(error instanceof Error ? error : new Error(String(error)));
     }
   };
+  // The follow-up preparer fires for a lane when an Authorization object covers
+  // it (AU2) or when the creator approved that lane's Proposal ("Yes, prepare
+  // it" = the human's standing `action.request`, C3); a revoked authorization or
+  // a declined proposal halts it.
   const continuityAuthorizes = (workspaceId: string, scopePath: string): boolean =>
     continuity === null ||
-    continuity.listActiveAuthorizations(workspaceId, nowIso(), scopePath, 'prepare').length > 0;
+    continuity.listActiveAuthorizations(workspaceId, nowIso(), scopePath, 'prepare').length > 0 ||
+    continuity.listProposals(workspaceId).some((proposal) => proposal.status === 'approved' && proposal.proposedAction.scopePath === scopePath);
 
   const wakeMindsTaskRunner = (): void => {
     // A settlement is what makes a follow-up due: whenever the Runner is

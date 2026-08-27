@@ -307,8 +307,8 @@ const api = createContinuumApiServer({
   continuityStorePath: join(canonicalRoot, 'db', 'continuum-continuity.sqlite'),
   // Phase G2 · A1: the dev lane's fixture workspace is labelled SAMPLE in UI and data.
   workspaceLabel: 'Sample',
-  onRuntimeError: () => {
-    console.error(JSON.stringify({ outcome: 'runtime_error' }));
+  onRuntimeError: (error: Error) => {
+    console.error(JSON.stringify({ outcome: 'runtime_error', message: error.message }));
   },
 });
 
