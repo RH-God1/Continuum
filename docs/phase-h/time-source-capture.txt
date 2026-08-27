@@ -1,0 +1,82 @@
+# time-source capture (C2.3) — executed 2026-08-27T18:00:34Z by the executor
+$ date -u
+2026年 8月27日 星期四 18时00分34秒 UTC
+$ date
+2026年 8月28日 星期五 02时00分34秒 CST
+$ timedatectl 2>/dev/null || sntp -sS pool.ntp.org 2>/dev/null || true
+sntp_exchange {
+        result: 6 (Timeout)
+        header: 00 (li:0 vn:0 mode:0)
+       stratum: 00 (0)
+          poll: 00 (1)
+     precision: 00 (1.000000e+00)
+         delay: 0000.0000 (0.000000000)
+    dispersion: 0000.0000 (0.000000000)
+           ref: 00000000 ("    ")
+         t_ref: 00000000.00000000 (0.000000000)
+            t1: EE3AF9C2.9DACEEE0 (3996842434.615919999)
+            t2: 00000000.00000000 (0.000000000)
+            t3: 00000000.00000000 (0.000000000)
+            t4: 00000000.00000000 (0.000000000)
+        offset: FFFFFFFF88E2831E.B129889000000000 (-1998421217.307960033)
+         delay: FFFFFFFF11C5063D.6253112000000000 (-3996842434.615920067)
+          mean: 0000000000000000.0000000000000000 (0.000000000)
+         error: 0000000000000000.0000000000000000 (0.000000000)
+          addr: 198.18.0.11
+}
+sntp_exchange {
+        result: 6 (Timeout)
+        header: 00 (li:0 vn:0 mode:0)
+       stratum: 00 (0)
+          poll: 00 (1)
+     precision: 00 (1.000000e+00)
+         delay: 0000.0000 (0.000000000)
+    dispersion: 0000.0000 (0.000000000)
+           ref: 00000000 ("    ")
+         t_ref: 00000000.00000000 (0.000000000)
+            t1: EE3AF9C3.FAE0E304 (3996842435.979993999)
+            t2: 00000000.00000000 (0.000000000)
+            t3: 00000000.00000000 (0.000000000)
+            t4: 00000000.00000000 (0.000000000)
+        offset: FFFFFFFF88E2831E.028F8E7E00000000 (-1998421217.989996910)
+         delay: FFFFFFFF11C5063C.051F1CFC00000000 (-3996842435.979993820)
+          mean: 0000000000000000.0000000000000000 (0.000000000)
+         error: 0000000000000000.0000000000000000 (0.000000000)
+          addr: 198.18.0.11
+}
+sntp_exchange {
+        result: 6 (Timeout)
+        header: 00 (li:0 vn:0 mode:0)
+       stratum: 00 (0)
+          poll: 00 (1)
+     precision: 00 (1.000000e+00)
+         delay: 0000.0000 (0.000000000)
+    dispersion: 0000.0000 (0.000000000)
+           ref: 00000000 ("    ")
+         t_ref: 00000000.00000000 (0.000000000)
+            t1: EE3AF9C5.56B6F199 (3996842437.338728999)
+            t2: 00000000.00000000 (0.000000000)
+            t3: 00000000.00000000 (0.000000000)
+            t4: 00000000.00000000 (0.000000000)
+        offset: FFFFFFFF88E2831D.54A4873380000000 (-1998421218.669364452)
+         delay: FFFFFFFF11C5063A.A9490E6700000000 (-3996842437.338728905)
+          mean: 0000000000000000.0000000000000000 (0.000000000)
+         error: 0000000000000000.0000000000000000 (0.000000000)
+          addr: 198.18.0.11
+}
++0.052569 +/- 0.347922 pool.ntp.org 198.18.0.11
+$ sntp pool.ntp.org (query only)
+sntp: Exchange failed: Timeout
+sntp_exchange {
+        result: 6 (Timeout)
+$ systemsetup -getnetworktimeserver / -gettimezone
+You need administrator access to run this tool... exiting!
+You need administrator access to run this tool... exiting!
+$ git log -3 --format=%h %cI %s
+bbd87c0 2026-08-28T00:40:19+08:00 docs(phase-h): exact-tag gate evidence for rc7-elevation and the execution report
+140dc85 2026-08-28T00:32:37+08:00 feat(phase-h): Track-02 story surfaces, positioning copy, safety-boundary section, WS-8 script, evidence re-run
+852c4df 2026-08-28T00:23:34+08:00 fix(h0): proposals cite their governing constraints; approval drives the preparer; Phase H evidence
+$ git for-each-ref refs/tags/rc7-elevation --format=%(taggerdate:iso-strict)
+2026-08-28T00:34:16+08:00
+$ stat bundle
+Aug 28 00:37:16 2026 /Users/r/Backups/Continuum/bundles/Continuum（Bundle）__20260827-163714__RC7-ELEVATION-20260828__1a7371a1.bundle

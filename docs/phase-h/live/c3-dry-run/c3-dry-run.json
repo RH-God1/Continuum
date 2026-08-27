@@ -1,0 +1,95 @@
+{
+  "protocol": "continuum.phase-h.c3-dry-run.v1",
+  "startedAt": "2026-08-27T18:04:22.325Z",
+  "timeSource": "process wall clock (date -u equivalent)",
+  "zeroSpend": true,
+  "steps": [
+    {
+      "at": "2026-08-27T18:04:22.840Z",
+      "name": "seed",
+      "exit": 0
+    },
+    {
+      "at": "2026-08-27T18:04:22.938Z",
+      "name": "confirm→settle",
+      "startedBefore": 0,
+      "startedAfter": 1,
+      "delta": 1,
+      "settled": "settled_succeeded",
+      "pass": true
+    },
+    {
+      "at": "2026-08-27T18:04:26.091Z",
+      "name": "idle passes",
+      "pendingX": [
+        "prp2_668b2aa6-3f21-4ad0-8ab4-82ba6a227054_x_thread"
+      ],
+      "expired": [],
+      "startedNow": 1,
+      "pass": true
+    },
+    {
+      "at": "2026-08-27T18:04:26.729Z",
+      "name": "constraint change",
+      "constraintId": "mem_8e1b3e6a-9268-4226-87e4-b167954d02fb",
+      "superseded": "prp2_668b2aa6-3f21-4ad0-8ab4-82ba6a227054_x_thread",
+      "reissued": [
+        "prp2_668b2aa6-3f21-4ad0-8ab4-82ba6a227054_x_thread_r1"
+      ],
+      "reissuedCites": true,
+      "startedNow": 1,
+      "heldChallenges": 0,
+      "pass": true
+    },
+    {
+      "at": "2026-08-27T18:04:27.425Z",
+      "name": "held challenge + constraint change",
+      "approve": 200,
+      "heldRequestId": "req_8eaca0ce-9d7e-4007-87e2-0f8ac22522a1",
+      "heldStillLiveAfterConstraintChange": true,
+      "xProposalStatusAfter": "executed",
+      "newReissue": [],
+      "startedUnchanged": true,
+      "note": "A challenge held under the previous governing set is not re-prepared by a later boundary; the held manifest stays exactly what was prepared. C3.3 therefore forbids constraint edits between confirm and settle (and, conservatively, between approve and confirm) during the live run; Escape/discard + re-prepare is the honest path if a boundary changes."
+    }
+  ],
+  "assertions": {
+    "one_confirm_one_traversal": {
+      "startedBefore": 0,
+      "startedAfter": 1,
+      "delta": 1,
+      "settled": "settled_succeeded",
+      "pass": true
+    },
+    "no_change_no_reissue": {
+      "pendingX": [
+        "prp2_668b2aa6-3f21-4ad0-8ab4-82ba6a227054_x_thread"
+      ],
+      "expired": [],
+      "startedNow": 1,
+      "pass": true
+    },
+    "change_reissues_without_dispatch": {
+      "constraintId": "mem_8e1b3e6a-9268-4226-87e4-b167954d02fb",
+      "superseded": "prp2_668b2aa6-3f21-4ad0-8ab4-82ba6a227054_x_thread",
+      "reissued": [
+        "prp2_668b2aa6-3f21-4ad0-8ab4-82ba6a227054_x_thread_r1"
+      ],
+      "reissuedCites": true,
+      "startedNow": 1,
+      "heldChallenges": 0,
+      "pass": true
+    }
+  },
+  "observations": {
+    "approve": 200,
+    "heldRequestId": "req_8eaca0ce-9d7e-4007-87e2-0f8ac22522a1",
+    "heldStillLiveAfterConstraintChange": true,
+    "xProposalStatusAfter": "executed",
+    "newReissue": [],
+    "startedUnchanged": true,
+    "note": "A challenge held under the previous governing set is not re-prepared by a later boundary; the held manifest stays exactly what was prepared. C3.3 therefore forbids constraint edits between confirm and settle (and, conservatively, between approve and confirm) during the live run; Escape/discard + re-prepare is the honest path if a boundary changes."
+  },
+  "verdict": "PASS",
+  "finishedAt": "2026-08-27T18:04:28.927Z"
+}

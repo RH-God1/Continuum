@@ -18,3 +18,6 @@ request.json
 
 # Phase F/G2: owner video material (frames, WebM, caption draft) stays local — never part of a tagged tree or the file registry
 docs/elevation-20260827/submission/video/
+
+# Phase H C1.4: owner-only verification sidecar for WS-7 adjudication (verbatim fixture values); never committed
+docs/phase-h/ws7/.local-raw-values.txt

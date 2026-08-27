@@ -960,4 +960,11 @@
      health 快照复核），但它不是「权威日志会话身份」；按 Phase H 冻结规则，增加日志级启动标记属于新写路径，需所有者裁决
      （`docs/phase-h/INTERIM_CHECKPOINT.md` §7）。同理，§6.4 的「每会话上限 = 4」无法以日志会话为键；现有上限是实例级 24 小时滚动尝试发送上限
      （`packages/controller/src/minds-task-safety.ts`，已安装实例为 3），在同一预发送咽喉点拒绝并追加拒绝回执。
+183. **已安装启动器事故 D-021 仍为 UNDETERMINED；PID-87298 失败类未在已验证的 exact-tag 克隆通道中复现，且不视为已解决。** Phase H H0.1 在四次开发通道尝试与
+     `rc7-elevation` 的 exact-tag 克隆冒烟中均观察到进程空闲存活、SIGTERM 退出码 0、监听端口释放（`docs/phase-h/h0/attempt-*/`、
+     `docs/phase-h/exact-tag/rc7-elevation/h0-smoke/`），但这只证明开发通道不出现该类，不证明已安装实例的根因。因此 Jam 实时金丝雀不使用已安装实例
+     （8787），只在 `rc7-elevation` 精确克隆通道上、经现有凭证边界运行。
+184. **会话身份为「进程绑定」而非「日志化」（R-H1 裁定，接受 (a)）。** Phase H 的会话边界证明使用 `pid` ＋ 服务端建立的 `lastRestartAt`/`processStartedAt`
+     （与进程生命周期对齐、由 `/api/health` 暴露、记录于会话日志），Colophon 产物是**派生的进程绑定会话边界证明**；「日志会话身份」一词退役。
+     日志化启动标记属于冻结期内的新写路径，推迟到赛后。这是有界的已知限制，不是隐瞒。
 

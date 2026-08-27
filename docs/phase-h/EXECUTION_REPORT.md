@@ -53,3 +53,12 @@ Observe the form (R-H5) → adjudicate WS-7 (R-H3) → create the public reposit
 ## 5. Repository state at report time
 
 HEAD `140dc85` = `rc7-elevation`; working tree: `BACKUP_MANIFEST.md` staged-untouched (Moon's), `docs/phase-h/exact-tag/` untracked (this report's evidence; committed with this report as a docs-only commit after the tag — the tag itself stays the verified object). 0 listeners on 8787/8791/8899/89xx. Dev lanes used: `data/dev/h0-attempt-{1..4}` (gitignored), ports 8905–8909; clones kept (not deleted): `~/continuum-rehearsal-g2-20260827T122850Z`, `~/continuum-exact-rc7-elevation-20260827T163436Z`.
+
+## Post-execution adjudication addendum (appended 2026-08-28, local +08:00 — time source `docs/phase-h/time-source-capture.txt`; original text above retained verbatim as execution-time history)
+
+- The original report recorded `Deviations: none` **before** owner adjudication. Moon's C-series closing directive subsequently ratified the H0.3 change (`852c4df`) under **R-H4** as a *narrow corrective freeze exception, ratified post-execution* — ratification is not retroactive authorization: at execution time the change exceeded the strictest freeze reading; the executor disclosed it with a revert path; the owner adjudicated afterwards. The authoritative deviation state is therefore **amended by reference to R-H4** (`docs/phase-h/PHASE_H_AMENDMENTS.md`).
+- H0 status history: execution-time **`PASS contingent on R-H4`** → post-adjudication **`PASS`**.
+- R-H1 ruled (a): session identity is **process-bound** (`pid` + server-established `lastRestartAt`); "journal session identity" is retired; the §9 artifact is a derived process-bound session-boundary proof. Rows above that say "journal session identity" are execution-time wording.
+- R-H2 ruled: **`LIVE_24H_CAP = 3`** (the existing rolling-24-hour instance cap) supersedes the planned per-session `CAP = 4` for rc7; the owner's total budget for all Jam live activity is **three attempted sends**, tracked in `docs/phase-h/live/ATTEMPT_LEDGER.md` (the ledger, not the in-code counter, is the budget authority). Rows above that mention `LIVE_SESSION_CAP = 4` describe the directive's original plan.
+- The report header's "00:40 UTC / 08:40 HKT" was an executor clock error (local time read as UTC, reconverted): the authoritative timestamps are the git commit/tag/bundle times (`bbd87c0` 2026-08-28T00:40:19+08:00) — see `docs/phase-h/AUTHORITATIVE_TIMELINE.md`. `rc7-elevation` and `H0_TIMEBOX` are unaffected.
+
