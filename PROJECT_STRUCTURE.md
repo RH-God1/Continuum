@@ -32,7 +32,8 @@
 `apps`, `apps/api`, `apps/colophon-verifier`, `apps/desktop`,
 `apps/secret-broker`, `apps/web`, `apps/worker`, `data`, `docs`, `docs/adr`,
 `docs/colophon-seal`, `docs/project-map`, `docs/superpowers`,
-`docs/review-20260827`, `docs/video-kit-20260827`, `docs/superpowers/specs`,
+`docs/review-20260827`, `docs/video-kit-20260827`, `docs/elevation-20260827`,
+`docs/elevation-20260827/screens`, `docs/superpowers/specs`,
 `docs/superpowers/plans`, `packages`, `packages/agency`,
 `packages/bazaar-trust-lens`, `packages/colophon`, `packages/colophon-seal`,
 `packages/continuum-memory-domain`, `packages/contracts`, `packages/controller`,
@@ -88,6 +89,7 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
 | `apps/secret-broker/src/channel.ts` → `cli.ts` / `mcp-server.ts` | 无 Key 协议、受限 `minds` 兼容 CLI 与 stdio MCP；把无副作用 call 与需准入 execute 分离 | 只访问本机 `0600` Unix Socket；不读 Keychain，不接收任意 URL/Header/HTTP 方法，也不向任意进程注入凭据 |
 | `packages/bazaar-trust-lens/dist/src/cli.js` | `search`／`inspect` 只读访问公开 Bazaar；`diff` 比较两份本地 JSON；HTML 只写 stdout | `search`／`inspect` 仅固定官方公开 GET；无 Key、无 Equip、无 Minds 消息；`diff` 零网络 |
 | `scripts/check.ts` | 根级结构、边界、测试、类型和构建门禁；步骤无法运行或失败时显式报告 | 无网络；生成包 `dist/` |
+| `scripts/studio-browser-qa.ts` | Studio 浏览器 QA：用系统 Chrome headless + DevTools 协议（Node 内建 `WebSocket`/`fetch`，零 npm 依赖）在 stub-only dev lane 上执行 J1–J11、64 格截图矩阵、可选 axe 注入、DOM 泄漏扫描与溢出检查，写入 `docs/elevation-20260827/screens/` | 只连接 `--base` 指定的 127.0.0.1 dev lane（拒绝非 demo 模式）；两次模拟确认发生在 stub 进程内；不触碰安装 API、`data/live` 或 Broker |
 | `scripts/dev-gate.ts` | 无 `data/live` 检出的门禁入口（`pnpm check:dev`）：门禁时生成自声明 dev 身份夹具并仅对单次门禁子进程传入身份覆盖；规范检出下原样运行门禁 | 无网络；写 `data/dev/live-identity.json`（gitignored 夹具） |
 | `scripts/build-desktop-app.ts` | 组装 `Continuum.app`（Info.plist、启动器、zsh/plutil 校验），可安装到指定目录 | 写 `apps/desktop/dist` 与安装目标；仅替换自有标识的旧 Bundle |
 | `scripts/lib/nested-pnpm.ts` | 嵌套 pnpm 调用解析（npm_execpath → corepack → 裸 pnpm） | 无 |
@@ -141,6 +143,11 @@ ADR-011 和版本解释位于 `docs/COLOPHON_SEAL_ASSURANCE_PROFILE_V0_2.md`、
   未捕获的浏览器单元显式标记为未验证，不生成假截图。
 - `docs/video-kit-20260827/` 保存 105 秒英中双语单故事脚本、SRT 与不覆盖输出的
   ffmpeg 脚手架；没有源录屏时不冒充已渲染视频。
+- `docs/elevation-20260827/` 保存 Phase E（Moon，2026-08-27）逐项证据：E1/E1.3 报告、
+  E1.4 设计文档、Moon 决定清单，以及 `screens/` 下由 `scripts/studio-browser-qa.ts`
+  在 stub-only dev lane 上用系统 Chrome（headless，DevTools 协议）真实截取的 J1–J11 与
+  64 格矩阵、`qa-ledger.json` 与 `index.html`；`tests/studio-elevation-evidence.test.ts`
+  拒绝任何缺格、空 PNG、axe serious/critical、泄漏或溢出。
 - 根级 `NOON_REVIEW.md` 是 Studio v1 的午间审查回执：分开已实现、已验证、
   未验证、主动删减、安全事件、Part L 自审与 Moon 决定点；它不是运行时权威。
 - 根级 `DECISIONS.md`（决策／偏离记录，只追加）与 `BACKLOG.md`（一行式延期项）自 2026-08-26 起为正式

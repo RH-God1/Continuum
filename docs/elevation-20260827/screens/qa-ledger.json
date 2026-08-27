@@ -1,0 +1,1356 @@
+{
+  "meta": {
+    "protocol": "continuum.studio-browser-qa.v1",
+    "startedAt": "2026-08-27T07:08:57.271Z",
+    "finishedAt": "2026-08-27T07:09:39.818Z",
+    "base": "http://127.0.0.1:8899",
+    "studioMode": "demo",
+    "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "axe": "/private/tmp/claude-501/-Users-r-Documents-ChatGPT-----/985ebd0f-a052-4746-8e19-1c18625c1553/scratchpad/axe/package/axe.min.js",
+    "profile": "/var/folders/7f/cpg1264x6s173wbjyfyn9_s00000gn/T/continuum-studio-qa-LxUzoL",
+    "confirmPerformed": true,
+    "failure": null
+  },
+  "summary": {
+    "journeys": [
+      "J1:PASS",
+      "J2:PASS",
+      "J3:PASS",
+      "J4:PASS",
+      "J5:PASS",
+      "J6:PASS",
+      "J7:PASS",
+      "J8:PASS",
+      "J9:PASS",
+      "J10:PASS",
+      "J11:PASS"
+    ],
+    "cells": 64,
+    "captured": 64,
+    "axeRun": 64,
+    "seriousOrCritical": 0,
+    "cellsWithLeaks": 0,
+    "cellsWithOverflow": 0
+  },
+  "journeys": [
+    {
+      "id": "J1",
+      "title": "First open: Today",
+      "status": "PASS",
+      "detail": "3 cards, 3 primary actions, 1 ready",
+      "screenshots": [
+        "J1-today-first-open.png"
+      ]
+    },
+    {
+      "id": "J2",
+      "title": "Keyboard-only confirmation",
+      "status": "PASS",
+      "detail": "5 server checks (0 failed); plain Enter kept the sheet open: true; Command-Enter confirmed; 4 key actions (1 Tabs to reach the card)",
+      "screenshots": [
+        "J2-airlock-keyboard.png"
+      ]
+    },
+    {
+      "id": "J3",
+      "title": "Working narrative with elapsed time",
+      "status": "PASS",
+      "detail": "current-step labels observed: Settled",
+      "screenshots": [
+        "J3-working-narrative.png"
+      ]
+    },
+    {
+      "id": "J4",
+      "title": "Settlement (recovery edge only when proven)",
+      "status": "PASS",
+      "detail": "settled: true; recovery edge drawn: false; phases complete,complete,complete,complete,upcoming,current",
+      "screenshots": [
+        "J4-working-settled.png"
+      ]
+    },
+    {
+      "id": "J5",
+      "title": "Memory provenance and filters",
+      "status": "PASS",
+      "detail": "8 memories, 32 provenance chips, 8 why-retained blocks, lane filter 5 options → 5 shown",
+      "screenshots": [
+        "J5-memory-filtered.png"
+      ]
+    },
+    {
+      "id": "J6",
+      "title": "Result & credits reachable from Today (no dead-end)",
+      "status": "PASS",
+      "detail": "settled card present: true; lineage nodes 5; verbatim as-sent true",
+      "screenshots": [
+        "J6-result-from-today.png"
+      ]
+    },
+    {
+      "id": "J7",
+      "title": "Refusal by declared boundary",
+      "status": "PASS",
+      "detail": "refused card opened its decision record; second stub confirm performed: true",
+      "screenshots": [
+        "J7-airlock-x-thread.png",
+        "J7-refusal.png"
+      ]
+    },
+    {
+      "id": "J8",
+      "title": "Persistence across reload",
+      "status": "PASS",
+      "detail": "after reload: #memory, theme dark, lang zh-Hans",
+      "screenshots": [
+        "J8-persistence-after-reload.png"
+      ]
+    },
+    {
+      "id": "J9",
+      "title": "Proof drawer",
+      "status": "PASS",
+      "detail": "promise \"Nothing here can be rewritten — including by us.\"; 4 tabs; full id visible: false; copy enabled: true",
+      "screenshots": [
+        "J9-proof-drawer.png"
+      ]
+    },
+    {
+      "id": "J10",
+      "title": "Help, preflight, responsive widths",
+      "status": "PASS",
+      "detail": "help questions 5; preflight rows 5; horizontal overflow: none",
+      "screenshots": [
+        "J10-help.png",
+        "J10-preflight.png"
+      ]
+    },
+    {
+      "id": "J11",
+      "title": "Browser notifications (opt-in, permission-gated)",
+      "status": "PASS",
+      "detail": "default aria-pressed=false (no stored preference); after grant: pressed=true, permission=granted, toast=\"Browser notifications are on: settled or protected work is announced only while this tab is hidden.\"; after reload: true; turned off again",
+      "screenshots": [
+        "J11-notifications-on.png"
+      ]
+    }
+  ],
+  "cells": [
+    {
+      "screen": "today",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "today--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "airlock--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "preflight--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "memory--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "proof--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "help--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "today",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "today--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "airlock--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "preflight--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "memory--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "proof--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "help--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "today",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "today--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "airlock--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "preflight--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "memory--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "proof--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "help--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "today",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "today--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "airlock--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "preflight--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "memory--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "proof--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "help--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "today",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "today--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "airlock--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "preflight--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "memory--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "proof--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "help--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "today",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "today--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "airlock--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "preflight--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "memory--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "proof--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "help--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "today",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "today--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "airlock--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "preflight--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "memory--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "proof--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "help--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "today",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "today--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "airlock",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "airlock--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "preflight",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "preflight--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "memory",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "memory--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "proof",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "proof--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "help",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "help--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "working--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "light",
+      "locale": "en",
+      "width": 1280,
+      "file": "result--light-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "working--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "light",
+      "locale": "en",
+      "width": 390,
+      "file": "result--light-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "working--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "result--light-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "working--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "light",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "result--light-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "working--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "dark",
+      "locale": "en",
+      "width": 1280,
+      "file": "result--dark-en-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "working--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "dark",
+      "locale": "en",
+      "width": 390,
+      "file": "result--dark-en-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "working--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 1280,
+      "file": "result--dark-zh-Hans-1280.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "working",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "working--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    },
+    {
+      "screen": "result",
+      "theme": "dark",
+      "locale": "zh-Hans",
+      "width": 390,
+      "file": "result--dark-zh-Hans-390.png",
+      "captured": true,
+      "reason": "captured",
+      "overflow": false,
+      "leaks": [],
+      "axe": {
+        "serious": 0,
+        "critical": 0,
+        "moderate": 0,
+        "minor": 0,
+        "rules": [],
+        "nodes": []
+      }
+    }
+  ]
+}
