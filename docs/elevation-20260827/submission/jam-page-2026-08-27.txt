@@ -1,0 +1,202 @@
+# Creative Minds Jam #1: Hong Kong | Hackathon | DoraHacks
+# https://dorahacks.io/hackathon/creativeminds/detail
+
+Builds
+Hackathons
+Log in
+
+PRIZE POOL
+
+10,000 USD
+
+EVENT TIMELINE
+1 day left for submission
+Upcoming
+Pre-registration
+2026/07/22 00:01
+Submission
+2026/07/28 00:01
+Deadline
+2026/08/28 23:59
+Virtual
+HACKATHON TAGS
+AI Agents
+Creator Economy
+Web3
+SANDchain
+Minds by Animoca Brands
+Animoca Brands
+The Sandbox
+WEB3 ECOSYSTEM
+Minds by Animoca Brands
+SUBMISSION REQUIREMENTS
+GitHub/Gitlab/Bitbucket Link Required
+Demo Video Required
+Vibe Valley
+Message
+Creative Minds Jam #1: Hong Kong
+Submit BUIDL
+Register as Hacker
+Details
+BUIDLs
+32
+Hackers
+144
+
+OUTLINE
+
+Creative Minds Jam #1: Hong Kong
+Creative Minds Jam #1: Hong Kong
+Build a Minds Agent. Solve a Content Creator or Creator-Economy Problem. $10,000 Prize Pool.
+
+Creative Minds Jam #1 is a 4-week challenge for students, builders, developers, and creators to design and ship autonomous agents that solve real problems faced by content creators and the creator economy at large.
+
+Using Minds by Animoca Brands, you'll build products which utilise the persistent, intelligent agent technology that remembers, adapts, and acts. Your Mind must be integral to the product's core value and functional proposition.
+
+Eligible participants can receive a cognition boost for their Mind to assist in the build process*.
+
+$10,000 in prizes. No eligibility thresholds.
+
+*Cognition boosts are at the complete discretion of Animoca Brands and Minds by Animoca Brands
+
+What is the Creative Minds Jam?
+
+Creative Minds Jam is focused specifically on the creator space and creator economy, whether the creators are artists, musicians, YouTubers, bloggers/vloggers, streamers, or influencers - all creators are facing a hyper competitive and rapidly growing market.
+
+With the Creative Minds Jam, we look to connect and incentivise builders to solve problems and create solutions for this economy of creators - level the playing field, provide a new competitive edge, and use the best agentic technology available to do so.
+
+Every submission must include a persistent Mind agent that solves a genuine creator problem. Your submission must demonstrate:
+
+Memory — it remembers context across sessions
+Continuity — it picks up where it left off
+Autonomous follow-up — it takes action without constant human prompting
+
+Single-agent and multi-agent architectures are both accepted.
+
+Tracks
+
+Choose one of three Tracks to tackle:
+
+Audience growth & engagement: Help creators find, grow, and retain their audience. Growth and discoverability changes a side-gig into a career.
+Content repurposing across platforms: Automate adapting content for different channels and formats. No one lives on one platform, and content shouldn't, too.
+Moderation & community assistance: Intelligent moderation that understands context and community norms. Maintain and nurture communities to create a welcoming space.
+Timeline
+July 22: Pre-Registration
+July 28: Event Launch
+August 28: Submission Closes
+September 15: Winners Announced
+
+Submission Deadline: August 28, 2026, 23:59 HKT
+
+Prizes
+
+Total Prize Pool: $10,000
+
+Each Track:
+Winner: $1,200
+Runner-Up: $600
+Grand Prize: $2,300
+Student Prize: $1,300
+
+The Grand Prize and Student Prize are rewarded at the discretion of the judges. Each Track reward is given based on scoring. The Student Prize is specifically rewarded to a student entrant, but the students can also win any of the other prize pools.
+
+Participants will also have the opportunity to be recognised by Minds by Animoca Brands as part of the Minds Investment Programme, at a potential investment of up to $250,000. More details on this can be read here: https://build.hellominds.ai/program
+
+Who Can Enter?
+
+This event is open for everyone. There are no eligibility thresholds. If you have an idea, then you have the requirements to participant. We welcome both beginners and experts equally.
+
+We also greatly encourage participation from students, and Hong Kong students, which aligns with a cohort of our co-organisers: HKDA, HKDI, HKIIT, and PolyU School of Design.
+
+Note: Being Hong Kong based does not grant any benefit or advantage.
+
+Requirements
+
+Every submission must include:
+
+A working product - with a Minds Agent integral to its core operations
+Persistence demonstration - The agent must show memory, continuity, or autonomous follow-up across sessions
+Creator-economy problem fit - a clearly defined solution to one of the Tracks
+Demo video (1.5 - 2 minutes) - explaining what you built and why alongside product demo
+Code repository - and technical documentation of your submission
+Minds Requirement
+
+A Mind is required for participation. Your Mind must be integral to the final submission's operation - it can't be optional or peripheral. The agent should be the core of what makes your solution work.
+
+If you're new to Minds, you can sign up at hellominds.ai and start building immediately.
+
+You do not need to utilise Minds agents for the entirety of your design and build. You can you any tools or services, just that the Minds agent should be integral to the operation of your project.
+
+Judging Criteria
+Minds Integration Depth: How integral is the Mind? Does it leverage memory, persistence, and autonomy meaningfully?
+Creator-Economy Problem Fit: Does it address a genuine, well-defined problem?
+Innovation & Creativity: Novel approach. Original agent design.
+Execution & Completeness: Functional demo, thoughtful UX, demonstrated persistence.
+Viability & Scalability: Clear path to real-world adoption by creators.
+
+Each criterion scored 1–10 by the judging panel. In the event of a tie, the judges will select a winner.
+
+Location
+
+Virtual participation.
+
+How to Apply
+Click Apply Now to start your application
+Fill in your application
+Submit
+
+Only one agent per-team/applicant is applicable to receive a cognition boost.
+
+You Won't Be Building Alone
+
+Open Campus is the official community partner for Creative Minds Jam #1. Across the four weeks, they run the sessions that get you from a first idea to a working Minds build.
+
+Weekly workshops: live sessions on the Minds concepts you'll actually use
+
+Mentor sessions & speaking slots:  time with people who've built with Minds, and a spot to show what you're making
+
+Open office hours: bring your build, get unstuck, sharpen it with the team
+
+Community hub & resources: a space to team up, ask questions, and grab guides for the Jam to improve your submissions
+
+Join the community → Creative Minds Community
+
+Organizers & Partners
+
+Details on partners and co-organisers for this event can be found on the official website: https://creativemindsjam.com/
+
+Questions?
+Join the Creative Minds x Open Campus community Creative Minds Community
+Telegram: https://t.me/AnimocaMindsChat/4
+Technical documentation: hellominds.ai/docs
+FOLLOW US
+ABOUT
+Dora Research Blog
+DoraHacks Blog
+Dora Factory
+Changelog
+RESOURCES
+MACI/aMACI Voting
+Host a Hackathon
+Binance Live ↗
+YouTube ↗
+CONTACT US
+Report Issue
+Message
+Telegram ↗
+Discord ↗
+Email ↗
+
+© 2026 DoraHacks. All rights reserved.
+
+Code of conduct
+|
+Privacy policy
+|
+Terms of service
+
+We use cookies to improve your experience and ensure the proper functioning of our website. By visiting the website, you agree to our Cookie Policy and Privacy Policy.
+
+I agree!
+Reject
+Share

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Human Verification</title>
+    <style>
+        body {
+            font-family: "Arial";
+        }
+    </style>
+    <script type="text/javascript">
+    window.awsWafCookieDomainList = [];
+    window.gokuProps = {
+"key":"AQIDAHjcYu/GjX+QlghicBgQ/7bFaQZ+m5FKCMDnO+vTbNg96AG8p0KvdxLaVJAhQbNkv2PBAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMlK7RflB+rX/LiFhVAgEQgDsjiqq08zChCxEliEEU0QBghWkV2w9FMlrM27KzgXAXAWU+DilBVdb3XJ7W8+8BoIhaGqDyBPWDGa3UFA==",
+          "iv":"CgAHMhDRIwAADHmC",
+          "context":"wmxcf7st/zSP0nm/t//7U4bF/WKYAsD5lV3l58YY0zNi4Z8Q8aDw79u2MpjJmIejZw6r0NQHNCuwCk2vAL6TieD+RTCk+DjlD2gcz0YGk74AcEjRvSD19kXGyookQy730s0AawcEE1HDyqLB6A9gKZZMGvR0byWhbRAH8xKUzQtoPKLCoK3UZFiSioMQmtWDX/dRVr3dLNA+a5d7tWoOq5DGgg0ivSasXj22Unqs9CzR4M8MDrMd34g4aKXNOuNxIgUZ4E/MGTJ82EU9q2CP1sYANb6mAy6DDcR6DmXAJaGGD6om7bSKIcVpsEl5hlCrTQf7/XNK42J1qHO7i/9rOzjrXNgU/dR4MMo4/o9CXmcm4aKHVgEBeXuBoCSQvu5xazR02WJMTXSzfiZwK+Gb7uPY6YXvcxLErh3455/YebPJ8aBzSe0rPFWPtG5ylSH8QrUAI8LKIzQnnbR6dh909z6Ahu4NbCeHx7BnB6acCY6oPLZ7IQa4FNlxa8/I/pm/NHtq7VFYb7y+zF5gbcaBwmK5+l5RoyTlbWK2UREGk72eMAuAK9/mWyaC1PQLcAS4mDcwHWtY2WB4kXD8D3184VXbkI1Y3A6GHwFQjsklYZU1KcWsXMW6wCXTR11WErCCnFZOyz4uBZSSwiKXnKaMUL7CS8oj8ksbF0SN6BCOW/t8IOeb0fzTD2MWPvzYZ1XlVQI3hQKAzEP1Lk0YmtToj3SxDmapphKtvROZs+49s9dzZi9OWRlR3X5ubvBdR/Xq9VATdYw12tgN/JkXUwCrNYCkvQmzkC3kN/xVHMntj/qM3zGgyHJ38PLkeERr"
+};
+    </script>
+    <script src="https://afb1e13faaac.17d79a84.ap-southeast-1.token.awswaf.com/afb1e13faaac/213f093e2ff7/0ea0d73af754/challenge.js"></script>
+    <script src="https://afb1e13faaac.17d79a84.ap-southeast-1.captcha.awswaf.com/afb1e13faaac/213f093e2ff7/0ea0d73af754/captcha.js"></script>
+</head>
+<body>
+    <div id="captcha-container"></div>
+    <script type="text/javascript">
+        AwsWafIntegration.saveReferrer();
+        window.addEventListener("load", function() {
+          const container = document.querySelector("#captcha-container");
+          CaptchaScript.renderCaptcha(container, async (voucher) => {
+              await ChallengeScript.submitCaptcha(voucher);
+              window.location.reload(true);
+          }
+      );
+    });
+    </script>
+    <noscript>
+        <h1>JavaScript is disabled</h1>
+        In order to continue, you need to verify that you're not a robot by solving a CAPTCHA puzzle.
+         The CAPTCHA puzzle requires JavaScript. Enable JavaScript and then reload the page.
+    </noscript>
+</body>
+</html>

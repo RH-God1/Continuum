@@ -145,3 +145,28 @@ Stop the affected line (others continue) and report — findings, options, recom
 ---
 
 *R3 in one line: evidence for every claim, a gate before every effect — including the one that consumes Minds cognition — the right ledger for every cost, autonomy of initiative but never of spend, and your own judgment everywhere in between.*
+
+---
+
+## §13. Phase E status rows (appended 2026-08-27 · Phase F S1 · Claude Code; append-only — nothing above is edited)
+
+Phase E ("CONTINUUM ELEVATION — PHASE E", Moon, 2026-08-27) executed on top of this plan; its evidence is in `docs/elevation-20260827/` and `ELEVATION_REPORT.md`. Row status vocabulary: **DONE** (landed with tests + screenshots), **SUPERSEDED** (replaced by a later ruling), **NOT_STARTED** (owner order).
+
+| Phase E row | status | evidence |
+|---|---|---|
+| E1.1 restore SHOULD surfaces from `7de3b7f` (revert-of-revert) and finish to spec; re-run J1–J10 + axe + screenshot matrix | **DONE** | `5f00619`, `6644cf3`, `524a1a6`; `docs/elevation-20260827/E1-EXPERIENCE-SYSTEM.md`; `screens/index.html` (64/64, axe 0) |
+| E1.2 notifications (aria-live, toasts, permission-gated Notification API OFF by default) | **DONE** | `6644cf3`; `tests/studio-notifications.test.ts`; `J11-notifications-on.png` |
+| E1.3 backend ergonomics (paging past 100, follow-up scan scope flag, `GET /api/health`) | **DONE** | `956fa98`; `E1.3-BACKEND-ERGONOMICS.md` |
+| E1.4 proposal-autonomy design doc | **DONE → RULED** (MD-2 GO as written, Phase F R1) | `a43a4ad`; `PROPOSAL_AUTONOMY_DESIGN.md` |
+| E1.5 Studio default entry decision | **RULED, NOT IMPLEMENTED** (MD-1 option (b), Phase F R2; implementation awaits an explicit order) | `MOON_DECISIONS.md` |
+| E2.1 proposal autonomy v1 | **NOT_STARTED** (Phase F R5: "DO NOT START") | — |
+| E2.2 authorization objects v1 | **NOT_STARTED** (Phase F R5) | — |
+| E2.3 durable challenges | **DONE** | `037c464`; `E2.3-DURABLE-CHALLENGES.md` |
+| E3 roadmap | **DONE** | `docs/ELEVATION_ROADMAP.md` |
+| Phase E GATE | **DONE** | `2945032` (receipt), `docs/STATUS.md` PASS 1236, `verify` PASS |
+| §12 item 5 checkpoint "Aug 27 18:00 → W5b" | **SUPERSEDED** by Phase F (below) | — |
+| §11 items 1–2 (W4.4 restart go, `rc2` confirm) | **SUPERSEDED** — D-018/D-027 (restart executed then frozen; `rc3`/`rc4` created) | `DECISIONS.md` |
+
+## §14. Phase F (appended 2026-08-27 · Claude Code)
+
+Governing directive: Moon's message **"CONTINUUM — PHASE F FINAL: CLOSE TO SUBMISSION-READY. 2026-08-27."** — rulings R1–R5 recorded verbatim in `docs/elevation-20260827/MOON_DECISIONS.md`; state probe `docs/elevation-20260827/F-STATE-PROBE.md`; judge entry `README_SUBMISSION.md`; steps S0–S6 with the fixed-schema final report in the session's closing message. Submitted pointer = the newest gated tag (`rc5-elevation`, or `rc5.1-elevation` if a defect fix required a re-gate). Standing rails unchanged: zero spend; installed instance untouched (D-018 pending); no history rewrites, tag moves or force pushes; `BACKUP_MANIFEST.md` never committed by the agent.

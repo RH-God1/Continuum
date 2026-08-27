@@ -12,3 +12,17 @@
 | MD-6 | **`CONTINUUM_FOLLOWUP_SCAN_SCOPE=all_bound_workspaces` on the installed instance?** | Unset → `default_workspace` (behaviour unchanged). | Leave unset until multi-workspace (roadmap item 9). Recommendation: leave unset. |
 | MD-7 | **Browser notifications on the recorded demo?** | OFF by default in Studio; the bell is visible. | Show the bell being turned on in the video, or leave it off. Recommendation: leave off on camera; mention it in the caption. |
 | MD-8 (E2.3) | **Where durable confirmation challenges live: the sibling file shipped now, or a schema-v15 table inside the authority database later.** | Sibling file `continuum-challenges.sqlite` next to the authority DB (append-only single table, 0600, TTL); the authority schema is byte-identical to `pre-elevation`; `CONTINUUM_CHALLENGE_JOURNAL_PATH=off` restores the in-process behaviour. On the installed instance the file appears in `data/live/` on Moon's next restart. | (a) Keep the sibling file (recommended: bearer secrets stay out of the append-only authority; zero migration; archivable). (b) Rule for v15 and schedule the migration with the Anchor payload bump (roadmap item 4 territory). (c) Set `off` on the installed instance until (b). Recommendation: **(a)**, revisit at roadmap item 4. |
+
+## Rulings — Phase F transmission (Moon, 2026-08-27) · recorded 2026-08-27T08:37:33Z by Claude Code, verbatim, before any other Phase F write
+
+> Source: Moon's message "CONTINUUM — PHASE F FINAL: CLOSE TO SUBMISSION-READY. 2026-08-27." ("This paste IS the ruling transmission.") Rows are appended, never edited; the MD table above keeps its pre-ruling text as history.
+
+| ruling | verbatim text (Moon) | effect on the MD table |
+|---|---|---|
+| R1 | `MD-2: GO as written.` | **MD-2 RULED** — `PROPOSAL_AUTONOMY_DESIGN.md` approved as written. (Implementation of E2.1 stays closed by R5.) |
+| R2 | `MD-1: option (b). GUARD: restate option (b) verbatim in the ruling row and in your report BEFORE implementing anything it authorizes.` | **MD-1 RULED (b)**. Option (b) verbatim from the MD-1 row above: "(b) Flip: `/` serves Studio, add an "Advanced → Console" link in Studio's Help sheet and keep `/index.html` reachable." Implementation is **not** part of Phase F's S1–S6 (S1 is docs-only; S2 imposes a post-tag freeze) → `NOT_ATTEMPTED`, awaiting an explicit implementation order. |
+| R3 | `MD-4: GO, amended ordering — rulings commit -> full gate -> tag rc5-elevation AT THE RULING COMMIT. Never tag 2945032 directly.` | **MD-4 RULED** — tag `rc5-elevation` at the ruling commit after a full gate PASS; `2945032` is never tagged. |
+| R4 | `MD-5..MD-8: remain OPEN. Carry each into judge-facing text as "recommendation, unruled." Do not promote recommendations to rulings.` | **MD-5, MD-6, MD-7, MD-8 OPEN** — judge-facing text says "recommendation, unruled". |
+| R5 | `E2.1/E2.2: DO NOT START. Only an explicit later message "GO-E2.1" changes this.` | E2.1 / E2.2 remain `NOT_ATTEMPTED`. |
+
+Epistemic rules E1–E3 of the same transmission apply to every Phase F claim: status enum `NOT_ATTEMPTED | READY_FOR_OWNER | ATTEMPTED_UNCONFIRMED | CONFIRMED_COMPLETE`; `CONFIRMED_COMPLETE` only with durable evidence; undeterminable facts are `UNKNOWN`.

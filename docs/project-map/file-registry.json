@@ -148,6 +148,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "README_SUBMISSION.md",
+      "type": "md",
+      "purpose": "Formal project file owned by repository root",
+      "owner": "repository-root",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "apps/README.md",
       "type": "index",
       "purpose": "Human-readable boundary and entry map for apps",
@@ -2062,6 +2073,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/elevation-20260827/F-STATE-PROBE.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: F-STATE-PROBE.md",
+      "owner": "docs/elevation-20260827",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/elevation-20260827/MOON_DECISIONS.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: MOON_DECISIONS.md",
@@ -2979,6 +3001,39 @@
       "type": "documentation",
       "purpose": "Project evidence or design record: working--light-zh-Hans-390.png",
       "owner": "docs/elevation-20260827/screens",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/submission/jam-page-2026-08-27.png",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: jam-page-2026-08-27.png",
+      "owner": "docs/elevation-20260827/submission",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/submission/jam-page-2026-08-27.txt",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: jam-page-2026-08-27.txt",
+      "owner": "docs/elevation-20260827/submission",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/elevation-20260827/submission/jam-page-curl-405-human-verification.html",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: jam-page-curl-405-human-verification.html",
+      "owner": "docs/elevation-20260827/submission",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",
