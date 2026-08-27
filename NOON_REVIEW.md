@@ -1,279 +1,289 @@
 # Continuum Studio 午间审查回执
 
 > task: `CONTINUUM-STUDIO-DESIGN-BUILD-V1`
+> resumed_task: `CONTINUUM-STUDIO-V1-CONTINUE-20260827`
 > spec: `Moon, 2026-08-27 (~03:00)`
-> receipt_time: `2026-08-27T05:13:48+08:00`
+> receipt_time: `2026-08-27T12:06:24+0800`
 > baseline_tag: `pre-studio`
-> candidate_head_at_receipt_draft: `d9a750d`
+> status_generation_head: `8aca9c2`
+> must_only_cut_commit: `d92aa5c`
 > product_default_entry: `Console` (`/`)
 > studio_entry: `/studio/#today`
 > completion_status: `VALIDATION_INCOMPLETE`
 
-## 1. 一句话结论
+## 1. 结论
 
-Studio 的 J1 真实性修正、J2 原生 ESM 地基、J3 MUST 界面、J4 SHOULD 界面、J5 连续性证据和 J6 视频包已按小提交进入候选 HEAD；本地构建、类型、合同、场景、边界与 **1202/1202** 项测试全部通过。
+Continuum Studio 已按 10:30 Part M 截止收敛为 **MUST-only**。J1 truth pass、J2 foundation、J3 的 Working / Airlock / Preflight / Today、J5 连续性证据和 J6 视频资料仍在候选；J4 Memory / Result / Proof / Help / Toast 源码已由可审计提交 `d92aa5c` 回退，不以静态通过替代视觉门禁。
 
-但授权的 Chrome 路径对 `127.0.0.1:8899` 返回 `ERR_BLOCKED_BY_CLIENT`，内置 Browser 路径不可用，所以未伪造 Playwright/截图/axe 证据。K4 的 axe 与真键盘验收、K5 截图 DOM 泄漏扫描、K6 真实渲染矩阵、K7 视觉层级审查仍未验证。因此本次不宣称 `LANDED`、不宣称发布就绪，且在这些门禁成绿前不创建 `rc5-studio` 发布候选标签。
+代码、类型、服务端 validators、场景、边界、构建和根级测试在当前范围内通过；最新机器投影为 523 条正式路径、package 977 + root 221 = **1198/1198**，0 failed / 0 skipped / 0 todo。
+
+发布绑定仍未完成。唯一可用的授权 Chrome 路径对 `127.0.0.1:8899` 与等价 `localhost:8899` 都返回 `ERR_BLOCKED_BY_CLIENT`，同时命令行对同一服务得到 HTTP 200。没有修改扩展或浏览器安全设置，也没有用独立 Playwright 冒充授权路径。因此 axe、真键盘、真实响应式渲染、截图 DOM 泄漏扫描和 64 格截图仍未验证；本次不宣称 `LANDED`，也不创建 `rc5-studio`。
 
 ## 2. 安全边界回执
 
-| rail | observed result | evidence boundary |
+| rail | result | evidence boundary |
 |---|---|---|
-| A1 paid path frozen | PASS | 未运行 Minds 命令，未调用 Broker effect，未修改 cap 默认值；Broker 构建自检报告 `keyValuesRead: 0`, `networkCalls: 0` |
-| A2 live/installed API | PASS WITH INCIDENT DISCLOSED | 从未打开 `data/live`；从未启停安装 API；只运行 `127.0.0.1:8899` + `.agent-tmp/studio-20260827/` scratch 对；最终 8899 与 8787 都无监听 |
-| A3 frozen surfaces | PASS IN DIFF/TEST SCOPE | alias 构造表达式仍在 `minds-task-preparation.ts:369`；`schema.ts`、`minds-task-runner.ts`、`scripts/live-minds.ts` 相对 `pre-studio` 无 diff；Console 只增加一个 Studio 入口与主题持久化 |
-| A4 Git/manifest | PASS | 开工前建立 annotated tag `pre-studio`；Moon 原有的 staged `BACKUP_MANIFEST.md` 修改未纳入任何 Studio 提交，仍保持 staged |
-| A5 ambiguity/risk | PASS | 视觉自动化不可用时停止相应声明；未用占位截图或静态合同冒充 axe/Playwright 证据 |
+| A1 paid path frozen | PASS | 未运行真实 Minds 命令，未调用 Broker effect，未改 cap 默认或 dev stub 固定值；Broker 构建自检 `keyValuesRead: 0`, `networkCalls: 0` |
+| A2 dev/live boundary | PASS WITH STATIC-SCAN DISCLOSURE | 只启动 `127.0.0.1:8899` + scratch SQLite + in-process stub；未启停安装 API，最终 8899/8787 均无监听。根门既有 boundary/build identity 步骤会静态读取 `data/live` 下的 binary/config bytes，但未以 Store/SQLite 打开或写入 live DB |
+| A3 frozen surfaces | PASS IN DIFF/TEST SCOPE | alias 构造本体、Runner 单发送/GET-only 恢复、ledger schema、cap 默认、scene 行为未改；`minds-task-preparation.ts` 只增加 H2.1 presentation validators；Console 只增加 Studio 入口与主题持久化 |
+| A4 Git/manifest | PASS | annotated `pre-studio` 指向 `736f350`；Moon staged `BACKUP_MANIFEST.md` 的 index/worktree blob 始终为 `974930dc5b598ed64c12670d9a6f77db16ced453`，未进入 Studio 提交 |
+| A5 ambiguity/risk | PASS | 浏览器受阻后停止视觉声明并继续非阻塞门禁；未伪造截图/axe；10:30 后严格执行 MUST-only |
+| Paid/runtime effect | ZERO EXTERNAL EFFECT | dev transport 没有 Broker/Key/外部网络；唯一 confirm 是 scratch 内的模拟任务，`zeroSpend: true` |
 
-### 2.1 开发通道环境继承事件
+### 2.1 dev-lane 精确事实与旧收据更正
 
-第一次启动 scratch API 时，进程继承了宿主环境中的 `CONTINUUM_MIND_ID` 与非零 cap，因此预检一度诚实显示 LIVE。发现后立即停止该 scratch 进程，当时只做了 GET 检查，没有 POST/确认/发送。随后用 `env -i` 和显式 scratch 参数重启，状态为 DEMO、cap 0、preflight 5/5，且没有 Mind/Broker 变量。
+本次续跑使用：
 
-停机后的 scratch 只读检查：
+- binding: `127.0.0.1:8899`；
+- data: `.agent-tmp/continuum-studio-v1-continue-20260827/`；
+- environment: `env -i`，没有继承 Mind ID、Broker socket 或 cap 环境值；
+- mode: `demo`；
+- preflight: 5/5；
+- stub policy value: **8**，由 `scripts/dev-instance-main.ts` 固定；脚本内没有付费 transport。
 
-- `mind_audit_events`: 2 个 STARTED + 2 个 COMPLETED，两个交互全部已配对结算，unsettled = 0；
-- `minds_task_control_events`: 0；
-- 8899: `NO_LISTENER`；
-- 8787: `NO_LISTENER`。
+旧 `QA_RECEIPT.md` 把 stub cap 写成 0 是错误，现已更正。8 不是实付预算，也不是继承的生产 cap；它只让无外部 transport 的模拟 Runner 走完整一次性确认路径。
 
-这些是 scratch 与命令路径证据，不扩大成对外部网络的独立流量证明。
+新 scratch 初始为 2 cards / 6 memories / 0 tasks。通过 Studio `api.js`：
 
-## 3. 已实现的产品线
+1. 服务端返回 5 个 validator，5/5 通过；
+2. 只执行一次模拟 confirm；
+3. task `authorized → settled_succeeded`；
+4. X card `waiting_on → ready`；
+5. 主表面实际 display fields 对 `/Users/`、`wsp_`、`usr_`、`ctm-`、`scr_`、`acn_` 和余额小数全部 clean。
+
+完整 ViewModel 的 `proofValue.copy` 刻意保留完整 ID，供明确 proof/copy 边界使用；它不属于主 DOM 显示字段。截图 DOM 仍未验证。
+
+## 3. 已交付范围
 
 ### J1 — Truth pass
 
-- README 改为 2026-08-26 已记录 canary 事实：两次 owner-confirmed send 都经 GET-only history recovery 结算；不再声称 stale pending。
-- README 与提交候选文本都使用决定句：“Continuum derives when the next task becomes eligible and prepares it autonomously; the Mind drafts; you confirm anything that leaves.”
-- `SUBMISSION_STAGING.md` 只填写不需 Moon 决定的事实字段；JAM-RULES 与 Moon 专属五个签名位未被代签。
+- README 已改为真实 canary 事实：两次 owner-confirmed send 都经 GET-only history recovery 结算，不再声称 stale pending。
+- 当前公开文本使用决定句：“Continuum derives when the next task becomes eligible and prepares it autonomously; the Mind drafts; you confirm anything that leaves.”
+- `SUBMISSION_STAGING.md` 只填写不需 Moon 决定的字段；JAM-RULES 与五个 Moon 签名位保持空白。
 
 ### J2 — Foundation
 
-- 无框架、无 bundler、无 CDN、零 runtime dependencies 的 Native ES modules。
-- 全部决定 token 位于 `apps/web/studio/styles/tokens.css`；系统 zh 字体栈、亮/暗颜色、间距、圆角、动效与证据 mono 边界已钉定。
-- `en.json` / `zh-Hans.json`: 197 对齐 keys；语言默认与手动持久化完成。
-- 单一 store；`api.js` 是唯一 server shape 接触点；`redact.js` 是主表面降敏单一窄口；`state-display.js` 是后端状态叙事的唯一映射。
-- 每个 Studio 源文件 <=300 行；不使用 `innerHTML` 插入 server 字符串。
+- Native ES modules；无框架、bundler、CDN、runtime dependency。
+- 所有设计 token 位于 `apps/web/studio/styles/tokens.css`。
+- `en.json` / `zh-Hans.json`: **186/186** key parity。
+- 单一 store；`api.js` 是唯一 server-shape 接触点；`redact.js` 是降敏 choke point；`state-display.js` 是后端状态叙事唯一映射。
+- 每个 Studio 文件 <=300 行；不以 `innerHTML` 插入 server strings。
+- views/components hardcoded-string grep 启发式为 0 命中，并已人工源码复核。
 
 ### J3 — MUST screens
 
-1. **Working / timeline**: Prepared → Confirmed → Sent once → Waiting → Recovering read-only → Settled，同时显示绝对时间与 500ms 内更新的 elapsed 叙事；只在真谱系边上绘制 thread。
-2. **Airlock / checks**: 服务端纯 validator 生成逐行 ✓/✗；任一失败禁用确认；只有 click 或 Command-Enter 可确认，plain Enter 永不确认；后端重算而不信任客户端。
-3. **Preflight / mode strip**: Demo/Live 持久真相条；五个状态行；Demo 零设置；Live Broker health 没有证据时失败关闭，不为了变绿发起探测。
-4. **Today**: 最多 5 张连续性卡；每卡一个 primary action；why-next 来自真实前置结算关系；空态含问题说明、一个主操作与 Help 链接。
+1. **Working / timeline**：Prepared → Confirmed → Sent once → Waiting → Recovering read-only → Settled；绝对时间 + elapsed；500ms 重绘；只有真谱系边显示 thread。
+2. **Airlock / checks**：服务端纯 validators 生成 ✓/✗；任一失败禁用确认；click 或 Command-Enter 才能确认，plain Enter 永不确认。
+3. **Preflight / mode strip**：五行真相；Demo/Live 明确；Live 没有证据时失败关闭。
+4. **Today**：最多 5 张卡；每卡一个 primary；why-next 来自前置结算关系；空态含说明、一个主操作和 help link。
 
-后端 H2 最小变更：
+H2 最小后端变更：
 
-- LinkedIn/X 规则的 server-computed validators 与回归；
-- `settlementFor()` 优先跟随成功 supersession chain，否则选最新成功 settlement；单 settlement 历史数据行为不变；
-- 没有新 ledger schema，没有新汇总轮询 endpoint。
+- LinkedIn/X server-computed validators；12 个 controller validator tests 通过；
+- `settlementFor()` 跟随成功 supersession chain，否则选择最新成功 settlement；10 个 creator-card tests 通过；
+- 无新 ledger schema，无新聚合 endpoint；
+- Runner、scene 和 cap 行为未修改。
 
-### J4 — SHOULD screens（已实现，但未发布绑定）
+### J4 — SHOULD（已按 Part M 回退）
 
-- Memory cards + “The Mind cannot edit this memory” + provenance + why retained。
-- Result / Credits & lineage：source → memory → draft → confirm → receipt。
-- Proof drawer：Receipt / Journal / Anchor / Raw，主表面只显示截断证据，copy 是显式动作。
-- Help 恰好 5 个双语 Q&A；Toast 与 timeline 共用 polite live announcement。
+回退范围：
 
-这些源码与静态合同测试已通过，但未经真浏览器渲染。如 10:30 前仍无法完成 J8 视觉门禁，不得将它们纳入发布候选；应按 Part M 使用可审计 `git revert` 退回 SHOULD 提交，不得硬标绿。
+- Memory cards；
+- Result / Credits & lineage；
+- Proof drawer；
+- 五问 Help；
+- Toast；
+- 与上述组件直接耦合的 flow/API/test 文案。
+
+logo 与 MUST 的 500ms repaint 后续修复被保留。Memory shell tab 仍保留基础说明，不把被切源码冒充完成面。
 
 ### J5 — Governed continuity evidence
 
-只读分析录制的 canary JSONL（没有打开 live DB）得到：
+只读录制证据表明 Sessions A/B：
 
-- Sessions A/B 的两个 `creation.continue_work` 任务共用 alias fingerprint `dcc5d2120aea`；
-- 两者都经该 alias 上的 `history_recovery` 结算；
-- Continuum 记录的 transport contract 用 alias 定址 native conversation/history，因此证据支持“Session B 延续同一 alias-addressed native Minds conversation”；
-- 记录中没有第二个、独立的 Provider conversation ID，所以不把 alias 之外的 Provider 身份说成已证明事实。
+- 共用 alias fingerprint `dcc5d2120aea`；
+- 都经该 alias 的 `history_recovery` 结算；
+- 支持“Session B 延续同一 alias-addressed native Minds conversation”的有限叙述；
+- 没有独立 Provider conversation ID，因此不升格成更强身份声明。
 
-公开包和视频 caption 已使用这个有限定的叙述。
+公开包与视频 caption 使用上述有限表述。
 
 ### J6 — Identity and video kit
 
-- 两节点+连续 thread 的 SVG mark 与 Continuum wordmark。
-- 亮/暗两个 1920×1080 SVG 与 PNG 封面；PNG 已维度验证并人工打开检查。
-- 105 秒英文和原生 zh-Hans 单故事脚本、两份 SRT、不覆盖输出的 ffmpeg 脚手架。
-- 没有 ffmpeg 与源录屏，因此没有声称视频已渲染。
+- 两节点 + continuous thread SVG mark 与 wordmark；
+- 亮/暗 1920×1080 SVG/PNG cover；
+- 105 秒英文、原生 zh-Hans 脚本与两份 SRT；
+- non-overwriting ffmpeg scaffold；
+- 没有源录屏，因此没有声称视频已渲染。
 
-## 4. 主动删减与未验证项
+## 4. 已切范围与未验证项
 
-### 已删减（COULD）
+### 已切
 
-- bell menu；
-- Command-K；
-- first-render entrance stagger。
+- J4 SHOULD：Memory / Result / Proof / Help / Toast；
+- COULD：bell menu、Command-K、first-render stagger。
 
-原因：它们不提高 MUST 问题的理解度，且 Part B/J 要求 depth over breadth。
+### 未验证，不能称 PASS
 
-### 未验证（不可当作 PASS）
+- browser-rendered J1–J10；
+- axe-core 0 serious / 0 critical；
+- J8 真键盘；
+- 1280/390 × light/dark × en/zh-Hans 的 64 格真实截图；
+- 900/390 overflow 与 zh line-height；
+- screenshot DOM leak scan；
+- 强设计师视觉审批；
+- 安装、签名、部署、真实付费交付。
 
-- Playwright J1–J10 真实浏览器旅程；
-- axe-core 每个界面状态 0 serious / 0 critical；
-- J8 真键盘遍历；
-- 1280/390、亮/暗、en/zh-Hans 的 64 个真实截图单元；
-- 900/390 真实渲染溢出与 zh 行高；
-- 截图 DOM 文本泄漏扫描；
-- 可视层级的强设计师审批；
-- 目标安装、正式签名、实际部署与真实付费交付。
+`docs/review-20260827/index.html` 保留 64 格原始账本，每格明确 `Not captured`，不放占位图冒充证据。
 
-64 格账本位于 `docs/review-20260827/index.html`；每个未捕获单元都显式标记 `Not captured`，不用占位图像冒充证据。精确边界见 `docs/review-20260827/QA_RECEIPT.md`。
+## 5. 真实测试与门禁
 
-## 5. 场景与门禁证据
+### 定向测试
+
+- Studio + i18n：36/36，186 keys；
+- Studio 视觉合同复核：12/12；
+- Controller：311/311；
+- server validators：12/12；
+- creator cards：10/10；
+- scratch API：5 validators、单 confirm、settled、依赖卡 ready、display leak flags 全 false。
 
 ### Scene 1–3
 
-- Scene 1: PASS，22 beats，`zeroSpend: true`。
-- Scene 2: PASS，22 beats，`zeroSpend: true`。
-- Scene 3: 最终 PASS，只读 ancestry，并显示 simulated/zero-cost disclosure。
-
-Scene 3 有两次已保留的失败调用：
-
-1. `pnpm demo:scene3 -- --latest` → usage failure；
-2. `pnpm demo:scene3 --latest` → usage failure。
-
-根因：Scene 3 ancestry 还必须获得明确 `--workspace`，原文档命令不可执行。最终通过的只读命令为：
+- Scene 1: PASS，22 beats，`zeroSpend: true`；
+- Scene 2: PASS，22 beats，`zeroSpend: true`；
+- Scene 3: PASS，只读 ancestry，simulated/zero-cost disclosure 明确；
+- Scene 3 精确命令：
 
 ```text
-node scripts/demo-scenes.ts 3 --base http://127.0.0.1:8899 --workspace <scratch-workspace> --latest
+node scripts/demo-scenes.ts 3 --base http://127.0.0.1:8899 --workspace wsp_00000000-0000-4000-8000-00000000d001 --latest
 ```
 
-`docs/VIDEO_SCRIPT.md` 已更正，`tests/demo-scenes.test.ts` 已增加防回归检查。Scene 命令的业务行为未修改。
+### 完整门禁
 
-### 最新完整门禁
+第一次续跑：
 
 ```text
 CI=true corepack pnpm check
 ```
 
-实际结果：
+- 523 formal paths：PASS；
+- build/typecheck/Broker/desktop/package/root tests：PASS；
+- package 977 + root 221 = 1198；
+- 最后只因旧 `docs/STATUS.md` 仍绑定 `28084bb` 而 exit 1；该失败未隐藏。
 
-- 项目结构与 registry: PASS，531 条形式路径；
-- i18n parity: PASS，197 keys；
-- 15 个 workspace 构建：PASS；
-- TypeScript build/typecheck/tools typecheck: PASS；
-- Secret Broker 本地构建与自检：PASS，`keyValuesRead: 0`, `networkCalls: 0`；
-- Desktop build: PASS，只写 `apps/desktop/dist/Continuum.app`，没有安装；
-- package tests: 977/977，15 suites；
-- root tests: 225/225，13 suites；
-- 总计：**1202 passed / 0 failed / 0 skipped / 0 todo**；
-- 首次 binding check 的最后元数据检查诚实拒绝了旧 `docs/STATUS.md`，因此该次命令总 exit code = 1。这个失败被保留，没有被包装成 PASS。
-- 随后运行 `CI=true corepack pnpm status:generate`，它再次执行完整根门禁并成功生成 `docs/STATUS.md`：`PASS, 1202 tests`。
+随后：
 
-状态收据、本文件和 registry 将作为同一 landing commit 落地；然后仍需在该 final HEAD 上重跑 `CI=true corepack pnpm check`。该最终运行完成前不得说 K1 已绿。
+```text
+CI=true corepack pnpm status:generate
+```
 
-### 曾发现并修复的门禁缺陷
+- 再次执行完整根门；
+- 生成 `docs/STATUS.md — PASS, 1198 tests`；
+- 绑定 `8aca9c2 (dirty working tree)`。
 
-1. 新文件未进 registry → 重新生成机器 registry；
-2. 两个新 docs 目录未进 Project Structure → 补充显式地图与 README；
-3. registry 在 README 进 Git 后 stale → 再生成并小提交；
-4. 严格 tools typecheck 发现 contrast 测试类型不完整 → 显式 RGB/token 类型修复；
-5. Colophon Seal review packet 拒绝 4 个 Studio 集成文件的 hash drift → 核对 Seal 核心/验证器逐字节未变后，只做 `0.2.20` 集成重冻结；78 个 manifest 条目 0 drift；仍为 `independent_review: not_performed`, `production_security_approval: false`。
-6. 第一次 final-HEAD check 在构建前拒绝 machine registry：`NOON_REVIEW.md` 由 untracked 进入 landing commit 后，registry 中的 Git 状态字段不再一致 → 在已跟踪状态下重新生成 532 条 registry，再做 STATUS landing；该次命令 exit 1 被保留。
+NOON/STATUS landing 后仍需在最终 HEAD 上重跑 root gate；完成前 K1 保持 IN PROGRESS。
 
-## 6. K1–K7 验收矩阵
+## 6. K1–K7
 
 | criterion | status | evidence / gap |
 |---|---|---|
-| K1 final-HEAD verify, scenes, frozen diff | IN PROGRESS | scenes PASS，冻结 diff PASS，1202 tests PASS；等待 final STATUS landing commit 后的重跑 |
-| K2 <=6 actions; narrative + elapsed <=500ms | CONTRACT_VERIFIED / BROWSER_UNVERIFIED | 流程设计 <=6，500ms repaint 与无裸 spinner 受源码测试约束；未做浏览器计时 |
-| K3 i18n parity; no hardcoded UI strings | PASS IN SOURCE SCOPE | 197/197 keys；views/components 启发式+手工源码审查通过 |
-| K4 axe, keyboard, contrast | PARTIAL | contrast 计算 PASS；键盘合同 PASS；真键盘与 axe 未运行 |
-| K5 screenshot leak scan | PARTIAL | 主 ViewModel 降敏扫描 PASS；截图 DOM 扫描未运行 |
-| K6 themes/languages/widths render | NOT VERIFIED | 64 格账本存在，真实截图 0/64 |
-| K7 hierarchy review | SOURCE REVIEWED / VISUAL UNVERIFIED | 见 Part L 逐屏回答 |
+| K1 final HEAD / scenes / frozen diff | IN PROGRESS | scenes、冻结 diff、1198 tests 已绿；等待 receipt landing 后 final-HEAD 复跑 |
+| K2 <=6 actions / narrative <=500ms | CONTRACT_VERIFIED / BROWSER_UNVERIFIED | 设计路径 2 个核心动作；500ms/no-bare-spinner 源码合同通过；未浏览器计时 |
+| K3 i18n / no hardcoded strings | PASS IN SOURCE SCOPE | 186/186；views/components grep + manual pass |
+| K4 axe / keyboard / contrast | PARTIAL | 计算 contrast 与键盘合同 PASS；真键盘/axe 未运行 |
+| K5 leak scan | PARTIAL | primary display-field scan PASS；screenshot DOM 未运行 |
+| K6 theme/language/width render | NOT VERIFIED | 真实截图 0/64 |
+| K7 hierarchy | SOURCE REVIEWED / VISUAL UNVERIFIED | 见 Part L |
 
-## 7. Part L 自我审查
+## 7. Part L — MUST 屏自审
 
-答案状态使用 `YES_BY_SOURCE`、`NO`、`RENDER_UNVERIFIED`；不把静态合同审查冒充截图审批。
+状态只使用 `YES_BY_SOURCE`、`RENDER_UNVERIFIED`、`NOT_APPLICABLE`。
 
-### Working / timeline
+### Working
 
-- Would a strong designer approve the hierarchy? **RENDER_UNVERIFIED**。源码只有一个主问题、一条纵向谱系、最多三个字号，但无截图审批。
-- Does a new user understand it without documentation? **YES_BY_SOURCE / RENDER_UNVERIFIED**。裸 token 被完整句子替换，但未做新用户渲染测试。
-- Does governance feel reassuring rather than bureaucratic? **YES_BY_SOURCE**。固定句“Continuum never sends twice; it recovers by reading, not resending.”是上下文，证明机械下沉 drawer。
-- Does recovery feel supervised? **YES_BY_SOURCE / RENDER_UNVERIFIED**。等待→只读恢复→结算受确定性 timeline model 约束。
-- Would a judge understand the value within seconds? **RENDER_UNVERIFIED**。这是本屏最大残余风险。
+- Strong designer hierarchy: **RENDER_UNVERIFIED**；源码为单问题、单 timeline、<=3 字号。
+- New user understanding: **YES_BY_SOURCE / RENDER_UNVERIFIED**；裸 token 已改成人句。
+- Governance reassuring: **YES_BY_SOURCE**；“Continuum never sends twice; it recovers by reading, not resending.”
+- Recovery supervised: **YES_BY_SOURCE / RENDER_UNVERIFIED**。
+- Judge value in seconds: **RENDER_UNVERIFIED**。
 
-### Airlock / checks
+### Airlock
 
-- Would a strong designer approve the hierarchy? **RENDER_UNVERIFIED**。顺序是 outbound → checks → consequence → actions，但未浏览器验证 560px modal/390px sheet。
-- Does a new user understand it without documentation? **YES_BY_SOURCE**。“What will leave”、server checks 与“Sent once. Never resent. Recovery is read-only.”同屏。
-- Does governance feel reassuring rather than bureaucratic? **YES_BY_SOURCE**。所有阻塞行显示人话原因，不显示原始策略 token。
-- Does recovery feel supervised? **NOT_APPLICABLE ON THIS SCREEN**；结果在 Working 继续。
-- Would a judge understand the value within seconds? **YES_BY_SOURCE / RENDER_UNVERIFIED**。一次发送与服务端确定性检查是顶层内容。
+- Strong designer hierarchy: **RENDER_UNVERIFIED**；outbound → checks → consequence → actions。
+- New user understanding: **YES_BY_SOURCE**。
+- Governance reassuring: **YES_BY_SOURCE**。
+- Recovery supervised: **NOT_APPLICABLE**；后续在 Working。
+- Judge value in seconds: **YES_BY_SOURCE / RENDER_UNVERIFIED**。
 
-### Preflight / mode strip
+### Preflight
 
-- Would a strong designer approve the hierarchy? **RENDER_UNVERIFIED**。五行、单层、没有日志墙，但无真实渲染证据。
-- Does a new user understand it without documentation? **YES_BY_SOURCE**。Demo 明确零设置，Live 明确需确认才能离开。
-- Does governance feel reassuring rather than bureaucratic? **YES_BY_SOURCE**。固定 5 行真相，修复命令下沉到“Set up Live Minds”。
-- Does recovery feel supervised? **NOT_APPLICABLE**。
-- Would a judge understand the value within seconds? **YES_BY_SOURCE / RENDER_UNVERIFIED**。DEMO/LIVE 模式条是持久真相，但需截图证明视觉权重。
+- Strong designer hierarchy: **RENDER_UNVERIFIED**。
+- New user understanding: **YES_BY_SOURCE**。
+- Governance reassuring: **YES_BY_SOURCE**；五行真相，不是日志墙。
+- Recovery supervised: **NOT_APPLICABLE**。
+- Judge value in seconds: **YES_BY_SOURCE / RENDER_UNVERIFIED**。
 
 ### Today
 
-- Would a strong designer approve the hierarchy? **RENDER_UNVERIFIED**。<=5 卡、每卡一 primary action、单问题，但无真实视觉审批。
-- Does a new user understand it without documentation? **YES_BY_SOURCE / RENDER_UNVERIFIED**。why-next 是前置结算的完整句，空态就地教学。
-- Does governance feel reassuring rather than bureaucratic? **YES_BY_SOURCE**。证明、config 和 inbox 不在主层。
-- Does recovery feel supervised? **NOT_APPLICABLE BEFORE START**。
-- Would a judge understand the value within seconds? **RENDER_UNVERIFIED**。信息架构指向该目标，但 5 秒理解必须由真屏验证。
+- Strong designer hierarchy: **RENDER_UNVERIFIED**。
+- New user understanding: **YES_BY_SOURCE / RENDER_UNVERIFIED**。
+- Governance reassuring: **YES_BY_SOURCE**；proof/config/inbox 不在顶层。
+- Recovery supervised: **NOT_APPLICABLE BEFORE START**。
+- Judge value in seconds: **RENDER_UNVERIFIED**。
 
-### NO 的处理
+没有把任何 `RENDER_UNVERIFIED` 改写成 YES。视觉缺口是发布门禁，不是被降低的质量标准。
 
-没有将任何 `RENDER_UNVERIFIED` 静默改写为 YES。本轮的修复已完成 source/API/contrast/keyboard-contract 范围；真渲染缺口被切为发布门禁，而不是降低质量条件。
+## 8. 文件、恢复与发布边界
 
-## 8. 文件与入口
+- Studio entry：`apps/web/studio/index.html`；编排：`apps/web/studio/js/main.js`。
+- tokens：`apps/web/studio/styles/tokens.css`。
+- backend truth：`packages/controller/src/platform-validators.ts`、`apps/api/src/server.ts`。
+- i18n：`apps/web/studio/i18n/`。
+- QA：`docs/review-20260827/`。
+- video：`docs/video-kit-20260827/`。
+- machine registry：`docs/project-map/file-registry.json`。
 
-- 用户从 `apps/web/studio/index.html` 进入 Studio，编排入口是 `apps/web/studio/js/main.js`。
-- 视觉令牌：`apps/web/studio/styles/tokens.css`。
-- 服务端真相：`packages/controller/src/platform-validators.ts`与 `apps/api/src/server.ts`。
-- 双语文案：`apps/web/studio/i18n/`。
-- 审查证据：`docs/review-20260827/`。
-- 视频资料：`docs/video-kit-20260827/`。
-- 项目结构与机器文件登记：`PROJECT_STRUCTURE.md`与 `docs/project-map/file-registry.json`。
+相对 `pre-studio`，当前 committed candidate 为 89 files / 5816 insertions / 74 deletions。删除的是本轮自己创建并由 Part M 明确切除的 SHOULD 源码；未删除用户数据、备份或归档。
 
-相对 `pre-studio`，候选变更当前覆盖 98 个文件，6418 insertions / 74 deletions；绝大多数为加性 Studio、测试、双语字符串和审查资产。没有删除项目文件、用户数据、备份或归档。
+恢复：
 
-## 9. 恢复、备份与发布边界
+- baseline tag：`pre-studio` → `736f350`；
+- pre-cut verified bundle：`/Users/r/Backups/Continuum/bundles/Continuum（备份）__20260827-053212__STUDIO-v1__788209d.bundle`；
+- SHA-256：`b0009d15b04ce7284dc3b54ace946672d42888f9d24a1ebaf59336c6cce0e939`；
+- rollback：可审计 revert，禁止 `reset --hard` / `git clean`；
+- final bundle：仅在 final HEAD 固定后创建新文件，不覆盖旧 bundle；
+- `rc5-studio`：浏览器门禁未绿，故不创建。
 
-- 基线恢复点：annotated tag `pre-studio`（指向 Studio 前 HEAD `736f350`）。
-- Studio 是加性路由，Console 仍是 `/` 默认入口。
-- 最小回滚：使用可审计 revert 撤销 Studio 小提交，Console 保持可用；不使用 `reset --hard`、`git clean` 或删除数据。
-- 此次是无数据迁移的加性实现，没有创建新的数据快照。原有外部恢复点仍由 `BACKUP_POLICY.md`/`BACKUP_MANIFEST.md` 管理。
-- 最终 HEAD 只在正式门禁完成后刷新 Git bundle；不改写 Moon staged manifest。
-- `rc5-studio` 未创建：全部浏览器验收未完成时，创建该标签会将未验证候选误表述为通过 J8。
+## 9. Moon 非阻塞决定清单
 
-## 10. Moon 决定清单
+1. **浏览器验收路径**：Moon 决定是否调整本机 Chrome 扩展对 loopback 的策略，或提供可用的 in-app browser，再跑 J1–J10 + axe + 64 格；Codex 未更改任何设置。
+2. **J4 恢复**：只有在真渲染门禁可执行并通过后，才考虑可审计恢复；当前已按 Part M cut。
+3. **`rc5-studio`**：只在浏览器验收与 final-HEAD 门禁全部通过后创建。
+4. **视频渲染**：需要源录屏；现有 scaffold 不覆盖已有输出。
+5. **Moon 五个签名位**：仍为空，只由 Moon 填写。
 
-这些项目互不阻塞；没有任何一项被偷偷当成授权。
+## 10. 独立审查与限制
 
-1. **浏览器验收路径**：决定是否在 Moon 的浏览器中解除/allowlist 造成 `ERR_BLOCKED_BY_CLIENT` 的扩展，然后执行 J1–J10 + axe + 64 格截图。建议：先只允许 `http://127.0.0.1:8899/studio/`，不登出、不清 Cookie/会话。
-2. **SHOULD 发布去留**：如 10:30 门禁仍不可绿，按 Part M 退回 SHOULD commit；如渲染验收成绿，可保留。建议：严格执行 Part M，不根据静态测试破例。
-3. **`rc5-studio` 标签**：只在 J8 最终 HEAD 门禁完成后创建。
-4. **视频渲染**：录制 95 秒主体素材并决定字幕/主题；已有脚手架不覆盖任何现有输出。
-5. **Moon 五个签名位**：仍为空，继续由 Moon 本人填写。
+- `independent_review: not_performed`；
+- 同一 Codex 上下文的复核只算 self-review；
+- 无部署、安装、发布、真实 Minds 调用、外部消息或付费；
+- 本地 root gate 不证明浏览器 UX、安装产物、签名、部署或真实付费交付。
 
-## 11. 独立审查与限制
+## 11. [CONTEXT CHECKPOINT]
 
-- `independent_review: not_performed`
-- 同一 Codex 上下文中的重新审查只是 self-review，不写成独立审查。
-- 没有部署、安装、发布、付费、Minds 调用或外部写入。
-- 本地 root gate 只证明它的实际覆盖；不证明真浏览器 UX、安装产物、签名、部署或付费交付。
-
-## 12. [CONTEXT CHECKPOINT]
-
-- `task_id`: `CONTINUUM-STUDIO-DESIGN-BUILD-V1`
-- `original_request`: 按 v1 规格设计、实现、测试并准备 Continuum Studio，严守 D-019..D-022 安全边界。
-- `current_objective`: 落地 final STATUS，重跑 final-HEAD 门禁，刷新 Git bundle，保留未验证的浏览器门禁为显式缺口。
+- `task_id`: `CONTINUUM-STUDIO-V1-CONTINUE-20260827`
+- `original_request`: 按 Studio v1 规格从停下处继续，严守 D-019..D-022 与 Part M。
+- `current_objective`: landing NOON/STATUS，final-HEAD check，desktop evidence，final bundle。
 - `current_phase`: `J8 BINDING GATE`
-- `completed_work`: J0–J6；J7 的 source/API/contrast/leak-model 部分；J8 scenes/build/type/test/listener 部分。
-- `current_architecture`: Native ESM Studio + existing local API/projections + server validators + additive Console link。
-- `user_decisions`: 规格 v1、付费冻结、live 禁止、Console 默认、深度优先。
-- `pending_decisions`: 见第 10 节。
-- `changed_files`: 相对 `pre-studio` 98 个；精确清单由 Git diff 与 machine registry 给出。
-- `commands_executed`: baseline/full gates；scenes 1–3；Studio 定向 Node/Vitest 测试；API scratch 启停；只读 SQLite 检查；listener 检查；desktop/Broker 本地 build。
-- `test_results`: 当前最新 `status:generate` 完整门禁 1202/1202；final-HEAD metadata 门禁待 landing commit 后复测。
-- `known_defects`: 授权浏览器本机页被扩展阻止；Scene 3 旧文档参数已修复。
-- `known_risks`: 无真渲染 hierarchy/axe/keyboard/responsive/leak-screenshot 证据；SHOULD 不可在此状态下发布绑定。
-- `current_repository_state`: branch `continuum/creative-continuity-rc1`；Moon staged manifest 保留；生成 STATUS 待更新。
-- `next_exact_action`: landing commit → final check → Git bundle。
+- `completed_work`: MUST-only cut；targeted/API/scenes；status-generation full gate；browser blocker diagnosis。
+- `current_architecture`: Native ESM MUST-only Studio + existing local API/projections + server validators。
+- `user_decisions`: spec v1、paid/live freeze、Console default、10:30 cutoff、depth over breadth。
+- `pending_decisions`: 第 9 节，互不阻塞。
+- `changed_files`: committed candidate 相对 `pre-studio` 89 个。
+- `commands_executed`: Studio/Controller tests；dev API scratch；Scene 1–3；full check；status generation；listener checks。
+- `test_results`: 1198/1198 via status generator；final-HEAD repeat pending。
+- `known_defects`: authorized Chrome loopback `ERR_BLOCKED_BY_CLIENT`。
+- `known_risks`: 无真渲染/axe/keyboard/screenshot evidence。
+- `current_repository_state`: branch `continuum/creative-continuity-rc1`；Moon manifest staged；NOON/STATUS 待 landing。
+- `next_exact_action`: commit receipt → final root/desktop/listener verification → final bundle。
 - `context_integrity_event_count`: `0`
