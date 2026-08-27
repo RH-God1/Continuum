@@ -2,7 +2,7 @@
 
 > task: `CONTINUUM — PHASE G2: BEHAVIORAL CONTINUITY CORE` (supersedes Phase G; video is owner work, permanently)
 > delta baseline: the 17:00 CST Phase F report (tag `rc5.1-elevation` = `d65a50c`)
-> this report's tree: HEAD `PENDING_HEAD` · tag `rc6-elevation` (annotated, at the gated HEAD) · bundle `PENDING_BUNDLE`
+> this report's tree: content commit `651d543` → registry/ignore fix commit (parent of the receipt) → receipt commit = tag `rc6-elevation` target (resolve with `git rev-parse rc6-elevation^{commit}`); the bundle is created after the tag and its sha256 is reported in the handover message (the tree cannot contain its own digest)
 > completion status (protocol §31): **`PENDING_STATUS`**
 > epistemic enums: `NOT_ATTEMPTED | READY_FOR_OWNER | ATTEMPTED_UNCONFIRMED | CONFIRMED_COMPLETE`; `CONFIRMED_COMPLETE` only with durable evidence in this tree; `UNKNOWN` is never inferred
 > rails: zero spend (every rehearsal on the in-process deterministic engine, `zeroSpend: true` in every receipt); no live Mind call; installed instance (8787) never started, stopped or read (D-018); no listeners outside the scripted 8899 lane; no history rewrite, no tag move, no force push; `BACKUP_MANIFEST.md` never committed (index blob `974930dc5b598ed64c12670d9a6f77db16ced453`, staged-untouched)
@@ -54,13 +54,13 @@ Outcome → memory change → changed behaviour → explainable consequence: a L
 
 | row | value |
 |---|---|
-| HEAD | `PENDING_HEAD` |
-| gate (`corepack pnpm check`, canonical clone) | `PENDING_GATE` |
+| HEAD | content `651d543`; tag target = the receipt commit (`git rev-parse rc6-elevation^{commit}`) |
+| gate (`corepack pnpm check`, canonical clone) | PASS at content commit `651d543` (1264 tests: root 238 + packages 1026; 684 formal paths; `docs/STATUS.md` landing projection); `desktop:build` exit 0; `verify` identity leg PASS (build evidence bound to `651d543`) |
 | api tests | 112/112 (18 files, `apps/api` vitest) |
-| Studio root tests | `PENDING_STUDIO_COUNT` |
+| Studio root tests | 53/53 (`node --test tests/studio-*.test.ts`) |
 | controller validators | 17/17 |
-| tag | `rc6-elevation` at `PENDING_HEAD` (annotated; never moved) |
-| bundle + sha256 | `PENDING_BUNDLE` |
+| tag | `rc6-elevation` at the receipt commit (annotated; never moved; `rc5.1-elevation`/`rc5-elevation`/`pre-elevation` untouched) |
+| bundle + sha256 | created after the tag under `/Users/r/Backups/Continuum/bundles/` (`Continuum（Bundle）__<UTC stamp>__RC6-ELEVATION-20260827__<sha8>.bundle`); digest + clone-rehearsal in the handover message; `BACKUP_MANIFEST.md` row is Moon-fill (MD-3) |
 | clean-clone HOME-path rehearsal: one-command up + FIRST-RUN verify + i18n key test | `PENDING_CLEAN_CLONE` |
 | i18n key test | PASS — `tests/studio-foundation.test.ts` › "keeps English and Simplified Chinese keys exactly equal" (289 keys each; EN default) |
 | 64-cell evidence | 64 captured / 64; journeys 16/16 PASS; axe serious+critical 0; leaks 0; overflow 0 (`screens/qa-ledger.json`, `screens/index.html`) |

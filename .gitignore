@@ -15,3 +15,6 @@ data/*
 # Historical live-probe evidence: raw bytes live only in external secure evidence
 # storage (see ARCHIVE_MANIFEST.md, EV-REQUEST-JSON-20260815); never committed.
 request.json
+
+# Phase F/G2: owner video material (frames, WebM, caption draft) stays local — never part of a tagged tree or the file registry
+docs/elevation-20260827/submission/video/
