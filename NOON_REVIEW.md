@@ -181,13 +181,25 @@ CI=true corepack pnpm status:generate
 - 生成 `docs/STATUS.md — PASS, 1198 tests`；
 - 绑定 `8aca9c2 (dirty working tree)`。
 
-NOON/STATUS landing 后仍需在最终 HEAD 上重跑 root gate；完成前 K1 保持 IN PROGRESS。
+NOON/STATUS 首次 landing 后，Moon 的 staged manifest 被按 blob 精确校验后临时移出工作树；随后在 clean exact HEAD `ed8956fea143089076a1f1695cfeaeff6e79d6c1` 上重跑：
+
+```text
+CI=true corepack pnpm check
+```
+
+- 完整门禁 PASS；
+- package 977 + root 221 = 1198；0 fail / 0 skip / 0 todo；
+- `landing_commit_projection` 接受该 clean exact HEAD；
+- Broker self-test `keyValuesRead: 0`、`networkCalls: 0`；
+- desktop build evidence 与 smoke PASS；smoke `spentCognition: 0`、`networkCalls: 0`。
+
+本次校正和同步 `docs/STATUS.md` 只会形成 receipt-only HEAD；该新 HEAD 仍须再接受同一完整门禁。最终回执绑定那次执行结果，避免用父提交的 PASS 冒充 final-HEAD PASS。
 
 ## 6. K1–K7
 
 | criterion | status | evidence / gap |
 |---|---|---|
-| K1 final HEAD / scenes / frozen diff | IN PROGRESS | scenes、冻结 diff、1198 tests 已绿；等待 receipt landing 后 final-HEAD 复跑 |
+| K1 final HEAD / scenes / frozen diff | CODE HEAD PASS / RECEIPT HEAD PENDING | scenes、冻结 diff、clean exact code HEAD `ed8956f` 的 1198 tests 已绿；receipt-only landing 后仍需 final-HEAD 复跑 |
 | K2 <=6 actions / narrative <=500ms | CONTRACT_VERIFIED / BROWSER_UNVERIFIED | 设计路径 2 个核心动作；500ms/no-bare-spinner 源码合同通过；未浏览器计时 |
 | K3 i18n / no hardcoded strings | PASS IN SOURCE SCOPE | 186/186；views/components grep + manual pass |
 | K4 axe / keyboard / contrast | PARTIAL | 计算 contrast 与键盘合同 PASS；真键盘/axe 未运行 |
@@ -258,7 +270,7 @@ NOON/STATUS landing 后仍需在最终 HEAD 上重跑 root gate；完成前 K1 �
 
 1. **浏览器验收路径**：Moon 决定是否调整本机 Chrome 扩展对 loopback 的策略，或提供可用的 in-app browser，再跑 J1–J10 + axe + 64 格；Codex 未更改任何设置。
 2. **J4 恢复**：只有在真渲染门禁可执行并通过后，才考虑可审计恢复；当前已按 Part M cut。
-3. **`rc5-studio`**：只在浏览器验收与 final-HEAD 门禁全部通过后创建。
+3. **`rc5-studio`**：只在浏览器验收与 final-HEAD 门禁全部通过后创建；本轮浏览器验收为红，故不得创建。
 4. **视频渲染**：需要源录屏；现有 scaffold 不覆盖已有输出。
 5. **Moon 五个签名位**：仍为空，只由 Moon 填写。
 
@@ -273,17 +285,17 @@ NOON/STATUS landing 后仍需在最终 HEAD 上重跑 root gate；完成前 K1 �
 
 - `task_id`: `CONTINUUM-STUDIO-V1-CONTINUE-20260827`
 - `original_request`: 按 Studio v1 规格从停下处继续，严守 D-019..D-022 与 Part M。
-- `current_objective`: landing NOON/STATUS，final-HEAD check，desktop evidence，final bundle。
+- `current_objective`: landing corrected NOON/STATUS，receipt-only final-HEAD check，restore Moon manifest，final bundle。
 - `current_phase`: `J8 BINDING GATE`
-- `completed_work`: MUST-only cut；targeted/API/scenes；status-generation full gate；browser blocker diagnosis。
+- `completed_work`: MUST-only cut；targeted/API/scenes；status-generation full gate；clean exact code-HEAD gate；browser blocker diagnosis。
 - `current_architecture`: Native ESM MUST-only Studio + existing local API/projections + server validators。
 - `user_decisions`: spec v1、paid/live freeze、Console default、10:30 cutoff、depth over breadth。
 - `pending_decisions`: 第 9 节，互不阻塞。
 - `changed_files`: committed candidate 相对 `pre-studio` 89 个。
 - `commands_executed`: Studio/Controller tests；dev API scratch；Scene 1–3；full check；status generation；listener checks。
-- `test_results`: 1198/1198 via status generator；final-HEAD repeat pending。
+- `test_results`: 1198/1198 via status generator；1198/1198 on clean exact code HEAD `ed8956f`；receipt-only final-HEAD repeat pending。
 - `known_defects`: authorized Chrome loopback `ERR_BLOCKED_BY_CLIENT`。
 - `known_risks`: 无真渲染/axe/keyboard/screenshot evidence。
-- `current_repository_state`: branch `continuum/creative-continuity-rc1`；Moon manifest staged；NOON/STATUS 待 landing。
-- `next_exact_action`: commit receipt → final root/desktop/listener verification → final bundle。
+- `current_repository_state`: branch `continuum/creative-continuity-rc1`；Moon manifest blob preserved in task-specific temporary stash during the clean gate；corrected NOON/STATUS 待 landing。
+- `next_exact_action`: status generation → commit corrected receipt → clean exact final root gate → restore Moon staged manifest → listener/tag/bundle verification。
 - `context_integrity_event_count`: `0`

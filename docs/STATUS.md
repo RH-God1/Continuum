@@ -1,7 +1,7 @@
 # Continuum STATUS
 > GENERATED from a live `pnpm check` run — do not edit by hand.
-> generated_at: 2026-08-27T04:04:25.456Z
-> git: 8aca9c2 (dirty working tree) — docs: align Studio must-only file registry
+> generated_at: 2026-08-27T04:13:47.131Z
+> git: ed8956f (dirty working tree) — docs: bind Studio must-only noon receipt
 - root gate: **PASS**
 - formal structure paths present: 523
 - passing tests: root 221 + packages 977 = **1198**
