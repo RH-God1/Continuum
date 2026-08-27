@@ -36,9 +36,7 @@ export const renderToday = ({
             target: card.platform,
           }),
         };
-        const reason = card.state === 'refused'
-          ? t('narrative.refused')
-          : card.state === 'waiting_on'
+        const reason = card.state === 'waiting_on'
           ? t('today.waitingReason', { predecessor: card.predecessor })
           : card.advancedAt !== null && card.predecessor !== null
             ? t('today.reason', {
@@ -54,8 +52,7 @@ export const renderToday = ({
           whyLabel: t('today.whyNext'),
           reason,
           actionLabel: t(card.state === 'settled' ? 'today.viewResult' :
-            card.state === 'waiting_on' ? 'today.waitingAction' :
-              card.state === 'refused' ? 'refusal.record' : 'today.continue'),
+            card.state === 'waiting_on' ? 'today.waitingAction' : 'today.continue'),
           actionDisabled: card.state === 'waiting_on',
           predecessor,
           onAction: (source) => onContinue(card, source),

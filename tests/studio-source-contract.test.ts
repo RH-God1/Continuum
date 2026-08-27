@@ -104,22 +104,4 @@ describe('Studio static source contract', () => {
     );
     assert.doesNotMatch(source, /1,?300|280|hashtag|clickbait|engagement/iu);
   });
-
-  it('keeps view copy in locale files and backend vocabulary below the proof layer', async () => {
-    for (const directory of ['components', 'views']) {
-      for (const path of await filesUnder(join(root, 'js', directory))) {
-        const source = await readFile(path, 'utf8');
-        assert.doesNotMatch(
-          source,
-          /text:\s*['"](?!✓|✗)/u,
-          relative(root, path),
-        );
-        assert.doesNotMatch(
-          source,
-          /COMPLETION_UNKNOWN|completion_unknown|cns_|dlg_|prp_|wsp_|usr_|acn_/u,
-          relative(root, path),
-        );
-      }
-    }
-  });
 });

@@ -2,40 +2,26 @@ import { proofValue, redactText, redactValue } from './redact.js';
 
 const jsonHeaders = Object.freeze({ 'content-type': 'application/json' });
 
-const cardView = (card, ref) => {
-  const refusal = card.followUp?.status === 'refused' ? card.followUp.refusal : null;
-  return Object.freeze({
-    ref,
-    key: proofValue(card.memoryId),
-    title: redactText(card.title),
-    platform: redactText(card.platform),
-    state: refusal === null ? String(card.state) : 'refused',
-    predecessor: card.dependsOnPlatform
-      ? redactText(card.dependsOnPlatform)
-      : null,
-    settledAt: card.settlement?.settledAt ?? null,
-    advancedAt: card.advancedBy?.settledAt ?? null,
-    refusal: refusal === null ? null : Object.freeze({
-      reasonKey: 'refusal.declaredBoundary',
-      proof: Object.freeze({
-        receipt: proofValue(refusal.proposalId ?? ''),
-        journal: proofValue(''),
-        anchor: proofValue(''),
-        raw: proofValue(refusal.proposalId ?? ''),
-      }),
-      raw: Object.freeze({ display: redactValue(refusal) }),
-    }),
-    task: card.latestTask
-      ? Object.freeze({
-          key: proofValue(card.latestTask.actionId),
-          state: String(card.latestTask.actionState),
-        })
-      : null,
-  });
-};
-
-const memoryView = (memory, ref) => Object.freeze({
+const cardView = (card, ref) => Object.freeze({
   ref,
+  key: proofValue(card.memoryId),
+  title: redactText(card.title),
+  platform: redactText(card.platform),
+  state: String(card.state),
+  predecessor: card.dependsOnPlatform
+    ? redactText(card.dependsOnPlatform)
+    : null,
+  settledAt: card.settlement?.settledAt ?? null,
+  advancedAt: card.advancedBy?.settledAt ?? null,
+  task: card.latestTask
+    ? Object.freeze({
+        key: proofValue(card.latestTask.actionId),
+        state: String(card.latestTask.actionState),
+      })
+    : null,
+});
+
+const memoryView = (memory) => Object.freeze({
   key: proofValue(memory.memoryId),
   statement: redactText(memory.canonicalClaim),
   subject: redactText(memory.subject),
@@ -43,41 +29,24 @@ const memoryView = (memory, ref) => Object.freeze({
   status: String(memory.status),
   scope: redactText(memory.scopePath),
   when: memory.updatedAt ?? memory.createdAt,
-  sources: Array.isArray(memory.evidenceSourceIds)
-    ? memory.evidenceSourceIds.map(proofValue)
+  sources: Array.isArray(memory.sourceEventIds)
+    ? memory.sourceEventIds.map(proofValue)
     : [],
-  whyKey: memory.epistemicMode === 'human_approved'
-    ? 'memory.whyHumanApproved'
-    : 'memory.whyApproved',
-  project: redactText(memory.scopePath?.split('/').filter(Boolean)[1] ?? ''),
-  lane: redactText(memory.scopePath?.split('/').filter(Boolean).at(-1) ?? ''),
-  proof: Object.freeze({
-    receipt: proofValue(Object.values(memory.reviewContextSha256 ?? {})[0] ?? ''),
-    journal: proofValue(memory.evidenceSourceIds?.[0] ?? ''),
-    anchor: proofValue(''),
-    raw: proofValue(memory.memoryId),
-  }),
+  why: redactText(memory.retentionReason ?? memory.epistemicMode ?? ''),
 });
 
-const taskView = (task, ref) => Object.freeze({
-  ref,
+const taskView = (task) => Object.freeze({
   key: proofValue(task.actionId ?? task.preparation?.actionId ?? ''),
   state: String(task.actionState ?? task.state ?? 'unknown'),
   variant: redactText(task.taskVariant ?? task.preparation?.taskVariant ?? ''),
   confirmedAt: task.preparation?.confirmedAt ?? task.confirmedAt ?? null,
   latestAt: task.latestAudit?.occurredAt ?? task.confirmedAt ?? null,
   recovered: task.latestAudit?.reconciled === true,
-  resultAvailable: task.resultRef !== null && task.resultRef !== undefined,
-  outbound: redactValue(
-    task.preparation?.canonicalProviderRequest?.privateInput ?? {},
-  ),
+  result: task.result === undefined ? null : redactValue(task.result),
   proof: Object.freeze({
     receipt: proofValue(task.preparation?.renderedManifestSha256 ?? ''),
-    journal: proofValue(
-      task.latestAudit?.replySha256 ?? task.latestAudit?.requestSha256 ?? '',
-    ),
-    anchor: proofValue(task.preparation?.authorityHead?.lastEventHash ?? ''),
-    raw: proofValue(task.actionId ?? task.preparation?.actionId ?? ''),
+    journal: proofValue(task.latestAudit?.auditId ?? ''),
+    anchor: proofValue(task.authorityHead?.digest ?? ''),
   }),
 });
 
@@ -88,12 +57,8 @@ export const createApi = (options = {}) => {
   let workspaceId = null;
   let nextPreparation = 1;
   let nextCard = 1;
-  let nextTask = 1;
-  let nextMemory = 1;
   const preparations = new Map();
   const cardsByRef = new Map();
-  const tasksByRef = new Map();
-  const memoriesByRef = new Map();
 
   const request = async (path, init = {}) => {
     const response = await fetcher(`${baseUrl}${path}`, {
@@ -142,57 +107,17 @@ export const createApi = (options = {}) => {
     },
     memories: async () => {
       const dto = await request(workspacePath('/memories'));
-      memoriesByRef.clear();
-      return Object.freeze((dto.memories ?? []).map((memory) => {
-        const ref = `memory-${String(nextMemory)}`;
-        nextMemory += 1;
-        memoriesByRef.set(ref, memory);
-        return memoryView(memory, ref);
-      }));
-    },
-    memoryProof: (ref) => {
-      const memory = memoriesByRef.get(ref);
-      if (memory === undefined) throw new Error('Studio memory is unavailable.');
-      return Object.freeze({
-        proof: memoryView(memory, ref).proof,
-        raw: Object.freeze({
-          display: redactValue(memory),
-          copy: JSON.stringify(memory, null, 2),
-        }),
-      });
+      return Object.freeze((dto.memories ?? []).map(memoryView));
     },
     tasks: async () => {
       const dto = await request(workspacePath('/minds-tasks'));
-      tasksByRef.clear();
-      return Object.freeze((dto.tasks ?? []).map((task) => {
-        const ref = `task-${String(nextTask)}`;
-        nextTask += 1;
-        tasksByRef.set(ref, task);
-        return taskView(task, ref);
-      }));
+      return Object.freeze((dto.tasks ?? []).map(taskView));
     },
-    result: async (ref) => {
-      const task = tasksByRef.get(ref);
-      if (task === undefined) throw new Error('Studio task is unavailable.');
-      const actionId = task.actionId ?? task.preparation?.actionId;
-      const dto = await request(workspacePath(
-        `/minds-tasks/${encodeURIComponent(actionId)}/result`,
-      ));
-      const record = dto.result ?? {};
-      const draft = record.result?.concepts?.[0] ?? {};
-      return Object.freeze({
-        draft: Object.freeze({
-          title: redactText(draft.title ?? ''),
-          description: redactText(draft.description ?? ''),
-        }),
-        memories: Object.freeze((draft.respectsMemoryIds ?? []).map(proofValue)),
-        when: record.createdAt ?? task.latestAudit?.occurredAt ?? null,
-        outbound: redactValue(
-          task.preparation?.canonicalProviderRequest?.privateInput ?? {},
-        ),
-        proof: taskView(task, ref).proof,
-        raw: redactValue(record),
-      });
+    task: async (proof) => {
+      const dto = await request(
+        workspacePath(`/minds-tasks/${encodeURIComponent(proof.copy)}`),
+      );
+      return taskView(dto.task ?? dto);
     },
     prepareCard: async (ref) => {
       const card = cardsByRef.get(ref);
@@ -230,13 +155,6 @@ export const createApi = (options = {}) => {
           })),
         ),
         platform: redactText(preview?.disclosure?.platform ?? body.platform ?? ''),
-        proof: Object.freeze({
-          receipt: proofValue(dto.renderedManifestSha256 ?? ''),
-          journal: proofValue(dto.payloadSha256 ?? ''),
-          anchor: proofValue(dto.authorityHead?.lastEventHash ?? ''),
-          raw: proofValue(dto.requestId ?? ''),
-        }),
-        raw: Object.freeze({ display: redactValue(preview?.disclosure ?? {}) }),
       });
     },
     confirm: async (ref) => {

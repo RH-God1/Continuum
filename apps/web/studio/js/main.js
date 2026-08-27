@@ -1,14 +1,13 @@
 import { createApi } from './api.js';
-import { replace, required } from './dom.js';
+import { el, replace, required } from './dom.js';
 import { createI18n } from './i18n.js';
 import { createStore } from './store.js';
-import { createStudioFlows } from './flows.js';
 import { createSurfaceHost } from './surfaces.js';
 import { stateDisplay } from './domain/state-display.js';
-import { renderAppView } from './views/app.js';
-import { renderHelp } from './views/help.js';
-import { renderProof } from './views/proof.js';
-import { toast } from './components/toast.js';
+import { renderAirlock } from './views/airlock.js';
+import { renderToday } from './views/today.js';
+import { renderWorking } from './views/working.js';
+import { renderPreflight } from './views/preflight.js';
 
 const ROUTES = Object.freeze(['today', 'working', 'memory']);
 const TAB_KEY = 'continuum.studio.tab';
@@ -17,7 +16,6 @@ const i18n = createI18n();
 const api = createApi();
 const main = required(document, '#studio-main');
 const surfaceRoot = required(document, '#surface-root');
-const toastRoot = required(document, '#toast-root');
 const surfaceHost = createSurfaceHost(surfaceRoot);
 
 const safeStorage = (operation, fallback = null) => {
@@ -51,8 +49,6 @@ export const studioStore = createStore({
   cards: [],
   memories: [],
   tasks: [],
-  memoryProject: 'all',
-  memoryLane: 'all',
   error: null,
 });
 
@@ -66,49 +62,50 @@ const translateShell = () => {
   }
 };
 
-const showToast = (message) => {
-  const item = toast({ message });
-  toastRoot.append(item);
-  required(document, '#announcer').textContent = message;
-  window.setTimeout(() => item.remove(), 3_000);
+const renderFoundation = (state) => {
+  const key = `${state.route}.title`;
+  replace(main, [
+    el('section', { 'aria-labelledby': 'view-title' }, [
+      el('h1', { id: 'view-title', text: i18n.t(key) }),
+      el('p', {
+        className: 'boot-message',
+        text: i18n.t(`${state.route}.intro`),
+      }),
+    ]),
+  ]);
+  main.setAttribute('aria-busy', 'false');
+  for (const button of document.querySelectorAll('[data-route]')) {
+    const current = button.dataset.route === state.route;
+    button.toggleAttribute('aria-current', current);
+    if (current) button.setAttribute('aria-current', 'page');
+  }
 };
 
-const openHelp = () => surfaceHost.push(
-  renderHelp({ t: i18n.t, onClose: surfaceHost.close }),
-  document.activeElement,
-);
+const openHelp = () => dispatchEvent(new CustomEvent('studio:help'));
 
-const openProof = (data, source) => surfaceHost.push(
-  renderProof({
-    ...data,
+const openPreflight = (invoker) => surfaceHost.mount(
+  renderPreflight({
+    status: studioStore.getState().status,
     t: i18n.t,
     onClose: surfaceHost.close,
-    onCopied: (ok) => showToast(i18n.t(ok ? 'proof.copied' : 'toast.copyFailed')),
   }),
-  source,
+  invoker,
 );
 
 const renderView = (state) => {
-  replace(main, [renderAppView({
-    state,
-    t: i18n.t,
-    locale: i18n.locale(),
-    onNavigate: navigate,
-    onHelp: openHelp,
-    onRefresh: () => void refresh(),
-    onContinue: (card, source) => {
-      if (card.state === 'settled') navigate('working');
-      else if (card.state === 'refused') flows.openRefusal(card, source);
-      else void flows.openCard(card.ref, source);
-    },
-    onFilter: (patch) => studioStore.setState(patch),
-    onProof: (ref, source) => openProof(api.memoryProof(ref), source),
-    onResult: (task, source) => void flows.openResult(task, source),
-    onTaskProof: (task, source) => openProof(
-      { proof: task.proof, raw: { display: task.outbound } },
-      source,
-    ),
-  })]);
+  if (state.route === 'memory') return renderFoundation(state);
+  const shared = { state, t: i18n.t, locale: i18n.locale(), onHelp: openHelp };
+  const view = state.route === 'today'
+    ? renderToday({
+        ...shared,
+        onContinue: (card, source) => {
+          if (card.state === 'settled') navigate('working');
+          else void openCard(card.ref, source);
+        },
+        onRefresh: () => void refresh(),
+      })
+    : renderWorking({ ...shared, onNavigate: navigate });
+  replace(main, [view]);
   main.setAttribute('aria-busy', 'false');
   for (const button of document.querySelectorAll('[data-route]')) {
     const current = button.dataset.route === state.route;
@@ -166,16 +163,46 @@ const refresh = async () => {
   }
 };
 
-const flows = createStudioFlows({
-  api,
-  store: studioStore,
-  t: i18n.t,
-  locale: i18n.locale,
-  surfaceHost,
-  refresh,
-  navigate,
-  openProof,
-});
+const showAirlock = (preparation, invoker, busy = false) => surfaceHost.mount(
+  renderAirlock({
+    preparation,
+    t: i18n.t,
+    locale: i18n.locale(),
+    busy,
+    onClose: surfaceHost.close,
+    onConfirm: () => void confirmPreparation(preparation, invoker),
+    onProof: () => dispatchEvent(new CustomEvent('studio:proof', {
+      detail: { preparation },
+    })),
+  }),
+  invoker,
+);
+
+const confirmPreparation = async (preparation, invoker) => {
+  showAirlock(preparation, invoker, true);
+  try {
+    await api.confirm(preparation.ref);
+    surfaceHost.close();
+    await refresh();
+    navigate('working');
+  } catch (error) {
+    surfaceHost.close();
+    studioStore.setState({ error });
+  }
+};
+
+const openCard = async (ref, source) => {
+  source.disabled = true;
+  source.setAttribute('aria-busy', 'true');
+  try {
+    showAirlock(await api.prepareCard(ref), source);
+  } catch (error) {
+    studioStore.setState({ error });
+  } finally {
+    source.disabled = false;
+    source.removeAttribute('aria-busy');
+  }
+};
 
 const pollDelay = () =>
   studioStore.getState().tasks.some(({ state }) =>
@@ -213,7 +240,7 @@ const bindShell = () => {
     renderView(studioStore.getState());
   });
   const statusButton = required(document, '#status-button');
-  statusButton.addEventListener('click', () => flows.openPreflight(statusButton));
+  statusButton.addEventListener('click', () => openPreflight(statusButton));
   required(document, '#help-button').addEventListener('click', openHelp);
 };
 
