@@ -1,6 +1,6 @@
 # Continuum — judge entry (Creative Minds Jam #1, Track 2 · Content repurposing across platforms)
 
-> submitted pointer: annotated tag **`rc6-elevation`** (Phase G2: behavioural continuity core; supersedes `rc5.1-elevation`, which on branch `continuum/creative-continuity-rc1` — the newest gated tag (`rc5-elevation` = the same tree minus this clone-location note; it stays in place, never moved)
+> submitted pointer: annotated tag **`rc7-elevation`** (Phase H release: H0 two-session proof + Track-02 story surfaces; supersedes `rc6-elevation` and `rc5.1-elevation`, which on branch `continuum/creative-continuity-rc1` — the newest gated tag (`rc5-elevation` = the same tree minus this clone-location note; it stays in place, never moved)
 > status framing: **`PARTIALLY_COMPLETED`, disclosed** — every claim below maps to a file in this clone; nothing is asserted without its evidence
 > canary status: the two-session live canary (a real Mind, two owner-confirmed sends) **executed on 2026-08-26 and is retired** — `DECISIONS.md` D-026, public evidence `docs/EVIDENCE_PACKET_PUBLIC_20260826.md`; the live instance has been frozen since (D-027)
 
@@ -8,7 +8,7 @@
 
 1. **Clone at the tag** (Node ≥ 24, `corepack` available; nothing else installed; no network calls beyond the package registry during install). **Clone under your home directory** (e.g. `~/continuum`), not under `/tmp`, `/private` or `$TMPDIR`: on macOS those resolve through symlinked prefixes and the Keychain Broker's build self-test refuses a non-canonical path, so `verify` would stop at `pnpm run build` (`docs/LIMITATIONS.md` #178; found in the Phase F clean-clone rehearsal, `docs/elevation-20260827/F-REHEARSAL.md`).
    ```bash
-   cd ~ && git clone --branch rc6-elevation <repository-url> continuum && cd continuum
+   cd ~ && git clone --branch rc7-elevation <repository-url> continuum && cd continuum
    ```
 2. **Open the rendered evidence** — real headless-Chrome captures of every Studio surface, 64 cells × axe, plus journeys J1–J16 (J12–J16 are the Phase G2 flows: proposal declined → boundary, authorization, hard boundary on one lane, held confirmation, result provenance; relative paths; works from the clone, no server needed):
    [`docs/elevation-20260827/screens/index.html`](docs/elevation-20260827/screens/index.html) · machine ledger [`docs/elevation-20260827/screens/qa-ledger.json`](docs/elevation-20260827/screens/qa-ledger.json)
@@ -32,6 +32,10 @@
    ```
    What to look at, by judging dimension: [`CAPABILITIES.md`](CAPABILITIES.md). The four scripted flows: [`DEMO_FLOWS.md`](DEMO_FLOWS.md). Delta since the 17:00 report: [`docs/elevation-20260827/G2-DELTA-REPORT.md`](docs/elevation-20260827/G2-DELTA-REPORT.md).
 6. **Read the claims with their evidence**: [`ELEVATION_REPORT.md`](ELEVATION_REPORT.md) §2 (per-item commit → tests → screenshots), [`README.md`](README.md) "The three requirements, demonstrated", [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+
+## Positioning (Phase H · Track 02, locked by the S0 probe — `docs/phase-h/INTERIM_CHECKPOINT.md` §4)
+
+**Never reconstruct your creative state.** Continuum preserves creator decisions across repurposing sessions, so every new platform adaptation begins with the lessons of the previous one. Minds provides the persistent agent; Continuum turns persistence into trustworthy, creator-controlled behavioral change — and can prove the behavior changed. Every claim in this file maps to an artifact: the two-session proof is `docs/phase-h/h0/attempt-4/h0-evidence.json` and the gate test `apps/api/test/continuity-session-boundary.test.ts`; the cross-platform shape (LinkedIn → X thread → newsletter under one brand-level constraint) is the S0 probe in the same evidence file.
 
 ## What Continuum is (one paragraph)
 

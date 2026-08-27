@@ -13,8 +13,11 @@ const scopeLane = (scopePath) => {
  * server shapes.
  * @param {any} dto
  */
+const constraintClassOfType = (value) => (['constraint', 'mistake', 'hard'].includes(String(value)) ? 'hard' : 'soft');
+
 export const continuityView = (dto) => {
   const ordinalOf = new Map((dto.constraints ?? []).map((c) => [c.memoryId, c.correctionOrdinal]));
+  const constraintById = new Map((dto.constraints ?? []).map((c) => [String(c.memoryId), { class: constraintClassOfType(c.type ?? c.class), statement: String(c.statement ?? c.canonicalClaim ?? '') }]));
   return Object.freeze({
     constraints: Object.freeze((dto.constraints ?? []).map((c) => Object.freeze({
       id: String(c.memoryId), key: proofValue(c.memoryId), class: String(c.class), kind: redactText(c.type), subject: redactText(c.subject),
@@ -31,6 +34,8 @@ export const continuityView = (dto) => {
       whyThis: redactText(p.whyThis), whyNow: redactText(p.whyNow), reliesOn: Object.freeze((p.reliesOn ?? []).map(proofValue)), worthAttentionBecause: redactText(p.worthAttentionBecause),
       proposedTime: p.proposedTime, predecessor: redactText(scopeLane(p.trigger?.scopePath ?? '')), verdict: String(p.validation?.verdict ?? ''), verdictReason: redactText(p.validation?.reasons?.[0] ?? ''), authorization: p.authorizationRef ? proofValue(p.authorizationRef) : null,
       decision: p.decision ? Object.freeze({ at: p.decision.at, reason: redactText(p.decision.reason ?? '') }) : null,
+      // Phase H (WS-8 P0 slice): the boundaries this proposal was shaped by — reliesOn[] ∩ known constraints.
+      governedBy: Object.freeze((p.reliesOn ?? []).filter((id) => ordinalOf.has(id) || constraintById.has(id)).map((id) => Object.freeze({ id: String(id), ordinal: ordinalOf.get(id) ?? null, class: constraintById.get(id)?.class ?? 'soft', statement: redactText(constraintById.get(id)?.statement ?? '') }))),
     }))),
     abstentions: Object.freeze((dto.abstentions ?? []).map((a) => Object.freeze({
       id: String(a.abstentionId), reason: String(a.reason), detail: redactText(a.detail), constraint: a.suppressingConstraintRef ? proofValue(a.suppressingConstraintRef) : null,

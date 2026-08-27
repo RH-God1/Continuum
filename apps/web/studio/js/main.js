@@ -60,7 +60,6 @@ export const studioStore = createStore({
   memoryLane: 'all',
   // Browser notifications are OFF until the owner presses the bell.
   notify: readNotifyPreference(safeStorage),
-  // Phase G2: boundaries, proposals, authorizations, outcomes; /api/health.
   continuity: null,
   health: null,
   error: null,
@@ -128,6 +127,7 @@ const renderView = (state) => {
     onApproveProposal: continuity.approveProposal,
     onDeclineProposal: continuity.declineProposal,
     onReviewPending: continuity.reviewPending,
+    onBoundary: continuity.boundary,
     onRemember: continuity.remember,
     onRetract: continuity.retract,
     onSupersede: continuity.supersede,

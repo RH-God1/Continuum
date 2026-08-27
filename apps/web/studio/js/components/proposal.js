@@ -10,7 +10,7 @@ import { chip } from './chip.js';
  * decision (and may become a boundary through the decline sheet).
  * @param {{proposal:object, t:(key:string,params?:object)=>string, locale:string, onApprove:(source:HTMLElement)=>void, onDecline:(source:HTMLElement)=>void}} options
  */
-export const proposalCard = ({ proposal, t, locale, onApprove, onDecline }) => {
+export const proposalCard = ({ proposal, t, locale, onApprove, onDecline, onBoundary }) => {
   const pending = proposal.status === 'pending';
   const statusKey = proposal.status === 'approved'
     ? (proposal.authorization ? 'proposal.auto' : 'proposal.executed')
@@ -50,6 +50,11 @@ export const proposalCard = ({ proposal, t, locale, onApprove, onDecline }) => {
       el('dt', { text: label }),
       el('dd', { text: value }),
     ])),
+    // WS-8 P0: "Shaped by a remembered constraint" — visible on the card, one tap to the boundary.
+    ...((proposal.governedBy ?? []).length === 0 ? [] : [el('div', { className: 'provenance' }, [
+      el('span', { className: 'secondary', text: t('proposal.shapedBy') }),
+      ...proposal.governedBy.map((entry) => el('button', { type: 'button', className: 'chip chip--link', 'data-hue': entry.class === 'hard' ? 'refused' : 'waiting', text: entry.ordinal === null ? entry.statement : t('proposal.shapedByOrdinal', { ordinal: entry.ordinal }), title: entry.statement, onClick: () => onBoundary?.(entry.id) })),
+    ])]),
     el('p', { className: 'secondary', text: `${t('proposal.reliesOn', { count: proposal.reliesOn.length })} · ${formatClock(proposal.proposedTime, locale)} · ${verdictText}` }),
     pending
       ? el('div', { className: 'proposal-actions' }, [approve, decline])

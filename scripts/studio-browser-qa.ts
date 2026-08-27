@@ -24,7 +24,7 @@
  * installed API, `data/live`, or any Broker; the confirmation is the dev
  * lane's in-process simulated transport (`zeroSpend: true` in its receipt).
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -990,8 +990,12 @@ const main = async (): Promise<void> => {
     cdp.close();
     child.kill('SIGTERM');
   }
+  // Footage/evidence provenance (Phase H §3.5): the build ref of the tree under test.
+  const gitHead = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+  const gitDirty = spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).stdout.trim().length > 0;
   const meta = {
     protocol: 'continuum.studio-browser-qa.v1',
+    buildRef: { head: gitHead, dirtyWorkingTree: gitDirty },
     startedAt,
     finishedAt: new Date().toISOString(),
     base: BASE,

@@ -3448,6 +3448,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/phase-h/WS8_STORY_AND_VIDEO.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: WS8_STORY_AND_VIDEO.md",
+      "owner": "docs/phase-h",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/phase-h/h0/attempt-1/h0-evidence.json",
       "type": "documentation",
       "purpose": "Project evidence or design record: h0-evidence.json",

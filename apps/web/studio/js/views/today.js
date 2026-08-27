@@ -81,7 +81,7 @@ export const renderToday = (options) => {
     ]));
   }
   for (const proposal of proposals) {
-    items.push(proposalCard({ proposal, t, locale, onApprove: (source) => options.onApproveProposal(proposal, source), onDecline: (source) => options.onDeclineProposal(proposal, source) }));
+    items.push(proposalCard({ proposal, t, locale, onApprove: (source) => options.onApproveProposal(proposal, source), onDecline: (source) => options.onDeclineProposal(proposal, source), onBoundary: options.onBoundary }));
   }
   for (const card of actionable) items.push(laneCard(card, { t, locale, onContinue }));
   const shown = items.slice(0, BUDGET);
@@ -92,6 +92,20 @@ export const renderToday = (options) => {
       sentence: t(sample ? 'today.calm' : 'today.calmReal'), actionLabel: t('today.emptyAction'), helpLabel: t('today.emptyHelp'), onAction: onRefresh, onHelp,
     }));
     return el('section', { 'aria-labelledby': 'view-title' }, content);
+  }
+  // WS-2 P0 slice — "Where you left off / What changed / What's next", derived
+  // only from settled outcomes, remembered boundaries and the shown items.
+  const lastOutcome = (state.continuity?.outcomes ?? [])[0] ?? null;
+  const boundaries = (state.continuity?.constraints ?? []).filter((c) => c.status === 'active').length;
+  if (lastOutcome !== null || boundaries > 0) {
+    content.push(el('dl', { className: 'left-off' }, [
+      el('dt', { text: t('today.leftOff') }),
+      el('dd', { text: lastOutcome === null ? t('today.leftOffNone') : t('today.leftOffOutcome', { lane: lastOutcome.lane, time: formatClock(lastOutcome.settledAt, locale) }) }),
+      el('dt', { text: t('today.changed') }),
+      el('dd', { text: t('today.changedBoundaries', { count: boundaries }) }),
+      el('dt', { text: t('today.next') }),
+      el('dd', { text: shown.length === 0 ? t('today.nextNone') : proposals.length > 0 ? t('today.nextProposal', { lane: proposals[0].lane }) : t('today.nextCards', { count: shown.length }) }),
+    ]));
   }
   content.push(el('p', { className: 'secondary attention-meter', text: t('today.attention', { count: shown.length, budget: BUDGET }) }));
   if (shown.length === 0) content.push(el('p', { className: 'calm', text: t('today.calm') }));

@@ -10,6 +10,8 @@ content repurposing across platforms** — one long-form piece becomes a LinkedI
 post and an X thread through task cards that remember your style, your rules,
 and what you rejected. Colophon is the verifiable proof layer over all of it.
 
+> **Never reconstruct your creative state.** Continuum preserves creator decisions across repurposing sessions, so every new platform adaptation begins with the lessons of the previous one. Minds provides the persistent agent; Continuum turns persistence into trustworthy, creator-controlled behavioral change — and proves the behavior changed (`docs/phase-h/`).
+
 ## Verify it yourself (three commands, ~60 seconds to start)
 
 ```bash
@@ -58,6 +60,10 @@ The jam requires all three (verbatim text and the conjunctive ruling:
 Continuum derives when the next task becomes eligible and prepares it autonomously; the Mind drafts; you confirm anything that leaves.
 One confirmed manifest permits at most one send; STARTED is durable before the
 effect, and recovery after uncertainty is GET-only.
+
+## Want to inspect the safety boundary?
+
+Every live send passes one final choke point before the provider is contacted (`packages/controller/src/minds-task-safety.ts`): the human's exact confirmation → the credential-wide **rolling 24-hour attempted-send cap** (`maxAttemptedSendsPerWindow`; the installed instance runs with 3) → one send. At the cap the provider is **not contacted**, spend is 0, and a refusal is appended (`ROLLING_ATTEMPT_CAP`, "rolling 24-hour attempted-send cap reached") — there is no "confirm anyway", no admin bypass, no in-flow override; raising it is a configuration change by the owner for later sessions only. Automatic recovery never re-sends (GET-only history recovery). The ordinary UI names the engine as **`Engine: Minds — Live`** (Studio mode strip) and never shows a raw Mind ID; the proof drawer holds the controlled provenance. Phase H bindings and the open cap ruling: `docs/phase-h/INTERIM_CHECKPOINT.md` §7.
 
 ## Architecture in 90 seconds
 

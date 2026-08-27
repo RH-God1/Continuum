@@ -17,6 +17,7 @@ export const renderAppView = (options) => {
       onApproveProposal: options.onApproveProposal,
       onDeclineProposal: options.onDeclineProposal,
       onReviewPending: options.onReviewPending,
+      onBoundary: options.onBoundary,
     });
   }
   if (state.route === 'working') {

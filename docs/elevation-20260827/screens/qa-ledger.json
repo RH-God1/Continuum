@@ -1,13 +1,17 @@
 {
   "meta": {
     "protocol": "continuum.studio-browser-qa.v1",
-    "startedAt": "2026-08-27T12:14:40.677Z",
-    "finishedAt": "2026-08-27T12:15:38.335Z",
+    "buildRef": {
+      "head": "852c4df4be9f4497281ce06ad468c536b56e2503",
+      "dirtyWorkingTree": true
+    },
+    "startedAt": "2026-08-27T16:29:29.028Z",
+    "finishedAt": "2026-08-27T16:30:24.550Z",
     "base": "http://127.0.0.1:8899",
     "studioMode": "demo",
     "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "axe": "/private/tmp/claude-501/-Users-r-Documents-ChatGPT-----/985ebd0f-a052-4746-8e19-1c18625c1553/scratchpad/axe/package/axe.min.js",
-    "profile": "/var/folders/7f/cpg1264x6s173wbjyfyn9_s00000gn/T/continuum-studio-qa-SlZM6W",
+    "profile": "/var/folders/7f/cpg1264x6s173wbjyfyn9_s00000gn/T/continuum-studio-qa-tvUyoY",
     "confirmPerformed": true,
     "failure": null
   },

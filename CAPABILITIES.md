@@ -7,7 +7,11 @@
 > command you can run yourself. Dimension names paraphrase the jam brief
 > (`docs/elevation-20260827/submission/FORM_PAYLOAD.md`).
 
-## 0. The one sentence
+## 0. Positioning
+
+**Never reconstruct your creative state.** Track 02 — content repurposing across platforms: Continuum preserves creator decisions across repurposing sessions, so every new platform adaptation begins with the lessons of the previous one. Minds provides the persistent agent; Continuum turns persistence into trustworthy, creator-controlled behavioral change — and can prove the behavior changed (two-session proof: `docs/phase-h/h0/attempt-4/`, gate test `continuity-session-boundary.test.ts`).
+
+## 0.1 The one sentence
 
 **A creator's memory is the authority; the model can only propose; every
 outbound request is exact and confirmed by a human; a correction today
