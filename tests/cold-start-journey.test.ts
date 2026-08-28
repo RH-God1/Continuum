@@ -71,6 +71,13 @@ test('the empty-state copy says what the button does and how a SAMPLE lane gets 
   assert.match(today, /onAction: onRefresh/u, 'the empty-state action is (and is documented as) a refresh');
 });
 
+test('the Remember form sends the project scope path for "This whole project" — never null (the API contract is a string; rc7.2 finding 4d)', () => {
+  const memory = readFileSync(join(repoRoot, 'apps/web/studio/js/views/memory.js'), 'utf8');
+  assert.match(memory, /scopePath: scope\.value === 'project' \? project : scope\.value/u);
+  assert.doesNotMatch(memory, /scope\.value === 'project' \? null/u);
+  assert.match(memory, /const projectScopeOf = /u);
+});
+
 test('cold start: fresh lane + the pnpm-up seeder → the seeded English story is visible through the endpoints Today renders from', { skip: built ? false : 'requires the built API (the root gate builds before its root tests)' }, async () => {
   const port = await freePort();
   const base = `http://127.0.0.1:${String(port)}`;

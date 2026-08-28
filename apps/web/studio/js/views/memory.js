@@ -9,9 +9,25 @@ const laneLabel = (lane, t) => (lane === '' ? t('memory.projectWide') : lane);
 const sourceKey = { explicit_correction: 'memory.sourceExplicitCorrection', explicit_statement: 'memory.sourceExplicitStatement', decline_reason: 'memory.sourceDeclineReason', inferred: 'memory.sourceInferred' };
 
 /** Phase G2 · D4 — "What Continuum remembers": boundaries with precedence, remember/replace/forget; never a permission (INV-3). */
+/** The project scope = the common parent of the lane scopes (a lane is `<project>/tasks/<platform>`); never a fake lane, never null. */
+const projectScopeOf = (laneScopes) => {
+  const segments = laneScopes.map((scope) => String(scope ?? '').split('/').filter(Boolean)).filter((entry) => entry.length > 0);
+  if (segments.length === 0) return null;
+  let common = segments[0];
+  for (const entry of segments.slice(1)) {
+    let index = 0;
+    while (index < common.length && index < entry.length && common[index] === entry[index]) index += 1;
+    common = common.slice(0, index);
+  }
+  if (segments.length === 1 && common.length >= 2 && common[common.length - 2] === 'tasks') common = common.slice(0, -2);
+  else if (common[common.length - 1] === 'tasks') common = common.slice(0, -1);
+  return common.length > 0 ? `/${common.join('/')}` : null;
+};
+
 const constraintsSection = ({ state, t, locale, onRemember, onRetract, onSupersede }) => {
   const continuity = state.continuity;
-  const project = state.cards[0]?.scope ?? '';
+  // rc7.2 (4d): the API contract is a scope *path*; the previous `null` for "This whole project" was refused (400) — the on-camera Remember beat.
+  const project = projectScopeOf([...(continuity?.resolutions ?? []).map((r) => r.scope), ...state.cards.map((card) => card.scopePath)]) ?? '/';
   const form = () => {
     const statement = el('textarea', { rows: 2, 'aria-label': t('memory.rememberStatement'), required: true });
     const cls = el('select', { 'aria-label': t('memory.rememberHard') }, [option('soft', t('memory.rememberSoft')), option('hard', t('memory.rememberHard'))]);
@@ -23,7 +39,7 @@ const constraintsSection = ({ state, t, locale, onRemember, onRetract, onSuperse
     let submit;
     submit = button({ label: t('memory.rememberSubmit'), kind: 'primary', onPress: () => {
       if (statement.value.trim().length < 3) { statement.focus(); return; }
-      onRemember({ statement: statement.value.trim(), class: cls.value, scopePath: scope.value === 'project' ? null : scope.value, source: 'explicit_correction' }, submit);
+      onRemember({ statement: statement.value.trim(), class: cls.value, scopePath: scope.value === 'project' ? project : scope.value, source: 'explicit_correction' }, submit);
     } });
     return el('section', { className: 'remember' }, [
       el('h3', { text: t('memory.rememberTitle') }),
