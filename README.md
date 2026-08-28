@@ -10,7 +10,7 @@ content repurposing across platforms** — one long-form piece becomes a LinkedI
 post and an X thread through task cards that remember your style, your rules,
 and what you rejected. Colophon is the verifiable proof layer over all of it.
 
-> **Verified release object: `rc7-elevation` (`140dc8567f7ff52634ceb0b6c17c732cb05652f2`)** — the exact-tag-gated code tree (`docs/phase-h/exact-tag/rc7-elevation/`). Commits after the tag on the default branch are governance/evidence documents only (`docs/`, `README.md`, `.gitignore`) and are not part of the verified code tree.
+> **Verified release object: `rc7.2-elevation` (`984956f571f3610a23dd4876aa1eee7688d9d173`)** — the exact-tag-gated code tree (`docs/phase-h/exact-tag/rc7.2-elevation/`); it succeeds `rc7.1-elevation` (`fda92e977159e0118b12050bd9f0887330b8abba`) and `rc7-elevation` (`140dc8567f7ff52634ceb0b6c17c732cb05652f2`), both retained as history, with the English SAMPLE fixture and deterministic presentation, the scene-2 preparer authorizations in the seed, the preparer's English brief label, the empty-state copy and the project-wide "Remember this" scope fix — semantics unchanged (`docs/phase-h/PHASE_H_AMENDMENTS.md` R-H7). Commits after the tag on the default branch are governance/evidence documents only (`docs/`, `README.md`, `.gitignore`) and are not part of the verified code tree.
 >
 > **Never reconstruct your creative state.** Continuum preserves creator decisions across repurposing sessions, so every new platform adaptation begins with the lessons of the previous one. Minds provides the persistent agent; Continuum turns persistence into trustworthy, creator-controlled behavioral change — and proves the behavior changed (`docs/phase-h/`).
 

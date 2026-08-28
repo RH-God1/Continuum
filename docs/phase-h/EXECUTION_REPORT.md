@@ -62,3 +62,8 @@ HEAD `140dc85` = `rc7-elevation`; working tree: `BACKUP_MANIFEST.md` staged-unto
 - R-H2 ruled: **`LIVE_24H_CAP = 3`** (the existing rolling-24-hour instance cap) supersedes the planned per-session `CAP = 4` for rc7; the owner's total budget for all Jam live activity is **three attempted sends**, tracked in `docs/phase-h/live/ATTEMPT_LEDGER.md` (the ledger, not the in-code counter, is the budget authority). Rows above that mention `LIVE_SESSION_CAP = 4` describe the directive's original plan.
 - The report header's "00:40 UTC / 08:40 HKT" was an executor clock error (local time read as UTC, reconverted): the authoritative timestamps are the git commit/tag/bundle times (`bbd87c0` 2026-08-28T00:40:19+08:00) — see `docs/phase-h/AUTHORITATIVE_TIMELINE.md`. `rc7-elevation` and `H0_TIMEBOX` are unaffected.
 
+
+## rc7.1-elevation / rc7.2-elevation successor addendum (appended 2026-08-28, local +08:00 — time source: executor machine `date`, NTP unverified; original text above retained verbatim)
+
+- Release object succeeded: `rc7.2-elevation` → `984956f571f3610a23dd4876aa1eee7688d9d173` (`release/rc7-public`), per owner ruling R-H7; `rc7.1-elevation` (`fda92e9`) and `rc7-elevation` (`140dc85`) retained as history. Exact-tag gate re-run on a fresh clone of each new tag: `docs/phase-h/exact-tag/rc7.1-elevation/`, `docs/phase-h/exact-tag/rc7.2-elevation/` (verify + H0-shape two-session smoke with the English-fixture checks E1–E7).
+- Gate bookkeeping landed with the successor: the eight C2 docs paths of `0a214d0` were registered (the root gate had failed at its first step on `0a214d0`), and `docs/STATUS.md` carries the landing projection.

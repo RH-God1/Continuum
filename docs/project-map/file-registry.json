@@ -3514,6 +3514,72 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/phase-h/exact-tag/rc7.1-elevation/VERIFY_SUMMARY.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: VERIFY_SUMMARY.md",
+      "owner": "docs/phase-h/exact-tag/rc7.1-elevation",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/exact-tag/rc7.1-elevation/h0-smoke/h0-evidence.json",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: h0-evidence.json",
+      "owner": "docs/phase-h/exact-tag/rc7.1-elevation/h0-smoke",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/exact-tag/rc7.1-elevation/h0-smoke/session-B-inputs.json",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: session-B-inputs.json",
+      "owner": "docs/phase-h/exact-tag/rc7.1-elevation/h0-smoke",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/exact-tag/rc7.2-elevation/VERIFY_SUMMARY.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: VERIFY_SUMMARY.md",
+      "owner": "docs/phase-h/exact-tag/rc7.2-elevation",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/exact-tag/rc7.2-elevation/h0-smoke/h0-evidence.json",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: h0-evidence.json",
+      "owner": "docs/phase-h/exact-tag/rc7.2-elevation/h0-smoke",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/exact-tag/rc7.2-elevation/h0-smoke/session-B-inputs.json",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: session-B-inputs.json",
+      "owner": "docs/phase-h/exact-tag/rc7.2-elevation/h0-smoke",
+      "inventorySource": "non-ignored-worktree",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/phase-h/h0/attempt-1/h0-evidence.json",
       "type": "documentation",
       "purpose": "Project evidence or design record: h0-evidence.json",
