@@ -20,8 +20,12 @@
  *   - a constraint that FORBIDS autonomous preparation on the newsletter
  *     scope (the refusal beat);
  *   - two standing authorizations (`action.request`, human-confirmed):
- *     "prepare the X thread when it is due" and the same for the newsletter.
- * Everything is idempotent by id/effect key; nothing spends.
+ *     "prepare the X thread when it is due" and the same for the newsletter;
+ *   - (rc7.1) the Phase-G2 continuity Authorization (class `prepare`) for each
+ *     dependent lane — since 852c4df the follow-up preparer fires only for
+ *     lanes such an Authorization covers; the newsletter lane is still refused
+ *     at fire time by the constraint above (the scene's refusal beat).
+ * Everything is idempotent by id/effect key/scope; nothing spends.
  */
 import process from 'node:process';
 
@@ -231,6 +235,30 @@ const seedFollowUps = async (nowIso: string): Promise<Record<string, unknown>> =
     summary[`authorization:${platform}`] = authorized.has(effectKey)
       ? 'existing'
       : await authorizeFollowUp(scopePath);
+  }
+  // rc7.1: the Phase-G2 Authorization object (what the Studio's lock button
+  // writes) — the only input the preparer's lane filter and the proposal
+  // validator accept (INV-1: no memory row can do this). One per dependent
+  // lane; the route tolerates the standing requests recorded above.
+  const continuity = await http('GET', '/continuity');
+  const active = ((continuity.payload.authorizations as readonly { scopePath: string; class: string; status?: string }[]) ?? [])
+    .filter((entry) => entry.class === 'prepare' && (entry.status ?? 'active') === 'active');
+  for (const platform of ['x_thread', 'newsletter_post']) {
+    const scopePath = `${PROJECT_SCOPE}/tasks/${platform}`;
+    if (active.some((entry) => entry.scopePath === scopePath)) {
+      summary[`continuityAuthorization:${platform}`] = 'existing';
+      continue;
+    }
+    const granted = await http('POST', '/continuity/authorizations', {
+      scopePath,
+      class: 'prepare',
+      expiresAt: new Date(Date.parse(nowIso) + 7 * 24 * 3_600_000).toISOString(),
+      maxPerDay: 3,
+    });
+    if (granted.status !== 200) {
+      throw new Error(`continuity authorization failed for ${platform}: ${JSON.stringify(granted.payload)}`);
+    }
+    summary[`continuityAuthorization:${platform}`] = String(granted.payload.authorization?.authorizationId ?? 'granted');
   }
   return summary;
 };

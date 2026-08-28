@@ -177,8 +177,8 @@ export const followUpPrepareRequestId = (
 
 export const followUpBrief = (context: FollowUpContext): string =>
   context.excerpt === null
-    ? `任务：${context.title}`
-    : `${context.excerpt}\n\n任务：${context.title}`;
+    ? `Task: ${context.title}`
+    : `${context.excerpt}\n\nTask: ${context.title}`;
 
 export const followUpPrepareRequest = (
   workspaceId: string,
