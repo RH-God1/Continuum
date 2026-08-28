@@ -39,9 +39,9 @@ Reset state (SAMPLE workspace, labelled in the header):
 3. **Today → X thread → Continue.** The airlock lists the server checks and
    the exact request; **Confirm** (or ⌘↩). Working narrates; it settles in
    a few seconds (stub engine).
-4. **Working → View result.** The draft now ends with `遵循纠正：End every
-   draft with one verifiable fact.` and the provenance row carries the chip
-   **shaped by #1**. Click the chip → Memory opens on that boundary.
+4. **Working → View result.** The draft now ends with
+   `Applied remembered guidance: End every draft with one verifiable fact.`
+   and the provenance row carries the chip **shaped by #1**. Click the chip → Memory opens on that boundary.
 
 What to say: *the memory changed, so the behaviour changed, and the product
 can point at the boundary that did it.*
@@ -101,7 +101,7 @@ Executable twin: `continuity-core-story.test.ts` › "… AU2 with restart"
 *Objects: Constraint (hard) → Outcome (blocked). Invariants: INV-5, E2.3.*
 
 1. **Memory → Remember a boundary.** Statement `Never quote the long-form
-   title in the newsletter. forbid:"海风与霓虹"`, class **hard**, scope
+   title in the newsletter. forbid:"Sea Breeze and Neon"`, class **hard**, scope
    **newsletter** → *Remember*. (#3, hard, one lane.)
 2. Run Flow 3 steps 1–3 (or, if the newsletter is already held, just
    *Review & confirm*) and **Confirm** the newsletter.

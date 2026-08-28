@@ -3437,6 +3437,17 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/phase-h/AUTHORITATIVE_TIMELINE.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: AUTHORITATIVE_TIMELINE.md",
+      "owner": "docs/phase-h",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/phase-h/EXECUTION_REPORT.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: EXECUTION_REPORT.md",
@@ -3451,6 +3462,17 @@
       "path": "docs/phase-h/INTERIM_CHECKPOINT.md",
       "type": "documentation",
       "purpose": "Project evidence or design record: INTERIM_CHECKPOINT.md",
+      "owner": "docs/phase-h",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/PHASE_H_AMENDMENTS.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: PHASE_H_AMENDMENTS.md",
       "owner": "docs/phase-h",
       "inventorySource": "git-index",
       "generated": false,
@@ -3580,6 +3602,50 @@
       "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
     },
     {
+      "path": "docs/phase-h/live/ATTEMPT_LEDGER.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: ATTEMPT_LEDGER.md",
+      "owner": "docs/phase-h/live",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/live/C3_LIVE_READINESS.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: C3_LIVE_READINESS.md",
+      "owner": "docs/phase-h/live",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/live/c3-dry-run/c3-dry-run.json",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: c3-dry-run.json",
+      "owner": "docs/phase-h/live/c3-dry-run",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/time-source-capture.txt",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: time-source-capture.txt",
+      "owner": "docs/phase-h",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
       "path": "docs/phase-h/ws0/jam-buidl.png",
       "type": "documentation",
       "purpose": "Project evidence or design record: jam-buidl.png",
@@ -3650,6 +3716,28 @@
       "type": "documentation",
       "purpose": "Project evidence or design record: observations.json",
       "owner": "docs/phase-h/ws0",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/ws7/ADJUDICATION_TABLE.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: ADJUDICATION_TABLE.md",
+      "owner": "docs/phase-h/ws7",
+      "inventorySource": "git-index",
+      "generated": false,
+      "editable": "yes-with-tests",
+      "status": "active",
+      "backupReference": "CONTINUUM-SCORE90-REPAIR-BASELINE-20260816-125535-2849bfd1"
+    },
+    {
+      "path": "docs/phase-h/ws7/EVIDENCE_HYGIENE.md",
+      "type": "documentation",
+      "purpose": "Project evidence or design record: EVIDENCE_HYGIENE.md",
+      "owner": "docs/phase-h/ws7",
       "inventorySource": "git-index",
       "generated": false,
       "editable": "yes-with-tests",

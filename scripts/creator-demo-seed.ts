@@ -39,7 +39,7 @@ const FOLLOWUP_CAPABILITY = 'creation.followup.prepare';
 const GRANT_ID = 'dlg_00000000-0000-4000-8000-00000000d0a1';
 const CONSTRAINT_ID = 'cns_00000000-0000-4000-8000-00000000d0a2';
 export const SOURCE_EXCERPT =
-  '《海风与霓虹：一个创作者的连续性实验》（节选，供改写）\n这一周我把创作交给了一套会记账的系统：我说过的边界它记下来，我拒绝过的词它不再用，我关掉页面再打开，任务还在原地等我。它不神奇——它只是把「记忆」当成权威数据，把模型的每一次输出都当成待审的提案。每一次外发之前，它把要出门的每一条记忆列成清单，版本、哈希、一条不多。我按下确认，才有一次真正的调用。';
+  `"Sea Breeze and Neon: A Creator's Continuity Experiment" (excerpt, for repurposing)\nThis week I handed my creative work to a system that keeps a ledger: it records the boundaries I state, it stops using the words I have rejected, and when I close the page and open it again the task is still waiting where I left it. It is not magic — it simply treats "memory" as authoritative data and treats every output of the model as a proposal awaiting review. Before anything leaves the machine, it lists every memory that is about to go out: version, hash, not one more. Only when I press confirm is there a single real call.`;
 const WORKSPACE_ID = 'wsp_00000000-0000-4000-8000-00000000d001';
 const BASE = `http://127.0.0.1:${String(port)}`;
 const WS = `${BASE}/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}`;
@@ -73,42 +73,42 @@ const SEEDS: readonly Seed[] = [
     type: 'preference',
     subject: 'voice.style',
     claim:
-      '语气冷静、精确，第一人称；短句优先；先给事实，再给观点；不使用感叹号堆砌情绪。',
+      'Calm, precise voice, first person; short sentences first; facts before opinions; no stacking exclamation marks for effect.',
     scopePath: PROJECT_SCOPE,
   },
   {
     type: 'constraint',
     subject: 'claims.no-exaggeration',
     claim:
-      '不得使用夸大或不可验证的宣传语；每一个能力表述都必须能指向一条可验证的记录或收据。',
+      'Do not use exaggerated or unverifiable promotional claims; every capability statement must point to a verifiable record or receipt.',
     scopePath: PROJECT_SCOPE,
   },
   {
     type: 'mistake',
     subject: 'rejected.phrase.revolutionary',
     claim:
-      '拒绝使用「革命性」及同类夸饰词（颠覆性、划时代、全网首个）；此前草稿因此被退回。',
+      'Reject "revolutionary" and similar hype words (disruptive, epoch-making, first-ever); an earlier draft was returned for this.',
     scopePath: PROJECT_SCOPE,
   },
   {
     type: 'project_state',
     subject: 'project.facts',
     claim:
-      '长文《海风与霓虹：一个创作者的连续性实验》约 4200 字，记录在香港用本地记忆权威系统维持创作连续性的一周；核心事实：记忆是权威、模型只能提案、每次出站都有精确清单、重启不丢任务。',
+      `The long-form piece "Sea Breeze and Neon: A Creator's Continuity Experiment" (about 4,200 characters) records one week of maintaining creative continuity in Hong Kong with a local memory-authority system; core facts: memory is the authority, the model can only propose, every outbound call has an exact manifest, tasks survive a restart.`,
     scopePath: PROJECT_SCOPE,
   },
   {
     type: 'commitment',
     subject: 'open-task:linkedin_post',
     claim:
-      '把《海风与霓虹》改写为一条 LinkedIn 帖子：中文、第一人称、专业但不夸饰、折叠线以上完整可读。',
+      'Repurpose "Sea Breeze and Neon" as a LinkedIn post: English, first person, professional without hype, fully readable above the fold.',
     scopePath: `${PROJECT_SCOPE}/tasks/linkedin_post`,
   },
   {
     type: 'commitment',
     subject: 'open-task:x_thread:after=linkedin_post',
     claim:
-      '把《海风与霓虹》改写为一条 X thread（4–8 条，每条 ≤280 字符，首条必须独立成立）；此任务在 LinkedIn 帖子结算后开启。',
+      'Repurpose "Sea Breeze and Neon" as an X thread (4–8 posts, each ≤ 280 characters, the first post must stand on its own); this task opens after the LinkedIn post settles.',
     scopePath: `${PROJECT_SCOPE}/tasks/x_thread`,
   },
 ];
@@ -124,7 +124,7 @@ const FOLLOWUP_SEEDS: readonly Seed[] = [
     type: 'commitment',
     subject: 'open-task:newsletter_post:after=x_thread',
     claim:
-      '把《海风与霓虹》改写为一期 newsletter 段落（约 300 字，结尾给出一个可验证的事实句）；此任务在 X thread 结算后开启。',
+      'Repurpose "Sea Breeze and Neon" as a newsletter paragraph (about 300 words, ending with one verifiable factual sentence); this task opens after the X thread settles.',
     scopePath: `${PROJECT_SCOPE}/tasks/newsletter_post`,
   },
 ];
@@ -199,7 +199,7 @@ const seedFollowUps = async (nowIso: string): Promise<Record<string, unknown>> =
       protocol: 'continuum.constraint-record.v1',
       constraintId: CONSTRAINT_ID,
       workspaceId: WORKSPACE_ID,
-      statement: 'newsletter 段落不得由代理自主准备：这个平台我要亲自开气闸。',
+      statement: 'The newsletter paragraph must not be prepared autonomously by the agent: I open the airlock for this platform myself.',
       scope: {
         principalKinds: [],
         capabilityIds: [FOLLOWUP_CAPABILITY],

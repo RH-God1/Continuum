@@ -169,3 +169,77 @@ test('renderAncestry prints hashes, the gate line, what never left, and the simu
   assert.match(text, /DISCLOSURE: the bound seat declares itself SIMULATED/u);
   assert.match(text, /opened autonomously by settlement sim_linkedin/u);
 });
+
+/**
+ * rc7.1-elevation — English SAMPLE fixture and deterministic presentation
+ * (owner ruling 2026-08-28: a Chinese SAMPLE fixture on an English judge-facing
+ * surface is a presentation defect). These pins are exact strings; the
+ * prohibited patterns are the stale Chinese presentation forms. Fixture
+ * semantics (memory types, subjects, scopes, task dependencies, the machine-
+ * checkable rejected phrase) are unchanged and covered by the scene runs.
+ */
+const STALE_PRESENTATION = /遵循纠正|模拟 · |（模拟回复）|海风与霓虹|已按硬约束|可验证的事实：|口号式|LinkedIn 帖子/u;
+const SOURCE_TITLE = '"Sea Breeze and Neon: A Creator\'s Continuity Experiment" (excerpt, for repurposing)';
+const LINKEDIN_TASK = 'Repurpose "Sea Breeze and Neon" as a LinkedIn post: English, first person, professional without hype, fully readable above the fold.';
+const X_TASK = 'Repurpose "Sea Breeze and Neon" as an X thread (4–8 posts, each ≤ 280 characters, the first post must stand on its own); this task opens after the LinkedIn post settles.';
+const NEWSLETTER_TASK = 'Repurpose "Sea Breeze and Neon" as a newsletter paragraph (about 300 words, ending with one verifiable factual sentence); this task opens after the X thread settles.';
+const REJECTED_PHRASE_RULE = 'Reject "revolutionary" and similar hype words (disruptive, epoch-making, first-ever); an earlier draft was returned for this.';
+const SAMPLE_CORRECTION = 'End every draft with one verifiable fact.';
+const CANONICAL_CORRECTION = 'Stop using exaggerated hooks. Keep the tone professional.';
+const GUIDANCE_PREFIX = 'Applied remembered guidance: ';
+const DRY_RUN_CORRECTION = 'Do not end with a slogan-style wrap-up; end with one verifiable factual sentence (this manual correction applies to every platform adaptation).';
+
+const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
+
+test('rc7.1 — the SAMPLE fixture scripts are English and carry no stale Chinese presentation', () => {
+  const seed = read('scripts/creator-demo-seed.ts');
+  const sample = read('scripts/sample-seed.ts');
+  const dryRun = read('scripts/creator-demo-dry-run.ts');
+  const instance = read('scripts/dev-instance-main.ts');
+  for (const [name, source] of [['creator-demo-seed', seed], ['sample-seed', sample], ['creator-demo-dry-run', dryRun], ['dev-instance-main', instance]] as const) {
+    assert.doesNotMatch(source, STALE_PRESENTATION, `${name} still carries a stale presentation string`);
+  }
+  for (const pinned of [SOURCE_TITLE, LINKEDIN_TASK, X_TASK, NEWSLETTER_TASK, REJECTED_PHRASE_RULE]) {
+    assert.ok(seed.includes(pinned), `creator-demo-seed must pin: ${pinned}`);
+  }
+  assert.ok(seed.includes("'open-task:x_thread:after=linkedin_post'"), 'the X-thread prerequisite is unchanged');
+  assert.ok(sample.includes(LINKEDIN_TASK), 'sample-seed briefs the LinkedIn task in English');
+  assert.ok(sample.includes(SAMPLE_CORRECTION), 'the SAMPLE-only correction is preserved verbatim');
+  assert.ok(dryRun.includes(SOURCE_TITLE) && dryRun.includes(DRY_RUN_CORRECTION) && dryRun.includes('Task: ${'), 'dry run excerpt, task label and correction are English');
+  assert.ok(dryRun.includes("subject: 'corrected.ending.no-slogan'"), 'the dry-run correction subject is unchanged');
+});
+
+test('rc7.1 — the deterministic SAMPLE reply presentation is English and labelled', () => {
+  const instance = read('scripts/dev-instance-main.ts');
+  assert.ok(instance.includes(`${GUIDANCE_PREFIX}\${rule}`), 'soft guidance lines read "Applied remembered guidance: <rule>"');
+  for (const title of [
+    'SAMPLE · LinkedIn post draft A (direct)',
+    'SAMPLE · LinkedIn post draft B (question opener)',
+    'SAMPLE · LinkedIn post draft C (minimal)',
+    'SAMPLE · X thread draft A (six posts)',
+    'SAMPLE · X thread draft B (mechanism first)',
+    'SAMPLE · X thread draft C (minimal, three posts)',
+    'SAMPLE · Newsletter paragraph A (fact-led close)',
+    'SAMPLE · Newsletter paragraph B (mechanism first)',
+    'SAMPLE · Newsletter paragraph C (shortest)',
+  ]) {
+    assert.ok(instance.includes(`'${title}'`), `deterministic title must exist: ${title}`);
+  }
+  assert.ok(instance.includes('(simulated reply)'), 'every deterministic body is labelled as a simulated reply');
+  assert.ok(instance.includes('respectsMemoryIds: respects') && instance.includes('drafts = build(1)'), 'respectsMemoryIds and the single regeneration are unchanged');
+});
+
+test('rc7.1 — judge-facing demo docs describe the English fixture truthfully', () => {
+  const flows = read('DEMO_FLOWS.md');
+  const capabilities = read('CAPABILITIES.md');
+  const story = read('docs/phase-h/WS8_STORY_AND_VIDEO.md');
+  for (const [name, doc] of [['DEMO_FLOWS.md', flows], ['CAPABILITIES.md', capabilities], ['WS8_STORY_AND_VIDEO.md', story]] as const) {
+    assert.doesNotMatch(doc, /遵循纠正|海风与霓虹/u, `${name} still carries the Chinese presentation`);
+  }
+  assert.ok(flows.includes(`${GUIDANCE_PREFIX}${SAMPLE_CORRECTION}`), 'Flow 1 names the English guidance line');
+  assert.ok(flows.includes('forbid:"Sea Breeze and Neon"'), 'Flow 4 quotes the English title as the forbidden phrase');
+  assert.ok(capabilities.includes(GUIDANCE_PREFIX), 'CAPABILITIES names the English guidance line');
+  assert.ok(story.includes(`${GUIDANCE_PREFIX}${CANONICAL_CORRECTION}`), 'the story pins the canonical correction as applied guidance');
+  assert.ok(story.includes('Remembered as boundary #1') && story.includes('No permission was granted'), 'the story pins the remembered-boundary confirmation');
+  assert.doesNotMatch(story, /over-reach|memory-free/u, 'the withdrawn "over-reach / memory-free" framing must not return');
+});

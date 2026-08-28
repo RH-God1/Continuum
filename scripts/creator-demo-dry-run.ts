@@ -45,11 +45,11 @@ const LINKEDIN_SCOPE = `${PROJECT_SCOPE}/tasks/linkedin_post`;
 const X_SCOPE = `${PROJECT_SCOPE}/tasks/x_thread`;
 
 const SOURCE_ARTIFACT_EXCERPT = [
-  '《海风与霓虹：一个创作者的连续性实验》（节选，供改写）',
-  '这一周我把创作交给了一套会记账的系统：我说过的边界它记下来，我拒绝过的词它不再用，',
-  '我关掉页面再打开，任务还在原地等我。它不神奇——它只是把「记忆」当成权威数据，',
-  '把模型的每一次输出都当成待审的提案。每一次外发之前，它把要出门的每一条记忆列成清单，',
-  '版本、哈希、一条不多。我按下确认，才有一次真正的调用。',
+  `"Sea Breeze and Neon: A Creator's Continuity Experiment" (excerpt, for repurposing)`,
+  'This week I handed my creative work to a system that keeps a ledger: it records the boundaries I state, it stops using the words I have rejected,',
+  'and when I close the page and open it again the task is still waiting where I left it. It is not magic — it simply treats "memory" as authoritative data',
+  'and treats every output of the model as a proposal awaiting review. Before anything leaves the machine, it lists every memory that is about to go out:',
+  'version, hash, not one more. Only when I press confirm is there a single real call.',
 ].join('\n');
 
 interface Beat {
@@ -244,7 +244,7 @@ const pollSettled = async (taskId: string): Promise<any> => {
 const recordCorrection = async (): Promise<void> => {
   const noteBody = {
     claim:
-      '结尾不要口号式收束；以一个可验证的事实句收尾（本次人工纠正，适用于所有平台改写）。',
+      'Do not end with a slogan-style wrap-up; end with one verifiable factual sentence (this manual correction applies to every platform adaptation).',
     subject: 'corrected.ending.no-slogan',
     type: 'mistake',
     scopePath: PROJECT_SCOPE,
@@ -265,7 +265,7 @@ const recordCorrection = async (): Promise<void> => {
     memoryId: candidate.memoryId,
     expectedVersion: candidate.version,
     action: 'APPROVE' as const,
-    rationale: '人工纠正：拒绝口号式结尾',
+    rationale: 'Manual correction: reject slogan-style endings',
   };
   const reviewPresented = await http('POST', '/review/presentation', reviewBody);
   const approved = await http('POST', '/review', {
@@ -486,7 +486,7 @@ const main = async (): Promise<void> => {
 
   const sessionA = await confirmCardTask(
     LINKEDIN_SCOPE,
-    `${SOURCE_ARTIFACT_EXCERPT}\n\n任务：${String(linkedin.title)}`,
+    `${SOURCE_ARTIFACT_EXCERPT}\n\nTask: ${String(linkedin.title)}`,
   );
   await pollSettled(sessionA.taskId);
   linkedin = await cardByPlatform('linkedin_post');
@@ -547,7 +547,7 @@ const main = async (): Promise<void> => {
   );
   const sessionB = await confirmCardTask(
     X_SCOPE,
-    `${SOURCE_ARTIFACT_EXCERPT}\n\n任务：${String(xThread.title)}`,
+    `${SOURCE_ARTIFACT_EXCERPT}\n\nTask: ${String(xThread.title)}`,
   );
   const settledB = await pollSettled(sessionB.taskId);
   const finalCards = await cards();

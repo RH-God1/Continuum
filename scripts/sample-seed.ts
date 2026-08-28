@@ -66,7 +66,7 @@ if (settledLinkedIn === undefined) {
   const prepared = await http('POST', '/minds-tasks/prepare', {
     taskVariant: 'creation.continue_work',
     requestId: `req_${crypto.randomUUID()}`,
-    brief: '把《海风与霓虹》改写为一条 LinkedIn 帖子：中文、第一人称、专业但不夸饰、折叠线以上完整可读。',
+    brief: 'Repurpose "Sea Breeze and Neon" as a LinkedIn post: English, first person, professional without hype, fully readable above the fold.',
     scopePath: LINKEDIN_SCOPE,
     selectedExactBindings: (cand.payload.exact ?? []).filter(keep).map(bind).sort(byId),
     selectedParentBindings: (cand.payload.parents ?? []).filter(keep).map(bind).sort(byId),

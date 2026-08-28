@@ -178,7 +178,7 @@ const simulatedReplyFor = (messageText: string): string => {
   const factLine = String(facts[0]?.claim ?? brief).slice(0, 200);
   const respects = [...envelope.allowedMemoryIds];
   // Phase G2 · D3: generation honours the governing set. Soft constraints
-  // (voiceAndStyle) become visible "遵循" lines, so one correction changes the
+  // (voiceAndStyle) become visible "Applied remembered guidance" lines, so one correction changes the
   // next related output; hard constraints and prohibited patterns carry
   // machine-checkable forbidden phrases (INV-5) — the stub regenerates ONCE
   // without the brief when its own draft violates one, then gives up and
@@ -201,28 +201,28 @@ const simulatedReplyFor = (messageText: string): string => {
     constraintWarnings: [...warnings],
     simulation: true,
   });
-  const followLines = styleRules.map((rule, index) => `${platform === 'x_thread' ? String(4 + index) + '/ ' : ''}遵循纠正：${rule}`);
+  const followLines = styleRules.map((rule, index) => `${platform === 'x_thread' ? String(4 + index) + '/ ' : ''}Applied remembered guidance: ${rule}`);
   const build = (attempt: number): readonly unknown[] => {
-    const lead = attempt === 0 ? brief : '（已按硬约束重生成：省略原摘要行）';
+    const lead = attempt === 0 ? brief : '(Regenerated under the hard constraints: the original excerpt line was omitted.)';
     const warnings = attempt === 0 ? [] : ['regenerated:1'];
     if (platform === 'newsletter_post') {
-      const closing = `可验证的事实：${factLine}`;
+      const closing = `Verifiable fact: ${factLine}`;
       return [
-        shape('模拟 · newsletter 段落 A（事实收尾）', [lead, ...followLines, closing, '（模拟回复）'].join(' '), warnings),
-        shape('模拟 · newsletter 段落 B（机制优先）', ['记忆是权威，模型只能提案。', ...followLines, closing, '（模拟回复）'].join(' '), warnings),
-        shape('模拟 · newsletter 段落 C（最短）', [lead, closing, '（模拟回复）'].join(' '), warnings),
+        shape('SAMPLE · Newsletter paragraph A (fact-led close)', [lead, ...followLines, closing, '(simulated reply)'].join(' '), warnings),
+        shape('SAMPLE · Newsletter paragraph B (mechanism first)', ['Memory is the authority; the model can only propose.', ...followLines, closing, '(simulated reply)'].join(' '), warnings),
+        shape('SAMPLE · Newsletter paragraph C (shortest)', [lead, closing, '(simulated reply)'].join(' '), warnings),
       ];
     }
     return platform === 'x_thread'
       ? [
-          shape('模拟 · X thread 草稿 A（六条）', [`1/ ${lead}`, `2/ ${factLine}`, `3/ 机制：每条产出只来自被明确允许的记忆。`, ...followLines, `${String(4 + followLines.length)}/ 这不是承诺，是可以验证的记录。（模拟回复）`].join('\n'), warnings),
-          shape('模拟 · X thread 草稿 B（机制优先）', [`1/ 记忆是权威，模型只能提案。`, `2/ ${factLine}`, ...followLines, `${String(3 + followLines.length)}/ 结尾回到长文本体。（模拟回复）`].join('\n'), warnings),
-          shape('模拟 · X thread 草稿 C（最小三条）', [`1/ ${lead}`, `2/ ${factLine}`, `3/ 全文与验证入口见原文链接位。（模拟回复）`].join('\n'), warnings),
+          shape('SAMPLE · X thread draft A (six posts)', [`1/ ${lead}`, `2/ ${factLine}`, `3/ Mechanism: every output comes only from memories that were explicitly allowed.`, ...followLines, `${String(4 + followLines.length)}/ This is not a promise; it is a verifiable record. (simulated reply)`].join('\n'), warnings),
+          shape('SAMPLE · X thread draft B (mechanism first)', [`1/ Memory is the authority; the model can only propose.`, `2/ ${factLine}`, ...followLines, `${String(3 + followLines.length)}/ The close returns to the long-form piece. (simulated reply)`].join('\n'), warnings),
+          shape('SAMPLE · X thread draft C (minimal, three posts)', [`1/ ${lead}`, `2/ ${factLine}`, `3/ Full text and verification entry points are at the original link. (simulated reply)`].join('\n'), warnings),
         ]
       : [
-          shape('模拟 · LinkedIn 帖子草稿 A（直述）', [`我把一篇长文压成了一次可以复现的过程。`, ``, factLine, ``, ...followLines, `先说什么成立，再说为什么成立，最后说它对创作者意味着什么。（模拟回复）`].join('\n'), warnings),
-          shape('模拟 · LinkedIn 帖子草稿 B（提问开场）', [`如果关掉页面，你的创作助手还记得你拒绝过什么吗？`, ``, factLine, ``, ...followLines, `两段说明机制，结尾落在一个可验证的结论上。（模拟回复）`].join('\n'), warnings),
-          shape('模拟 · LinkedIn 帖子草稿 C（最小版）', [`一句话版本：${lead}`, ``, factLine, ``, ...followLines, `只保留最强的一个事实与一个结论。（模拟回复）`].join('\n'), warnings),
+          shape('SAMPLE · LinkedIn post draft A (direct)', [`I compressed a long-form piece into a process that can be reproduced.`, ``, factLine, ``, ...followLines, `First what holds, then why it holds, and finally what it means for creators. (simulated reply)`].join('\n'), warnings),
+          shape('SAMPLE · LinkedIn post draft B (question opener)', [`If you close the page, does your creative assistant still remember what you rejected?`, ``, factLine, ``, ...followLines, `Two paragraphs explain the mechanism; the close lands on one verifiable conclusion. (simulated reply)`].join('\n'), warnings),
+          shape('SAMPLE · LinkedIn post draft C (minimal)', [`One-sentence version: ${lead}`, ``, factLine, ``, ...followLines, `Keep only the strongest fact and one conclusion. (simulated reply)`].join('\n'), warnings),
         ];
   };
   let drafts = build(0);

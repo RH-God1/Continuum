@@ -25,7 +25,7 @@ durable objects: **Constraint → Proposal → Authorization → Outcome**.
 |---|---|---|
 | One long-form source → LinkedIn post → X thread → newsletter paragraph, in dependency order | Today shows the next lane only when its predecessor settled; a settled card opens its result with lineage | `pnpm up` Sample; `J1`, `J6` in `docs/elevation-20260827/screens/qa-ledger.json` |
 | Platform rules are server checks, shown before send | Airlock lists every validator with pass/fail; Confirm is enabled only when all pass | `J2`; `apps/api/test/minds-task-routes.test.ts` |
-| Corrections carry across platforms | "End every draft with one verifiable fact." recorded after LinkedIn settled → the X thread carries `遵循纠正：…` lines and a **shaped by #1** chip | `J15`; `apps/api/test/continuity-core-story.test.ts` (CORE STORY) |
+| Corrections carry across platforms | "End every draft with one verifiable fact." recorded after LinkedIn settled → the X thread carries `Applied remembered guidance: …` lines and a **shaped by #1** chip | `J15`; `apps/api/test/continuity-core-story.test.ts` (CORE STORY) |
 
 ## 2. Technical implementation
 
